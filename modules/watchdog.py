@@ -119,12 +119,14 @@ def _recent_heartbeat(pid: int, path: str) -> Optional[dict]:
         for key, expected in _process_identity(pid).items():
             if type(record.get(key)) is not type(expected) or record[key] != expected:
                 return None
-        tick = record.get('tick_monotonic')
-        if type(tick) in (int, float) and 0 <= time.monotonic() - tick <= 3 * DEFAULT_HEARTBEAT_INTERVAL_S:
-            return record
+        for key, now in (('tick_monotonic', time.monotonic()),
+                         ('tick_boottime', time.clock_gettime(time.CLOCK_BOOTTIME))):
+            tick = record.get(key)
+            if type(tick) not in (int, float) or not 0 <= now - tick <= 3 * DEFAULT_HEARTBEAT_INTERVAL_S:
+                return None
+        return record
     except (OSError, ValueError, IndexError, OverflowError, RecursionError):
         return None
-    return None
 
 
 def recent_core_tick(pid: int, path: str = DEFAULT_HEARTBEAT_PATH) -> bool:
@@ -199,6 +201,7 @@ class Watchdog:
         self._deadline = now + self.timeout_s
         self._last_kick = now
         self._last_heartbeat = -float("inf")
+        self._last_boot_tick = -float("inf")
         self._lock = threading.Lock()
         self._armed = False
         self._fired = False
@@ -263,10 +266,14 @@ class Watchdog:
 
         if self.heartbeat_path is None:
             return
-        if (now - self._last_heartbeat) < self.heartbeat_interval_s:
+        # Include suspend in heartbeat age, but not in the watchdog exit deadline.
+        boot_tick = time.clock_gettime(time.CLOCK_BOOTTIME)
+        if max(now - self._last_heartbeat, boot_tick - self._last_boot_tick) < self.heartbeat_interval_s:
             return
         self._last_heartbeat = now
+        self._last_boot_tick = boot_tick
         payload = dict(value or {})
+        payload['tick_boottime'] = boot_tick
         try:
             payload.update(_process_identity(os.getpid()))
         except (OSError, ValueError, IndexError):
