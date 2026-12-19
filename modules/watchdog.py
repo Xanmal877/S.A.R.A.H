@@ -198,11 +198,13 @@ class Watchdog:
 
     def arm(self) -> "Watchdog":
         """Start the waiter thread. Idempotent; safe to call before the loop."""
-        if self._armed:
+        if self._armed or watchdog_disabled():
             return self
         now = self.clock_fn()
         with self._lock:
             self._armed = True
+            self._fired = False
+            self._last_heartbeat = -float('inf')
             self._last_kick = now
             self._deadline = now + self.timeout_s
         self._stop.clear()
@@ -261,30 +263,29 @@ class Watchdog:
 
     def _run(self) -> None:
         while not self._stop.wait(self.poll_slice_s):
-            with self._lock:
-                if not self._armed:
-                    return
-                overdue = self.clock_fn() >= self._deadline
-            if overdue:
-                self._fire()
+            if self._fire():
                 return
 
-    def _fire(self) -> None:
-        """Forensics, then hard-exit so systemd respawns us.
+    def _fire(self) -> bool:
+        """Claim an overdue deadline atomically with respect to kick and disarm.
 
         Deliberately import-free and logging-free: the wedged main thread may
         hold the import lock and the logging locks, and this runs on the
         watchdog thread.
         """
         with self._lock:
+            now = self.clock_fn()
+            if not self._armed or self._fired or now < self._deadline:
+                return False
             self._fired = True
-            stall_s = self.clock_fn() - self._last_kick
+            stall_s = now - self._last_kick
         self._write_dump(stall_s)
         self._write_incident(stall_s)
         try:
             self.exit_fn(self.exit_code)
         except Exception:
             os._exit(self.exit_code)
+        return True
 
     # ===== Files (all best-effort)
 
