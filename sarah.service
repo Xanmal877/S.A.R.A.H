@@ -1,12 +1,16 @@
 [Unit]
 Description=S.A.R.A.H. companion
 PartOf=graphical-session.target
+ConditionFileIsExecutable=%h/Projects/repositories/S.A.R.A.H/.venv/bin/python
+StartLimitIntervalSec=120s
+StartLimitBurst=3
 
 [Service]
 Type=exec
 WorkingDirectory=%h/Projects/repositories/S.A.R.A.H
+ExecCondition=/usr/bin/timeout 10s %h/Projects/repositories/S.A.R.A.H/.venv/bin/python -IB -c "import PIL, psutil, requests, zeroconf"
 ExecStart=%h/Projects/repositories/S.A.R.A.H/.venv/bin/python -u main.py
-Restart=always
+Restart=on-failure
 RestartSec=10s
 TimeoutStopSec=30s
 UMask=0077

@@ -440,7 +440,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 
 The daemon can capture the desktop and uses the configured reasoning backend. Sarah’s Python inference client refuses cloud-tagged models and non-loopback endpoints, including its legacy `deepseek-v4-flash:cloud` default. Set `model` in `~/.sarah/hive_config.json` to an installed local model before starting. The client sends inference requests directly to loopback without environment proxies or redirects. This trusts the local backend not to forward requests; it does not govern Hermes providers or other services.
 
-Run `.venv/bin/python main.py` in the foreground, or install the user service below. Use only one launcher at a time. The unit targets the checkout path above; adjust both paths if you moved it. It inherits the graphical session environment from the user manager.
+Run `.venv/bin/python main.py` in the foreground, or install the user service below. Use only one launcher at a time. The unit targets the checkout path above; adjust all paths if you moved it. It inherits the graphical session environment from the user manager.
 
 ```bash
 install -Dm644 sarah.service ~/.config/systemd/user/sarah.service
@@ -448,6 +448,8 @@ systemctl --user daemon-reload
 systemctl --user enable --now sarah.service
 systemctl --user status sarah.service
 ```
+
+If the project interpreter is missing or required imports fail, systemd skips startup. Restore the project environment and start the unit again. Clean exits stay stopped. Failures retry after 10 seconds, limited to three starts in 120 seconds. After fixing a rate-limited failure, use `systemctl --user reset-failed sarah.service` before starting again. The unit being active does not prove perception or reasoning works.
 
 For manual background runs, `./sarah_daemon.sh start|status|stop|restart` uses the project environment and Linux `waitpid` (util-linux) for shutdown. It does not manage the systemd service.
 
