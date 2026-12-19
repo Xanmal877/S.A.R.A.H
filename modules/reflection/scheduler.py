@@ -93,11 +93,15 @@ class ReflectionScheduler:
     
     def should_perceive(self) -> bool:
         """Check if it's time to perceive (interval gate)."""
+        if self._shutdown or self.perception_interval_s == float('inf'):
+            return False
         now = self._now()
         return (now - self._perception_last_s) >= self.perception_interval_s
     
     def should_reflect(self) -> bool:
         """Check if it's time to reflect and no task is in flight."""
+        if self._shutdown or self.reflection_interval_s == float('inf'):
+            return False
         if self._reflection_task is not None and not self._reflection_task.done():
             self._reflection_skipped_in_flight += 1
             return False

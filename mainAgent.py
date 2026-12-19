@@ -19,6 +19,7 @@
 
 import asyncio
 import logging
+import os
 from typing import Optional
 
 from modules.llmClient import LLMClient
@@ -105,16 +106,21 @@ class SarahStateMachine:
         async def reflection_fn():
             await self._do_reflection()
 
+        raw = os.environ.get('SARAH_AUTONOMOUS_ROUNDS_PER_HOUR')
+        try:
+            rounds = min(60, int(raw)) if raw is not None else 60
+        except ValueError:
+            rounds = 0
+        if rounds <= 0:
+            logger.warning('Autonomous perception and reflection disabled by round budget')
+        interval = 3600.0 / rounds if rounds > 0 else float('inf')
         self.reflection_scheduler = ReflectionScheduler(
             perception_fn=perception_fn,
             reflection_fn=reflection_fn,
-            perception_interval_s=1.0,
-            reflection_interval_s=60.0,
+            perception_interval_s=interval if raw is not None else 1.0,
+            reflection_interval_s=interval,
             suggestion_cache_size=50,
         )
-        # Trigger first perception/reflection immediately
-        self.reflection_scheduler._perception_last_s = -float('inf')
-        self.reflection_scheduler._reflection_last_s = -float('inf')
 
     async def StateMachineLogic(self, scheduler: Optional[ReflectionScheduler] = None):
         """
