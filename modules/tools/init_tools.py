@@ -90,6 +90,7 @@ from modules.system.shell import shell
 from modules.system.system_info import get_system_info
 from modules.system.windows import list_windows
 from modules.tools.tool_registry import registry
+from modules.tools.executor import tool_dispatch_check
 
 
 async def speak(text: str):
@@ -101,6 +102,7 @@ def run_command(command: str, use_sudo: bool = False):
 
 def register_all_tools():
     """Registers all available system tools into the global registry."""
+    registry.register('tool_dispatch_check', tool_dispatch_check, 'Checks local tool dispatch without invoking any actions.')
     registry.register("get_system_info", get_system_info, "Retrieves detailed system information (distro, uptime, CPU, RAM, Disks).")
     registry.register("install_package", install_package, "Installs a system package using the package manager (requires sudo).")
     registry.register("remove_package", remove_package, "Removes a system package (requires sudo).")

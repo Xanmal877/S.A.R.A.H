@@ -45,5 +45,23 @@ class ToolExecutor:
             logger.error("Tool %s raised %s", tool_name, type(e).__name__)
             return f"Error executing {tool_name}: {type(e).__name__}"
 
+def tool_dispatch_check() -> bool:
+    """Check core registrations without reading data or invoking an actuator."""
+    return all(callable((registry.get_tool(name) or {}).get('func'))
+               for name in ('list_active_goals', 'list_pending_actions'))
+
+
+async def probe_tool_dispatch() -> str:
+    try:
+        info = registry.get_tool('tool_dispatch_check')
+        if not info or info.get('func') is not tool_dispatch_check:
+            return 'failed'
+        async with asyncio.timeout(1):
+            result = await executor.execute('tool_dispatch_check')
+        return 'ok' if result is True else 'failed'
+    except Exception:
+        return 'failed'
+
+
 # Global executor instance (will be linked to agent later)
 executor = ToolExecutor()

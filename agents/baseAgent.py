@@ -3,6 +3,9 @@
 # ===============================
 
 import asyncio
+import time
+
+from modules.tools.executor import probe_tool_dispatch
 
 from mainAgent import SarahStateMachine
 from modules.watchdog import Watchdog
@@ -176,6 +179,8 @@ class BaseCharacter:
         self.watchdog.arm()
 
         seconds_since_save = 0.0
+        next_tool_check = 0.0
+        tool_status = 'unknown'
         try:
             while True:
                 # 1s tick cycle: regeneration, mental state, robotics, and perception scheduling
@@ -210,7 +215,12 @@ class BaseCharacter:
                 # external monitor reads (~/.sarah/heartbeat.json). The write is
                 # rate-limited inside kick() (default every 15s) - this is not a
                 # filesystem write per second.
+                now = time.clock_gettime(time.CLOCK_BOOTTIME)
+                if now >= next_tool_check:
+                    tool_status = await probe_tool_dispatch()
+                    next_tool_check = now + 60
                 heartbeat = {
+                    "tool_dispatch_status": tool_status,
                     "character": self.character_id,
                     "task": self.currentTask,
                 }

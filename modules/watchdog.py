@@ -139,7 +139,7 @@ def _report_status(pid: int) -> int:
     if record is None:
         return 1
     outcomes = {}
-    for name in ('perception', 'reflection'):
+    for name in ('perception', 'reflection', 'tool_dispatch'):
         value = record.get(name + '_status')
         outcomes[name] = value if value in ('ok', 'failed', 'disabled') else 'unknown'
     degraded = 'failed' in outcomes.values()
