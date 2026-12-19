@@ -250,6 +250,9 @@ class BaseCharacter:
                     age = diag["reflection_seconds_since_last"]
                     if age < float("inf"):
                         heartbeat["reflection_age_s"] = round(age, 1)
+                scheduling = getattr(self.stateMachine, 'scheduler_status', None)
+                if scheduling in ('ok', 'failed'):
+                    heartbeat['scheduler_status'] = scheduling
                 self.watchdog.kick(heartbeat)
 
                 # Wait before next cycle

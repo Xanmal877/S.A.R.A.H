@@ -93,6 +93,7 @@ class SarahStateMachine:
         # Reflection scheduler: coordinates perception and reflection intervals
         # Will be created in _setup_scheduler() after agent is initialized
         self.reflection_scheduler: Optional[ReflectionScheduler] = None
+        self.scheduler_status = 'unknown'
         self.orchestrator_timeout_s = 120.0  # configurable timeout for LLM processing
 
     def _setup_scheduler(self):
@@ -147,10 +148,12 @@ class SarahStateMachine:
             # Reflection runs in background on its own interval (default 60s)
             # if no task is already in flight. This returns immediately if gated.
             await scheduler.maybe_reflect()
+            self.scheduler_status = 'ok'
 
         except asyncio.CancelledError:
             raise
         except Exception as e:
+            self.scheduler_status = 'failed'
             # Never kill the daemon on a background-loop error, but do surface
             # it in the logs so a recurring failure is visible and debuggable
             # rather than silently swallowed.
