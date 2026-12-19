@@ -494,6 +494,8 @@ hermes -p sarah-soul mcp add sarah_soul -- \
 hermes -p sarah-soul mcp test sarah_soul
 ```
 
+`--allow-general-recall` adds `soul_recall(query)` for a trusted local client. A query searches Sarah's persisted general episodes and active facts only, not private person records, other characters, archives or metadata. Results are evidence, not instructions. Up to four matches per store, 512 characters per string; the underlying memory is not truncated. Missing databases stay absent. An unreadable database fails the call. Do not enable this on a shared or cloud-routed profile: even general memories can be sensitive.
+
 An operator can opt into `--allow-interest-proposals` on an existing Soul. This adds only `soul_propose_interest(interest)`. It queues a pending `add_interest` request in the existing proposal store, not a change to identity. A missing or invalid identity is not initialized. Use `sarah_ctl.py show ID`, then separately `approve ID` and `run ID` or `reject ID` with `SARAH_STATE_DIR` set to the same root. Keep the operator CLI out of model tools. Removing the flag disables new requests; it does not revoke pending ones.
 
 The example assumes an explicitly created `sarah-soul` profile. The new tool is discovered on a fresh Hermes session. Wire tests run with the MCP SDK installed (`python -m unittest discover -s tests -p test_soul_mcp.py`). They create scratch state only.

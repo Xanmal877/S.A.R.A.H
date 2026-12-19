@@ -34,6 +34,7 @@ import os
 import sqlite3
 from datetime import datetime
 
+from modules.memory.sqlite_reader import read_rows
 from modules.memory.json_file_store import ALL_PEOPLE, character_store, state_dir
 from modules.soul.identity_state.identity_state import (
     active_character_id,
@@ -125,23 +126,6 @@ class EpisodicMemoryStore:
             conn.executescript(_SCHEMA)
         return conn
 
-    def _query(self, sql: str, params: list):
-        conn = None
-        try:
-            conn = self._connect()
-            with conn:
-                cur = conn.execute(sql, params)
-                rows = cur.fetchall()
-            return list(rows)
-        except sqlite3.Error as e:
-            # Never let a storage error break a reasoning cycle; log and treat
-            # as "no results" rather than raising.
-            logger.warning("episodic read failed for %s: %s", self.storage_path, e)
-            return []
-        finally:
-            if conn is not None:
-                conn.close()
-
     # ── write ─────────────────────────────────────────────────────────
     def record(self, kind: str, content: str, source: str = "local",
                *, person_id: str = None, confidence: float = 0.5,
@@ -177,7 +161,7 @@ class EpisodicMemoryStore:
 
     # ── read ─────────────────────────────────────────────────────────
     def retrieve(self, query: str = None, *, person_id=ALL_PEOPLE,
-                 kinds=None, limit: int = 20, rank: str = "salience") -> list:
+                 kinds=None, limit: int = 20, rank: str = "salience", strict: bool = False) -> list:
         """Return episodes for this character matching the given filters.
 
         Args:
@@ -221,7 +205,7 @@ class EpisodicMemoryStore:
             f"WHERE {' AND '.join(where)} ORDER BY {order} LIMIT ?"
         )
         params.append(limit)
-        rows = self._query(sql, params)
+        rows = read_rows(self.storage_path, sql, params, strict=strict)
         return [self._row_to_episode(r) for r in rows]
 
     def get_by_id(self, episode_id: int):
@@ -235,7 +219,8 @@ class EpisodicMemoryStore:
             episode_id = int(episode_id)
         except (TypeError, ValueError):
             return None
-        rows = self._query(
+        rows = read_rows(
+            self.storage_path,
             "SELECT {cols} FROM episodes WHERE id = ? AND character_id = ?".format(
                 cols=_SELECT_COLS
             ),
@@ -248,7 +233,8 @@ class EpisodicMemoryStore:
     def count(self, character_id: str = None) -> int:
         """Total episodes for a character (defaults to this store's character)."""
         cid = character_id or self.character_id
-        rows = self._query(
+        rows = read_rows(
+            self.storage_path,
             "SELECT COUNT(*) AS n FROM episodes WHERE character_id = ?", [cid]
         )
         return int(rows[0]["n"]) if rows else 0

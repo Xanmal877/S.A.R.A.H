@@ -50,6 +50,7 @@ import os
 import sqlite3
 from datetime import datetime
 
+from modules.memory.sqlite_reader import read_rows
 from modules.memory.json_file_store import ALL_PEOPLE, character_store, state_dir
 from modules.soul.identity_state.identity_state import (
     active_character_id,
@@ -134,21 +135,6 @@ class SemanticMemoryStore:
             conn.executescript(_SCHEMA)
         return conn
 
-    def _query(self, sql: str, params: list):
-        conn = None
-        try:
-            conn = self._connect()
-            with conn:
-                cur = conn.execute(sql, params)
-                rows = cur.fetchall()
-            return list(rows)
-        except sqlite3.Error as e:
-            logger.warning("semantic read failed for %s: %s", self.storage_path, e)
-            return []
-        finally:
-            if conn is not None:
-                conn.close()
-
     # ── write / consolidation ────────────────────────────────────────
     def _supersede_scope(self, conn, person_id, topic, superseded_at: str) -> None:
         """Mark all currently-active facts for the given scope+topic as
@@ -212,7 +198,7 @@ class SemanticMemoryStore:
     # ── read ─────────────────────────────────────────────────────────
     def retrieve(self, *, person_id=ALL_PEOPLE, topic: str = None,
                  query: str = None, active_only: bool = True,
-                 limit: int = RELEVANT_FACT_LIMIT) -> list:
+                 limit: int = RELEVANT_FACT_LIMIT, strict: bool = False) -> list:
         """Return facts for this character matching the given filters.
 
         Args:
@@ -254,7 +240,7 @@ class SemanticMemoryStore:
             f"ORDER BY salience DESC, created_at DESC, fact_id DESC LIMIT ?"
         )
         params.append(limit)
-        rows = self._query(sql, params)
+        rows = read_rows(self.storage_path, sql, params, strict=strict)
         return [self._row_to_fact(r) for r in rows]
 
     def get_fact(self, fact_id: int):
@@ -263,7 +249,8 @@ class SemanticMemoryStore:
             fact_id = int(fact_id)
         except (TypeError, ValueError):
             return None
-        rows = self._query(
+        rows = read_rows(
+            self.storage_path,
             "SELECT {cols} FROM facts WHERE fact_id = ? AND character_id = ?".format(
                 cols=_SELECT_COLS
             ),
@@ -276,7 +263,8 @@ class SemanticMemoryStore:
     def count(self, character_id: str = None) -> int:
         """Total facts (all revisions) for a character."""
         cid = character_id or self.character_id
-        rows = self._query(
+        rows = read_rows(
+            self.storage_path,
             "SELECT COUNT(*) AS n FROM facts WHERE character_id = ?", [cid]
         )
         return int(rows[0]["n"]) if rows else 0
