@@ -2,10 +2,13 @@ import json
 import logging
 import os
 
+from modules.memory.json_file_store import state_dir, write_json_atomic
+
 logger = logging.getLogger("SoulPersistence")
 
+
 def _state_path(character_id: str) -> str:
-    return os.path.expanduser(f"~/.sarah/state/{character_id}/mental_state.json")
+    return os.path.join(state_dir(character_id), "mental_state.json")
 
 
 def load_mental_state(character_id: str = "sarah") -> dict:
@@ -27,9 +30,7 @@ def save_mental_state(mental_state, character_id: str = "sarah") -> None:
     """Persists MentalState.to_dict() so mood/needs survive process restarts
     instead of resetting to defaults every time the daemon restarts."""
     path = _state_path(character_id)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
     try:
-        with open(path, "w") as f:
-            json.dump(mental_state.to_dict(), f, indent=2)
+        write_json_atomic(path, mental_state.to_dict())
     except OSError as e:
         logger.warning(f"Could not save mental state to {path}: {e}")

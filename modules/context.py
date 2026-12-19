@@ -10,7 +10,6 @@ It deliberately replaces the legacy RPG health/mana/stamina readout with the
 character's real digital state (needs/drives/mood).
 """
 
-from modules.memory.identity_tools import get_identity_summary
 from modules.soul.identity_state.identity_state import (
     active_character_id,
     active_person_id,
@@ -37,112 +36,46 @@ def _active_goals_context(person_id=None, character_id=None) -> str:
         section = active_goals_summary(cid, person_id=person_id)
         if section:
             return section
-    except Exception:  # noqa: BLE001 - goal recall must never break context
-        section = ""
-    # Legacy fallback: only surfaced when the explicit store has nothing live.
-    # Bounded and deduplicated by title - the legacy identity list accumulated
-    # years of duplicate rows (the same goal re-appended hundreds of times), so
-    # rendering it raw produced "an unreadable wall of dozens of duplicated
-    # 'Ship phase 1' rows buried under legacy entries" (Sarah's own words, in
-    # her reflection journal). Capped at FALLBACK_LIMIT distinct titles so a
-    # polluted legacy store can never dominate the model's context again.
-    FALLBACK_LIMIT = 8
-    if not section:
-        try:
-            identity = get_identity_state(cid)
-            seen = set()
-            legacy = []
-            for g in identity.goals:
-                if g.get("status") != "active":
-                    continue
-                title = g.get("goal")
-                if not title or title in seen:
-                    continue
-                seen.add(title)
-                legacy.append(title)
-                if len(legacy) >= FALLBACK_LIMIT:
-                    break
-            if legacy:
-                return "- " + "\n- ".join(legacy)
-        except Exception:  # noqa: BLE001
-            return ""
-    return section
-
-
-def _goals_summary(agent) -> str:
-    """Current goal/task: the agent's in-progress task plus any stored active
-    goals from identity, so the model knows what the character is working
-    toward right now."""
-    current_task = getattr(agent, "currentTask", "") or "Idle"
-    identity = getattr(getattr(agent, "soul", None), "identity", None)
-    if identity is None:
-        return current_task
-    active_goals = [g["goal"] for g in identity.goals if g.get("status") == "active"]
-    if not active_goals:
-        return current_task
-    return f"{current_task} (active goals: {', '.join(active_goals)})"
-
-
-def _memory_reminder_summary(goal: str) -> str:
-    """Summarize relevant episodic memories for the current caller + goal.
-
-    Bounded by RELEVANT_MEMORY_LIMIT and scoped to the current character (via
-    active_character_id) and the current caller (via active_person_id). The
-    current goal string is used as lightweight query context so recent,
-    goal-relevant episodes surface. Raw person ids are omitted by the renderer.
-    Returns "" (so the caller omits the section) when nothing matches.
-    """
-    try:
-        from modules.memory.episodic_memory import (
-            RELEVANT_MEMORY_LIMIT,
-            get_episodic_store,
-        )
-
-        cid = active_character_id.get()
-        person_id = active_person_id.get()
-        # Query terms drawn from the goal/task so goal-related memories surface
-        # first; falls back to the plain salience-ranked recent set.
-        terms = goal or None
-        memories = get_episodic_store(cid).summary(
-            person_id=person_id, query=terms, limit=RELEVANT_MEMORY_LIMIT,
-        )
-        if memories:
-            return memories
-        # No goal-matching memories: fall back to the most relevant recent ones.
-        return get_episodic_store(cid).summary(
-            person_id=person_id, limit=RELEVANT_MEMORY_LIMIT
-        )
-    except Exception:  # noqa: BLE001 - memory recall must never break context
+        seen = set()
+        legacy = []
+        for row in get_identity_state(cid).goals:
+            if not isinstance(row, dict) or row.get("status") != "active":
+                continue
+            title = row.get("goal")
+            if not isinstance(title, str) or not title or title in seen:
+                continue
+            seen.add(title)
+            legacy.append(title)
+            if len(legacy) == 8:
+                break
+        return "- " + "\n- ".join(legacy) if legacy else ""
+    except (OSError, ValueError):
         return ""
 
 
-def _semantic_fact_summary(goal: str) -> str:
-    """Summarize relevant semantic facts for the current caller + goal.
-
-    Bounded by RELEVANT_FACT_LIMIT and scoped to the current character (via
-    active_character_id) and the current caller (via active_person_id). The
-    current goal string is used as lightweight query context so goal-relevant
-    facts surface. Raw person ids are omitted by the renderer. Returns ""
-    (so the caller omits the section) when nothing matches.
-    """
+def _memory_reminder_summary(goal: str, character_id: str) -> str:
     try:
-        from modules.memory.semantic_memory import (
-            RELEVANT_FACT_LIMIT,
-            get_semantic_store,
-        )
+        from modules.memory.episodic_memory import RELEVANT_MEMORY_LIMIT, get_episodic_store
 
-        cid = active_character_id.get()
+        store = get_episodic_store(character_id)
         person_id = active_person_id.get()
-        terms = goal or None
-        facts = get_semantic_store(cid).summary(
-            person_id=person_id, query=terms, limit=RELEVANT_FACT_LIMIT,
+        return store.summary(person_id=person_id, query=goal or None, limit=RELEVANT_MEMORY_LIMIT) or (
+            store.summary(person_id=person_id, limit=RELEVANT_MEMORY_LIMIT)
         )
-        if facts:
-            return facts
-        return get_semantic_store(cid).summary(
-            person_id=person_id, limit=RELEVANT_FACT_LIMIT
+    except Exception:  # noqa: BLE001 - optional memory recall must not break context
+        return ""
+
+
+def _semantic_fact_summary(goal: str, character_id: str) -> str:
+    try:
+        from modules.memory.semantic_memory import RELEVANT_FACT_LIMIT, get_semantic_store
+
+        store = get_semantic_store(character_id)
+        person_id = active_person_id.get()
+        return store.summary(person_id=person_id, query=goal or None, limit=RELEVANT_FACT_LIMIT) or (
+            store.summary(person_id=person_id, limit=RELEVANT_FACT_LIMIT)
         )
-    except Exception:  # noqa: BLE001 - fact recall must never break context
+    except Exception:  # noqa: BLE001 - optional fact recall must not break context
         return ""
 
 
@@ -160,28 +93,18 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
       [MENTAL STATE] needs/drives/personality (the real digital state)
       [PERCEPTION]   screen + hive + body, as provided
     """
+    character_id = getattr(agent, "character_id", None) or active_character_id.get()
     if getattr(agent, "soul", None) is not None:
         identity_summary = agent.soul.identity.summary()
         mental_state_summary = agent.soul.mental_state.get_summary()
-        if goal is None:
-            goal = _goals_summary(agent)
     else:
-        identity_summary = get_identity_summary()
+        identity_summary = get_identity_state(character_id).summary()
         mental_state_summary = "(no soul loaded - mental state unavailable)"
-        if goal is None:
-            goal = "Idle"
+    if goal is None:
+        goal = getattr(agent, "currentTask", "") or "Idle"
 
     lines = [f"[AGENT]\n{identity_summary}\nCurrent goal/task: {goal}"]
-
-    # Bounded, explicit goal lifecycle summary sourced from the versioned goal
-    # store (goals.json), with legacy identity goals as a fallback when the
-    # store has nothing live. This is the character's authoritative goal view
-    # and replaces the ad-hoc "active goals" line buried in the identity
-    # summary for models that need to act on / transition goals. Person scope
-    # follows the active caller (active_person_id). Raw goal ids are shown (so
-    # the loop can reference them in tools), but person/linked-entity ids are
-    # omitted. The section is omitted when there is nothing live.
-    active_goals = _active_goals_context(person_id=active_person_id.get())
+    active_goals = _active_goals_context(person_id=active_person_id.get(), character_id=character_id)
     if active_goals:
         lines.append(f"\n[ACTIVE GOALS] (explicit goal lifecycle, bounded)\n{active_goals}")
 
@@ -194,8 +117,8 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
     # person profile section is emitted, preserving existing behavior.
     person_id = active_person_id.get()
     if person_id:
-        from modules.soul.person_profiles import _active_store
-        summary = _active_store().summary(person_id)
+        from modules.soul.person_profiles import get_person_profile_store
+        summary = get_person_profile_store(character_id).summary(person_id)
         if summary:
             lines.append(f"\n[ACTIVE PERSON] (the caller's known profile)\n{summary}")
 
@@ -205,7 +128,7 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
     # section is omitted so we don't pad context with an empty block. Capture
     # stays explicit - memory appears here only from deliberate record_episode
     # calls, never from auto-capturing every message.
-    memories = _memory_reminder_summary(goal)
+    memories = _memory_reminder_summary(goal, character_id)
     if memories:
         lines.append(f"\n[RELEVANT MEMORIES] (recalled by the model, bounded)\n{memories}")
 
@@ -215,7 +138,7 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
     # only when present, so the section is omitted when nothing is stored.
     # Nothing here triggers an LLM call or auto-consolidates episodes - facts
     # appear only from explicit consolidate_episode / add_semantic_fact calls.
-    semantic_summary = _semantic_fact_summary(goal)
+    semantic_summary = _semantic_fact_summary(goal, character_id)
     if semantic_summary:
         lines.append(f"\n[RELEVANT FACTS] (consolidated semantic facts, bounded)\n{semantic_summary}")
 

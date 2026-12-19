@@ -57,6 +57,6 @@ def complete_goal(goal: str):
 
 
 def get_identity_summary():
-    """Returns the character's current interests, dislikes, recent opinions, active goals, and
-    relationship notes - the same summary that's already included in their world state."""
+    """Returns durable character preferences, opinions, and relationship notes.
+    Active goals are rendered through the goal store or its legacy fallback."""
     return _identity().summary()

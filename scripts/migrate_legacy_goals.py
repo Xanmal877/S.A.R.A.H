@@ -1,38 +1,10 @@
 #!/usr/bin/env python3
-"""One-time, idempotent cleanup of the legacy identity-state goal wall.
+"""Offline repair for repeated active 'Ship phase 1' legacy records.
 
-Background (measured 2026-10-05 on the live tree): the legacy
-``identity_state.json`` goal list had accumulated 276 rows with only 6 distinct
-titles - 68x "Ship phase 1", 46x each of three test-pollution strings, and 114
-rows already marked done - because ``IdentityState.add_goal`` appended blindly
-on every call. The explicit, versioned goal store (``goals.json``) is the real
-goal authority and had never been written in production, so context assembly
-fell back to that wall. Sarah's own reflection journal flagged it: "an
-unreadable wall of dozens of duplicated 'Ship phase 1' rows buried under legacy
-entries."
-
-What this script does - mechanically, with a backup, inventing no semantics:
-
-  1. Backs the identity file up to ``identity_state.json.pre-goal-migration-<ts>``.
-  2. Collapses the legacy goal list to ONE canonical active row (dedup by title,
-     one canonical title kept) and archives every other row to
-     ``goals_legacy_archive.json`` (full history preserved, reversible).
-  3. Creates that canonical goal in the explicit goal store so ``goals.json``
-     finally exists and ``active_goals_summary()`` returns something real.
-  4. Dedupes ``relationship_notes`` in place, archiving the churn.
-
-Safety:
-  * Never destructive: the original file is copied before any write, and
-    ``--dry-run`` reports what would change without touching anything.
-  * Idempotent: running it twice is a no-op. The canonical goal is only created
-    when the explicit store has no live goal with that title, and the legacy
-    list is only rewritten when it actually contains duplicates/extras.
-  * Honors ``SARAH_STATE_DIR`` exactly like every other character store.
-
-Usage:
-    python3 scripts/migrate_legacy_goals.py                 # sarah, apply
-    python3 scripts/migrate_legacy_goals.py --dry-run       # report only
-    python3 scripts/migrate_legacy_goals.py --character tama
+Keeps distinct and completed goals, backs up identity, and archives duplicate
+active rows and notes. Creates the matching explicit goal if absent; repeat
+runs leave the same state. Do not run this with the daemon or other writers
+active. Use --dry-run first; the script honors SARAH_STATE_DIR.
 """
 import argparse
 import json
@@ -46,7 +18,7 @@ from datetime import datetime
 # Allow running straight from a checkout (`python3 scripts/migrate_...py`).
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from modules.memory.json_file_store import state_dir  # noqa: E402
+from modules.memory.json_file_store import state_dir, write_json_atomic  # noqa: E402
 from modules.soul.goals import get_goal_store  # noqa: E402
 from modules.soul.identity_state.identity_state import IdentityState  # noqa: E402
 
@@ -74,8 +46,26 @@ def _legacy_goal_title(row) -> str:
     return str(row)
 
 
+def _write_archive(path, character_id, revision, goals, notes):
+    try:
+        with open(path, encoding="utf-8") as stream:
+            archive = json.load(stream)
+    except FileNotFoundError:
+        archive = {"goals": [], "relationship_notes": []}
+    revisions = archive.setdefault("source_revisions", [])
+    if revision in revisions:
+        return
+    revisions.append(revision)
+    archive.update(character_id=character_id, archived_at=datetime.now().isoformat(),
+                   reason="legacy identity-state goal wall + note churn cleanup")
+    archive["goals"].extend(goals)
+    archive["relationship_notes"].extend(notes)
+    write_json_atomic(path, archive)
+    print(f"archived -> {path}")
+
+
 def cleanup(character_id: str, dry_run: bool) -> int:
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     identity_path = os.path.join(state_dir(character_id), "identity_state.json")
     goals_path = os.path.join(state_dir(character_id), "goals.json")
     archive_path = os.path.join(state_dir(character_id), "goals_legacy_archive.json")
@@ -91,8 +81,9 @@ def cleanup(character_id: str, dry_run: bool) -> int:
     identity = IdentityState(character_id=character_id)
     goal_store = get_goal_store(character_id)
 
-    goals = list(identity.goals or [])
-    notes = list(identity.relationship_notes or [])
+    original = identity.to_dict()
+    goals = list(original["goals"])
+    notes = list(original["relationship_notes"])
 
     titles = Counter(_legacy_goal_title(g) for g in goals)
     note_texts = Counter(
@@ -103,25 +94,14 @@ def cleanup(character_id: str, dry_run: bool) -> int:
         print(f"    {n:4d}x {t!r}")
     print(f"notes          : {len(notes)} rows, {len(note_texts)} distinct")
 
-    # ---- plan the legacy goal collapse -------------------------------------
-    # Index of the single legacy row that survives (the first one whose title
-    # matches the canonical title). If none matches, the canonical row is
-    # rebuilt from the first active legacy row with the title pinned - nothing
-    # is invented, and when there are no goals at all nothing is kept.
-    kept_idx = None
-    for i, g in enumerate(goals):
-        if _legacy_goal_title(g) == CANONICAL_TITLE:
-            kept_idx = i
-            break
-    if kept_idx is None:
-        for i, g in enumerate(goals):
-            if isinstance(g, dict) and g.get("status") == "active":
-                kept_idx = i
-                break
-    if kept_idx is not None and _legacy_goal_title(goals[kept_idx]) != CANONICAL_TITLE:
-        goals[kept_idx] = dict(goals[kept_idx], goal=CANONICAL_TITLE)
-    kept = [goals[kept_idx]] if kept_idx is not None else []
-    archived = [g for i, g in enumerate(goals) if i != kept_idx]
+    duplicate_indices = [i for i, row in enumerate(goals) if isinstance(row, dict)
+                         and row.get("status") == "active" and _legacy_goal_title(row) == CANONICAL_TITLE]
+    if not duplicate_indices:
+        print(f"No active {CANONICAL_TITLE!r} legacy goal; no changes made.")
+        return 0
+    archive_indices = set(duplicate_indices[1:])
+    kept = [row for i, row in enumerate(goals) if i not in archive_indices]
+    archived = [row for i, row in enumerate(goals) if i in archive_indices]
 
     # ---- plan the note dedupe ---------------------------------------------
     seen_notes = set()
@@ -163,39 +143,18 @@ def cleanup(character_id: str, dry_run: bool) -> int:
         print("\n--dry-run: no files written.")
         return 0
 
-    # ---- apply ------------------------------------------------------------
-    backup = _backup(identity_path, stamp)
-    print(f"\nbacked up identity file -> {backup}")
-
+    with identity._edit() as current:
+        if current != original:
+            logger.error("Identity changed after the migration plan; retry on an offline checkout.")
+            return 2
+        backup = _backup(identity_path, stamp)
+        print(f"\nbacked up identity file -> {backup}")
+        if archived or archived_notes:
+            _write_archive(archive_path, character_id, original["revision"], archived, archived_notes)
+            current["goals"] = kept
+            current["relationship_notes"] = kept_notes
     if archived or archived_notes:
-        archive_payload = {
-            "archived_at": datetime.now().isoformat(),
-            "character_id": character_id,
-            "reason": "legacy identity-state goal wall + note churn cleanup",
-            "goals": archived,
-            "relationship_notes": archived_notes,
-        }
-        if os.path.exists(archive_path):
-            try:
-                with open(archive_path, "r") as f:
-                    prior = json.load(f)
-            except (OSError, json.JSONDecodeError):
-                prior = {}
-            merged = prior.get("goals", []) + archive_payload["goals"]
-            merged_notes = prior.get("relationship_notes", []) + archive_payload["relationship_notes"]
-            archive_payload["goals"] = merged
-            archive_payload["relationship_notes"] = merged_notes
-        with open(archive_path, "w") as f:
-            json.dump(archive_payload, f, indent=2)
-        print(f"archived -> {archive_path} "
-              f"({len(archive_payload['goals'])} goals, "
-              f"{len(archive_payload['relationship_notes'])} notes)")
-
-        identity.goals = kept
-        identity.relationship_notes = kept_notes
-        identity._save()
-        print(f"rewrote identity file: {len(kept)} goal row(s), "
-              f"{len(kept_notes)} note(s)")
+        print(f"rewrote identity file: {len(kept)} goal row(s), {len(kept_notes)} note(s)")
 
     if existing is None:
         gid = goal_store.create_goal(

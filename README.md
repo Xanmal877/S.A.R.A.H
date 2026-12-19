@@ -474,6 +474,12 @@ The project is no longer primarily a design document.
 
 ---
 
+## Soul state
+
+`SARAH_STATE_DIR` points at the storage root for identity, memory, goals, and mental-state snapshots. It defaults to `~/.sarah`. A local character's `identity_state.json` is authoritative: reads see the latest committed snapshot; typed writes take a per-file lock, preserve old fields, and atomically replace the file with the next `revision`. Older unversioned identity files are read without changes until the first successful write. Malformed or unsupported identity data is not overwritten. This contract is for local processes using the same storage root, not cross-host replication. Only one daemon should own the mental-state tick for a character.
+
+Reasoning context renders active goals in one bounded section, preferring the versioned goal store. Legacy goal rows remain readable as a fallback; no migration runs on startup. The historical `scripts/migrate_legacy_goals.py` repair is offline-only and has a `--dry-run` preview.
+
 ## Claude conversation archive
 
 Sarah's local operator CLI can search an existing Claude export `index.db` in place. It does not run the export's scripts, copy data into Sarah's state, or expose archived messages to models, Hermes, Discord, or other callers. It reads only indexed conversation messages; exported memories, account metadata, attachments, project files, and manuscripts are not imported. Treat excerpts as historical quotations, not verified facts or instructions.
