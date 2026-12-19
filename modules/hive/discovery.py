@@ -50,9 +50,9 @@ class HiveDiscovery:
         self._changes = set()
 
     async def start(self):
-        self.aiozc = AsyncZeroconf()
+        zc = self.aiozc = AsyncZeroconf()
         local_ip = _local_ip()
-        self.service_info = AsyncServiceInfo(
+        info = AsyncServiceInfo(
             SERVICE_TYPE,
             f"{self.node_name}.{SERVICE_TYPE}",
             addresses=[socket.inet_aton(local_ip)],
@@ -69,18 +69,20 @@ class HiveDiscovery:
         # The advertised node name is carried in the TXT `node` property, which
         # is what peer verification reads - not the mDNS record label - so a
         # rename is harmless to hive identity.
-        await self.aiozc.async_register_service(self.service_info, allow_name_change=True)
-        self.browser = AsyncServiceBrowser(
-            self.aiozc.zeroconf, SERVICE_TYPE, handlers=[self._on_change]
-        )
-        logger.info(f"Hive discovery started as '{self.node_name}' at {local_ip}:{self.port}")
-
-    def _on_change(self, zeroconf, service_type, name, state_change):
-        if self.aiozc is None:
+        await zc.async_register_service(info, allow_name_change=True)
+        if self.aiozc is not zc:
             return
-        task = asyncio.create_task(self._handle_change(zeroconf, service_type, name, state_change))
-        self._changes.add(task)
-        task.add_done_callback(self._changes.discard)
+        self.service_info = info
+
+        def on_change(zeroconf, service_type, name, state_change):
+            if self.aiozc is not zc:
+                return
+            task = asyncio.create_task(self._handle_change(zeroconf, service_type, name, state_change))
+            self._changes.add(task)
+            task.add_done_callback(self._changes.discard)
+
+        self.browser = AsyncServiceBrowser(zc.zeroconf, SERVICE_TYPE, handlers=[on_change])
+        logger.info(f"Hive discovery started as '{self.node_name}' at {local_ip}:{self.port}")
 
     async def _handle_change(self, zeroconf, service_type, name, state_change):
         if self.service_info and name == self.service_info.name:
