@@ -228,6 +228,7 @@ class BaseCharacter:
                 if scheduler is not None:
                     diag = scheduler.get_diagnostics()
                     heartbeat["perception_status"] = diag["perception_status"]
+                    heartbeat["perception_in_flight"] = diag.get("perception_task_in_flight", False)
                     heartbeat["reflection_status"] = diag["reflection_status"]
                     heartbeat["reflection_in_flight"] = diag["reflection_task_in_flight"]
                     age = diag["reflection_seconds_since_last"]

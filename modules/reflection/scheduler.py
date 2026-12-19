@@ -19,6 +19,8 @@ from typing import Awaitable, Callable, Optional
 
 logger = logging.getLogger("ReflectionScheduler")
 SHUTDOWN_GRACE_S = 5.0
+PERCEPTION_TICK_WAIT_S = 0.1
+PERCEPTION_OVERDUE_S = 180.0
 
 
 class ReflectionScheduler:
@@ -69,7 +71,7 @@ class ReflectionScheduler:
         self._perception_last_s = -float('inf')
         self._reflection_last_s = -float('inf')
         
-        # In-flight reflection task
+        self._perception_task: Optional[asyncio.Task] = None
         self._reflection_task: Optional[asyncio.Task] = None
         
         # Suggestion cache: set of recently seen text suggestions
@@ -94,9 +96,12 @@ class ReflectionScheduler:
     
     # ===== Interval gating
     
+    def _perceiving(self) -> bool:
+        return self._perception_task is not None and not self._perception_task.done()
+
     def should_perceive(self) -> bool:
         """Check if it's time to perceive (interval gate)."""
-        if self._shutdown or self.perception_interval_s == float('inf'):
+        if self._shutdown or self._perceiving() or self.perception_interval_s == float('inf'):
             return False
         now = self._now()
         return (now - self._perception_last_s) >= self.perception_interval_s
@@ -109,6 +114,8 @@ class ReflectionScheduler:
             self._reflection_skipped_in_flight += 1
             return False
         now = self._now()
+        if self._perceiving() and now - self._perception_last_s < PERCEPTION_OVERDUE_S:
+            return False
         return (now - self._reflection_last_s) >= self.reflection_interval_s
     
     # ===== Suggestion cache
@@ -135,23 +142,32 @@ class ReflectionScheduler:
     async def maybe_perceive(self) -> bool:
         """Invoke perception if interval gate permits. Returns True if called.
         Safe to call every tick; returns False if gated."""
+        if self._perception_task is not None:
+            # Give reasoning a turn with the completed frame before starting another.
+            if self._perception_task.done():
+                self._perception_task = None
+            return False
         if not self.should_perceive():
             return False
-        
         self._perception_last_s = self._now()
         self._perception_calls += 1
-        
+        task = self._perception_task = asyncio.create_task(self._run_perception())
+        await asyncio.wait([task], timeout=PERCEPTION_TICK_WAIT_S)
+        if task.done():
+            self._perception_task = None
+        return True
+
+    async def _run_perception(self) -> None:
         try:
             result = await self.perception_fn()
             if result is not None:
                 self._perception_status = 'ok' if result else 'failed'
         except asyncio.CancelledError:
-            raise
-        except Exception as e:
             self._perception_status = 'failed'
-            logger.exception(f"Perception error: {e}")
-        
-        return True
+            raise
+        except Exception:
+            self._perception_status = 'failed'
+            logger.exception('Perception error')
     
     # ===== Reflection
     
@@ -186,8 +202,11 @@ class ReflectionScheduler:
     def get_diagnostics(self) -> dict:
         """Return scheduler diagnostics."""
         now = self._now()
+        perceiving = self._perceiving()
+        overdue = perceiving and now - self._perception_last_s >= PERCEPTION_OVERDUE_S
         return {
-            "perception_status": self._perception_status,
+            "perception_task_in_flight": perceiving,
+            "perception_status": 'failed' if overdue else self._perception_status,
             "reflection_status": self._reflection_status,
             "perception_calls": self._perception_calls,
             "reflection_calls": self._reflection_calls,
@@ -204,6 +223,10 @@ class ReflectionScheduler:
     async def shutdown(self) -> None:
         """Give reasoning a grace period, then cancel it before the final save."""
         self._shutdown = True
+        perception = self._perception_task
+        if perception is not None and not perception.done():
+            perception.cancel()
+            await asyncio.gather(perception, return_exceptions=True)
         task = self._reflection_task
         if task is None or task.done():
             return
