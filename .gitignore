@@ -2,6 +2,7 @@
 /llama.cpp/
 /models/
 /.venv/
+/.venv-soul-mcp/
 bot.log
 bot-error.log
 

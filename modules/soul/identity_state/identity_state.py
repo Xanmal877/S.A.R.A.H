@@ -17,12 +17,14 @@ class IdentityState:
     def __init__(self, storage_path: str = None, character_id: str = "sarah"):
         self.storage_path = os.path.realpath(storage_path or os.path.join(state_dir(character_id), "identity_state.json"))
 
-    def to_dict(self) -> dict:
+    def to_dict(self, *, require_persisted: bool = False) -> dict:
         state = {"opinions": {}, "interests": [], "dislikes": [], "relationship_notes": [], "goals": []}
         try:
             with open(self.storage_path, encoding="utf-8") as stream:
                 saved = json.load(stream)
         except FileNotFoundError:
+            if require_persisted:
+                raise
             saved = {}
         if not isinstance(saved, dict):
             raise ValueError("Identity state must be a JSON object")

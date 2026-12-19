@@ -480,6 +480,22 @@ The project is no longer primarily a design document.
 
 Reasoning context renders active goals in one bounded section, preferring the versioned goal store. Legacy goal rows remain readable as a fallback; no migration runs on startup. The historical `scripts/migrate_legacy_goals.py` repair is offline-only and has a `--dry-run` preview.
 
+## Read-only Soul connection for Hermes
+
+The optional stdio server publishes only `soul_status` for Sarah: `character_id`, `status`, `schema_version`, and `revision`. `ready` means a persisted identity snapshot was readable, not that the daemon or model is healthy. `missing` means no persisted identity at the configured root; `unavailable` means it could not be read or validated. Neither means an empty Soul should be created. The server cannot choose another character, read private contents into a model, accept approval, or write state. It does not start the daemon or a network listener.
+
+On the machine hosting the existing Soul files, install the optional SDK in a separate environment. Supply an existing Soul root or the exact path where the daemon will write it (`~/.sarah` by default), not a copy. Use only an owner-selected Hermes profile; do not clone or modify another persona or gateway. See `hermes mcp add --help` for stdio configuration.
+
+```bash
+uv venv .venv-soul-mcp
+uv pip install --python .venv-soul-mcp/bin/python -r requirements-soul-mcp.txt
+hermes -p sarah-soul mcp add sarah_soul -- \
+  "$PWD/.venv-soul-mcp/bin/python" -B "$PWD/sarah_soul_mcp.py" --state-root "$HOME/.sarah"
+hermes -p sarah-soul mcp test sarah_soul
+```
+
+The example assumes an explicitly created `sarah-soul` profile. The new tool is discovered on a fresh Hermes session. Wire tests run with the MCP SDK installed (`python -m unittest discover -s tests -p test_soul_mcp.py`). They create scratch state only.
+
 ## Claude conversation archive
 
 Sarah's local operator CLI can search an existing Claude export `index.db` in place. It does not run the export's scripts, copy data into Sarah's state, or expose archived messages to models, Hermes, Discord, or other callers. It reads only indexed conversation messages; exported memories, account metadata, attachments, project files, and manuscripts are not imported. Treat excerpts as historical quotations, not verified facts or instructions.
