@@ -2,13 +2,11 @@ from contextlib import contextmanager
 import contextvars
 from copy import deepcopy
 from datetime import datetime
-import fcntl
 import json
 import os
-from pathlib import Path
 from typing import Optional
 
-from modules.memory.json_file_store import state_dir, write_json_atomic
+from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
 
 
 class IdentityState:
@@ -40,11 +38,7 @@ class IdentityState:
 
     @contextmanager
     def _edit(self):
-        # Lock the stable sidecar rather than the inode replaced by atomic save.
-        path = Path(self.storage_path)
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with open(path.with_name(path.name + ".lock"), "ab", opener=_private_open) as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with locked_json(self.storage_path) as path:
             committed = self.to_dict()
             working = deepcopy(committed)
             yield working
@@ -122,10 +116,6 @@ class IdentityState:
         if notes:
             parts.append("Relationship notes: " + "; ".join(row["note"] for row in notes))
         return "\n".join(parts) if parts else "(no stored opinions/interests/relationship notes yet)"
-
-
-def _private_open(path, flags):
-    return os.open(path, flags, 0o600)
 
 
 def _now():

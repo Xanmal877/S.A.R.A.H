@@ -43,10 +43,8 @@ from modules.memory.person_profile_tools import (
     upsert_person_profile,
 )
 from modules.soul.action_proposals.action_proposal_tools import (
-    approve_action,
     list_pending_actions,
     propose_action,
-    reject_action,
 )
 from modules.memory.semantic_tools import (
     add_semantic_fact,
@@ -197,13 +195,11 @@ def register_all_tools():
     # autonomous runtime is observe/suggest only; non-observe operations that the
     # policy categorizes as approval-required must carry an operator-approved,
     # current-character, exact-match, single-use proposal before the orchestrator
-    # will execute them. These tools let that proposal surface and be approved.
+    # will execute them. Only the operator CLI can approve or reject it.
     # Caller identity is application-bound: with active_person_id set, a proposal
     # is scoped to that caller and can never be bound to a different person.
-    registry.register("propose_action", propose_action, "Proposes a non-observe action for operator approval; returns a stable proposal id. The action runs only after approval with exact matching tool+args. Args: tool (str), args (str, optional JSON), rationale (str, optional), evidence (str, optional), goal_id (str, optional), person_id (str, optional; scoped to the bound caller), risk_category (str, optional), ttl_seconds (int, optional).")
+    registry.register("propose_action", propose_action, "Proposes a non-observe action for operator approval; returns a stable proposal id. The action runs only after approval with exact matching tool+args. Args: tool (str), args (str, optional JSON), rationale (str, optional), evidence (str, optional), goal_id (str, optional), person_id (str, optional; scoped to the bound caller), ttl_seconds (int, optional).")
     registry.register("list_pending_actions", list_pending_actions, "Lists this character's action proposals awaiting operator approval (read-only, bounded, no raw args shown). Args: limit (int, optional).")
-    registry.register("approve_action", approve_action, "Operator approves a proposed action so it may execute once with exact matching args. Args: proposal_id (str), decision (str, optional).")
-    registry.register("reject_action", reject_action, "Operator rejects a proposed action (terminal; cannot execute). Args: proposal_id (str), decision (str, optional).")
 
     # Browser tools (Playwright/Firefox, dedicated profile - see modules/browser/)
     registry.register("browser_navigate", browser.navigate, "Navigates Sarah's own browser to a URL. Args: url (str).")

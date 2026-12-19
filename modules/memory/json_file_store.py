@@ -1,7 +1,23 @@
+from contextlib import contextmanager
+import fcntl
 import json
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+
+
+@contextmanager
+def locked_json(path):
+    """Lock a stable sidecar across the whole read-modify-replace operation."""
+    path = Path(path)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with open(path.with_name(path.name + ".lock"), "ab", opener=_private_open) as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield path
+
+
+def _private_open(path, flags):
+    return os.open(path, flags, 0o600)
 
 
 def write_json_atomic(path, data):

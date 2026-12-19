@@ -218,7 +218,7 @@ class ToolOrchestrator:
                     f"identity/memory/profile/fact/goal writes) require an "
                     f"operator-approved action proposal. To run one you MUST "
                     f"first call propose_action to obtain a proposal id, wait for "
-                    f"operator approval (approve_action), then call the tool "
+                    f"operator approval via sarah_ctl.py, then call the tool "
                     f"again INCLUDING the 'proposal_id' argument with the exact "
                     f"same args you proposed. Without an approved matching "
                     f"proposal the action is refused.\n\n"

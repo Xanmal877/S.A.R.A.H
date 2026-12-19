@@ -42,8 +42,7 @@ Proposal layout (a sibling of goals.json / identity_state.json):
     }
   }
 
-Unknown versions fail closed (loaded as empty) rather than guessing at a shape
-the code doesn't understand - same rule as goals / person_profiles.
+Unknown versions fail closed without overwriting the file.
 
 The store is character-scoped: a proposal a character writes is isolated from
 every other character's proposals, and the orchestrator's approval-gate only
@@ -69,11 +68,11 @@ import json
 import logging
 import os
 import re
-import threading
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 
-from modules.memory.json_file_store import state_dir
+from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
 from modules.soul.identity_state.identity_state import active_character_id
 from modules.soul.identity_state.identity_state import active_person_id
 
@@ -228,9 +227,7 @@ class ActionProposalStore:
       { "version": 1,
         "proposals": { "<proposal_id>": { ...proposal... } } }
 
-    Single-use enforcement: validate_and_consume runs under a module-level lock
-    so two concurrent in-process consumers can never both authorize the same
-    proposal. A proposal is transitioned to executed/failed exactly once.
+    All clients refresh under the same lock before checking or changing a grant.
     """
 
     def __init__(self, character_id: str = "sarah", storage_path: str = None):
@@ -238,50 +235,40 @@ class ActionProposalStore:
         self.storage_path = storage_path or os.path.join(
             state_dir(character_id), "action_proposals.json"
         )
-        self.storage_path = os.path.expanduser(self.storage_path)
-        self._lock = threading.Lock()
-        self._proposals: dict = {}
-        self._version = PROPOSALS_VERSION
-        self._load()
+        self.storage_path = os.path.abspath(os.path.expanduser(self.storage_path))
+        self._proposals = {}
 
-    # ── persistence ───────────────────────────────────────────────────
-    def _load(self):
-        if not os.path.exists(self.storage_path):
-            return
-        try:
-            with open(self.storage_path, "r") as f:
-                saved = json.load(f)
-        except (OSError, json.JSONDecodeError) as e:
-            logger.warning("Could not load action proposals from %s: %s", self.storage_path, e)
-            return
-        version = saved.get("version")
-        if version != PROPOSALS_VERSION:
-            logger.warning(
-                "Action proposals at %s have unsupported version %r (expected %d); "
-                "loading as empty. A migration would be needed - not guessed.",
-                self.storage_path, version, PROPOSALS_VERSION,
-            )
-            return
-        self._proposals = saved.get("proposals", {}) or {}
-        self._version = version
+    @contextmanager
+    def _transaction(self):
+        with locked_json(self.storage_path):
+            try:
+                with open(self.storage_path, encoding="utf-8") as stream:
+                    saved = json.load(stream)
+            except FileNotFoundError:
+                saved = {"version": PROPOSALS_VERSION, "proposals": {}}
+            if (not isinstance(saved, dict) or type(saved.get("version")) is not int
+                    or saved["version"] != PROPOSALS_VERSION or not isinstance(saved.get("proposals"), dict)):
+                raise ValueError("Unsupported action proposal store; refusing to overwrite")
+            self._proposals = saved["proposals"]
+            expired = False
+            for entry in self._proposals.values():
+                if self._expire_if_needed_locked(entry):
+                    expired = True
+            if expired:
+                self._save()
+            yield
 
     def _save(self):
-        os.makedirs(os.path.dirname(self.storage_path), exist_ok=True)
-        try:
-            with open(self.storage_path, "w") as f:
-                json.dump(self.to_dict(), f, indent=2)
-        except OSError as e:
-            logger.warning("Could not save action proposals to %s: %s", self.storage_path, e)
+        write_json_atomic(self.storage_path, {"version": PROPOSALS_VERSION, "proposals": self._proposals})
 
     # ── lifecycle ────────────────────────────────────────────────────
     def propose(self, tool: str, args, *, rationale: str = "", evidence: str = "",
                 risk_category: str = None, goal_id: str = None, person_id: str = None,
                 ttl_seconds: int = DEFAULT_TTL_SECONDS) -> "Optional[str]":
         """Create a new proposal in 'proposed' status and return its stable id
-        (or None on invalid input / storage failure). `args` is sanitized to
-        pure JSON. `risk_category` is derived from the tool unless the caller
-        already knows it (the propose tool always supplies the classified value
-        for integrity). `person_id` optionally binds the proposal to a specific
+        (or None on invalid input). Storage failures propagate. `args` is sanitized to
+        pure JSON. Only the classification table determines risk. `person_id`
+        optionally binds the proposal to a specific
         caller; when the trusted application boundary has bound
         active_person_id, the proposal is forced to that caller and a model-supplied
         different person_id is refused."""
@@ -301,8 +288,6 @@ class ActionProposalStore:
             )
             return None
         risk = get_risk_category(tool)
-        if risk_category in RISK_CATEGORIES:
-            risk = risk_category
         try:
             ttl = max(60, int(ttl_seconds))
         except (TypeError, ValueError):
@@ -339,18 +324,16 @@ class ActionProposalStore:
                 "actor": "model",
             }],
         }
-        with self._lock:
+        with self._transaction():
+            if pid in self._proposals:
+                raise ValueError("Proposal ID already exists")
             self._proposals[pid] = entry
             self._save()
         return pid
 
     def get(self, proposal_id: str) -> "Optional[dict]":
-        with self._lock:
+        with self._transaction():
             entry = self._proposals.get(proposal_id)
-            if entry is not None:
-                self._expire_if_needed_locked(entry)
-                self._save()
-            # Shallow copy; the args dict is immutable for matching purposes.
             return dict(entry) if entry is not None else None
 
     def _person_access_error_locked(self, entry) -> "Optional[str]":
@@ -370,7 +353,7 @@ class ActionProposalStore:
         """Approve a 'proposed' proposal so its matching operation may run.
         Appends an approval decision to the audit. Returns the updated proposal
         or None if not found / in a terminal or non-proposed state."""
-        with self._lock:
+        with self._transaction():
             entry = self._proposals.get(proposal_id)
             if entry is None:
                 return None
@@ -378,7 +361,6 @@ class ActionProposalStore:
             if access is not None:
                 logger.warning("Person access refused on approve: %s", access)
                 return None
-            self._expire_if_needed_locked(entry)
             if entry["status"] != "proposed":
                 return None
             old = entry["status"]
@@ -401,7 +383,7 @@ class ActionProposalStore:
     def reject(self, proposal_id: str, actor: str = "operator", decision: str = "") -> "Optional[dict]":
         """Reject a 'proposed'/'approved' proposal (terminal state; cannot be
         executed). Appends an audit entry."""
-        with self._lock:
+        with self._transaction():
             entry = self._proposals.get(proposal_id)
             if entry is None:
                 return None
@@ -409,7 +391,7 @@ class ActionProposalStore:
             if access is not None:
                 logger.warning("Person access refused on reject: %s", access)
                 return None
-            if entry["status"] in ("executed", "failed", "rejected"):
+            if entry["status"] not in PENDING_STATUSES:
                 return None
             old = entry["status"]
             now = _now_iso()
@@ -443,7 +425,7 @@ class ActionProposalStore:
         """List proposals still awaiting an operator decision (proposed or
         approved), oldest first. Read-only, bounded, and scoped to the bound
         caller when active_person_id is set."""
-        with self._lock:
+        with self._transaction():
             pending = []
             for entry in self._proposals.values():
                 if entry["status"] not in ("proposed", "approved"):
@@ -457,7 +439,7 @@ class ActionProposalStore:
     def list(self, status: str = None, limit: int = PROPOSAL_LIST_LIMIT) -> list:
         """List proposals optionally filtered by exact status, newest first.
         Scoped to the bound caller when active_person_id is set."""
-        with self._lock:
+        with self._transaction():
             result = []
             for entry in self._proposals.values():
                 if status and entry.get("status") != status:
@@ -480,7 +462,7 @@ class ActionProposalStore:
         refusal message so the orchestrator can report exactly why an action
         was refused.
         """
-        with self._lock:
+        with self._transaction():
             entry = self._proposals.get(proposal_id)
             if entry is None:
                 # Store is character-scoped, so a proposal from another
@@ -497,7 +479,6 @@ class ActionProposalStore:
                     "different caller. The current caller cannot consume another "
                     "person's action proposal."
                 )}
-            self._expire_if_needed_locked(entry)
             if entry["status"] == "expired":
                 return {"error":
                         f"Approval required: proposal '{proposal_id}' has expired "
@@ -514,7 +495,8 @@ class ActionProposalStore:
                     f"'{entry['tool']}', not '{tool}'. The approved proposal is "
                     "exact to the requested tool."
                 )}
-            if entry.get("args") != _sanitize_args(args):
+            expected = json.dumps(entry["args"], sort_keys=True, allow_nan=False)
+            if expected != json.dumps(_sanitize_args(args), sort_keys=True, allow_nan=False):
                 return {"error": (
                     f"Approval required: proposal '{proposal_id}' approves a "
                     "specific set of arguments that does not match this request. "
@@ -540,7 +522,7 @@ class ActionProposalStore:
         tool errored), the proposal transitions to 'failed'; on success it stays
         'executed' with the outcome string attached. Links outcome to the
         proposal's goal and an episodic event without embedding raw args."""
-        with self._lock:
+        with self._transaction():
             entry = self._proposals.get(proposal_id)
             if entry is None:
                 return None
@@ -566,7 +548,7 @@ class ActionProposalStore:
         if entry["status"] not in ("proposed", "approved"):
             return
         expires = _coerce_iso(entry.get("expires_at"))
-        if expires is not None and datetime.now() > expires:
+        if expires is None or datetime.now(expires.tzinfo) >= expires:
             old = entry["status"]
             entry["status"] = "expired"
             entry["history"].append({
@@ -577,6 +559,7 @@ class ActionProposalStore:
                 "new": "expired",
                 "note": "proposal expired before approval/execution",
             })
+            return True
 
     def _link_outcome(self, proposal: dict):
         """Best-effort linkage of a finished proposal outcome to its goal and
@@ -609,12 +592,14 @@ class ActionProposalStore:
 
     # ── serialization ────────────────────────────────────────────────
     def to_dict(self) -> dict:
-        return {"version": self._version, "proposals": self._proposals}
+        with self._transaction():
+            return {"version": PROPOSALS_VERSION, "proposals": self._proposals}
 
     def count(self, status: str = None) -> int:
-        if status:
-            return sum(1 for p in self._proposals.values() if p.get("status") == status)
-        return len(self._proposals)
+        with self._transaction():
+            if status:
+                return sum(1 for p in self._proposals.values() if p.get("status") == status)
+            return len(self._proposals)
 
 
 # ── per-character registry + contextvar resolution (same as identity/goals) ──

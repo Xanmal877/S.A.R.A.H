@@ -1,19 +1,8 @@
 """
 Tool-level wrappers for persistent action proposals.
 
-These are the *trusted-local* registry tools (registered in init_tools.py and
-therefore available to the desktop daemon / CLI / voice). They deliberately are
-NOT added to Discord's allowlist (discord/main.py DISCORD_ALLOWED_TOOLS): an
-externally-reachable, untrusted-input surface must never be able to propose or
-approve system-mutating actions on this machine - same reasoning as goal /
-episodic / person-profile authorization boundaries.
-
-Provided tools (all operate on the active character's store):
-  * propose_action  - create a proposal (e.g. from a suggestion) for operator
-                      approval. Returns a stable proposal id.
-  * list_pending_actions - read-only list of proposals awaiting a decision.
-  * approve_action  - operator grants approval on a proposed action.
-  * reject_action   - operator refuses a proposed action.
+Only propose_action and list_pending_actions are registered for local models.
+Approval and rejection are operator operations, never model tools.
 
 Approval is a deliberate, audited operator decision with an audit history; an
 approved proposal is single-use (consumed on execution) and character-scoped, so
@@ -53,8 +42,7 @@ def propose_action(tool: str, args: str = "{}", rationale: str = "",
     Args: tool (str, exact tool name), args (str, optional JSON of the exact
     arguments to run), rationale (str, optional why), evidence (str, optional
     what was inspected), goal_id (str, optional goal this serves), person_id
-    (str, optional; overridden/scoped to the bound caller), risk_category
-    (str, optional; defaults to the classified category for the tool), ttl_seconds
+    (str, optional; overridden/scoped to the bound caller), ttl_seconds
     (int, optional proposal lifetime before expiration)."""
     store = _active_store()
     pid = store.propose(
