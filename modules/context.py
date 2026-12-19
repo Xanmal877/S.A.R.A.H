@@ -10,11 +10,24 @@ It deliberately replaces the legacy RPG health/mana/stamina readout with the
 character's real digital state (needs/drives/mood).
 """
 
+from contextlib import contextmanager
+
 from modules.soul.identity_state.identity_state import (
     active_character_id,
     active_person_id,
     get_identity_state,
 )
+
+
+@contextmanager
+def character_scope(character_id, person_id):
+    character = active_character_id.set(character_id)
+    person = active_person_id.set(person_id)
+    try:
+        yield
+    finally:
+        active_person_id.reset(person)
+        active_character_id.reset(character)
 
 
 def _active_goals_context(person_id=None, character_id=None) -> str:
@@ -169,10 +182,11 @@ def assemble_autonomous_context(agent, screen_text: str = None, hive_summary: st
     bounded (at most a handful of newest entries, no raw ids/args) and, being a
     flat forward snapshot never written back, cannot recursively re-ingest its
     own output. The section is omitted entirely when the journal is empty."""
-    active_character_id.set(getattr(agent, "character_id", "sarah"))
-    base = assemble_character_context(
-        agent, screen_text=screen_text, hive_summary=hive_summary, body_state=body_state
-    )
+    cid = getattr(agent, "character_id", "sarah")
+    with character_scope(cid, None):
+        base = assemble_character_context(
+            agent, screen_text=screen_text, hive_summary=hive_summary, body_state=body_state
+        )
 
     # Bounded recent-experience recall: the newest journal entries (prior
     # autonomous reflection / action outcomes) for this character. Bounded to a
@@ -180,7 +194,7 @@ def assemble_autonomous_context(agent, screen_text: str = None, hive_summary: st
     # omitted when there is nothing stored.
     try:
         from modules.soul.reflection_log.reflection_log import recent_experiences_summary
-        experiences = recent_experiences_summary()
+        experiences = recent_experiences_summary(cid)
         if experiences:
             base += (
                 "\n[RECENT EXPERIENCES] (bounded, system-written reflection "

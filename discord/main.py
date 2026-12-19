@@ -116,11 +116,7 @@ from modules.memory.identity_tools import (
     get_opinion,
 )
 from modules.memory.memory_tools import retrieve_memory, store_memory
-from modules.context import assemble_character_context
-from modules.soul.identity_state.identity_state import (
-    active_character_id,
-    active_person_id,
-)
+from modules.context import assemble_character_context, character_scope
 from modules.soul.person_profiles import get_person_profile_store
 from modules.tools.tool_orchestrator import ToolOrchestrator
 from modules.tools.tool_registry import registry
@@ -281,28 +277,17 @@ async def GenerateResponse(message, personality_id: str, model_name: str):
             character_name=personality_id.capitalize(),
             allowed_tools=DISCORD_ALLOWED_TOOLS,
         )
-        # Assemble the character's context (identity + mental/drive state +
-        # current goal + available perception) through the same reusable path
-        # the autonomous loop and CLI use, resolved for this personality_id.
-        active_character_id.set(personality_id)
-        # Bind the trusted caller identity so context assembly includes only
-        # this caller's person profile (if any). The id comes from the
-        # author.id, never from the LLM or message text.
         author = getattr(message, "author", None)
         author_id = getattr(author, "id", None)
-        if author_id is not None:
-            active_person_id.set(f"discord:{author_id}")
-            display_name = getattr(author, "display_name", None)
-            # Presentation-only: the display name is non-authoritative metadata.
-            # Real identity remains the stable discord:{author.id} key above.
-            get_person_profile_store(active_character_id.get()).upsert_profile(
-                f"discord:{author_id}",
-                display_name=display_name or "",
-                source="discord-author",
-                confidence=0.8,
-            )
-        system_context = assemble_character_context(agent=None)
-        return await orchestrator.process_request(message.content, system_context=system_context)
+        person_id = f"discord:{author_id}" if author_id is not None else None
+        with character_scope(personality_id, person_id):
+            if person_id:
+                get_person_profile_store(personality_id).upsert_profile(
+                    person_id, display_name=getattr(author, "display_name", None) or "",
+                    source="discord-author", confidence=0.8,
+                )
+            system_context = assemble_character_context(agent=None)
+            return await orchestrator.process_request(message.content, system_context=system_context)
     except Exception:
         logger.exception("Error in GenerateResponse")
         return None

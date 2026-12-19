@@ -5,7 +5,9 @@ import os
 
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
-from modules.soul.identity_state.identity_state import active_character_id
+from modules.context import character_scope
+from modules.memory.json_file_store import state_dir
+from modules.soul.identity_state.identity_state import active_person_id
 from modules.tools.executor import executor
 from modules.tools.tool_registry import registry, validate_arguments
 
@@ -69,6 +71,7 @@ class ToolOrchestrator:
         # doesn't run the soul/state-machine loop) still identify who's
         # talking, instead of always defaulting to Sarah.
         self.character_id = character_id or getattr(agent, "character_id", "sarah")
+        state_dir(self.character_id)
         self.character_name = character_name or getattr(agent, "characterName", self.character_id.capitalize())
         self.max_iterations = 5
         # None = full registry (the desktop daemon, trusted local operator).
@@ -144,22 +147,14 @@ class ToolOrchestrator:
         return '\n'.join(lines)
 
     async def process_request(self, user_request, system_context=""):
-        token = active_character_id.set(self.character_id)
-        try:
+        person_id = None if self.observe_only else active_person_id.get()
+        with character_scope(self.character_id, person_id):
             messages = self._request_messages(user_request, system_context)
             return await self._run_decisions(messages)
-        finally:
-            active_character_id.reset(token)
 
     def _request_messages(self, user_request, system_context):
         tool_defs = self._get_tool_definitions()
 
-        # Load this character's identity manifest (path resolved relative to
-        # this file, not hardcoded, so it survives the project directory
-        # moving/renaming). Falls back to a bare-bones generic prompt if this
-        # character has no manifest yet (e.g. Tama - nothing has been written
-        # for her voice/style, unlike agents/sarah_identity.md) rather than
-        # silently reusing Sarah's.
         agents_dir = os.path.join(
             os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
             "agents",
@@ -171,7 +166,7 @@ class ToolOrchestrator:
         except OSError as e:
             logger.warning(f"No identity manifest at {identity_path} ({e}); using a generic fallback prompt.")
             identity = (
-                f"You are {self.character_name}, an autonomous agent with your own persistent "
+                f"You are {self.character_id.capitalize()}. You have your own persistent "
                 f"identity, memory, and goals - not a generic assistant."
             )
 
@@ -180,7 +175,7 @@ class ToolOrchestrator:
                 "role": "system",
                 "content": (
                     f"{identity}\n\n"
-                    f"You are {self.character_name}. You are an agent, not an advisor. "
+                    f"You are an agent, not an advisor. "
                     f"You have direct access to the system via these tools:\n"
                     f"{tool_defs}\n\n"
                     f"OPERATIONAL RULES:\n"
