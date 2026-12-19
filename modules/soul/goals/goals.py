@@ -34,7 +34,7 @@ Goal layout (this is a sibling to identity_state / person_profiles):
     }
   }
 
-Unknown versions fail closed (loaded as empty) rather than guessing at a shape
+Unknown versions fail closed (raise ValueError) rather than guessing at a shape
 the code doesn't understand - same rule as person_profiles.
 
 Model-visible rendering never leaks raw person/linked ids (see render_goals),
@@ -54,7 +54,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from modules.memory.json_file_store import state_dir
+from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
 from modules.soul.identity_state.identity_state import active_character_id
 
 logger = logging.getLogger("GoalStore")
@@ -114,41 +114,25 @@ class GoalStore:
             state_dir(character_id), "goals.json"
         )
         self.storage_path = os.path.expanduser(self.storage_path)
-        self._goals: dict = {}
-        self._version = GOALS_VERSION
-        self._load()
 
-    # ── persistence ───────────────────────────────────────────────────
     def _load(self):
-        if not os.path.exists(self.storage_path):
-            return
         try:
-            with open(self.storage_path, "r") as f:
-                saved = json.load(f)
-        except (OSError, json.JSONDecodeError) as e:
-            logger.warning("Could not load goals from %s: %s", self.storage_path, e)
-            return
-        version = saved.get("version")
-        if version != GOALS_VERSION:
-            # Unknown/newer schema: fail closed rather than guess. A later
-            # version's shape we haven't written yet might not round-trip
-            # through this old store.
-            logger.warning(
-                "Goals at %s have unsupported version %r (expected %d); "
-                "loading as empty. A migration would be needed - not guessed.",
-                self.storage_path, version, GOALS_VERSION,
-            )
-            return
-        self._goals = saved.get("goals", {}) or {}
-        self._version = version
+            with open(self.storage_path, encoding="utf-8") as stream:
+                saved = json.load(stream)
+        except FileNotFoundError:
+            return {}
+        if (not isinstance(saved, dict) or type(saved.get("version")) is not int
+                or saved["version"] != GOALS_VERSION or not isinstance(saved.get("goals"), dict)):
+            raise ValueError("Unsupported or malformed goal store")
+        goals = saved["goals"]
+        for gid, goal in goals.items():
+            if (not isinstance(goal, dict) or goal.get("goal_id") != gid
+                    or goal.get("status") not in GOAL_STATUSES):
+                raise ValueError("Invalid goal record")
+        return goals
 
-    def _save(self):
-        os.makedirs(os.path.dirname(self.storage_path), exist_ok=True)
-        try:
-            with open(self.storage_path, "w") as f:
-                json.dump(self.to_dict(), f, indent=2)
-        except OSError as e:
-            logger.warning("Could not save goals to %s: %s", self.storage_path, e)
+    def _save(self, goals):
+        write_json_atomic(self.storage_path, {"version": GOALS_VERSION, "goals": goals})
 
     # ── lifecycle ────────────────────────────────────────────────────
     def create_goal(self, title: str, *, rationale: str = "", source: str = "internal",
@@ -156,9 +140,7 @@ class GoalStore:
                     person_id: str = None, blocker: str = None,
                     linked_episode_ids=None, linked_fact_ids=None,
                     status: str = "proposed") -> Optional[str]:
-        """Create a new goal and return its stable goal_id (or None on invalid
-        input/storage failure). Status defaults to 'proposed'. Blocks are
-        recorded via the first blocker entry when supplied."""
+        """Reuse an exact live request. Never merge different owners or evidence."""
         title = (title or "").strip()
         if not title:
             logger.warning("Goal title must be non-empty; refusing to create.")
@@ -193,108 +175,118 @@ class GoalStore:
                 "source": source or "internal",
             }],
         }
-        self._goals[gid] = entry
-        self._save()
-        return gid
+        with locked_json(self.storage_path):
+            goals = self._load()
+            if status in NON_TERMINAL_STATUSES:
+                fields = entry.keys() - {"goal_id", "created_at", "updated_at", "history", "status"}
+                for existing in goals.values():
+                    if existing["status"] not in NON_TERMINAL_STATUSES:
+                        continue
+                    if all(existing.get(key) == entry[key] for key in fields):
+                        return existing["goal_id"]
+            goals[gid] = entry
+            self._save(goals)
+            return gid
 
     def get_goal(self, goal_id: str) -> Optional[dict]:
-        goal = self._goals.get(goal_id)
-        return dict(goal) if goal is not None else None
+        return self._load().get(goal_id)
 
     def update_goal(self, goal_id: str, *, title: str = None, rationale: str = None,
                     source: str = None, priority: int = None, next_action: str = None,
                     person_id: str = None, linked_episode_ids=None,
-                    linked_fact_ids=None, audit_actor: str = None) -> Optional[dict]:
+                    linked_fact_ids=None, audit_actor: str = None, append_episode_id: int = None,
+                    episode_person_id: str = None) -> Optional[dict]:
         """In-place content update of a live goal. Every changed field is
         appended to the goal's audit history (old -> new) rather than silently
         overwriting. Returns the updated goal (or None if the goal is missing/
         terminal/invalid)."""
-        g = self._goals.get(goal_id)
-        if g is None or g["status"] in ("completed", "abandoned"):
-            return None
-        now = _now_iso()
-        changes = []
-        if title is not None and title.strip() and title.strip() != g["title"]:
-            changes.append(("title", g["title"], title.strip()))
-            g["title"] = title.strip()
-        if rationale is not None and rationale != g["rationale"]:
-            changes.append(("rationale", g["rationale"], rationale))
-            g["rationale"] = rationale
-        if source is not None and source != g["source"]:
-            changes.append(("source", g["source"], source))
-            g["source"] = source
-        if priority is not None:
-            newp = _clamp_priority(priority)
-            if newp != g["priority"]:
-                changes.append(("priority", g["priority"], newp))
-                g["priority"] = newp
-        if next_action is not None and next_action != g["next_action"]:
-            changes.append(("next_action", g["next_action"], next_action))
-            g["next_action"] = next_action
-        if person_id is not None and person_id != g.get("person_id"):
-            changes.append(("person_id", g.get("person_id"), person_id or None))
-            g["person_id"] = person_id or None
-        if linked_episode_ids is not None:
-            newids = [int(i) for i in linked_episode_ids if i is not None]
-            if newids != g.get("linked_episode_ids", []):
-                changes.append(("linked_episode_ids", g.get("linked_episode_ids", []), newids))
-                g["linked_episode_ids"] = newids
-        if linked_fact_ids is not None:
-            newids = [int(i) for i in linked_fact_ids if i is not None]
-            if newids != g.get("linked_fact_ids", []):
-                changes.append(("linked_fact_ids", g.get("linked_fact_ids", []), newids))
-                g["linked_fact_ids"] = newids
-        if not changes:
+        with locked_json(self.storage_path):
+            goals = self._load()
+            g = goals.get(goal_id)
+            if g is None or g["status"] in ("completed", "abandoned"):
+                return None
+            now = _now_iso()
+            changes = []
+            if title is not None and title.strip() and title.strip() != g["title"]:
+                changes.append(("title", g["title"], title.strip()))
+                g["title"] = title.strip()
+            if rationale is not None and rationale != g["rationale"]:
+                changes.append(("rationale", g["rationale"], rationale))
+                g["rationale"] = rationale
+            if source is not None and source != g["source"]:
+                changes.append(("source", g["source"], source))
+                g["source"] = source
+            if priority is not None:
+                newp = _clamp_priority(priority)
+                if newp != g["priority"]:
+                    changes.append(("priority", g["priority"], newp))
+                    g["priority"] = newp
+            if next_action is not None and next_action != g["next_action"]:
+                changes.append(("next_action", g["next_action"], next_action))
+                g["next_action"] = next_action
+            if person_id is not None and person_id != g.get("person_id"):
+                changes.append(("person_id", g.get("person_id"), person_id or None))
+                g["person_id"] = person_id or None
+            if append_episode_id is not None:
+                if g.get("person_id") not in (None, episode_person_id) or linked_episode_ids is not None:
+                    return None
+                linked_episode_ids = [*g.get("linked_episode_ids", []), append_episode_id]
+            if linked_episode_ids is not None:
+                newids = [int(i) for i in linked_episode_ids if i is not None]
+                if newids != g.get("linked_episode_ids", []):
+                    changes.append(("linked_episode_ids", g.get("linked_episode_ids", []), newids))
+                    g["linked_episode_ids"] = newids
+            if linked_fact_ids is not None:
+                newids = [int(i) for i in linked_fact_ids if i is not None]
+                if newids != g.get("linked_fact_ids", []):
+                    changes.append(("linked_fact_ids", g.get("linked_fact_ids", []), newids))
+                    g["linked_fact_ids"] = newids
+            if not changes:
+                return dict(g)
+            g["updated_at"] = now
+            g["history"].append({
+                "at": now,
+                "action": "content",
+                "changes": [{"field": key, "old": old, "new": new} for key, old, new in changes],
+                "source": audit_actor or g["source"],
+            })
+            self._save(goals)
             return dict(g)
-        g["updated_at"] = now
-        seen = set()
-        unique_changes = []
-        for field, old, new in changes:
-            if field in seen:
-                continue
-            seen.add(field)
-            unique_changes.append({"field": field, "old": old, "new": new})
-        g["history"].append({
-            "at": now,
-            "action": "content",
-            "changes": unique_changes,
-            "source": audit_actor or g["source"],
-        })
-        self._save()
-        return dict(g)
 
     # ── status transitions (each appends an audit entry) ─────────────
     def _transition(self, goal_id: str, new_status: str, *, note: str = "",
                     outcome: str = "", audit_actor: str = None,
                     allowed_from: tuple) -> Optional[dict]:
-        g = self._goals.get(goal_id)
-        if g is None:
-            return None
-        if g["status"] in ("completed", "abandoned"):
-            return None
-        if g["status"] not in allowed_from:
-            return None
-        old = g["status"]
-        now = _now_iso()
-        g["status"] = new_status
-        g["updated_at"] = now
-        if note:
-            g["blockers"] = (g["blockers"] or []) + [note]
-        if new_status == "completed" and outcome:
-            g["completion_outcome"] = outcome
-        elif new_status == "completed" and not outcome:
-            g["completion_outcome"] = g["completion_outcome"] or note or "completed"
-        g["history"].append({
-            "at": now,
-            "action": "status",
-            "field": "status",
-            "old": old,
-            "new": new_status,
-            "note": note or None,
-            "source": audit_actor or g["source"],
-        })
-        self._save()
-        return dict(g)
+        with locked_json(self.storage_path):
+            goals = self._load()
+            g = goals.get(goal_id)
+            if g is None:
+                return None
+            if g["status"] in ("completed", "abandoned"):
+                return None
+            if g["status"] not in allowed_from:
+                return None
+            old = g["status"]
+            now = _now_iso()
+            g["status"] = new_status
+            g["updated_at"] = now
+            if note:
+                g["blockers"] = (g["blockers"] or []) + [note]
+            if new_status == "completed" and outcome:
+                g["completion_outcome"] = outcome
+            elif new_status == "completed" and not outcome:
+                g["completion_outcome"] = g["completion_outcome"] or note or "completed"
+            g["history"].append({
+                "at": now,
+                "action": "status",
+                "field": "status",
+                "old": old,
+                "new": new_status,
+                "note": note or None,
+                "source": audit_actor or g["source"],
+            })
+            self._save(goals)
+            return dict(g)
 
     def activate_goal(self, goal_id: str, audit_actor: str = None) -> Optional[dict]:
         """Move a proposed/blocked/awaiting_approval goal to active."""
@@ -332,7 +324,7 @@ class GoalStore:
     def _ordered(self):
         # Ordered by priority desc, then oldest-first for ties (creation order).
         return sorted(
-            self._goals.values(),
+            self._load().values(),
             key=lambda g: (-g.get("priority", PRIORITY_DEFAULT), g.get("created_at", "")),
         )
 
@@ -372,13 +364,14 @@ class GoalStore:
         return result
 
     def count(self, status: str = None) -> int:
+        goals = self._load()
         if status:
-            return sum(1 for g in self._goals.values() if g.get("status") == status)
-        return len(self._goals)
+            return sum(1 for g in goals.values() if g.get("status") == status)
+        return len(goals)
 
     # ── serialization ────────────────────────────────────────────────
     def to_dict(self) -> dict:
-        return {"version": self._version, "goals": self._goals}
+        return {"version": GOALS_VERSION, "goals": self._load()}
 
 
 # ── per-character registry + contextvar resolution (same as identity/person) ──

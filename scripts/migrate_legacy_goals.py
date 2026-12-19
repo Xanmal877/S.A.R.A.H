@@ -118,12 +118,13 @@ def cleanup(character_id: str, dry_run: bool) -> int:
     # ---- plan the explicit-goal creation ----------------------------------
     existing = None
     try:
-        for g in goal_store.list_active():
-            if g.get("title") == CANONICAL_TITLE:
+        for g in goal_store.list_active(limit=None):
+            if g.get("title") == CANONICAL_TITLE and g.get("person_id") is None:
                 existing = g
                 break
-    except Exception as e:  # noqa: BLE001 - report, never guess
-        logger.warning("Could not read explicit goal store: %s", e)
+    except (OSError, ValueError) as e:
+        logger.error("Cannot verify explicit goal store; leaving legacy state unchanged: %s", e)
+        return 2
 
     print("\nplan:")
     print(f"  legacy goals   : {len(goals)} -> {len(kept)} kept, "

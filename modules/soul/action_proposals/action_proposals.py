@@ -587,7 +587,7 @@ class ActionProposalStore:
             )
             if episode_id is not None:
                 goals.update_goal(
-                    goal_id, linked_episode_ids=[*goal.get("linked_episode_ids", []), episode_id],
+                    goal_id, append_episode_id=episode_id, episode_person_id=person,
                     audit_actor="action_proposals",
                 )
         except Exception as e:
