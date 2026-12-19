@@ -62,9 +62,12 @@ class AvatarBridge:
         logger.info(f"AvatarBridge listening on 127.0.0.1:{self.port} for '{self.character_id}'")
 
     async def stop(self):
-        if self._server:
-            self._server.close()
-            await self._server.wait_closed()
+        if _bridges.get(self.character_id) is self:
+            del _bridges[self.character_id]
+        server, self._server = self._server, None
+        if server is not None:
+            server.close()
+            await server.wait_closed()
 
     @property
     def connected(self) -> bool:

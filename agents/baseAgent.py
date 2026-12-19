@@ -4,6 +4,7 @@
 
 import asyncio
 import time
+from contextlib import AsyncExitStack
 
 from modules.tools.executor import probe_tool_dispatch
 
@@ -64,7 +65,7 @@ class BaseCharacter:
         self.personalityModule.DeterminePersonalityType()
         self.personalityModule.CalculateDecisionWeights()
 
-    async def _start_hive(self):
+    async def _start_hive(self, resources: AsyncExitStack):
         """
         Starts this node's hive presence: mDNS discovery (every node) plus
         a read-only HiveServer (every node), and - only for nodes
@@ -78,15 +79,19 @@ class BaseCharacter:
         screen_watcher = getattr(self.stateMachine, "screen_watcher", None)
 
         discovery = HiveDiscovery(hive_cfg["node_name"], hive_cfg["port"])
+        resources.push_async_callback(discovery.stop)
         await discovery.start()
 
         server = HiveServer(hive_cfg["node_name"], hive_cfg["port"], screen_watcher=screen_watcher)
+        resources.push_async_callback(server.stop)
         await server.start()
 
         if hive_cfg.get("role") == "core":
             hive_core = HiveCore(poll_interval=hive_cfg.get("poll_interval", 20.0))
+            resources.push_async_callback(hive_core.stop)
             await hive_core.start()
             self.stateMachine.hive_core = hive_core
+            resources.callback(setattr, self.stateMachine, 'hive_core', None)
 
     async def _start_llm_server(self):
         """
@@ -115,7 +120,7 @@ class BaseCharacter:
             cfg.get("llama_port", 8090),
         )
 
-    async def _start_avatar_bridge(self):
+    async def _start_avatar_bridge(self, resources: AsyncExitStack):
         """
         Starts this character's desktop-avatar IPC (modules/avatar/) so the
         avatar_move_to/avatar_say/avatar_play tools have something to talk
@@ -125,6 +130,7 @@ class BaseCharacter:
         """
         port = AVATAR_PORTS.get(self.character_id, DEFAULT_PORT)
         self.avatar_bridge = AvatarBridge(character_id=self.character_id, port=port, on_event=self._on_avatar_event)
+        resources.push_async_callback(self.avatar_bridge.stop)
         await self.avatar_bridge.start()
         register_bridge(self.character_id, self.avatar_bridge)
 
@@ -146,42 +152,52 @@ class BaseCharacter:
         except Exception:  # noqa: BLE001 - robotics is optional
             self.robotics_runtime = None
             return
-        runtime = RoboticsRuntime(character_id=self.character_id)
+        runtime = self.robotics_runtime = RoboticsRuntime(character_id=self.character_id)
         try:
             await runtime.start()
         except Exception:
-            self.robotics_runtime = None
+            await self._stop_robotics()
             return
         register_runtime(self.character_id, runtime)
-        self.robotics_runtime = runtime
 
     async def _stop_robotics(self):
         """Safe-stop and release this character's robotics runtime, if any."""
         runtime = getattr(self, "robotics_runtime", None)
         if runtime is not None:
+            self.robotics_runtime = None
             await runtime.close()
 
     async def Run(self):
         """Main agent loop - equivalent to your _process function"""
         print(f"Starting {self.characterName} with personality: {self.personalityModule.get_debug_summary()}")
 
-        await self._start_llm_server()
-        await self._start_hive()
-        await self._start_avatar_bridge()
-        await self._start_robotics()
+        async with AsyncExitStack() as resources:
+            await self._start_llm_server()
+            await self._start_hive(resources)
+            await self._start_avatar_bridge(resources)
+            started = False
 
-        # Set up the reflection scheduler (perception at 1s, reflection at 60s default)
-        self.stateMachine._setup_scheduler()
+            def checkpoint():
+                if started:
+                    save_mental_state(self.soul.mental_state, self.character_id)
 
-        # Every subsystem is up: start the liveness clock. A stall in the loop
-        # below past the watchdog timeout dumps all thread stacks, records the
-        # incident, and exits with SERVICE_EXIT_CODE so systemd respawns us.
-        self.watchdog.arm()
+            async def stop_scheduler():
+                scheduler = self.stateMachine.reflection_scheduler
+                if scheduler is not None:
+                    self.stateMachine.reflection_scheduler = None
+                    await scheduler.shutdown()
 
-        seconds_since_save = 0.0
-        next_tool_check = 0.0
-        tool_status = 'unknown'
-        try:
+            resources.callback(checkpoint)
+            resources.push_async_callback(stop_scheduler)
+            resources.push_async_callback(self._stop_robotics)
+            await self._start_robotics()
+            self.stateMachine._setup_scheduler()
+            resources.callback(self.watchdog.disarm)
+            self.watchdog.arm()
+            started = True
+            seconds_since_save = 0.0
+            next_tool_check = 0.0
+            tool_status = 'unknown'
             while True:
                 # 1s tick cycle: regeneration, mental state, robotics, and perception scheduling
                 # (perception capture, not reflection reasoning)
@@ -238,16 +254,6 @@ class BaseCharacter:
 
                 # Wait before next cycle
                 await asyncio.sleep(1.0)
-        finally:
-            self.watchdog.disarm()
-            try:
-                await self._stop_robotics()
-            finally:
-                try:
-                    if self.stateMachine.reflection_scheduler is not None:
-                        await self.stateMachine.reflection_scheduler.shutdown()
-                finally:
-                    save_mental_state(self.soul.mental_state, self.character_id)
 
 async def StateMachineLogic(self):
     """Override this in subclasses"""

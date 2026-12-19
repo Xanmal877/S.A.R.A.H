@@ -51,6 +51,12 @@ class HiveServer:
         )
         logger.info(f"Hive server listening on 0.0.0.0:{self.port} (TLS)")
 
+    async def stop(self):
+        server, self._server = self._server, None
+        if server is not None:
+            server.close()
+            await server.wait_closed()
+
     async def _handle_client(self, reader, writer):
         try:
             raw = await asyncio.wait_for(reader.readline(), timeout=10)

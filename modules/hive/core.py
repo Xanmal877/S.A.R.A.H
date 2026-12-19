@@ -31,6 +31,12 @@ class HiveCore:
             return
         self._task = asyncio.create_task(self._poll_loop())
 
+    async def stop(self):
+        task, self._task = self._task, None
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
     async def _poll_loop(self):
         while True:
             await self._poll_all_peers()
