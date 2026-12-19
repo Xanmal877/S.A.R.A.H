@@ -66,12 +66,13 @@ status() {
         echo "S.A.R.A.H. is not running."
         return 1
     fi
-    if timeout 3 /usr/bin/python3 -I -B "$PROJECT_ROOT/modules/watchdog.py" "$pid"; then
-        echo "S.A.R.A.H. is running (PID $pid, recent core tick)."
-    else
-        echo "S.A.R.A.H. process present (PID $pid), not ready: no verified recent core tick."
-        return 1
-    fi
+    timeout 3 /usr/bin/python3 -I -B "$PROJECT_ROOT/modules/watchdog.py" "$pid"
+    case $? in
+        0) return 0 ;;
+        3) return 3 ;;  # Core alive, at least one component failed.
+        *) echo "S.A.R.A.H. process present (PID $pid), not ready: no verified recent core tick."
+           return 1 ;;
+    esac
 }
 
 case "$1" in

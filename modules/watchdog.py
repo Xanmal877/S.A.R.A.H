@@ -110,21 +110,41 @@ def _process_identity(pid: int) -> dict:
         return {'pid': pid, 'start_ticks': start_ticks, 'boot_id': boot.read().strip()}
 
 
-def recent_core_tick(pid: int, path: str = DEFAULT_HEARTBEAT_PATH) -> bool:
-    """Evidence of loop progress only, not provider or tool readiness."""
+def _recent_heartbeat(pid: int, path: str) -> Optional[dict]:
     try:
         with open(os.path.expanduser(path), encoding='utf-8') as stream:
             record = json.load(stream)
         if not isinstance(record, dict) or record.get('character') != 'sarah':
-            return False
+            return None
         for key, expected in _process_identity(pid).items():
             if type(record.get(key)) is not type(expected) or record[key] != expected:
-                return False
+                return None
         tick = record.get('tick_monotonic')
-        return (type(tick) in (int, float)
-                and 0 <= time.monotonic() - tick <= 3 * DEFAULT_HEARTBEAT_INTERVAL_S)
+        if type(tick) in (int, float) and 0 <= time.monotonic() - tick <= 3 * DEFAULT_HEARTBEAT_INTERVAL_S:
+            return record
     except (OSError, ValueError, IndexError, OverflowError, RecursionError):
-        return False
+        return None
+    return None
+
+
+def recent_core_tick(pid: int, path: str = DEFAULT_HEARTBEAT_PATH) -> bool:
+    """Evidence of loop progress only, not provider or tool readiness."""
+    return _recent_heartbeat(pid, path) is not None
+
+
+def _report_status(pid: int) -> int:
+    record = _recent_heartbeat(pid, DEFAULT_HEARTBEAT_PATH)
+    if record is None:
+        return 1
+    outcomes = {}
+    for name in ('perception', 'reflection'):
+        value = record.get(name + '_status')
+        outcomes[name] = value if value in ('ok', 'failed', 'disabled') else 'unknown'
+    degraded = 'failed' in outcomes.values()
+    detail = ', '.join(f'{name}={value}' for name, value in outcomes.items())
+    state = 'degraded' if degraded else 'running'
+    print(f'S.A.R.A.H. is {state} (PID {pid}, recent core tick). Last outcomes: {detail}.')
+    return 3 if degraded else 0
 
 
 def _utc_now_iso() -> str:
@@ -339,4 +359,4 @@ class Watchdog:
 
 if __name__ == '__main__':
     import sys
-    raise SystemExit(0 if recent_core_tick(int(sys.argv[1])) else 1)
+    raise SystemExit(_report_status(int(sys.argv[1])))
