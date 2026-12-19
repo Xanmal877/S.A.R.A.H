@@ -182,6 +182,10 @@ class GoalStore:
                 for existing in goals.values():
                     if existing["status"] not in NON_TERMINAL_STATUSES:
                         continue
+                    history = existing.get("history") or []
+                    initial = history[0].get("new", {}) if history else {}
+                    if initial.get("status", existing["status"]) != status:
+                        continue
                     if all(existing.get(key) == entry[key] for key in fields):
                         return existing["goal_id"]
             goals[gid] = entry
