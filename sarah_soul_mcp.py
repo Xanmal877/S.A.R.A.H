@@ -1,31 +1,61 @@
 import argparse
 import asyncio
+import os
 from pathlib import Path
 
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp.types import Tool, ToolAnnotations
 
-from modules.soul.identity_state import IdentityState
+from modules.soul.identity_state import get_identity_state
 
 
-async def serve(root: Path):
-    identity = IdentityState(storage_path=str(root / 'state' / 'sarah' / 'identity_state.json'))
+def propose_interest(identity, arguments):
+    from modules.soul.action_proposals import get_action_proposal_store
+
+    interest = arguments.get('interest')
+    if (set(arguments) != {'interest'} or not isinstance(interest, str)
+            or not interest.strip() or len(interest) > 160 or not interest.isprintable()):
+        raise ValueError('Expected one printable interest of 1–160 characters')
+    try:
+        identity.to_dict(require_persisted=True)
+        pid = get_action_proposal_store('sarah').propose(
+            'add_interest', {'interest': interest}, rationale='Suggested through the Soul MCP adapter')
+    except (OSError, ValueError):
+        raise ValueError('Soul or proposal storage unavailable') from None
+    if not pid:
+        raise ValueError('Proposal refused')
+    return {'proposal_id': pid, 'status': 'proposed'}
+
+
+async def serve(allow_proposals: bool):
+    identity = get_identity_state('sarah')
     server = Server('sarah-soul')
 
     @server.list_tools()
     async def list_tools():
-        return [Tool(
+        tools = [Tool(
             name='soul_status',
             description='Read Sarah’s committed identity schema and revision, not her private state. Ready means only that the identity file is readable.',
             inputSchema={'type': 'object', 'properties': {}, 'additionalProperties': False},
             annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
         )]
+        if allow_proposals:
+            tools.append(Tool(
+                name='soul_propose_interest',
+                description='Queue a Sarah interest for human review. Does not approve it or change identity.',
+                inputSchema={'type': 'object', 'additionalProperties': False, 'required': ['interest'],
+                             'properties': {'interest': {'type': 'string', 'minLength': 1, 'maxLength': 160}}},
+                annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+            ))
+        return tools
 
     @server.call_tool()
     async def call_tool(name, arguments):
+        if allow_proposals and name == 'soul_propose_interest':
+            return propose_interest(identity, arguments)
         if name != 'soul_status' or arguments:
-            raise ValueError('Only soul_status without arguments is supported')
+            raise ValueError('Unsupported tool or arguments')
         result = {'character_id': 'sarah', 'status': 'missing', 'schema_version': None, 'revision': None}
         try:
             state = identity.to_dict(require_persisted=True)
@@ -42,12 +72,15 @@ async def serve(root: Path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Sarah-only, read-only MCP identity status over stdio')
+    parser = argparse.ArgumentParser(description='Sarah-only MCP identity status over stdio; read-only by default')
     parser.add_argument('--state-root', required=True, type=Path)
-    root = parser.parse_args().state_root.expanduser()
+    parser.add_argument('--allow-interest-proposals', action='store_true')
+    args = parser.parse_args()
+    root = args.state_root.expanduser()
     if not root.is_absolute():
         parser.error('--state-root must be an absolute path')
-    asyncio.run(serve(root))
+    os.environ['SARAH_STATE_DIR'] = str(root)
+    asyncio.run(serve(args.allow_interest_proposals))
 
 
 if __name__ == '__main__':

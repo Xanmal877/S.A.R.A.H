@@ -480,9 +480,9 @@ The project is no longer primarily a design document.
 
 Reasoning context renders active goals in one bounded section, preferring the versioned goal store. Legacy goal rows remain readable as a fallback; no migration runs on startup. The historical `scripts/migrate_legacy_goals.py` repair is offline-only and has a `--dry-run` preview.
 
-## Read-only Soul connection for Hermes
+## Soul connection for Hermes (read-only by default)
 
-The optional stdio server publishes only `soul_status` for Sarah: `character_id`, `status`, `schema_version`, and `revision`. `ready` means a persisted identity snapshot was readable, not that the daemon or model is healthy. `missing` means no persisted identity at the configured root; `unavailable` means it could not be read or validated. Neither means an empty Soul should be created. The server cannot choose another character, read private contents into a model, accept approval, or write state. It does not start the daemon or a network listener.
+By default the optional stdio server publishes only `soul_status` for Sarah: `character_id`, `status`, `schema_version`, and `revision`. `ready` means a persisted identity snapshot was readable, not that the daemon or model is healthy. `missing` means no persisted identity at the configured root; `unavailable` means it could not be read or validated. Neither means an empty Soul should be created. In this mode the server cannot choose another character, read private contents into a model, accept approval, or write state. It does not start the daemon or a network listener.
 
 On the machine hosting the existing Soul files, install the optional SDK in a separate environment. Supply an existing Soul root or the exact path where the daemon will write it (`~/.sarah` by default), not a copy. Use only an owner-selected Hermes profile; do not clone or modify another persona or gateway. See `hermes mcp add --help` for stdio configuration.
 
@@ -493,6 +493,8 @@ hermes -p sarah-soul mcp add sarah_soul -- \
   "$PWD/.venv-soul-mcp/bin/python" -B "$PWD/sarah_soul_mcp.py" --state-root "$HOME/.sarah"
 hermes -p sarah-soul mcp test sarah_soul
 ```
+
+An operator can opt into `--allow-interest-proposals` on an existing Soul. This adds only `soul_propose_interest(interest)`. It queues a pending `add_interest` request in the existing proposal store, not a change to identity. A missing or invalid identity is not initialized. Use `sarah_ctl.py show ID`, then separately `approve ID` and `run ID` or `reject ID` with `SARAH_STATE_DIR` set to the same root. Keep the operator CLI out of model tools. Removing the flag disables new requests; it does not revoke pending ones.
 
 The example assumes an explicitly created `sarah-soul` profile. The new tool is discovered on a fresh Hermes session. Wire tests run with the MCP SDK installed (`python -m unittest discover -s tests -p test_soul_mcp.py`). They create scratch state only.
 
