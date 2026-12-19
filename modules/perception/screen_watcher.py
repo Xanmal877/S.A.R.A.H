@@ -145,9 +145,9 @@ class ScreenWatcher:
 
     def _capture_and_encode_sync(self) -> str:
         with tempfile.TemporaryDirectory() as tmpdir:
-            shot_path = os.path.join(tmpdir, "screen.png")
             errors = []
-            for program, argv in self.CAPTURE_CHAIN:
+            for index, (program, argv) in enumerate(self.CAPTURE_CHAIN):
+                shot_path = os.path.join(tmpdir, f"screen-{index}.png")
                 if shutil.which(program) is None:
                     continue
                 if program == "spectacle" and _spectacle_instance_running():
@@ -213,7 +213,6 @@ class ScreenWatcher:
             return False
         stale = self.clock_fn() - self._last_describe_time >= self.STALE_AFTER_S
         if not stale and not self._is_significant_frame_change(self._last_frame_signature, signature):
-            self._last_frame_signature = signature
             self.last_capture_ok = True
             self.last_changed = False
             return False
