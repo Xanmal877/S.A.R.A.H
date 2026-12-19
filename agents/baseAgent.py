@@ -19,6 +19,25 @@ from modules.soul.persistence import save_mental_state
 MENTAL_STATE_SAVE_INTERVAL_S = 30
 
 
+def _scheduler_heartbeat(machine):
+    status = getattr(machine, 'scheduler_status', None)
+    fields = {'scheduler_status': status} if status in ('ok', 'failed') else {}
+    if machine.reflection_scheduler is None:
+        return fields
+    try:
+        diag = machine.reflection_scheduler.get_diagnostics()
+        fields.update(perception_status=diag['perception_status'],
+                      perception_in_flight=diag.get('perception_task_in_flight', False),
+                      reflection_status=diag['reflection_status'],
+                      reflection_in_flight=diag['reflection_task_in_flight'])
+        age = diag['reflection_seconds_since_last']
+        if age < float('inf'):
+            fields['reflection_age_s'] = round(age, 1)
+        return fields
+    except Exception:
+        return {'scheduler_status': 'failed'}
+
+
 class BaseCharacter:
     def __init__(self, name: str = "Agent", character_id: str = None):
         self.characterName = name
@@ -244,19 +263,7 @@ class BaseCharacter:
                     "character": self.character_id,
                     "task": self.currentTask,
                 }
-                scheduler = self.stateMachine.reflection_scheduler
-                if scheduler is not None:
-                    diag = scheduler.get_diagnostics()
-                    heartbeat["perception_status"] = diag["perception_status"]
-                    heartbeat["perception_in_flight"] = diag.get("perception_task_in_flight", False)
-                    heartbeat["reflection_status"] = diag["reflection_status"]
-                    heartbeat["reflection_in_flight"] = diag["reflection_task_in_flight"]
-                    age = diag["reflection_seconds_since_last"]
-                    if age < float("inf"):
-                        heartbeat["reflection_age_s"] = round(age, 1)
-                scheduling = getattr(self.stateMachine, 'scheduler_status', None)
-                if scheduling in ('ok', 'failed'):
-                    heartbeat['scheduler_status'] = scheduling
+                heartbeat.update(_scheduler_heartbeat(self.stateMachine))
                 self.watchdog.kick(heartbeat)
 
                 # Wait before next cycle
