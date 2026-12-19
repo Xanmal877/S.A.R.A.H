@@ -226,14 +226,18 @@ class ReflectionScheduler:
     async def shutdown(self) -> None:
         """Give reasoning a grace period, then cancel it before the final save."""
         self._shutdown = True
-        perception = self._perception_task
-        if perception is not None and not perception.done():
-            perception.cancel()
-            await asyncio.gather(perception, return_exceptions=True)
-        task = self._reflection_task
-        if task is None or task.done():
+        tasks = [task for task in (self._perception_task, self._reflection_task)
+                 if task is not None and not task.done()]
+        if not tasks:
             return
+        if self._perception_task in tasks:
+            self._perception_task.cancel()
         try:
-            await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), SHUTDOWN_GRACE_S)
-        except asyncio.TimeoutError:
-            logger.warning('Cancelled reflection after %gs shutdown grace', SHUTDOWN_GRACE_S)
+            _, pending = await asyncio.wait(tasks, timeout=SHUTDOWN_GRACE_S)
+            if pending:
+                logger.warning('Cancelling remaining callbacks after %gs shutdown grace', SHUTDOWN_GRACE_S)
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
