@@ -1,0 +1,15 @@
+[Unit]
+Description=S.A.R.A.H. companion
+PartOf=graphical-session.target
+
+[Service]
+Type=exec
+WorkingDirectory=%h/Projects/repositories/S.A.R.A.H
+ExecStart=%h/Projects/repositories/S.A.R.A.H/.venv/bin/python -u main.py
+Restart=always
+RestartSec=10s
+TimeoutStopSec=30s
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

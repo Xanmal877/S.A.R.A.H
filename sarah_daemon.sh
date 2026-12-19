@@ -18,34 +18,45 @@ LOG_FILE="$SARAH_HOME/daemon.log"
 mkdir -p "$SARAH_HOME"
 
 is_running() {
-    [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null
+    local -a argv
+    [[ -f "$PID_FILE" ]] && read -r pid < "$PID_FILE" || return 1
+    [[ "$pid" =~ ^[1-9][0-9]*$ && -r "/proc/$pid/cmdline" ]] || return 1
+    mapfile -d '' -t argv < "/proc/$pid/cmdline" || return 1
+    [[ ${argv[0]##*/} == python* && ${argv[-1]} == "$PROJECT_ROOT/main.py" ]]
 }
 
 start() {
     if is_running; then
-        echo "S.A.R.A.H. is already running (PID $(cat "$PID_FILE"))."
+        echo "S.A.R.A.H. is already running (PID $pid)."
         exit 0
     fi
-    nohup python3 "$PROJECT_ROOT/main.py" >> "$LOG_FILE" 2>&1 &
-    echo $! > "$PID_FILE"
+    local python="$PROJECT_ROOT/.venv/bin/python"
+    [[ -x "$python" ]] || python=python3
+    cd "$PROJECT_ROOT" || exit 1
+    nohup "$python" -u "$PROJECT_ROOT/main.py" >> "$LOG_FILE" 2>&1 &
+    pid=$!
+    echo "$pid" > "$PID_FILE"
     disown
-    echo "S.A.R.A.H. started (PID $(cat "$PID_FILE")). Logs: $LOG_FILE"
+    echo "S.A.R.A.H. started (PID $pid). Logs: $LOG_FILE"
 }
 
 stop() {
     if ! is_running; then
         echo "S.A.R.A.H. is not running."
         rm -f "$PID_FILE"
-        exit 0
+        return 0
     fi
-    kill "$(cat "$PID_FILE")"
+    kill "$pid" && waitpid -e -t 30 "$pid" || {
+        echo "Could not confirm shutdown of PID $pid; keeping the PID file." >&2
+        exit 1
+    }
     rm -f "$PID_FILE"
     echo "S.A.R.A.H. stopped."
 }
 
 status() {
     if is_running; then
-        echo "S.A.R.A.H. is running (PID $(cat "$PID_FILE"))."
+        echo "S.A.R.A.H. is running (PID $pid)."
     else
         echo "S.A.R.A.H. is not running."
     fi

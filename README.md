@@ -429,11 +429,31 @@ Prompt instructions are never treated as sufficient protection for privileged ca
 
 ---
 
-## Current Status
+## Desktop runtime
 
-🟢 **Actively running.**
+From `~/Projects/repositories/S.A.R.A.H`, set up the daemon and CLI without installing the optional voice and browser packages:
 
-Sarah currently runs as a persistent user service with:
+```bash
+uv venv --python /usr/bin/python3 .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+```
+
+The daemon captures the desktop and uses Ollama for reasoning. The default reasoning model is cloud-routed (`deepseek-v4-flash:cloud`); review `~/.sarah/hive_config.json` before starting. For local reasoning, set `model` to an installed local model tag. Screen images go to the local vision model; descriptions can appear in reasoning context.
+
+Run `.venv/bin/python main.py` in the foreground, or install the user service below. Use only one launcher at a time. The unit targets the checkout path above; adjust both paths if you moved it. It inherits the graphical session environment from the user manager.
+
+```bash
+install -Dm644 sarah.service ~/.config/systemd/user/sarah.service
+systemctl --user daemon-reload
+systemctl --user enable --now sarah.service
+systemctl --user status sarah.service
+```
+
+For manual background runs, `./sarah_daemon.sh start|status|stop|restart` uses the project environment and Linux `waitpid` (util-linux) for shutdown. It does not manage the systemd service.
+
+Check `~/.sarah/heartbeat.json` for loop progress and `journalctl --user -u sarah.service` for errors. Stop automatic startup and the running service with `systemctl --user disable --now sarah.service`.
+
+Available capabilities, some requiring separate setup:
 
 - continuous character runtime;
 - mental-state ticking and persistence;
@@ -471,10 +491,11 @@ The repository has a substantial `unittest` suite covering:
 - robotics;
 - LLM runtime behavior.
 
-Broad test command:
+Run the suite in a disposable home so fixtures never write to your personal state. The separate Linux smoke check uses Bubblewrap (`bwrap`) to boot without desktop or network access, check the heartbeat, and verify state saving on both SIGTERM and Ctrl+C.
 
 ```bash
-python -m unittest discover -s tests -v
+HOME="$(mktemp -d)" .venv/bin/python -m unittest discover -s tests -v
+bash tests/check_daemon.sh
 ```
 
 ---

@@ -3,6 +3,7 @@
 # ===============================
 
 import asyncio
+import signal
 
 from agents.sarah import SarahAgent
 from modules.llmClient import LLMClient
@@ -29,10 +30,13 @@ async def main():
     print(f"Strategy: {sarah.personalityModule.strategy}")
     print("=" * 40)
     
-    # Run the agent (in real system, this would be the main loop)
+    loop = asyncio.get_running_loop()
+    task = asyncio.current_task()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(sig, task.cancel)
     try:
         await sarah.Run()
-    except KeyboardInterrupt:
+    except asyncio.CancelledError:
         print(f"\n{sarah.characterName} shutting down...")
 
 if __name__ == "__main__":
