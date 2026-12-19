@@ -229,11 +229,14 @@ class BaseCharacter:
                 await asyncio.sleep(1.0)
         finally:
             self.watchdog.disarm()
-            await self._stop_robotics()
-            # Safely shut down the reflection scheduler
-            if self.stateMachine.reflection_scheduler is not None:
-                await self.stateMachine.reflection_scheduler.shutdown()
-            save_mental_state(self.soul.mental_state, self.character_id)
+            try:
+                await self._stop_robotics()
+            finally:
+                try:
+                    if self.stateMachine.reflection_scheduler is not None:
+                        await self.stateMachine.reflection_scheduler.shutdown()
+                finally:
+                    save_mental_state(self.soul.mental_state, self.character_id)
 
 async def StateMachineLogic(self):
     """Override this in subclasses"""

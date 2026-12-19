@@ -18,6 +18,7 @@ import time
 from typing import Awaitable, Callable, Optional
 
 logger = logging.getLogger("ReflectionScheduler")
+SHUTDOWN_GRACE_S = 5.0
 
 
 class ReflectionScheduler:
@@ -201,12 +202,12 @@ class ReflectionScheduler:
     # ===== Shutdown
     
     async def shutdown(self) -> None:
-        """Safely shut down: await any in-flight reflection task."""
+        """Give reasoning a grace period, then cancel it before the final save."""
         self._shutdown = True
-        if self._reflection_task is not None and not self._reflection_task.done():
-            try:
-                await self._reflection_task
-            except asyncio.CancelledError:
-                pass
-            except Exception as e:
-                logger.exception(f"Reflection task exception during shutdown: {e}")
+        task = self._reflection_task
+        if task is None or task.done():
+            return
+        try:
+            await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), SHUTDOWN_GRACE_S)
+        except asyncio.TimeoutError:
+            logger.warning('Cancelled reflection after %gs shutdown grace', SHUTDOWN_GRACE_S)
