@@ -39,7 +39,20 @@ def argument_schema(func):
 
 
 def validate_arguments(info, args):
+    if 'self' in args or '_tool_name' in args:
+        raise TypeError('Reserved executor argument')
     inspect.signature(info['func']).bind(**args)
+    # JSON accepts escaped lone surrogates that cannot cross a UTF-8 boundary.
+    pending = [args]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str):
+            item.encode('utf-8')
+        elif isinstance(item, dict):
+            pending.extend(item.keys())
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
     properties = info['args_schema']['properties']
     for name, value in args.items():
         expected = properties.get(name, {}).get('type')
