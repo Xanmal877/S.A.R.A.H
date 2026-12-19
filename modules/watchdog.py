@@ -46,6 +46,7 @@ import faulthandler
 import json
 import logging
 import os
+import tempfile
 import threading
 import time
 from datetime import datetime, timezone
@@ -270,8 +271,6 @@ class Watchdog:
         boot_tick = time.clock_gettime(time.CLOCK_BOOTTIME)
         if max(now - self._last_heartbeat, boot_tick - self._last_boot_tick) < self.heartbeat_interval_s:
             return
-        self._last_heartbeat = now
-        self._last_boot_tick = boot_tick
         payload = dict(value or {})
         payload['tick_boottime'] = boot_tick
         try:
@@ -279,7 +278,9 @@ class Watchdog:
         except (OSError, ValueError, IndexError):
             payload.update(pid=os.getpid(), start_ticks=None, boot_id=None)
         payload.update(ts=_utc_now_iso(), tick_monotonic=now)
-        self._write_heartbeat(payload)
+        if self._write_heartbeat(payload):
+            self._last_heartbeat = now
+            self._last_boot_tick = boot_tick
 
     def seconds_until_fire(self) -> float:
         """Seconds left before the watchdog fires (negative once overdue)."""
@@ -349,19 +350,28 @@ class Watchdog:
         except Exception:
             pass
 
-    def _write_heartbeat(self, payload: Dict[str, Any]) -> None:
-        """Atomically replace the heartbeat file. Failure is not fatal."""
+    def _write_heartbeat(self, payload: Dict[str, Any]) -> bool:
+        """Publish privately; only a successful replace starts the write cooldown."""
         path = self.heartbeat_path
         if not path:
-            return
+            return False
+        tmp = None
         try:
-            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-            tmp = f"{path}.tmp"
-            with open(tmp, "w", encoding="utf-8") as fh:
+            directory = os.path.dirname(path) or '.'
+            os.makedirs(directory, exist_ok=True)
+            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=directory,
+                                             prefix='.heartbeat-', delete=False) as fh:
+                tmp = fh.name
                 json.dump(payload, fh, default=str)
             os.replace(tmp, path)
+            return True
         except Exception:
-            pass
+            if tmp is not None:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+            return False
 
 
 if __name__ == '__main__':
