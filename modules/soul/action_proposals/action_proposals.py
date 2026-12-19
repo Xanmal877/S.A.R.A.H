@@ -524,10 +524,14 @@ class ActionProposalStore:
         proposal's goal and an episodic event without embedding raw args."""
         with self._transaction():
             entry = self._proposals.get(proposal_id)
-            if entry is None:
+            if (not entry or entry.get("status") != "executed"
+                    or entry.get("outcome_recorded_at") or entry.get("outcome")
+                    or self._person_access_error_locked(entry)):
                 return None
             now = _now_iso()
-            entry["outcome"] = (result or "")[:4000]
+            entry["character_id"] = self.character_id
+            entry["outcome_recorded_at"] = now
+            entry["outcome"] = str(result or "")[:4000]
             if not success:
                 old = entry["status"]
                 entry["status"] = "failed"
@@ -562,33 +566,32 @@ class ActionProposalStore:
             return True
 
     def _link_outcome(self, proposal: dict):
-        """Best-effort linkage of a finished proposal outcome to its goal and
-        an episodic event, WITHOUT embedding sensitive raw arguments."""
-        if proposal.get("goal_id") and proposal.get("status"):
-            try:
-                from modules.memory.episodic_memory import _active_store as _ep_active
-                from modules.soul.goals import _active_store as _goal_active
-                episode_id = _ep_active().record(
-                    "action",
-                    (f"Proposed action '{proposal['tool']}' -> "
-                     f"{proposal['status']} "
-                     f"({proposal.get('risk_category') or 'unknown'}). "
-                     + (f"Link: goal {proposal['goal_id']}." if proposal["goal_id"] else "")
-                     + (" Outcome recorded." if proposal.get("outcome") else "")),
-                    source="action_proposals",
-                    confidence=1.0,
-                    salience=0.5,
-                    goal_id=proposal["goal_id"],
+        goal_id = proposal.get("goal_id")
+        if not goal_id:
+            return
+        try:
+            from modules.memory.episodic_memory import get_episodic_store
+            from modules.soul.goals import get_goal_store
+            goals = get_goal_store(self.character_id)
+            goal = goals.get_goal(goal_id)
+            person = proposal.get("person_id")
+            if not goal or goal.get("person_id") not in (None, person):
+                return
+            episode_id = get_episodic_store(self.character_id).record(
+                "action",
+                (f"Proposed action '{proposal['tool']}' -> {proposal['status']} "
+                 f"({proposal.get('risk_category') or 'unknown'}). Link: goal {goal_id}. "
+                 "Outcome recorded."),
+                source="action_proposals", person_id=person, confidence=1.0, salience=0.5,
+                goal_id=goal_id, metadata={"proposal_id": proposal["id"]},
+            )
+            if episode_id is not None:
+                goals.update_goal(
+                    goal_id, linked_episode_ids=[*goal.get("linked_episode_ids", []), episode_id],
+                    audit_actor="action_proposals",
                 )
-                goal_store = _goal_active()
-                if episode_id is not None:
-                    goal_store.update_goal(
-                        proposal["goal_id"],
-                        linked_episode_ids=[episode_id],
-                        audit_actor="action_proposals",
-                    )
-            except Exception as e:  # noqa: BLE001 - linkage is best-effort
-                logger.warning("Could not link proposal outcome to goal/episode: %s", e)
+        except Exception as e:
+            logger.warning("Could not link proposal outcome to goal/episode: %s", e)
 
     # ── serialization ────────────────────────────────────────────────
     def to_dict(self) -> dict:

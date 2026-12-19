@@ -1,7 +1,7 @@
 """
 Deterministic action-outcome-to-experience interpreter.
 
-This module is invoked ONLY from the ToolOrchestrator, immediately after
+The tool orchestrator and operator CLI invoke this interpreter after
 store.record_outcome() records the executor result of a consumed action
 proposal. It turns that single deterministic success/failure boolean into:
 
@@ -111,7 +111,6 @@ def _handle_goal(success: bool, proposal: dict, character_id: str) -> dict:
     goal_id = proposal.get("goal_id")
     if not goal_id:
         return result
-    result["goal_id"] = goal_id
 
     try:
         from modules.soul.goals import get_goal_store
@@ -126,8 +125,9 @@ def _handle_goal(success: bool, proposal: dict, character_id: str) -> dict:
     except Exception as e:  # noqa: BLE001
         logger.warning("Could not read goal %s during outcome: %s", goal_id, e)
         return result
-    if goal is None:
+    if goal is None or goal.get("person_id") not in (None, proposal.get("person_id")):
         return result
+    result["goal_id"] = goal_id
     # Terminal goals are left strictly alone - the interpreter never completes
     # or abandons, and never resurrects a terminal goal.
     if goal["status"] in ("completed", "abandoned"):
@@ -173,23 +173,24 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
         "journaled": False,
         "goal": {"goal_id": None, "transitioned": None, "transitioned_from": None},
     }
-    if not isinstance(proposal, dict):
+    if (not isinstance(proposal, dict) or not proposal.get("outcome_recorded_at")
+            or proposal.get("status") not in ("executed", "failed")):
+        return summary
+    cid = proposal.get("character_id")
+    if not cid or (character_id is not None and cid != character_id):
         return summary
 
     success = (proposal.get("status") == "executed")
     tool = proposal.get("tool", "")
     outcome = "success" if success else "failure"
     reason = _bounded_reason(success, tool, proposal.get("status", ""))
-    goal_id = proposal.get("goal_id")
-
-    # 1. Journal the outcome (agent-less safe: reflection store is file-backed).
+    summary["goal"] = _handle_goal(success, proposal, cid)
     try:
-        cid = character_id or "sarah"
         store = get_reflection_log_store(cid)
         store.append(
             kind=ENTRY_OUTCOME,
             content=reason,
-            goal_id=goal_id,
+            goal_id=summary["goal"]["goal_id"],
             proposal_id=proposal.get("id"),
             outcome=outcome,
             source=SOURCE_OUTCOME_INTERPRETER,
@@ -198,10 +199,6 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
     except Exception as e:  # noqa: BLE001 - journaling is best-effort
         logger.warning("Could not journal outcome: %s", e)
 
-    # 2. Safe goal transitions.
-    summary["goal"] = _handle_goal(success, proposal, character_id or "sarah")
-
-    # 3. Fixed clamped mood nudge (skipped when agent-less).
     _apply_mood_nudge(success, mental_state)
 
     return summary
