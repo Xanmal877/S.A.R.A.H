@@ -28,6 +28,17 @@ def _finite_number(text):
     return value
 
 
+def _check_decision_text(value, *, prose=False):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError('expected nonempty decision text')
+    value.encode('utf-8')
+    for char in value:
+        if prose and char in '\r\n\t':
+            continue
+        if ord(char) < 32 or 127 <= ord(char) <= 159:
+            raise ValueError('invalid control character')
+
+
 def _parse_model_json(response_text: str):
     """Allow literal newlines in final prose, never repair a tool request."""
     if not isinstance(response_text, str):
@@ -42,15 +53,19 @@ def _parse_model_json(response_text: str):
             raise
     if not isinstance(decision, dict):
         raise ValueError("expected a single object")
-    if set(decision) == {"final_answer"} and isinstance(decision["final_answer"], str):
+    if set(decision) == {"final_answer"}:
+        _check_decision_text(decision['final_answer'], prose=True)
         return decision
     if set(decision) != {"tool", "args"} or not isinstance(decision["args"], dict):
         raise ValueError("expected a tool and arguments")
     name, args = decision["tool"], decision["args"]
-    if not isinstance(name, str) or not name or "_tool_name" in args:
+    _check_decision_text(name)
+    if "_tool_name" in args:
         raise ValueError("invalid tool request")
-    if "proposal_id" in args and not isinstance(args["proposal_id"], str):
-        raise ValueError("invalid proposal id")
+    if "proposal_id" in args:
+        _check_decision_text(args['proposal_id'])
+        if get_risk_category(name) != 'approval_required':
+            raise ValueError('unexpected proposal id')
     return decision
 
 
