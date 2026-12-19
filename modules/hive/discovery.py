@@ -2,6 +2,7 @@ import asyncio
 import logging
 import socket
 import ssl
+from contextlib import AsyncExitStack
 
 from zeroconf import ServiceStateChange
 from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZeroconf
@@ -46,6 +47,7 @@ class HiveDiscovery:
         self.browser = None
         self.service_info = None
         self.secret = load_secret()
+        self._changes = set()
 
     async def start(self):
         self.aiozc = AsyncZeroconf()
@@ -74,7 +76,11 @@ class HiveDiscovery:
         logger.info(f"Hive discovery started as '{self.node_name}' at {local_ip}:{self.port}")
 
     def _on_change(self, zeroconf, service_type, name, state_change):
-        asyncio.ensure_future(self._handle_change(zeroconf, service_type, name, state_change))
+        if self.aiozc is None:
+            return
+        task = asyncio.create_task(self._handle_change(zeroconf, service_type, name, state_change))
+        self._changes.add(task)
+        task.add_done_callback(self._changes.discard)
 
     async def _handle_change(self, zeroconf, service_type, name, state_change):
         if self.service_info and name == self.service_info.name:
@@ -128,9 +134,18 @@ class HiveDiscovery:
             writer.close()
 
     async def stop(self):
-        if self.browser:
-            await self.browser.async_cancel()
-        if self.aiozc:
-            if self.service_info:
-                await self.aiozc.async_unregister_service(self.service_info)
-            await self.aiozc.async_close()
+        zc, self.aiozc = self.aiozc, None
+        browser, self.browser = self.browser, None
+        info, self.service_info = self.service_info, None
+        async with AsyncExitStack() as cleanup:
+            if zc is not None:
+                cleanup.push_async_callback(zc.async_close)
+                if info is not None:
+                    cleanup.push_async_callback(zc.async_unregister_service, info)
+            if browser is not None:
+                cleanup.push_async_callback(browser.async_cancel)
+            pending = tuple(self._changes)
+            for task in pending:
+                task.cancel()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
