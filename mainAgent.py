@@ -102,9 +102,10 @@ class SarahStateMachine:
 
         async def perception_fn():
             await self.screen_watcher.maybe_capture()
+            return self.screen_watcher.last_capture_ok
 
         async def reflection_fn():
-            await self._do_reflection()
+            return await self._do_reflection()
 
         raw = os.environ.get('SARAH_AUTONOMOUS_ROUNDS_PER_HOUR')
         try:
@@ -155,8 +156,8 @@ class SarahStateMachine:
             # rather than silently swallowed.
             logger.exception("Error in autonomous StateMachineLogic: %s", e)
 
-    async def _do_reflection(self):
-        """Background reflection task: aggregate context and process with orchestrator."""
+    async def _do_reflection(self) -> bool:
+        """Report a usable reasoning result, independent of journal persistence."""
         try:
             # 1. Aggregate Context
             # The raw screenshot goes only to the local vision model, which
@@ -239,6 +240,11 @@ class SarahStateMachine:
                 timeout=self.orchestrator_timeout_s,
             )
 
+            if (not isinstance(response_text, str) or not response_text.strip()
+                    or response_text.lstrip().startswith('Error:')):
+                logger.warning('Autonomous reasoning returned no usable answer')
+                return False
+
             # De-duplicate suggestions: only log if not recently seen
             scheduler = self.reflection_scheduler
             if scheduler and not scheduler.is_duplicate_suggestion(response_text):
@@ -254,10 +260,12 @@ class SarahStateMachine:
             elif scheduler:
                 logger.debug(f"Suppressed duplicate reflection: {response_text[:80]}...")
 
+            return True
         except asyncio.TimeoutError:
             logger.warning(f"Reflection timeout after {self.orchestrator_timeout_s}s")
         except Exception as e:
             logger.exception("Error in reflection task: %s", e)
+        return False
 
     def _persist_autonomous_reflection(self, response_text: str, goal_dec) -> None:
         """Best-effort persistence of a successful autonomous reflection output.

@@ -217,6 +217,8 @@ class BaseCharacter:
                 scheduler = self.stateMachine.reflection_scheduler
                 if scheduler is not None:
                     diag = scheduler.get_diagnostics()
+                    heartbeat["perception_status"] = diag["perception_status"]
+                    heartbeat["reflection_status"] = diag["reflection_status"]
                     heartbeat["reflection_in_flight"] = diag["reflection_task_in_flight"]
                     age = diag["reflection_seconds_since_last"]
                     if age < float("inf"):

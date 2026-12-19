@@ -41,8 +41,8 @@ class ReflectionScheduler:
     
     def __init__(
         self,
-        perception_fn: Callable[[], Awaitable[None]],
-        reflection_fn: Callable[[], Awaitable[None]],
+        perception_fn: Callable[[], Awaitable[Optional[bool]]],
+        reflection_fn: Callable[[], Awaitable[Optional[bool]]],
         perception_interval_s: float = 1.0,
         reflection_interval_s: float = 60.0,
         suggestion_cache_size: int = 50,
@@ -82,6 +82,8 @@ class ReflectionScheduler:
         self._reflection_calls = 0
         self._reflection_skipped_in_flight = 0
         self._cache_evictions = 0
+        self._perception_status = 'disabled' if perception_interval_s == float('inf') else 'unknown'
+        self._reflection_status = 'disabled' if reflection_interval_s == float('inf') else 'unknown'
     
     # ===== Clock
     
@@ -139,10 +141,13 @@ class ReflectionScheduler:
         self._perception_calls += 1
         
         try:
-            await self.perception_fn()
+            result = await self.perception_fn()
+            if result is not None:
+                self._perception_status = 'ok' if result else 'failed'
         except asyncio.CancelledError:
             raise
         except Exception as e:
+            self._perception_status = 'failed'
             logger.exception(f"Perception error: {e}")
         
         return True
@@ -166,10 +171,13 @@ class ReflectionScheduler:
 
     async def _run_reflection(self) -> None:
         try:
-            await self.reflection_fn()
+            result = await self.reflection_fn()
+            if result is not None:
+                self._reflection_status = 'ok' if result else 'failed'
         except asyncio.CancelledError:
             raise
         except Exception:
+            self._reflection_status = 'failed'
             logger.exception("Reflection error")
     
     # ===== Diagnostics
@@ -178,6 +186,8 @@ class ReflectionScheduler:
         """Return scheduler diagnostics."""
         now = self._now()
         return {
+            "perception_status": self._perception_status,
+            "reflection_status": self._reflection_status,
             "perception_calls": self._perception_calls,
             "reflection_calls": self._reflection_calls,
             "reflection_skipped_in_flight": self._reflection_skipped_in_flight,

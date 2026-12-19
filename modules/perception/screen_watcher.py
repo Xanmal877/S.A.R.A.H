@@ -116,6 +116,7 @@ class ScreenWatcher:
         self.interval = interval
         self.clock_fn = clock_fn or time.monotonic
         self.last_capture_time = 0.0
+        self.last_capture_ok: Optional[bool] = None
         self._last_frame_signature = None
         self._last_describe_time = 0.0
         self.last_text = ""
@@ -196,6 +197,7 @@ class ScreenWatcher:
         if now - self.last_capture_time < self.interval:
             return False
         self.last_capture_time = now
+        self.last_capture_ok = False
 
         image_b64 = await asyncio.to_thread(self._capture_and_encode_sync)
         if not image_b64:
@@ -210,16 +212,20 @@ class ScreenWatcher:
         stale = (now - self._last_describe_time) >= self.STALE_AFTER_S
         changed = signature is not None and self._is_significant_frame_change(
             self._last_frame_signature, signature)
-        if signature is not None:
-            self._last_frame_signature = signature
         if not changed and not stale:
+            if signature is not None and self.last_text:
+                self._last_frame_signature = signature
+                self.last_capture_ok = True
             self.last_changed = False
             return False
 
         description = await self.vision_client.describe_image(image_b64, REDACTION_PROMPT)
-        if description.startswith("Error:"):
-            logger.warning(f"Vision description failed: {description}")
+        if (not isinstance(description, str) or not description.strip()
+                or description.lstrip().startswith("Error:")):
+            logger.warning("Vision description failed")
             return False
+        self._last_frame_signature = signature
+        self.last_capture_ok = True
         self._last_describe_time = now
 
         self.last_changed = self._is_significant_change(self.last_text, description)
@@ -274,6 +280,8 @@ class ScreenWatcher:
         return (1.0 - ratio) >= threshold
 
     def get_summary(self) -> str:
+        if self.last_capture_ok is False:
+            return "Current screen description unavailable."
         if not self.last_text:
             return "No screen description captured yet."
         changed_note = " (changed since last look)" if self.last_changed else " (largely unchanged)"
