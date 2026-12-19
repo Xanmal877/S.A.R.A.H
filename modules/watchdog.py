@@ -112,10 +112,22 @@ def _process_identity(pid: int) -> dict:
         return {'pid': pid, 'start_ticks': start_ticks, 'boot_id': boot.read().strip()}
 
 
+def _heartbeat_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError('duplicate heartbeat field')
+    return fields
+
+
 def _recent_heartbeat(pid: int, path: str) -> Optional[dict]:
+    def open_snapshot(name, flags):
+        return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
+
     try:
-        with open(os.path.expanduser(path), encoding='utf-8') as stream:
-            record = json.load(stream)
+        with open(os.path.expanduser(path), encoding='utf-8', opener=open_snapshot) as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return None
+            record = json.load(stream, object_pairs_hook=_heartbeat_fields)
         if not isinstance(record, dict) or record.get('character') != 'sarah':
             return None
         for key, expected in _process_identity(pid).items():
