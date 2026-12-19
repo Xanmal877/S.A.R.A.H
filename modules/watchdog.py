@@ -282,16 +282,15 @@ class Watchdog:
         if self.heartbeat_path is None:
             return
         # Include suspend in heartbeat age, but not in the watchdog exit deadline.
-        boot_tick = time.clock_gettime(time.CLOCK_BOOTTIME)
-        if max(now - self._last_heartbeat, boot_tick - self._last_boot_tick) < self.heartbeat_interval_s:
-            return
-        payload = dict(value or {})
-        payload['tick_boottime'] = boot_tick
         try:
+            boot_tick = time.clock_gettime(time.CLOCK_BOOTTIME)
+            if max(now - self._last_heartbeat, boot_tick - self._last_boot_tick) < self.heartbeat_interval_s:
+                return
+            payload = dict(value or {})
             payload.update(_process_identity(os.getpid()))
-        except (OSError, ValueError, IndexError):
-            payload.update(pid=os.getpid(), start_ticks=None, boot_id=None)
-        payload.update(ts=_utc_now_iso(), tick_monotonic=now)
+            payload.update(ts=_utc_now_iso(), tick_monotonic=now, tick_boottime=boot_tick)
+        except (OSError, ValueError, IndexError, OverflowError):
+            return
         if self._write_heartbeat(payload):
             self._last_heartbeat = now
             self._last_boot_tick = boot_tick
