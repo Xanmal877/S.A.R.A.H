@@ -81,6 +81,15 @@ def create_goal(title: str, rationale: str = "", source: str = "internal",
     return f"Created goal id={gid} (status: proposed, priority {priority})."
 
 
+def visible_goals(limit: int = ACTIVE_GOALS_LIMIT, person_id: str = None):
+    caller = active_person_id.get()
+    if person_id not in (None, caller):
+        return "Refused: the current caller identity cannot be overridden."
+    store = _active_store()
+    goals = store.list_active(person_id=caller, limit=limit)
+    return render_goals(store.character_id, goals) or "No active goals."
+
+
 def list_active_goals(limit: int = ACTIVE_GOALS_LIMIT, person_id: str = None):
     """List this character's live (non-terminal) goals, highest priority first.
     Read-only and bounded. With a bound caller, only that caller's goals are

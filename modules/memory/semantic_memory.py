@@ -50,7 +50,7 @@ import os
 import sqlite3
 from datetime import datetime
 
-from modules.memory.json_file_store import character_store, state_dir
+from modules.memory.json_file_store import ALL_PEOPLE, character_store, state_dir
 from modules.soul.identity_state.identity_state import (
     active_character_id,
     active_person_id,
@@ -210,13 +210,14 @@ class SemanticMemoryStore:
             return None
 
     # ── read ─────────────────────────────────────────────────────────
-    def retrieve(self, *, person_id: str = None, topic: str = None,
+    def retrieve(self, *, person_id=ALL_PEOPLE, topic: str = None,
                  query: str = None, active_only: bool = True,
                  limit: int = RELEVANT_FACT_LIMIT) -> list:
         """Return facts for this character matching the given filters.
 
         Args:
-            person_id: optional person scope. When given, results are restricted
+            person_id: omit for local inspection. None selects only general
+                records. Bound callers are restricted
                 to that person's facts PLUS character-general facts (NULL
                 person_id) - a caller never sees another person's private facts.
             topic: optional exact topic filter.
@@ -241,7 +242,7 @@ class SemanticMemoryStore:
             where.append("(topic LIKE ? OR value LIKE ?)")
             params.extend([f"%{query}%", f"%{query}%"])
 
-        if person_id:
+        if person_id is not ALL_PEOPLE:
             # Person-bound callers see their facts plus general (NULL person)
             # facts, never a different person's private facts.
             where.append("(person_id = ? OR person_id IS NULL)")

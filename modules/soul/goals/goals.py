@@ -54,7 +54,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from modules.memory.json_file_store import character_store, locked_json, state_dir, write_json_atomic
+from modules.memory.json_file_store import ALL_PEOPLE, character_store, locked_json, state_dir, write_json_atomic
 from modules.soul.identity_state.identity_state import active_character_id
 
 logger = logging.getLogger("GoalStore")
@@ -351,16 +351,16 @@ class GoalStore:
                 break
         return result
 
-    def list_active(self, *, person_id: str = None, limit: int = ACTIVE_GOALS_LIMIT) -> list:
+    def list_active(self, *, person_id=ALL_PEOPLE, limit: int = ACTIVE_GOALS_LIMIT) -> list:
         """Goals still in play (proposed/active/blocked/awaiting_approval),
         excluding terminal (completed/abandoned) ones. When `person_id` is
-        given, results are restricted to that person's goals; when None, all
-        live goals are returned (caller scoping is applied at the tool layer)."""
+        given, results are restricted to that person's goals; None selects only
+        general goals. Omitting the filter lists all scopes for local inspection."""
         result = []
         for g in self._ordered():
             if g["status"] in ("completed", "abandoned"):
                 continue
-            if person_id and g.get("person_id") != person_id:
+            if person_id is not ALL_PEOPLE and g.get("person_id") != person_id:
                 continue
             result.append(dict(g))
             if limit is not None and len(result) >= limit:

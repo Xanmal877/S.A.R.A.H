@@ -68,7 +68,7 @@ def retrieve_episodes(query: str = "", kinds: str = None, limit: int = RELEVANT_
 
     Args: query (str, optional keyword filter), kinds (str, optional comma
     separated, e.g. 'conversation,task'), limit (int, default 6), rank
-    ('salience' or 'recency'), person_id (str, optional override; defaults to
+    ('salience' or 'recency'), person_id (str, optional match; defaults to
     the current caller)."""
     store = _active_store()
     kind_list = None
@@ -77,11 +77,10 @@ def retrieve_episodes(query: str = "", kinds: str = None, limit: int = RELEVANT_
     active_person = active_person_id.get()
     # Same boundary as recording: when an application has bound a caller, the
     # model cannot use a tool argument to read a different person's episodes.
-    if active_person is not None and person_id not in (None, active_person):
+    if person_id not in (None, active_person):
         return "Refused: the current caller identity cannot be overridden."
-    person = active_person if active_person is not None else person_id
     episodes = store.retrieve(
-        query=query or None, person_id=person, kinds=kind_list,
+        query=query or None, person_id=active_person, kinds=kind_list,
         limit=limit, rank=rank,
     )
     if not episodes:

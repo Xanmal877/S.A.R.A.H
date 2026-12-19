@@ -34,7 +34,7 @@ import os
 import sqlite3
 from datetime import datetime
 
-from modules.memory.json_file_store import character_store, state_dir
+from modules.memory.json_file_store import ALL_PEOPLE, character_store, state_dir
 from modules.soul.identity_state.identity_state import (
     active_character_id,
     active_person_id,
@@ -176,13 +176,14 @@ class EpisodicMemoryStore:
             return None
 
     # ── read ─────────────────────────────────────────────────────────
-    def retrieve(self, query: str = None, *, person_id: str = None,
+    def retrieve(self, query: str = None, *, person_id=ALL_PEOPLE,
                  kinds=None, limit: int = 20, rank: str = "salience") -> list:
         """Return episodes for this character matching the given filters.
 
         Args:
             query: optional free-text matched against content/kind (case-insensitive).
-            person_id: optional person scope. When given, results are restricted to
+            person_id: omit for local inspection. None selects only general
+                records. Bound callers are restricted to
                 that person's episodes PLUS character-general episodes (NULL
                 person_id). A caller never sees another person's private episodes.
             kinds: optional single kind or iterable of kinds.
@@ -204,7 +205,7 @@ class EpisodicMemoryStore:
             where.append("(content LIKE ? OR kind LIKE ?)")
             params.extend([f"%{query}%", f"%{query}%"])
 
-        if person_id:
+        if person_id is not ALL_PEOPLE:
             # Person-bound callers see their episodes plus general (NULL person)
             # episodes, never a different person's private ones.
             where.append("(person_id = ? OR person_id IS NULL)")

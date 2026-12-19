@@ -9,7 +9,7 @@ from modules.memory.episodic_tools import (
 from modules.memory.goal_tools import (
     abandon_goal,
     create_goal,
-    list_active_goals,
+    visible_goals,
     mark_goal_active,
     mark_goal_blocked,
     request_goal_approval,
@@ -36,8 +36,7 @@ from modules.memory.memory_tools import (
 )
 from modules.memory.person_profile_tools import (
     add_person_relationship_note,
-    get_person_profile,
-    list_person_profiles,
+    current_person_profile,
     set_person_consent_boundary,
     set_person_preference,
     upsert_person_profile,
@@ -168,7 +167,7 @@ def register_all_tools():
     # application-bound: with active_person_id set, a goal can never be
     # assigned/reassigned to another person.
     registry.register("create_goal", create_goal, "Creates a new persistent goal for this character in 'proposed' status, returning a stable goal_id. Args: title (str), rationale (str, optional), source (str, optional), priority (int 1-5, optional), next_action (str, optional), person_id (str, optional).")
-    registry.register("list_active_goals", list_active_goals, "Lists this character's live (non-terminal) goals, highest priority first (read-only, bounded). Args: limit (int, optional), person_id (str, optional).")
+    registry.register("list_active_goals", visible_goals, "Lists live goals for the current scope. Args: limit (int, optional).")
     registry.register("update_goal", update_goal, "Updates content (title/rationale/priority/next_action) of a live goal; each change is audited. Args: goal_id (str), title (str, optional), rationale (str, optional), priority (int 1-5, optional), next_action (str, optional), person_id (str, optional).")
     registry.register("mark_goal_active", mark_goal_active, "Moves a proposed/blocked/awaiting_approval goal to active. Args: goal_id (str).")
     registry.register("mark_goal_blocked", mark_goal_blocked, "Blocks a live goal, recording the reason (audited). Args: goal_id (str), reason (str, optional).")
@@ -184,8 +183,7 @@ def register_all_tools():
     # an authorization design exists for writing person profiles from an
     # untrusted-input surface - see discord/main.py DISCORD_ALLOWED_TOOLS.
     registry.register("upsert_person_profile", upsert_person_profile, "Creates or updates the relationship profile for a specific person (stable person_id). Args: person_id (str), display_name (str, optional), source (str, optional), confidence (float, optional).")
-    registry.register("get_person_profile", get_person_profile, "Returns the structured profile for a person: display name, relationship notes, preferences, consent boundaries. Args: person_id (str).")
-    registry.register("list_person_profiles", list_person_profiles, "Lists known people (stable ids + display names) for the current character.")
+    registry.register("get_person_profile", current_person_profile, "Returns the current caller profile only. No arguments.")
     registry.register("set_person_preference", set_person_preference, "Records/updates a specific person's preference (keyed). Args: person_id (str), pref_key (str), value (str), source (str, optional), confidence (float, optional).")
     registry.register("set_person_consent_boundary", set_person_consent_boundary, "Records/updates a specific person's consent boundary. Args: person_id (str), boundary_key (str), value (str), source (str, optional), confidence (float, optional).")
     registry.register("add_person_relationship_note", add_person_relationship_note, "Adds a sourced relationship note to a specific person's profile. Args: person_id (str), note (str), source (str, optional), confidence (float, optional).")

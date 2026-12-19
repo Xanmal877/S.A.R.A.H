@@ -20,6 +20,7 @@ DISCORD_ALLOWED_TOOLS). The write tools stay in the trusted local registry only
 until that design exists.
 """
 
+from modules.soul.identity_state import active_person_id
 from modules.soul.person_profiles import _active_store
 
 
@@ -35,6 +36,15 @@ def upsert_person_profile(person_id: str, display_name: str = "", source: str = 
     )
     name = profile.get("display_name") or person_id
     return f"Profile for '{name}' (id: {person_id}) recorded."
+
+
+def current_person_profile(person_id: str = None):
+    person = active_person_id.get()
+    if person_id not in (None, person):
+        return "Refused: the current caller identity cannot be overridden."
+    if not person:
+        return "No caller bound."
+    return _active_store().summary(person) or "No profile for this caller."
 
 
 def get_person_profile(person_id: str):

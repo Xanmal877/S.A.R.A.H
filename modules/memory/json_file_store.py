@@ -6,6 +6,9 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 
+ALL_PEOPLE = object()
+
+
 @contextmanager
 def locked_json(path):
     """Lock a stable sidecar across the whole read-modify-replace operation."""

@@ -124,8 +124,11 @@ def add_semantic_fact(topic: str, value: str, *, person_id: str = None,
         episode, error = _check_episode_access(episode_store, source_episode_id, bound_person)
         if error:
             return error
-        if bound_person is not None and person_id not in (None, bound_person):
-            return "Refused: the current caller cannot write another person's fact."
+        source_person = episode.get("person_id")
+        if source_person is not None:
+            if person_id not in (None, source_person):
+                return "Refused: the source episode belongs to another person."
+            person_id = source_person
 
     meta = None
     if metadata:
@@ -157,17 +160,16 @@ def retrieve_facts(topic: str = None, query: str = "", limit: int = RELEVANT_FAC
     person ids are omitted from the returned summary.
 
     Args: topic (str, optional exact topic), query (str, optional keyword
-    filter), limit (int, default 6), person_id (str, optional override; defaults
+    filter), limit (int, default 6), person_id (str, optional match; defaults
     to the current caller)."""
     store = _active_store()
     bound_person = _resolve_bound_person()
     # Same boundary as writes: when an application has bound a caller, the model
     # cannot use a tool argument to read a different person's facts.
-    if bound_person is not None and person_id not in (None, bound_person):
+    if person_id not in (None, bound_person):
         return "Refused: the current caller identity cannot be overridden."
-    person = bound_person if bound_person is not None else person_id
     facts = store.retrieve(
-        person_id=person, topic=topic or None, query=query or None,
+        person_id=bound_person, topic=topic or None, query=query or None,
         active_only=True, limit=limit,
     )
     if not facts:
