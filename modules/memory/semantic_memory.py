@@ -50,7 +50,7 @@ import os
 import sqlite3
 from datetime import datetime
 
-from modules.memory.json_file_store import state_dir
+from modules.memory.json_file_store import character_store, state_dir
 from modules.soul.identity_state.identity_state import (
     active_character_id,
     active_person_id,
@@ -311,9 +311,7 @@ _semantic_stores: dict[str, "SemanticMemoryStore"] = {}
 
 def get_semantic_store(character_id: str = "sarah") -> "SemanticMemoryStore":
     """Look up (or lazily create) the semantic store for a character."""
-    if character_id not in _semantic_stores:
-        _semantic_stores[character_id] = SemanticMemoryStore(character_id=character_id)
-    return _semantic_stores[character_id]
+    return character_store(_semantic_stores, SemanticMemoryStore, character_id)
 
 
 def _active_store() -> "SemanticMemoryStore":
@@ -322,9 +320,6 @@ def _active_store() -> "SemanticMemoryStore":
 
 
 def _clear_semantic_store_cache():
-    """Drop cached store instances (tests only). Each store pins a storage_path
-    at construction; redirecting SARAH_STATE_DIR to a fresh temp dir requires
-    invalidating the cache so a later case doesn't reuse a stale path."""
     _semantic_stores.clear()
 
 

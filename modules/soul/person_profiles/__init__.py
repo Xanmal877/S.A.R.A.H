@@ -12,6 +12,7 @@ isolation between Sarah and Tama.
 """
 
 from .person_profile import PersonProfileStore
+from modules.memory.json_file_store import character_store
 from modules.soul.identity_state.identity_state import active_character_id  # noqa: F401
 
 # One store per character, lazily created and cached for the process lifetime
@@ -20,9 +21,7 @@ _person_profile_stores: dict[str, "PersonProfileStore"] = {}
 
 
 def get_person_profile_store(character_id: str = "sarah") -> "PersonProfileStore":
-    if character_id not in _person_profile_stores:
-        _person_profile_stores[character_id] = PersonProfileStore(character_id=character_id)
-    return _person_profile_stores[character_id]
+    return character_store(_person_profile_stores, PersonProfileStore, character_id)
 
 
 def _active_store() -> "PersonProfileStore":
@@ -32,8 +31,4 @@ def _active_store() -> "PersonProfileStore":
 
 
 def _clear_person_profile_store_cache():
-    """Drop the cached store instances (tests only). Stored profile objects
-    hold a fixed storage_path from construction, so a test that redirects
-    SARAH_STATE_DIR to a fresh temp dir must invalidate the cache or a later
-    case would reuse a store pointed at the previous temp dir."""
     _person_profile_stores.clear()

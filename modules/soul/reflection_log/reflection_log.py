@@ -51,7 +51,7 @@ import threading
 import uuid
 from datetime import datetime
 
-from modules.memory.json_file_store import state_dir
+from modules.memory.json_file_store import character_store, state_dir
 from modules.soul.identity_state.identity_state import active_character_id
 
 logger = logging.getLogger("ReflectionLog")
@@ -207,9 +207,7 @@ _reflection_stores: dict[str, "ReflectionLogStore"] = {}
 
 def get_reflection_log_store(character_id: str = "sarah") -> "ReflectionLogStore":
     """Look up (or lazily create) the reflection journal store for a character."""
-    if character_id not in _reflection_stores:
-        _reflection_stores[character_id] = ReflectionLogStore(character_id=character_id)
-    return _reflection_stores[character_id]
+    return character_store(_reflection_stores, ReflectionLogStore, character_id)
 
 
 def _active_store() -> "ReflectionLogStore":
@@ -219,7 +217,6 @@ def _active_store() -> "ReflectionLogStore":
 
 
 def _clear_reflection_log_store_cache():
-    """Drop cached store instances (tests only)."""
     _reflection_stores.clear()
 
 

@@ -49,7 +49,20 @@ def state_dir(character_id: str) -> str:
     ~/.sarah tree.
     """
     base = os.environ.get("SARAH_STATE_DIR", os.path.expanduser("~/.sarah"))
-    return os.path.join(base, "state", character_id)
+    if (not isinstance(character_id, str) or not character_id.strip()
+            or character_id in (".", "..") or "/" in character_id or "\x00" in character_id):
+        raise ValueError("Expected a single character ID")
+    directory = Path(base).expanduser().resolve() / "state" / character_id
+    if directory.is_symlink():
+        raise ValueError("Character state cannot alias another directory")
+    return str(directory)
+
+
+def character_store(cache, factory, character_id):
+    key = state_dir(character_id)
+    if key not in cache:
+        cache[key] = factory(character_id=character_id)
+    return cache[key]
 
 
 class JsonFileStore:

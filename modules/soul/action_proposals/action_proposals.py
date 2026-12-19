@@ -72,7 +72,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
-from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
+from modules.memory.json_file_store import character_store, locked_json, state_dir, write_json_atomic
 from modules.soul.identity_state.identity_state import active_character_id
 from modules.soul.identity_state.identity_state import active_person_id
 
@@ -611,9 +611,7 @@ _proposal_stores: dict[str, "ActionProposalStore"] = {}
 
 def get_action_proposal_store(character_id: str = "sarah") -> "ActionProposalStore":
     """Look up (or lazily create) the action-proposal store for a character."""
-    if character_id not in _proposal_stores:
-        _proposal_stores[character_id] = ActionProposalStore(character_id=character_id)
-    return _proposal_stores[character_id]
+    return character_store(_proposal_stores, ActionProposalStore, character_id)
 
 
 def _active_store() -> "ActionProposalStore":
@@ -622,9 +620,6 @@ def _active_store() -> "ActionProposalStore":
 
 
 def _clear_action_proposal_store_cache():
-    """Drop cached store instances (tests only). Each store pins a storage_path
-    at construction; redirecting SARAH_STATE_DIR to a fresh temp dir requires
-    invalidating the cache so a later case doesn't reuse a stale path."""
     _proposal_stores.clear()
 
 

@@ -54,7 +54,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
+from modules.memory.json_file_store import character_store, locked_json, state_dir, write_json_atomic
 from modules.soul.identity_state.identity_state import active_character_id
 
 logger = logging.getLogger("GoalStore")
@@ -384,9 +384,7 @@ _goal_stores: dict[str, "GoalStore"] = {}
 
 def get_goal_store(character_id: str = "sarah") -> "GoalStore":
     """Look up (or lazily create) the goal store for a character."""
-    if character_id not in _goal_stores:
-        _goal_stores[character_id] = GoalStore(character_id=character_id)
-    return _goal_stores[character_id]
+    return character_store(_goal_stores, GoalStore, character_id)
 
 
 def _active_store() -> "GoalStore":
@@ -395,9 +393,6 @@ def _active_store() -> "GoalStore":
 
 
 def _clear_goal_store_cache():
-    """Drop cached store instances (tests only). Each store pins a storage_path
-    at construction; redirecting SARAH_STATE_DIR to a fresh temp dir requires
-    invalidating the cache so a later case doesn't reuse a stale path."""
     _goal_stores.clear()
 
 

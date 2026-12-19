@@ -2,6 +2,7 @@ import json
 
 from modules.memory.change_history import ChangeHistory
 from modules.memory.persistent_memory import PersistentMemory
+from modules.memory.json_file_store import character_store
 from modules.soul.identity_state.identity_state import active_character_id
 
 # Per-character memory / change-history, resolved via active_character_id
@@ -15,16 +16,12 @@ _histories = {}
 
 def _memory():
     character_id = active_character_id.get()
-    if character_id not in _memories:
-        _memories[character_id] = PersistentMemory(character_id=character_id)
-    return _memories[character_id]
+    return character_store(_memories, PersistentMemory, character_id)
 
 
 def _history():
     character_id = active_character_id.get()
-    if character_id not in _histories:
-        _histories[character_id] = ChangeHistory(character_id=character_id)
-    return _histories[character_id]
+    return character_store(_histories, ChangeHistory, character_id)
 
 
 def store_memory(key: str, value: str):

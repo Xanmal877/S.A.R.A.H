@@ -34,7 +34,7 @@ import os
 import sqlite3
 from datetime import datetime
 
-from modules.memory.json_file_store import state_dir
+from modules.memory.json_file_store import character_store, state_dir
 from modules.soul.identity_state.identity_state import (
     active_character_id,
     active_person_id,
@@ -284,9 +284,7 @@ _episodic_stores: dict[str, "EpisodicMemoryStore"] = {}
 
 def get_episodic_store(character_id: str = "sarah") -> "EpisodicMemoryStore":
     """Look up (or lazily create) the episodic store for a character."""
-    if character_id not in _episodic_stores:
-        _episodic_stores[character_id] = EpisodicMemoryStore(character_id=character_id)
-    return _episodic_stores[character_id]
+    return character_store(_episodic_stores, EpisodicMemoryStore, character_id)
 
 
 def _active_store() -> "EpisodicMemoryStore":
@@ -295,9 +293,6 @@ def _active_store() -> "EpisodicMemoryStore":
 
 
 def _clear_episodic_store_cache():
-    """Drop cached store instances (tests only). Each store pins a storage_path
-    at construction; redirecting SARAH_STATE_DIR to a fresh temp dir requires
-    invalidating the cache so a later case doesn't reuse a stale path."""
     _episodic_stores.clear()
 
 
