@@ -35,15 +35,15 @@ class ToolExecutor:
         func = tool_info["func"]
         
         try:
-            logger.info(f"Executing tool: {tool_name} with args {kwargs}")
+            logger.info("Executing tool: %s", tool_name)
             if asyncio.iscoroutinefunction(func):
                 result = await func(**kwargs)
             else:
                 result = func(**kwargs)
             return result
         except Exception as e:
-            logger.exception(f"Error executing tool {tool_name}: {e}")
-            return f"Error executing {tool_name}: {e!s}"
+            logger.error("Tool %s raised %s", tool_name, type(e).__name__)
+            return f"Error executing {tool_name}: {type(e).__name__}"
 
 # Global executor instance (will be linked to agent later)
 executor = ToolExecutor()
