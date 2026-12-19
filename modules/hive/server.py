@@ -1,6 +1,7 @@
 import asyncio
 import logging
 
+from modules.stream_listener import StreamListener
 from modules.system.system_info import get_system_info
 
 from .config import load_secret
@@ -17,7 +18,7 @@ logger = logging.getLogger("HiveServer")
 SUPPORTED_TYPES = {"ping", "get_system_info", "get_screen_description"}
 
 
-class HiveServer:
+class HiveServer(StreamListener):
     """
     Authenticated (HMAC/PSK, see protocol.py), read-only TCP responder.
     Every hive node runs one (see agents/baseAgent.py). Refuses to start at
@@ -30,9 +31,10 @@ class HiveServer:
         self.port = port
         self.screen_watcher = screen_watcher
         self.secret = load_secret()
-        self._server = None
+        super().__init__()
 
     async def start(self):
+        self._stopping = False
         if not self.secret:
             logger.warning(
                 "No hive secret provisioned (~/.sarah/hive_secret) - "
@@ -51,13 +53,7 @@ class HiveServer:
         )
         logger.info(f"Hive server listening on 0.0.0.0:{self.port} (TLS)")
 
-    async def stop(self):
-        server, self._server = self._server, None
-        if server is not None:
-            server.close()
-            await server.wait_closed()
-
-    async def _handle_client(self, reader, writer):
+    async def _serve_client(self, reader, writer):
         try:
             raw = await asyncio.wait_for(reader.readline(), timeout=10)
             envelope = decode_message(self.secret, raw)
@@ -68,8 +64,6 @@ class HiveServer:
             logger.warning(f"Rejected hive request: {e}")
         except Exception as e:
             logger.exception(f"Error handling hive request: {e}")
-        finally:
-            writer.close()
 
     async def _dispatch(self, msg_type: str, data: dict) -> dict:
         if msg_type not in SUPPORTED_TYPES:

@@ -2,6 +2,8 @@ import asyncio
 import json
 import logging
 
+from modules.stream_listener import StreamListener
+
 logger = logging.getLogger("AvatarBridge")
 
 DEFAULT_PORT = 8791
@@ -29,7 +31,7 @@ def get_bridge(character_id: str):
     return _bridges.get(character_id)
 
 
-class AvatarBridge:
+class AvatarBridge(StreamListener):
     """
     Localhost-only IPC to one character's Godot avatar process (see
     ../../avatar/). Newline-delimited JSON over asyncio TCP, same framing
@@ -54,26 +56,24 @@ class AvatarBridge:
         self.character_id = character_id
         self.port = port
         self.on_event = on_event  # callable(event_name: str, args: dict)
-        self._server = None
+        super().__init__()
         self._writer: asyncio.StreamWriter = None
 
     async def start(self):
+        self._stopping = False
         self._server = await asyncio.start_server(self._handle_client, "127.0.0.1", self.port)
         logger.info(f"AvatarBridge listening on 127.0.0.1:{self.port} for '{self.character_id}'")
 
     async def stop(self):
         if _bridges.get(self.character_id) is self:
             del _bridges[self.character_id]
-        server, self._server = self._server, None
-        if server is not None:
-            server.close()
-            await server.wait_closed()
+        await super().stop()
 
     @property
     def connected(self) -> bool:
         return self._writer is not None
 
-    async def _handle_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+    async def _serve_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
         # One avatar process at a time. A reconnect (e.g. avatar restarted)
         # simply replaces the old writer - the old connection, if still
         # somehow alive, just stops receiving further commands.
@@ -90,7 +90,6 @@ class AvatarBridge:
         finally:
             if self._writer is writer:
                 self._writer = None
-            writer.close()
             logger.info(f"Avatar client disconnected for '{self.character_id}'")
 
     def _handle_line(self, line: bytes):
