@@ -231,10 +231,14 @@ class BaseCharacter:
                 # external monitor reads (~/.sarah/heartbeat.json). The write is
                 # rate-limited inside kick() (default every 15s) - this is not a
                 # filesystem write per second.
-                now = time.clock_gettime(time.CLOCK_BOOTTIME)
-                if now >= next_tool_check:
-                    tool_status = await probe_tool_dispatch()
-                    next_tool_check = now + 60
+                try:
+                    now = time.clock_gettime(time.CLOCK_BOOTTIME)
+                except (OSError, OverflowError, ValueError):
+                    tool_status = 'failed'
+                else:
+                    if now >= next_tool_check:
+                        tool_status = await probe_tool_dispatch()
+                        next_tool_check = now + 60
                 heartbeat = {
                     "tool_dispatch_status": tool_status,
                     "character": self.character_id,

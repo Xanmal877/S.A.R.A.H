@@ -57,8 +57,13 @@ async def probe_tool_dispatch() -> str:
         if not info or info.get('func') is not tool_dispatch_check:
             return 'failed'
         async with asyncio.timeout(1):
-            result = await executor.execute('tool_dispatch_check')
+            result = await asyncio.create_task(executor.execute('tool_dispatch_check'))
         return 'ok' if result is True else 'failed'
+    except asyncio.CancelledError:
+        caller = asyncio.current_task()
+        if caller is None or caller.cancelling():
+            raise
+        return 'failed'
     except Exception:
         return 'failed'
 
