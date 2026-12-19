@@ -4,21 +4,32 @@ from copy import deepcopy
 from datetime import datetime
 import json
 import os
+import stat
 from typing import Optional
 
-from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
+from modules.memory.json_file_store import character_store, locked_json, state_dir, write_json_atomic
+
+
+def _open_snapshot(path, flags):
+    return os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
 
 
 class IdentityState:
     """A character-scoped handle. Committed JSON, not the handle, owns identity."""
 
     def __init__(self, storage_path: str = None, character_id: str = "sarah"):
-        self.storage_path = os.path.realpath(storage_path or os.path.join(state_dir(character_id), "identity_state.json"))
+        self.character_id = character_id
+        self.storage_path = os.path.abspath(storage_path or os.path.join(state_dir(character_id), "identity_state.json"))
 
     def to_dict(self, *, require_persisted: bool = False) -> dict:
         state = {"opinions": {}, "interests": [], "dislikes": [], "relationship_notes": [], "goals": []}
         try:
-            with open(self.storage_path, encoding="utf-8") as stream:
+            if os.path.islink(os.path.dirname(self.storage_path)):
+                raise ValueError("Aliased identity directory")
+            with open(self.storage_path, encoding="utf-8", opener=_open_snapshot) as stream:
+                info = os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+                    raise ValueError("Expected a private identity snapshot")
                 saved = json.load(stream)
         except FileNotFoundError:
             if require_persisted:
@@ -26,6 +37,8 @@ class IdentityState:
             saved = {}
         if not isinstance(saved, dict):
             raise ValueError("Identity state must be a JSON object")
+        if saved.get("character_id", self.character_id) != self.character_id:
+            raise ValueError("Identity belongs to a different character")
         for field, default in state.items():
             if field in saved and not isinstance(saved[field], type(default)):
                 raise ValueError(f"Invalid identity field: {field}")
@@ -43,6 +56,7 @@ class IdentityState:
             working = deepcopy(committed)
             yield working
             if working != committed:
+                working["character_id"] = self.character_id
                 working["revision"] = committed["revision"] + 1
                 write_json_atomic(path, working)
 
@@ -134,10 +148,7 @@ active_person_id: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar
 
 
 def get_identity_state(character_id: str = "sarah") -> IdentityState:
-    path = os.path.realpath(os.path.join(state_dir(character_id), "identity_state.json"))
-    if path not in _identity_states:
-        _identity_states[path] = IdentityState(storage_path=path)
-    return _identity_states[path]
+    return character_store(_identity_states, IdentityState, character_id)
 
 
 def _clear_identity_state_cache():
