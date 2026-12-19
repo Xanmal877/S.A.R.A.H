@@ -438,7 +438,7 @@ uv venv --python /usr/bin/python3 .venv
 uv pip install --python .venv/bin/python -r requirements.txt
 ```
 
-The daemon captures the desktop and uses Ollama for reasoning. The default reasoning model is cloud-routed (`deepseek-v4-flash:cloud`); review `~/.sarah/hive_config.json` before starting. For local reasoning, set `model` to an installed local model tag. Screen images go to the local vision model; descriptions can appear in reasoning context.
+The daemon can capture the desktop and uses the configured reasoning backend. Sarah’s Python inference client refuses cloud-tagged models and non-loopback endpoints, including its legacy `deepseek-v4-flash:cloud` default. Set `model` in `~/.sarah/hive_config.json` to an installed local model before starting. The client sends inference requests directly to loopback without environment proxies or redirects. This trusts the local backend not to forward requests; it does not govern Hermes providers or other services.
 
 Run `.venv/bin/python main.py` in the foreground, or install the user service below. Use only one launcher at a time. The unit targets the checkout path above; adjust both paths if you moved it. It inherits the graphical session environment from the user manager.
 

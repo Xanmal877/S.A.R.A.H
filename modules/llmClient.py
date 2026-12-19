@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from urllib.parse import urlsplit
 
 import requests
 
@@ -54,10 +55,33 @@ class LLMClient:
         vs cloud; see AGENTS.md) or the base_url is not a loopback address.
         Pure config inspection - never contacts the network.
         """
-        if ":cloud" in self.model.lower():
-            return True
-        host = self.base_url.split("//", 1)[-1].split(":", 1)[0].split("/", 1)[0]
-        return host not in ("localhost", "127.0.0.1", "::1")
+        return self._local_endpoint() is None
+
+    def _local_endpoint(self) -> str | None:
+        model = self.model.strip().lower()
+        if not model or any(marker in model for marker in (":cloud", "-cloud")):
+            return None
+        if any(ch.isspace() or ord(ch) < 32 or ch in "\\?#" for ch in self.base_url):
+            return None
+        try:
+            url = urlsplit(self.base_url)
+            port = url.port
+        except ValueError:
+            return None
+        host = {"localhost": "127.0.0.1", "127.0.0.1": "127.0.0.1", "::1": "[::1]"}.get(url.hostname)
+        if not host or url.scheme not in ("http", "https") or url.username is not None or port == 0:
+            return None
+        return f"{url.scheme}://{host}{':' + str(port) if port is not None else ''}{url.path}"
+
+    @staticmethod
+    def _post_local(url, payload, timeout):
+        with requests.Session() as session:
+            session.trust_env = False
+            response = session.post(url, json=payload, timeout=timeout, allow_redirects=False)
+            if 300 <= response.status_code < 400:
+                raise requests.exceptions.RequestException("Local inference redirect refused.")
+            response.raise_for_status()
+            return response.json()
 
     @property
     def is_local(self) -> bool:
@@ -78,34 +102,33 @@ class LLMClient:
         config inspection - makes no network calls and never logs or emits
         any prompt content.
         """
-        route = "cloud-routed" if self.is_cloud_routed else "local"
+        route = "cloud-routed or invalid; blocked by local-only policy" if self.is_cloud_routed else "local"
         return (
             f"reasoning runtime: api_type={self.api_type}, "
             f"model={self.model} ({route}), endpoint={self.base_url}"
         )
 
     def _sync_generate(self, prompt: str) -> str:
+        base = self._local_endpoint()
+        if base is None:
+            return "Error: local-only inference requires a local model and loopback endpoint."
         try:
             if self.api_type == "ollama":
-                url = f"{self.base_url}/api/generate"
+                url = f"{base}/api/generate"
                 payload = {"model": self.model, "prompt": prompt, "stream": False}
                 if self.keep_alive is not None:
                     payload["keep_alive"] = self.keep_alive
                 if self.num_ctx:
                     payload["options"] = {"num_ctx": self.num_ctx}
-                response = requests.post(url, json=payload, timeout=30)
-                response.raise_for_status()
-                return response.json().get("response", "")
+                return self._post_local(url, payload, timeout=30).get("response", "")
             elif self.api_type == "openai":
-                url = f"{self.base_url}/v1/chat/completions"
+                url = f"{base}/v1/chat/completions"
                 # max_tokens is generous on purpose: a "thinking" model (see
                 # models/*.gguf via llama-server) spends part of the budget
                 # on a reasoning_content phase before the real answer - too
                 # small a budget gets cut off mid-thought with empty content.
                 payload = {"model": self.model, "messages": [{"role": "user", "content": prompt}], "max_tokens": 1024}
-                response = requests.post(url, json=payload, timeout=120)
-                response.raise_for_status()
-                message = response.json()["choices"][0]["message"]
+                message = self._post_local(url, payload, timeout=120)["choices"][0]["message"]
                 return message.get("content") or message.get("reasoning_content", "")
             else:
                 raise ValueError(f"Unsupported api_type: {self.api_type}")
@@ -129,18 +152,19 @@ class LLMClient:
         return await asyncio.to_thread(self._sync_generate, prompt)
 
     def _sync_generate_vision(self, prompt: str, image_b64: str) -> str:
+        base = self._local_endpoint()
+        if base is None:
+            return "Error: local-only inference requires a local model and loopback endpoint."
         try:
             if self.api_type != "ollama":
                 raise ValueError("Vision generation currently only supports api_type='ollama'.")
-            url = f"{self.base_url}/api/generate"
+            url = f"{base}/api/generate"
             payload = {"model": self.model, "prompt": prompt, "images": [image_b64], "stream": False}
             if self.keep_alive is not None:
                 payload["keep_alive"] = self.keep_alive
             if self.num_ctx:
                 payload["options"] = {"num_ctx": self.num_ctx}
-            response = requests.post(url, json=payload, timeout=120)
-            response.raise_for_status()
-            return response.json().get("response", "")
+            return self._post_local(url, payload, timeout=120).get("response", "")
         except requests.exceptions.Timeout:
             return "Error: Vision request timed out."
         except requests.exceptions.ConnectionError:
@@ -155,8 +179,8 @@ class LLMClient:
         Sends an image to this reasoning engine for a text description.
         Hard privacy boundary: refuses unless this client is local (see
         `is_local`). Screen images (modules/perception/screen_watcher.py)
-        must never be sent anywhere non-local - only the resulting text
-        description, after this call, is allowed to travel further.
+        must never be sent anywhere non-local. This client also keeps
+        any later reasoning that includes the description on loopback.
         """
         if not self.is_local:
             raise RuntimeError(
