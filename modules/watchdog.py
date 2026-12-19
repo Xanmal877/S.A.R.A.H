@@ -46,6 +46,7 @@ import faulthandler
 import json
 import logging
 import os
+import stat
 import tempfile
 import threading
 import time
@@ -152,6 +153,19 @@ def _report_status(pid: int) -> int:
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _private_log(path: str, flags: int) -> int:
+    fd = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise OSError('Not a private regular file')
+        os.fchmod(fd, 0o600)
+        return fd
+    except Exception:
+        os.close(fd)
+        raise
 
 
 class Watchdog:
@@ -321,7 +335,7 @@ class Watchdog:
         """Append a stack dump for every thread. Failure is not fatal."""
         try:
             os.makedirs(os.path.dirname(self.dump_path) or ".", exist_ok=True)
-            with open(self.dump_path, "a", encoding="utf-8") as fh:
+            with open(self.dump_path, "a", encoding="utf-8", opener=_private_log) as fh:
                 fh.write(
                     f"\n===== watchdog fire {_utc_now_iso()} "
                     f"(pid {os.getpid()}, no progress for {stall_s:.0f}s, "
@@ -334,18 +348,18 @@ class Watchdog:
 
     def _write_incident(self, stall_s: float) -> None:
         """Append one JSON incident record. Failure is not fatal."""
-        record = {
-            "ts": _utc_now_iso(),
-            "pid": os.getpid(),
-            "reason": "no_progress",
-            "stall_s": round(stall_s, 1),
-            "timeout_s": self.timeout_s,
-            "exit_code": self.exit_code,
-            "dump": self.dump_path,
-        }
         try:
+            record = {
+                "ts": _utc_now_iso(),
+                "pid": os.getpid(),
+                "reason": "no_progress",
+                "stall_s": round(stall_s, 1),
+                "timeout_s": self.timeout_s,
+                "exit_code": self.exit_code,
+                "dump": self.dump_path,
+            }
             os.makedirs(os.path.dirname(self.incident_path) or ".", exist_ok=True)
-            with open(self.incident_path, "a", encoding="utf-8") as fh:
+            with open(self.incident_path, "a", encoding="utf-8", opener=_private_log) as fh:
                 fh.write(json.dumps(record, default=str) + "\n")
         except Exception:
             pass
