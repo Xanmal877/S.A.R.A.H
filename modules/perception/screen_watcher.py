@@ -114,8 +114,8 @@ class ScreenWatcher:
             )
         self.vision_client = vision_client
         self.interval = interval
-        self.clock_fn = clock_fn or time.monotonic
-        self.last_capture_time = 0.0
+        self.clock_fn = clock_fn or (lambda: time.clock_gettime(time.CLOCK_BOOTTIME))
+        self.last_capture_time = -float('inf')
         self.last_capture_ok: Optional[bool] = None
         self._last_frame_signature = None
         self._last_describe_time = 0.0
@@ -209,17 +209,18 @@ class ScreenWatcher:
         # pixels. Skipping does NOT mean the model is pinned - Ollama unloads
         # it once keep_alive (set by the caller) lapses with no new request.
         signature = self._frame_signature(image_b64)
-        stale = (now - self._last_describe_time) >= self.STALE_AFTER_S
-        changed = signature is not None and self._is_significant_frame_change(
-            self._last_frame_signature, signature)
-        if not changed and not stale:
-            if signature is not None and self.last_text:
-                self._last_frame_signature = signature
-                self.last_capture_ok = True
+        if signature is None or self.clock_fn() - now >= self.STALE_AFTER_S:
+            return False
+        stale = self.clock_fn() - self._last_describe_time >= self.STALE_AFTER_S
+        if not stale and not self._is_significant_frame_change(self._last_frame_signature, signature):
+            self._last_frame_signature = signature
+            self.last_capture_ok = True
             self.last_changed = False
             return False
 
         description = await self.vision_client.describe_image(image_b64, REDACTION_PROMPT)
+        if self.clock_fn() - now >= self.STALE_AFTER_S:
+            return False
         if (not isinstance(description, str) or not description.strip()
                 or description.lstrip().startswith("Error:")):
             logger.warning("Vision description failed")
@@ -247,12 +248,7 @@ class ScreenWatcher:
             with Image.open(io.BytesIO(base64.b64decode(image_b64))) as im:
                 return im.convert("L").resize(ScreenWatcher.SIGNATURE_SIZE).tobytes()
         except Exception as e:
-            # A frame that cannot be decoded cannot be compared either. Saying
-            # None ("unknown") rather than returning the encoded bytes matters:
-            # two undecodable frames always differ byte-wise, so a byte
-            # fallback would buy a vision round trip on every single tick.
-            # maybe_capture reads None as no-change; the staleness ceiling is
-            # what still guarantees she looks periodically.
+            # Do not spend a vision request on an undecodable frame.
             logger.warning(f"Frame signature failed: {e!s}")
             return None
 
@@ -280,7 +276,8 @@ class ScreenWatcher:
         return (1.0 - ratio) >= threshold
 
     def get_summary(self) -> str:
-        if self.last_capture_ok is False:
+        if self.last_capture_ok is False or (
+                self.last_text and self.clock_fn() - self._last_describe_time >= self.STALE_AFTER_S):
             return "Current screen description unavailable."
         if not self.last_text:
             return "No screen description captured yet."
