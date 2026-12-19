@@ -20,7 +20,7 @@ from typing import Awaitable, Callable, Optional
 logger = logging.getLogger("ReflectionScheduler")
 SHUTDOWN_GRACE_S = 5.0
 PERCEPTION_TICK_WAIT_S = 0.1
-PERCEPTION_OVERDUE_S = 180.0
+AUTONOMOUS_OVERDUE_S = 180.0
 
 
 class ReflectionScheduler:
@@ -114,7 +114,7 @@ class ReflectionScheduler:
             self._reflection_skipped_in_flight += 1
             return False
         now = self._now()
-        if self._perceiving() and now - self._perception_last_s < PERCEPTION_OVERDUE_S:
+        if self._perceiving() and now - self._perception_last_s < AUTONOMOUS_OVERDUE_S:
             return False
         return (now - self._reflection_last_s) >= self.reflection_interval_s
     
@@ -192,6 +192,7 @@ class ReflectionScheduler:
             if result is not None:
                 self._reflection_status = 'ok' if result else 'failed'
         except asyncio.CancelledError:
+            self._reflection_status = 'failed'
             raise
         except Exception:
             self._reflection_status = 'failed'
@@ -203,11 +204,13 @@ class ReflectionScheduler:
         """Return scheduler diagnostics."""
         now = self._now()
         perceiving = self._perceiving()
-        overdue = perceiving and now - self._perception_last_s >= PERCEPTION_OVERDUE_S
+        reflecting = self._reflection_task is not None and not self._reflection_task.done()
+        stalled = reflecting and now - self._reflection_last_s >= AUTONOMOUS_OVERDUE_S
+        overdue = perceiving and now - self._perception_last_s >= AUTONOMOUS_OVERDUE_S
         return {
             "perception_task_in_flight": perceiving,
             "perception_status": 'failed' if overdue else self._perception_status,
-            "reflection_status": self._reflection_status,
+            "reflection_status": 'failed' if stalled else self._reflection_status,
             "perception_calls": self._perception_calls,
             "reflection_calls": self._reflection_calls,
             "reflection_skipped_in_flight": self._reflection_skipped_in_flight,
@@ -215,7 +218,7 @@ class ReflectionScheduler:
             "cache_size": len(self._suggestion_cache),
             "perception_seconds_since_last": now - self._perception_last_s,
             "reflection_seconds_since_last": now - self._reflection_last_s,
-            "reflection_task_in_flight": self._reflection_task is not None and not self._reflection_task.done(),
+            "reflection_task_in_flight": reflecting,
         }
     
     # ===== Shutdown
