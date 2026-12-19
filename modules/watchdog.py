@@ -97,9 +97,34 @@ def resolve_watchdog_timeout() -> float:
             ENV_WATCHDOG_TIMEOUT_S, raw, DEFAULT_TIMEOUT_S,
         )
         return DEFAULT_TIMEOUT_S
-    if value <= 0:
+    if not 0 < value < float('inf'):
         return DEFAULT_TIMEOUT_S
     return max(value, MIN_TIMEOUT_S)
+
+
+def _process_identity(pid: int) -> dict:
+    # Linux stat field 22; the parenthesized command may contain spaces or ')'.
+    with open(f'/proc/{pid}/stat', 'rb') as stat:
+        start_ticks = int(stat.read().rsplit(b')', 1)[1].split()[19])
+    with open('/proc/sys/kernel/random/boot_id', encoding='ascii') as boot:
+        return {'pid': pid, 'start_ticks': start_ticks, 'boot_id': boot.read().strip()}
+
+
+def recent_core_tick(pid: int, path: str = DEFAULT_HEARTBEAT_PATH) -> bool:
+    """Evidence of loop progress only, not provider or tool readiness."""
+    try:
+        with open(os.path.expanduser(path), encoding='utf-8') as stream:
+            record = json.load(stream)
+        if not isinstance(record, dict) or record.get('character') != 'sarah':
+            return False
+        for key, expected in _process_identity(pid).items():
+            if type(record.get(key)) is not type(expected) or record[key] != expected:
+                return False
+        tick = record.get('tick_monotonic')
+        return (type(tick) in (int, float)
+                and 0 <= time.monotonic() - tick <= 3 * DEFAULT_HEARTBEAT_INTERVAL_S)
+    except (OSError, ValueError, IndexError, OverflowError, RecursionError):
+        return False
 
 
 def _utc_now_iso() -> str:
@@ -219,9 +244,12 @@ class Watchdog:
         if (now - self._last_heartbeat) < self.heartbeat_interval_s:
             return
         self._last_heartbeat = now
-        payload = {"pid": os.getpid(), "ts": _utc_now_iso()}
-        if value:
-            payload.update(value)
+        payload = dict(value or {})
+        try:
+            payload.update(_process_identity(os.getpid()))
+        except (OSError, ValueError, IndexError):
+            payload.update(pid=os.getpid(), start_ticks=None, boot_id=None)
+        payload.update(ts=_utc_now_iso(), tick_monotonic=now)
         self._write_heartbeat(payload)
 
     def seconds_until_fire(self) -> float:
@@ -306,3 +334,8 @@ class Watchdog:
             os.replace(tmp, path)
         except Exception:
             pass
+
+
+if __name__ == '__main__':
+    import sys
+    raise SystemExit(0 if recent_core_tick(int(sys.argv[1])) else 1)

@@ -27,17 +27,24 @@ is_running() {
 
 start() {
     if is_running; then
-        echo "S.A.R.A.H. is already running (PID $pid)."
-        exit 0
+        status
+        return $?
     fi
     local python="$PROJECT_ROOT/.venv/bin/python"
-    [[ -x "$python" ]] || python=python3
+    if [[ ! -x "$python" ]]; then
+        echo "Missing executable $python; restore the project environment before starting." >&2
+        return 1
+    fi
+    if ! timeout 10 "$python" -I -c 'import PIL, psutil, requests, zeroconf'; then
+        echo "Project dependency check failed; check requirements.txt in $python." >&2
+        return 1
+    fi
     cd "$PROJECT_ROOT" || exit 1
     nohup "$python" -u "$PROJECT_ROOT/main.py" >> "$LOG_FILE" 2>&1 &
     pid=$!
     echo "$pid" > "$PID_FILE"
     disown
-    echo "S.A.R.A.H. started (PID $pid). Logs: $LOG_FILE"
+    echo "S.A.R.A.H. launch requested (PID $pid); check status for a core tick. Logs: $LOG_FILE"
 }
 
 stop() {
@@ -55,10 +62,15 @@ stop() {
 }
 
 status() {
-    if is_running; then
-        echo "S.A.R.A.H. is running (PID $pid)."
-    else
+    if ! is_running; then
         echo "S.A.R.A.H. is not running."
+        return 1
+    fi
+    if timeout 3 /usr/bin/python3 -I -B "$PROJECT_ROOT/modules/watchdog.py" "$pid"; then
+        echo "S.A.R.A.H. is running (PID $pid, recent core tick)."
+    else
+        echo "S.A.R.A.H. process present (PID $pid), not ready: no verified recent core tick."
+        return 1
     fi
 }
 
