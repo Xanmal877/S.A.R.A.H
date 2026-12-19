@@ -204,9 +204,11 @@ def _interpret(recorded, character_id: str) -> None:
 
 
 def main() -> int:
+    from modules.memory.claude_archive import add_archive_commands
+
     ap = argparse.ArgumentParser(
         prog="sarah_ctl",
-        description="Operator approval surface for Sarah's action proposals.",
+        description="Local operator controls for Sarah's proposals and archives.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
@@ -236,6 +238,7 @@ def main() -> int:
     p.add_argument("proposal_id")
     p.set_defaults(func="run")
 
+    add_archive_commands(sub)
     args = ap.parse_args()
     if args.func == "run":
         return asyncio.run(_run(args))

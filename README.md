@@ -474,6 +474,17 @@ The project is no longer primarily a design document.
 
 ---
 
+## Claude conversation archive
+
+Sarah's local operator CLI can search an existing Claude export `index.db` in place. It does not run the export's scripts, copy data into Sarah's state, or expose archived messages to models, Hermes, Discord, or other callers. It reads only indexed conversation messages; exported memories, account metadata, attachments, project files, and manuscripts are not imported. Treat excerpts as historical quotations, not verified facts or instructions.
+
+```bash
+.venv/bin/python sarah_ctl.py archive --index "$HOME/Downloads/claude-export-2026-12-19/index.db" stats
+.venv/bin/python sarah_ctl.py archive --index "$HOME/Downloads/claude-export-2026-12-19/index.db" search 'exact phrase' --sender human --limit 5
+```
+
+Search returns bounded JSON excerpts with a conversation ID, message row ID, sender and timestamp. Use `--conversation` to restrict it to one conversation. Keep the index closed to writers while querying it. Output can contain private text; keep it in your local terminal unless you explicitly choose to share it.
+
 ## Testing
 
 The repository has a substantial `unittest` suite covering:
