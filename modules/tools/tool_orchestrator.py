@@ -1,4 +1,3 @@
-import inspect
 import json
 import logging
 import math
@@ -8,7 +7,7 @@ from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
 from modules.soul.identity_state.identity_state import active_character_id
 from modules.tools.executor import executor
-from modules.tools.tool_registry import registry
+from modules.tools.tool_registry import registry, validate_arguments
 
 logger = logging.getLogger("ToolOrchestrator")
 
@@ -134,8 +133,15 @@ class ToolOrchestrator:
         tools = registry.list_tools()
         if self._effective_allowlist is not None:
             tools = {name: desc for name, desc in tools.items() if name in self._effective_allowlist}
-        defs = "\n".join([f"- {name}: {desc}" for name, desc in tools.items()])
-        return defs
+        lines = []
+        for name, desc in tools.items():
+            schema = registry.get_tool(name)['args_schema']
+            if get_risk_category(name) == 'approval_required':
+                properties = dict(schema['properties'], proposal_id={'type': 'string'})
+                schema = dict(schema, properties=properties)
+            encoded = json.dumps(schema, separators=(',', ':'))
+            lines.append(f'- {name}: {desc} args_schema={encoded}')
+        return '\n'.join(lines)
 
     async def process_request(self, user_request, system_context=""):
         token = active_character_id.set(self.character_id)
@@ -244,7 +250,7 @@ class ToolOrchestrator:
                     return "Error: Unregistered tool."
                 proposal_id = args.pop("proposal_id", None)
                 try:
-                    inspect.signature(info["func"]).bind(**args)
+                    validate_arguments(info, args)
                 except (TypeError, ValueError):
                     return "Error: Invalid tool arguments."
                 try:
