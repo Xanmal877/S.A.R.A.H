@@ -1,7 +1,7 @@
 import asyncio
 import logging
 
-from modules.tools.tool_registry import registry
+from modules.tools.tool_registry import argument_schema, registry, validate_arguments
 
 logger = logging.getLogger("ToolExecutor")
 
@@ -47,8 +47,17 @@ class ToolExecutor:
 
 def tool_dispatch_check() -> bool:
     """Check core registrations without reading data or invoking an actuator."""
-    return all(callable((registry.get_tool(name) or {}).get('func'))
-               for name in ('list_active_goals', 'list_pending_actions'))
+    for name in ('list_active_goals', 'list_pending_actions'):
+        info = registry.get_tool(name)
+        if not info or not callable(info.get('func')):
+            return False
+        try:
+            if info.get('args_schema') != argument_schema(info['func']):
+                return False
+            validate_arguments(info, {})
+        except (TypeError, ValueError):
+            return False
+    return True
 
 
 async def probe_tool_dispatch() -> str:
