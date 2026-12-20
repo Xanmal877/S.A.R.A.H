@@ -96,6 +96,13 @@ class ReflectionScheduler:
     
     # ===== Interval gating
     
+    def _record_cancellations(self) -> None:
+        # A task cancelled before entry never reaches the coroutine's exception handler.
+        if self._perception_task is not None and self._perception_task.cancelled():
+            self._perception_status = 'failed'
+        if self._reflection_task is not None and self._reflection_task.cancelled():
+            self._reflection_status = 'failed'
+
     def _perceiving(self) -> bool:
         return self._perception_task is not None and not self._perception_task.done()
 
@@ -145,6 +152,7 @@ class ReflectionScheduler:
         if self._perception_task is not None:
             # Give reasoning a turn with the completed frame before starting another.
             if self._perception_task.done():
+                self._record_cancellations()
                 self._perception_task = None
             return False
         if not self.should_perceive():
@@ -154,6 +162,7 @@ class ReflectionScheduler:
         task = self._perception_task = asyncio.create_task(self._run_perception())
         await asyncio.wait([task], timeout=PERCEPTION_TICK_WAIT_S)
         if task.done():
+            self._record_cancellations()
             self._perception_task = None
         return True
 
@@ -177,6 +186,7 @@ class ReflectionScheduler:
         if not self.should_reflect():
             return False
         
+        self._record_cancellations()
         self._reflection_last_s = self._now()
         self._reflection_calls += 1
         
@@ -202,6 +212,7 @@ class ReflectionScheduler:
     
     def get_diagnostics(self) -> dict:
         """Return scheduler diagnostics."""
+        self._record_cancellations()
         now = self._now()
         perceiving = self._perceiving()
         reflecting = self._reflection_task is not None and not self._reflection_task.done()
