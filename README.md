@@ -549,15 +549,7 @@ No public installation or contribution process is currently maintained.
 
 ## Roadmap
 
-Current directions include:
-
-- richer autonomous hobby/opinion formation;
-- expanded typed relationship and experience modeling;
-- Tama's canonical identity manifest;
-- stronger central hive coordination;
-- parallel task/goal execution;
-- additional sensors, actuators, and robotic bodies;
-- deeper continuity between experience, goals, relationships, and self-directed interests.
+See the [development roadmap](ROADMAP.md) for phase status, acceptance checks and next steps. The [Phase 1 handoff](HANDOFF.md) records which checks ran against real services and which used isolated fixtures.
 
 ---
 
