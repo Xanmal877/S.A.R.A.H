@@ -75,7 +75,20 @@ def _matches(value, schema):
     return True
 
 
+def _valid_registration(info):
+    if not isinstance(info, dict) or not callable(info.get('func')):
+        return False
+    if not isinstance(info.get('description'), str):
+        return False
+    try:
+        return info.get('args_schema') == argument_schema(info['func'])
+    except (TypeError, ValueError):
+        return False
+
+
 def validate_arguments(info, args):
+    if not _valid_registration(info):
+        raise TypeError('Invalid tool registration')
     if 'self' in args or '_tool_name' in args:
         raise TypeError('Reserved executor argument')
     inspect.signature(info['func']).bind(**args)
@@ -119,7 +132,8 @@ class ToolRegistry:
 
     def list_tools(self):
         """Returns a list of all registered tools and their descriptions."""
-        return {name: info["description"] for name, info in self._tools.items()}
+        return {name: info["description"] for name, info in self._tools.items()
+                if _valid_registration(info)}
 
     def get_all_tools(self):
         """Returns all tool definitions."""
