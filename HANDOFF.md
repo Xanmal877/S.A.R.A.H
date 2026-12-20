@@ -7,7 +7,7 @@
 ## Revision and delivery
 
 - Base `dev`: `0fec586584819679bf21b875257dcec648849d9d`. Reviewed code: `519bc5e09bc67d7992238e49df20a221fadff4f5` on `task/sarah-evening-1219`. The handoff commit follows that code revision. No unreviewed continuation branch required.
-- This is the personal Python repository, not a Godot milestone. Owner requested `dev`, not `master`. Saki authenticates to Gitea, but reads of the private project return 404 and the bot has no project access. Do not use saved owner credentials, force a branch, or change permissions. Recheck the remote and permissions before delivery. Keep unrelated avatar workspace changes out.
+- This is the personal Python repository, not a Godot milestone. Owner requested `dev`, not `master`. The owner added Saki as a collaborator. Gitea confirmed read and write access on this repository; the earlier 404 is resolved. Keep unrelated avatar workspace changes out.
 
 ## Evidence from this revision
 
@@ -19,7 +19,7 @@
 
 ## Resume first, only when requested
 
-1. Obtain Saki collaborator write access for this private repository and verify that the requested target is still correct. Compare the remote tip with the base; do not overwrite divergent work.
+1. Check the latest remote heads before resuming. Keep the reviewed work on its task branch unless the integration target is confirmed. Do not overwrite divergent work.
 2. Obtain explicit approval for a temporary restricted user-service installation and coordinate an owner-controlled reboot. Use a disposable home, no capture or actuators. Verify the exact checkout and venv (the checked-in unit targets the original checkout), a new boot ID, startup, storage round trip, fresh tick, tool and model health, recovery after a dependency failure, and a manual stop that stays stopped. Remove the temporary unit. No silent production rollout.
 3. Review outstanding deployment-only profile separation, private listener and permission checks and get owner acceptance before advancing. The original Phase 0 inventory is a historical baseline, not a live pass list.
 
