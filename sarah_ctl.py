@@ -11,6 +11,7 @@ that turns a proposal into exactly one execution.
     sarah_ctl approve <id>           # yes - now it MAY run once
     sarah_ctl reject <id>            # no - terminal, cannot run
     sarah_ctl run <id>               # execute it, exactly once
+    sarah_ctl resolve <id> succeeded # it was interrupted; you checked what happened
 
 approve and run are deliberately SEPARATE verbs. Approving records a decision;
 running is a second, explicit act. One extra keystroke buys a second audit line
@@ -66,6 +67,10 @@ def _store(character_id: str):
 def cmd_pending(args) -> int:
     store = _store(args.character)
     pending = store.list_pending(limit=args.limit)
+    interrupted = store.list_interrupted()
+    if interrupted:
+        print(render_proposals(interrupted))
+        print("\nCheck what these really did, then use: sarah_ctl resolve <id> succeeded|failed\n")
     if not pending:
         print("No action proposals awaiting approval.")
         return 0
@@ -139,6 +144,17 @@ def cmd_reject(args) -> int:
         print(f"Proposal '{args.proposal_id}' could not be rejected.", file=sys.stderr)
         return 1
     print(f"Rejected {updated['id']} ({updated['tool']}). It cannot be executed.")
+    return 0
+
+
+def cmd_resolve(args) -> int:
+    store = _store(args.character)
+    updated = store.resolve(args.proposal_id, success=args.result == "succeeded", note=args.note)
+    if updated is None:
+        print(f"Proposal '{args.proposal_id}' is not an interrupted action.", file=sys.stderr)
+        return 1
+    _interpret(updated, args.character)
+    print(f"Recorded {updated['id']} ({updated['tool']}) as {args.result}. Nothing was run.")
     return 0
 
 
@@ -237,6 +253,12 @@ def main() -> int:
     p = sub.add_parser("run", help="execute an approved proposal, exactly once")
     p.add_argument("proposal_id")
     p.set_defaults(func="run")
+
+    p = sub.add_parser("resolve", help="record what an interrupted action really did (does not run it)")
+    p.add_argument("proposal_id")
+    p.add_argument("result", choices=("succeeded", "failed"))
+    p.add_argument("--note", default="", help="what you checked (audited)")
+    p.set_defaults(func=cmd_resolve)
 
     add_archive_commands(sub)
     args = ap.parse_args()

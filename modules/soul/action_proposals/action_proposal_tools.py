@@ -58,11 +58,10 @@ def propose_action(tool: str, args: str = "{}", rationale: str = "",
 
 
 def list_pending_actions(limit: int = PROPOSAL_LIST_LIMIT):
-    """List this character's proposals still awaiting an operator decision
-    (read-only, bounded, no raw args in output). Args: limit (int, optional)."""
+    """List this character's proposals still awaiting an operator decision,
+    and any interrupted action whose outcome is unknown (read-only, bounded, no raw args in output). Args: limit (int, optional)."""
     store = _active_store()
-    pending = store.list_pending(limit=limit)
-    rendered = render_proposals(pending)
+    rendered = render_proposals(store.list_interrupted() + store.list_pending(limit=limit))
     return rendered if rendered else "No action proposals awaiting approval."
 
 

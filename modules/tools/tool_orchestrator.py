@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import math
@@ -307,6 +308,9 @@ class ToolOrchestrator:
             # the run succeeds or fails it must NEVER run again from this id.
             try:
                 result = await executor.execute(tool_name, **args)
+            except asyncio.CancelledError:
+                store.release(proposal_id)
+                raise
             except Exception as e:  # noqa: BLE001 - report any executor failure
                 logger.error("Executor raised for approved proposal %s", proposal_id)
                 err = f"Error executing {tool_name}: {e!s}"

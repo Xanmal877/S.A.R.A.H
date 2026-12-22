@@ -75,6 +75,7 @@ from datetime import datetime, timedelta
 from modules.memory.json_file_store import character_store, locked_json, state_dir, write_json_atomic
 from modules.soul.identity_state.identity_state import active_character_id
 from modules.soul.identity_state.identity_state import active_person_id
+from modules.watchdog import _process_identity
 
 logger = logging.getLogger("ActionProposalStore")
 
@@ -122,6 +123,17 @@ def _coerce_iso(value):
         return datetime.fromisoformat(value)
     except (TypeError, ValueError):
         return None
+
+
+def _interrupted(entry) -> bool:
+    """Spent, but its process ended before recording what happened."""
+    if entry.get("status") != "executed" or entry.get("outcome_recorded_at") or entry.get("outcome"):
+        return False
+    runner = entry.get("runner")
+    try:
+        return not runner or _process_identity(runner["pid"]) != runner
+    except (OSError, ValueError, IndexError):
+        return True
 
 
 def _sanitize_args(args) -> dict:
@@ -502,7 +514,15 @@ class ActionProposalStore:
                     "specific set of arguments that does not match this request. "
                     "The approved proposal is exact to the requested args."
                 )}
+            for other in self._proposals.values():
+                if (_interrupted(other) and other["tool"] == tool
+                        and json.dumps(other["args"], sort_keys=True, allow_nan=False) == expected):
+                    return {"error": (
+                        f"Refused: the same action was interrupted as '{other['id']}' and may already have "
+                        "taken effect. The operator must check it and resolve that proposal first."
+                    )}
             # Atomically consume: mark executed before handing back.
+            entry["runner"] = _process_identity(os.getpid())
             old = entry["status"]
             now = _now_iso()
             entry["status"] = "executed"
@@ -516,6 +536,30 @@ class ActionProposalStore:
             })
             self._save()
             return dict(entry)
+
+    def list_interrupted(self) -> list:
+        """Spent proposals whose real-world outcome nobody recorded."""
+        with self._transaction():
+            return [dict(entry, status="interrupted, outcome unknown") for entry in self._proposals.values()
+                    if _interrupted(entry) and self._visible_to_active_person(entry)]
+
+    def release(self, proposal_id: str) -> None:
+        """This process stopped waiting for a spent action without learning its outcome."""
+        with self._transaction():
+            entry = self._proposals.get(proposal_id)
+            if entry is not None and entry.pop("runner", None):
+                self._save()
+
+    def resolve(self, proposal_id: str, success: bool, note: str = "", actor: str = "operator") -> "Optional[dict]":
+        """Record what the operator found out about an interrupted action. Never runs it."""
+        with self._transaction():
+            entry = self._proposals.get(proposal_id)
+            if entry is None or not _interrupted(entry) or self._person_access_error_locked(entry):
+                return None
+            entry["history"].append({"at": _now_iso(), "action": "resolve", "note": note or None, "actor": actor})
+            self._save()
+        verdict = "succeeded" if success else "failed"
+        return self.record_outcome(proposal_id, f"Interrupted; {actor} confirmed it {verdict}. {note}".strip(), success)
 
     def record_outcome(self, proposal_id: str, result: str, success: bool) -> "Optional[dict]":
         """Record the outcome of a consumed/executed proposal. On failure (the
