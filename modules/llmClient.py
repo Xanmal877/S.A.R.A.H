@@ -7,6 +7,21 @@ import requests
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("LLMClient")
 
+# The backend holds a decision to this shape; the orchestrator still validates it.
+DECISION_SCHEMA = {"anyOf": [
+    {"type": "object", "properties": {"tool": {"type": "string"}, "args": {"type": "object"}},
+     "required": ["tool", "args"], "additionalProperties": False},
+    {"type": "object", "properties": {"final_answer": {"type": "string"}},
+     "required": ["final_answer"], "additionalProperties": False},
+]}
+
+
+def _without_reasoning(text: str) -> str:
+    """Drop the thoughts a reasoning model writes before its answer."""
+    thoughts, end, answer = text.partition("</think>")
+    return answer.lstrip() if end and not thoughts.lstrip().startswith("{") else text
+
+
 class LLMClient:
     """
     A swappable reasoning engine (Ollama/local model, OpenAI-compatible API, etc).
@@ -125,7 +140,7 @@ class LLMClient:
         model = self.model.strip()
         return "ok" if (model if ":" in model else model + ":latest") in names else "missing"
 
-    def _sync_generate(self, prompt: str) -> str:
+    def _sync_generate(self, prompt: str, decision: bool = False) -> str:
         base = self._local_endpoint()
         if base is None:
             return "Error: local-only inference requires a local model and loopback endpoint."
@@ -133,11 +148,13 @@ class LLMClient:
             if self.api_type == "ollama":
                 url = f"{base}/api/generate"
                 payload = {"model": self.model, "prompt": prompt, "stream": False}
+                if decision:
+                    payload["format"] = DECISION_SCHEMA
                 if self.keep_alive is not None:
                     payload["keep_alive"] = self.keep_alive
                 if self.num_ctx:
                     payload["options"] = {"num_ctx": self.num_ctx}
-                return self._request_local("POST", url, payload=payload, timeout=30).get("response", "")
+                return _without_reasoning(self._request_local("POST", url, payload=payload, timeout=120).get("response", ""))
             elif self.api_type == "openai":
                 url = f"{base}/v1/chat/completions"
                 # max_tokens is generous on purpose: a "thinking" model (see
@@ -145,8 +162,10 @@ class LLMClient:
                 # on a reasoning_content phase before the real answer - too
                 # small a budget gets cut off mid-thought with empty content.
                 payload = {"model": self.model, "messages": [{"role": "user", "content": prompt}], "max_tokens": 1024}
+                if decision:
+                    payload["response_format"] = {"type": "json_schema", "json_schema": {"name": "decision", "schema": DECISION_SCHEMA}}
                 message = self._request_local("POST", url, payload=payload, timeout=120)["choices"][0]["message"]
-                return message.get("content") or message.get("reasoning_content", "")
+                return _without_reasoning(message.get("content") or message.get("reasoning_content", ""))
             else:
                 raise ValueError(f"Unsupported api_type: {self.api_type}")
         except requests.exceptions.Timeout:
@@ -166,7 +185,7 @@ class LLMClient:
         return await asyncio.to_thread(self._sync_generate, full_prompt)
 
     async def generate_decision(self, prompt: str) -> str:
-        return await asyncio.to_thread(self._sync_generate, prompt)
+        return await asyncio.to_thread(self._sync_generate, prompt, decision=True)
 
     def _sync_generate_vision(self, prompt: str, image_b64: str) -> str:
         base = self._local_endpoint()

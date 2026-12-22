@@ -186,6 +186,18 @@ class ToolOrchestrator:
                 f"identity, memory, and goals - not a generic assistant."
             )
 
+        if self.observe_only:
+            approval = (
+                "You are unattended: never call one yourself. Call propose_action once with its exact "
+                "args, then finish; the operator decides and runs it later."
+            )
+        else:
+            approval = (
+                "To run one you MUST first call propose_action to obtain a proposal id, wait for "
+                "operator approval via sarah_ctl.py, then call the tool again INCLUDING the "
+                "'proposal_id' argument with the exact same args you proposed. Without an approved "
+                "matching proposal the action is refused."
+            )
         return [
             {
                 "role": "system",
@@ -208,12 +220,7 @@ class ToolOrchestrator:
                     f"containers, git mutation, remote shell/files, browser "
                     f"mutation, media control, clipboard write, and "
                     f"identity/memory/profile/fact/goal writes) require an "
-                    f"operator-approved action proposal. To run one you MUST "
-                    f"first call propose_action to obtain a proposal id, wait for "
-                    f"operator approval via sarah_ctl.py, then call the tool "
-                    f"again INCLUDING the 'proposal_id' argument with the exact "
-                    f"same args you proposed. Without an approved matching "
-                    f"proposal the action is refused.\n\n"
+                    f"operator-approved action proposal. {approval}\n\n"
                     f"To use a tool, respond ONLY with a JSON object:\n"
                     f'{{"tool": "tool_name", "args": {{"arg_name": "value"}}}}'
                     f"\nWhen you have the final answer or have completed the task, respond with:\n"

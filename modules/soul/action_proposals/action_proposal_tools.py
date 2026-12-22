@@ -13,6 +13,7 @@ operation.
 from modules.soul.action_proposals import _active_store, render_proposals
 from modules.soul.action_proposals.action_proposals import (
     PROPOSAL_LIST_LIMIT,
+    _sanitize_args,
     get_risk_category,
 )
 from modules.soul.identity_state.identity_state import active_person_id
@@ -32,19 +33,26 @@ def _person_access_error(store, proposal_id: str):
     return None
 
 
-def propose_action(tool: str, args: str = "{}", rationale: str = "",
+def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
                    evidence: str = "", goal_id: str = None, person_id: str = None,
                    risk_category: str = None, ttl_seconds: int = 86400):
     """Propose a non-observe action for operator approval; returns a stable
     proposal id. The action will NOT run until approved and submitted for
     execution with the exact same tool+args.
 
-    Args: tool (str, exact tool name), args (str, optional JSON of the exact
+    Args: tool (str, exact tool name), args (object, optional, the exact
     arguments to run), rationale (str, optional why), evidence (str, optional
     what was inspected), goal_id (str, optional goal this serves), person_id
     (str, optional; overridden/scoped to the bound caller), ttl_seconds
     (int, optional proposal lifetime before expiration)."""
+    if tool == "propose_action":
+        return "Refused: propose the tool you want to run, not propose_action."
     store = _active_store()
+    wanted = (tool, _sanitize_args(args or "{}"), active_person_id.get() or person_id or None)
+    for row in store.list_pending(limit=None):
+        if (row["tool"], row["args"], row["person_id"]) == wanted:
+            return (f"Already {row['status']} as id={row['id']} and waiting for the operator. "
+                    "Do not propose it again.")
     pid = store.propose(
         tool, args or "{}", rationale=rationale, evidence=evidence,
         risk_category=risk_category, goal_id=goal_id, person_id=person_id,
@@ -53,8 +61,8 @@ def propose_action(tool: str, args: str = "{}", rationale: str = "",
     if pid is None:
         return "Failed to create action proposal (empty tool or storage error)."
     risk = get_risk_category(tool)
-    return (f"Proposed action id={pid} tool='{tool}' (risk: {risk}) awaiting "
-            f"operator approval. Submit this id with exact matching args to execute.")
+    return (f"Proposed action id={pid} tool='{tool}' (risk: {risk}). It has not run. The operator "
+            "decides later, so do not run or propose it now. Finish anything else, then give final_answer.")
 
 
 def list_pending_actions(limit: int = PROPOSAL_LIST_LIMIT):
