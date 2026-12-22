@@ -1,6 +1,6 @@
 # S.A.R.A.H. development roadmap
 
-**December 19, 2026 · Phase 1 is open. Phase 2 has not started.** The code passed 355 tests, but the service has not started after an operating-system reboot. A process restart is not a reboot.
+**December 22, 2026 · Phase 1 is open. Phase 2 has not started.** The code passed 385 tests on December 22, but the service has not started after an operating-system reboot. A process restart is not a reboot.
 
 **Next:** With owner approval, test a restricted user service on KDXDesktop across an owner-controlled reboot. Do not enable desktop sensing or start simulator work as part of that test.
 
@@ -25,7 +25,7 @@ This follows the December 19 master roadmap, §7. The [October roadmap](docs/roa
 
 ### Phase 1 evidence and remaining work
 
-The December 19 build is on `dev` at `3fa2860`. The tested code is `519bc5e`; only the handoff changed between those revisions. The inventory baseline is `cbd58ec` (272 backlog entries, not 272 completed features). The [implementation matrix](docs/SARAH_Implementation_Matrix.csv) tracks every entry, last checked at `536ffa4` on December 22.
+The December 19 build is on `dev` at `3fa2860`. The tested code is `519bc5e`; only the handoff changed between those revisions. The inventory baseline is `cbd58ec` (272 backlog entries, not 272 completed features). The [implementation matrix](docs/SARAH_Implementation_Matrix.csv) tracks every entry, last checked at `9719a88` on December 22.
 
 | Backlog | What worked | What this does not prove |
 |---|---|---|
@@ -35,16 +35,16 @@ The December 19 build is on `dev` at `3fa2860`. The tested code is `519bc5e`; on
 | SOUL-05, AUTO-01 | **Regression tested:** identity ownership, legacy records, concurrent goal writers and replay of 266 duplicate requests. | No live migration. Verify a sanitized upgrade, repeat run and rollback before migrating real data. |
 | MEM-01, MEM-02 | **Isolated:** Hermes and Python retrieved the same linked episode and active fact beyond 3,500 stored characters. Private and superseded records stayed out. | Evidence links were checked on this path, not every memory source. |
 | AUTO-02, SEC-03 | **Isolated:** a real tick led to a fixture observation and goal. A malformed decision was rejected. The valid proposal executed once after an exact test approval, with one persistent receipt. Early, altered, expired and replayed requests were rejected. | The decision was scripted; no live actuator or external message was used. |
-| BRAIN-02, BRAIN-04 | **Regression tested:** typed arguments, broken registrations, malformed replies and the local-only inference boundary. | This does not establish privacy for every external client or gateway. |
-| AUTO-03, OPS-01, OPS-02, OPS-04 | **Partial:** two fresh daemon processes ticked, dispatched a harmless tool, saved state and stopped cleanly. Tests covered suspend, stale heartbeats, partial failures, missing dependencies, bounded retries and cleanup. | The unit passed static verification but was not installed. No reboot, deployed model-route check or service recovery drill. |
+| BRAIN-02, BRAIN-04 | **Regression tested:** typed arguments, broken registrations, malformed replies and the local-only inference boundary. **Live:** `ornith-1.5:9b` finished 36 of 45 unattended test turns correctly with disposable state. | Nine turns failed or gave a poor answer. This does not establish privacy for every external client or gateway. |
+| AUTO-03, OPS-01, OPS-02, OPS-04 | **Partial:** on December 22 the unit ran under real user systemd on Mini with a disposable home. It skipped a missing environment, started once repaired, recovered from two kills with identity kept, gave up on the third and stayed stopped after a manual stop. Status now covers storage and the model route. | Not installed on KDXDesktop and no reboot. The Mini drill had no display or model. |
 | OPS-03, OPS-05, OPS-06, security | **Open:** verify service-level SSH health, private listeners, authentication, profile and token separation, and remaining permission boundaries. | Do not infer these from the local test suite. |
 | QA-01 through QA-05 | **Evidence recorded:** the merged suite caught a first-tick timing failure. The fix and regression passed with the full suite: 355 tests in 11.082 seconds. | No live screen capture or general hardware certification. |
 
 ### Before accepting Phase 1
 
 - [ ] Confirm permission for a temporary service, a disposable state root and an owner-controlled reboot. Verify the unit points to the reviewed checkout and interpreter.
-- [ ] Record the boot ID before and after. After login, verify one Sarah process, a fresh tick, a storage write/read, a registered read-only tool and an authorized local model response. Report disabled components separately from failures.
-- [ ] Exercise a missing dependency and recovery, bounded crash retries and a manual stop that stays stopped. Remove the temporary service and verify no test instance remains.
+- [ ] Record the boot ID before and after. After login, verify one Sarah process, a fresh tick, a storage write/read, a registered read-only tool and an authorized local model response. Loading a model on KDXDesktop needs the owner's permission each time. Report disabled components separately from failures.
+- [x] Exercise a missing dependency and recovery, bounded crash retries and a manual stop that stays stopped. Remove the temporary service and verify no test instance remains. *(Mini, December 22, `e29456f`)*
 - [ ] Resolve or explicitly record the outstanding migration, profile, network and permission checks above. Attach results and obtain owner acceptance before Phase 2.
 
 ### First Phase 2 demonstration — not started

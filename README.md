@@ -453,6 +453,10 @@ If the project interpreter is missing or required imports fail, systemd skips st
 
 For manual background runs, `./sarah_daemon.sh start|status|stop|restart` uses the project environment and Linux `waitpid` (util-linux) for shutdown. It does not manage the systemd service.
 
+Run `python3 -I modules/watchdog.py <pid>` for a health line; `./sarah_daemon.sh status` prints it for manual runs. `storage` is a real write and read. `model` is `ok`, `blocked` (cloud-tagged or remote), `missing` (not installed) or `failed` (unreachable); the check lists installed models and never loads one.
+
+If Sarah stops while an approved action is running, `sarah_ctl.py pending` shows it as `interrupted, outcome unknown` and the same action is refused. Check what it did, then run `sarah_ctl.py resolve <id> succeeded` or `failed`. Resolving never runs the action.
+
 Check `~/.sarah/heartbeat.json` for loop progress and `journalctl --user -u sarah.service` for errors. Stop automatic startup and the running service with `systemctl --user disable --now sarah.service`.
 
 Available capabilities, some requiring separate setup:
