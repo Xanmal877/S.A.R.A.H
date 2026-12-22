@@ -20,7 +20,7 @@ class SystemShell:
         if use_sudo:
             command = f"sudo {command}"
 
-        logger.info(f"Running command: {command}")
+        logger.info("Running a shell command")
         try:
             result = subprocess.run(
                 command,
@@ -47,7 +47,7 @@ class SystemShell:
         if use_sudo:
             args = ["sudo", *args]
 
-        logger.info(f"Running command: {args}")
+        logger.info("Running %s", args[0])
         try:
             result = subprocess.run(
                 args,

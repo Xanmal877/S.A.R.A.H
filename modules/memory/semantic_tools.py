@@ -105,7 +105,7 @@ def consolidate_episode(episode_id: int, topic: str, value: str, *,
 
 
 def add_semantic_fact(topic: str, value: str, *, person_id: str = None,
-                      source_episode_id=None, source_note: str = None,
+                      source_episode_id: int = None, source_note: str = None,
                       confidence: float = 0.5, salience: float = 0.5,
                       metadata: str = None):
     """Explicitly append a semantic fact for the current character (optionally

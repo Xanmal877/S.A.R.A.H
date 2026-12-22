@@ -1,4 +1,4 @@
-Pillow
-psutil
-requests
-zeroconf
+Pillow==13.0.0
+psutil==7.2.2
+requests==2.34.2
+zeroconf==0.154.1
