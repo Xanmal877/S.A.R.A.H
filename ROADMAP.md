@@ -25,11 +25,11 @@ This follows the December 19 master roadmap, §7. The [October roadmap](docs/roa
 
 ### Phase 1 evidence and remaining work
 
-The December 19 build is on `dev` at `3fa2860`. The tested code is `519bc5e`; only the handoff changed between those revisions. The inventory baseline is `cbd58ec` (272 backlog entries, not 272 completed features).
+The December 19 build is on `dev` at `3fa2860`. The tested code is `519bc5e`; only the handoff changed between those revisions. The inventory baseline is `cbd58ec` (272 backlog entries, not 272 completed features). The [implementation matrix](docs/SARAH_Implementation_Matrix.csv) tracks every entry, last checked at `a0c7d06` on December 22.
 
 | Backlog | What worked | What this does not prove |
 |---|---|---|
-| SOUL-01, BRAIN-01 | **Live:** Sarah and the dedicated Hermes client read the same canonical identity, schema 1, revision 1. Hermes reported `ready`. | The live profile exposes status only. Recall and proposal tools were tested in a disposable profile. |
+| SOUL-01, BRAIN-01 | **Live:** Sarah and the dedicated Hermes client read the same canonical identity, schema 1, revision 1. Hermes reported `ready`. | The live profile exposed status only and was deleted December 20, so no Hermes client is connected now. Recall and proposal tools were tested in a disposable profile. |
 | `SOUL-02` | **Two providers:** llama.cpp with `smolswarm-9b` recalled six stored values. Ollama with `ornith-1.5:9b` recalled all six plus a new checkpoint on the next turn, without replaying the first. | The same orchestrator used a test transport and synthetic state, not an automatic production router. |
 | SOUL-03, SOUL-04, MEM-03 | **Isolated:** concurrent Sarah, Saki and Tama writes remained separate after restart. A missing or cancelled caller did not inherit private recall. | No live gateway reset or complete project-partition audit. |
 | SOUL-05, AUTO-01 | **Regression tested:** identity ownership, legacy records, concurrent goal writers and replay of 266 duplicate requests. | No live migration. Verify a sanitized upgrade, repeat run and rollback before migrating real data. |
