@@ -25,7 +25,7 @@ This follows the December 19 master roadmap, §7. The [October roadmap](docs/roa
 
 ### Phase 1 evidence and remaining work
 
-The December 19 build is on `dev` at `3fa2860`. The tested code is `519bc5e`; only the handoff changed between those revisions. The inventory baseline is `cbd58ec` (272 backlog entries, not 272 completed features). The [implementation matrix](docs/SARAH_Implementation_Matrix.csv) tracks every entry, last checked at `a0c7d06` on December 22.
+The December 19 build is on `dev` at `3fa2860`. The tested code is `519bc5e`; only the handoff changed between those revisions. The inventory baseline is `cbd58ec` (272 backlog entries, not 272 completed features). The [implementation matrix](docs/SARAH_Implementation_Matrix.csv) tracks every entry, last checked at `536ffa4` on December 22.
 
 | Backlog | What worked | What this does not prove |
 |---|---|---|
