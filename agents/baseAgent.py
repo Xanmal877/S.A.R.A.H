@@ -6,6 +6,7 @@ import asyncio
 import time
 from contextlib import AsyncExitStack
 
+from modules.health import RuntimeHealth
 from modules.tools.executor import probe_tool_dispatch
 
 from mainAgent import SarahStateMachine
@@ -17,6 +18,11 @@ from modules.soul import Soul
 from modules.soul.persistence import save_mental_state
 
 MENTAL_STATE_SAVE_INTERVAL_S = 30
+
+
+def _reasoning_enabled(machine):
+    scheduler = machine.reflection_scheduler
+    return scheduler is None or scheduler.reflection_interval_s != float('inf')
 
 
 def _scheduler_heartbeat(machine):
@@ -217,6 +223,8 @@ class BaseCharacter:
             seconds_since_save = 0.0
             next_tool_check = 0.0
             tool_status = 'unknown'
+            health = RuntimeHealth(getattr(self.stateMachine, 'llm_client', None), self.character_id)
+            resources.push_async_callback(health.stop)
             while True:
                 # 1s tick cycle: regeneration, mental state, robotics, and perception scheduling
                 # (perception capture, not reflection reasoning)
@@ -240,6 +248,7 @@ class BaseCharacter:
                 else:
                     if now >= next_tool_check:
                         tool_status = await probe_tool_dispatch()
+                        health.poll(reasoning=_reasoning_enabled(self.stateMachine))
                         next_tool_check = now + 60
 
                 # State machine logic: handles perception and reflection scheduling
@@ -265,6 +274,7 @@ class BaseCharacter:
                     "task": self.currentTask,
                 }
                 heartbeat.update(_scheduler_heartbeat(self.stateMachine))
+                heartbeat.update(health.status)
                 self.watchdog.kick(heartbeat)
 
                 # Wait before next cycle

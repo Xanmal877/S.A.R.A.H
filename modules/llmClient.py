@@ -74,10 +74,10 @@ class LLMClient:
         return f"{url.scheme}://{host}{':' + str(port) if port is not None else ''}{url.path}"
 
     @staticmethod
-    def _post_local(url, payload, timeout):
+    def _request_local(method, url, timeout, payload=None):
         with requests.Session() as session:
             session.trust_env = False
-            response = session.post(url, json=payload, timeout=timeout, allow_redirects=False)
+            response = session.request(method, url, json=payload, timeout=timeout, allow_redirects=False)
             if 300 <= response.status_code < 400:
                 raise requests.exceptions.RequestException("Local inference redirect refused.")
             response.raise_for_status()
@@ -108,6 +108,23 @@ class LLMClient:
             f"model={self.model} ({route}), endpoint={self.base_url}"
         )
 
+    def probe(self) -> str:
+        """Whether the configured model could answer, without running it: ok,
+        blocked (local-only policy), missing (not installed) or failed."""
+        base = self._local_endpoint()
+        if base is None:
+            return "blocked"
+        path, rows, field = (("/v1/models", "data", "id") if self.api_type == "openai"
+                             else ("/api/tags", "models", "name"))
+        try:
+            names = {row[field] for row in self._request_local("GET", base + path, timeout=3)[rows]}
+        except (requests.exceptions.RequestException, ValueError, LookupError, TypeError):
+            return "failed"
+        if self.api_type == "openai":  # llama-server serves its one loaded model under any name.
+            return "ok" if names else "missing"
+        model = self.model.strip()
+        return "ok" if (model if ":" in model else model + ":latest") in names else "missing"
+
     def _sync_generate(self, prompt: str) -> str:
         base = self._local_endpoint()
         if base is None:
@@ -120,7 +137,7 @@ class LLMClient:
                     payload["keep_alive"] = self.keep_alive
                 if self.num_ctx:
                     payload["options"] = {"num_ctx": self.num_ctx}
-                return self._post_local(url, payload, timeout=30).get("response", "")
+                return self._request_local("POST", url, payload=payload, timeout=30).get("response", "")
             elif self.api_type == "openai":
                 url = f"{base}/v1/chat/completions"
                 # max_tokens is generous on purpose: a "thinking" model (see
@@ -128,7 +145,7 @@ class LLMClient:
                 # on a reasoning_content phase before the real answer - too
                 # small a budget gets cut off mid-thought with empty content.
                 payload = {"model": self.model, "messages": [{"role": "user", "content": prompt}], "max_tokens": 1024}
-                message = self._post_local(url, payload, timeout=120)["choices"][0]["message"]
+                message = self._request_local("POST", url, payload=payload, timeout=120)["choices"][0]["message"]
                 return message.get("content") or message.get("reasoning_content", "")
             else:
                 raise ValueError(f"Unsupported api_type: {self.api_type}")
@@ -164,7 +181,7 @@ class LLMClient:
                 payload["keep_alive"] = self.keep_alive
             if self.num_ctx:
                 payload["options"] = {"num_ctx": self.num_ctx}
-            return self._post_local(url, payload, timeout=120).get("response", "")
+            return self._request_local("POST", url, payload=payload, timeout=120).get("response", "")
         except requests.exceptions.Timeout:
             return "Error: Vision request timed out."
         except requests.exceptions.ConnectionError:

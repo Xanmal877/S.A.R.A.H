@@ -148,15 +148,18 @@ def recent_core_tick(pid: int, path: str = DEFAULT_HEARTBEAT_PATH) -> bool:
     return _recent_heartbeat(pid, path) is not None
 
 
+_BROKEN = {'failed', 'blocked', 'missing'}
+
+
 def _report_status(pid: int) -> int:
     record = _recent_heartbeat(pid, DEFAULT_HEARTBEAT_PATH)
     if record is None:
         return 1
     outcomes = {}
-    for name in ('perception', 'reflection', 'tool_dispatch', 'scheduler'):
+    for name in ('perception', 'reflection', 'tool_dispatch', 'scheduler', 'storage', 'model'):
         value = record.get(name + '_status')
-        outcomes[name] = value if value in ('ok', 'failed', 'disabled') else 'unknown'
-    degraded = 'failed' in outcomes.values()
+        outcomes[name] = value if value in ('ok', 'disabled', *_BROKEN) else 'unknown'
+    degraded = not _BROKEN.isdisjoint(outcomes.values())
     detail = ', '.join(f'{name}={value}' for name, value in outcomes.items())
     state = 'degraded' if degraded else 'running'
     print(f'S.A.R.A.H. is {state} (PID {pid}, recent core tick). Last outcomes: {detail}.')
