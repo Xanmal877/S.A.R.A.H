@@ -8,6 +8,8 @@ from modules.memory.episodic_tools import (
 )
 from modules.memory.goal_tools import (
     abandon_goal,
+    add_active_goal,
+    complete_goal_titled,
     create_goal,
     visible_goals,
     mark_goal_active,
@@ -20,10 +22,8 @@ from modules.memory.goal_tools import (
 )
 from modules.memory.identity_tools import (
     add_dislike,
-    add_goal,
     add_interest,
     add_relationship_note,
-    complete_goal,
     form_opinion,
     get_identity_summary,
     get_opinion,
@@ -155,15 +155,14 @@ def register_all_tools():
     registry.register("add_interest", add_interest, "Adds something to the character's persistent interests. Args: interest (str).")
     registry.register("add_dislike", add_dislike, "Adds something to the character's persistent dislikes. Args: dislike (str).")
     registry.register("add_relationship_note", add_relationship_note, "Records a note about the relationship with the operator (inside joke, preference, ongoing thread). Args: note (str).")
-    registry.register("add_goal", add_goal, "Adds a persistent goal the character is working toward. Args: goal (str).")
-    registry.register("complete_goal", complete_goal, "Marks an active goal as done. Args: goal (str).")
+    registry.register("add_goal", add_active_goal, "Adds a persistent goal the character is working toward. Args: goal (str).")
+    registry.register("complete_goal", complete_goal_titled, "Marks an active goal as done. Args: goal (str).")
     registry.register("get_identity_summary", get_identity_summary, "Returns the character's current interests/dislikes/opinions/goals/relationship notes.")
 
     # Explicit goal lifecycle - the versioned, per-character goal store
     # (modules/soul/goals/, goals.json) with stable ids, full status lifecycle,
-    # bounded priority, and append-only audit history. These are the preferred
-    # goal tools going forward; the legacy flat add_goal/complete_goal above are
-    # preserved unchanged for backward compatibility. Trusted-local registry
+    # bounded priority, and append-only audit history. The simple
+    # add_goal/complete_goal above write to the same store. Trusted-local registry
     # only (NOT exposed to Discord) - goal writing from an untrusted-input
     # surface needs an authorization design first. Caller identity is
     # application-bound: with active_person_id set, a goal can never be

@@ -29,7 +29,7 @@ from modules.soul.goals.goals import (
     ACTIVE_GOALS_LIMIT,
     render_goals,
 )
-from modules.soul.identity_state.identity_state import active_person_id
+from modules.soul.identity_state.identity_state import active_person_id, get_identity_state
 
 
 def _resolve_person(person_id: str = None):
@@ -79,6 +79,23 @@ def create_goal(title: str, rationale: str = "", source: str = "internal",
     if gid is None:
         return "Failed to create goal (title empty or storage error)."
     return f"Created goal id={gid} (status: proposed, priority {priority})."
+
+
+def add_active_goal(goal: str):
+    """Adds a persistent goal the character is working toward. Args: goal (str)."""
+    gid = _active_store().create_goal(goal, status="active", person_id=active_person_id.get())
+    return f"Added goal: {goal} (id={gid})" if gid else "Error: goal must not be empty."
+
+
+def complete_goal_titled(goal: str):
+    """Marks an active goal as done. Args: goal (str, must match an existing active goal)."""
+    store = _active_store()
+    done = [store.complete_goal(row["goal_id"])
+            for row in store.list_active(person_id=active_person_id.get(), limit=None) if row["title"] == goal.strip()]
+    # Rows written before the goal store existed.
+    if any(done) or get_identity_state(store.character_id).complete_goal(goal):
+        return f"Marked goal complete: {goal}"
+    return f"No active goal matching '{goal}' found."
 
 
 def visible_goals(limit: int = ACTIVE_GOALS_LIMIT, person_id: str = None):

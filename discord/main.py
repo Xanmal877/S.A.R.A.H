@@ -105,12 +105,11 @@ load_dotenv(ENV_PATH)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from modules.llmClient import LLMClient
 from modules.avatar.avatar_tools import avatar_move_to, avatar_play, avatar_say
+from modules.memory.goal_tools import add_active_goal, complete_goal_titled
 from modules.memory.identity_tools import (
     add_dislike,
-    add_goal,
     add_interest,
     add_relationship_note,
-    complete_goal,
     form_opinion,
     get_identity_summary,
     get_opinion,
@@ -134,8 +133,8 @@ def _register_discord_tools():
         "add_interest": add_interest,
         "add_dislike": add_dislike,
         "add_relationship_note": add_relationship_note,
-        "add_goal": add_goal,
-        "complete_goal": complete_goal,
+        "add_goal": add_active_goal,
+        "complete_goal": complete_goal_titled,
         "get_identity_summary": get_identity_summary,
         "avatar_move_to": avatar_move_to,
         "avatar_say": avatar_say,
