@@ -1,10 +1,13 @@
 from contextlib import contextmanager
 import fcntl
 import json
+import logging
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+
+logger = logging.getLogger("JsonFileStore")
 
 ALL_PEOPLE = object()
 
@@ -68,26 +71,35 @@ def character_store(cache, factory, character_id):
     return cache[key]
 
 
-class JsonFileStore:
-    """
-    Shared load/save boilerplate for the small JSON-file-backed stores in
-    this package (ChangeHistory, PersistentMemory) - previously copy-pasted
-    identically in both. Subclasses set self._path and self._default (a
-    list or dict, whichever shape their data is) before calling _load().
-    """
+def _read_json(path, default):
+    """Load a file shaped like `default`, or `default` itself when absent."""
+    try:
+        with open(path, encoding="utf-8") as stream:
+            data = json.load(stream)
+    except FileNotFoundError:
+        return default
+    valid = type(data) is type(default)
+    if valid and isinstance(default, dict):
+        valid = (all(type(data.get(key)) is type(value) for key, value in default.items())
+                 and ("version" not in default or data["version"] == default["version"]))
+    if not valid:
+        raise ValueError("Unsupported or malformed state file")
+    return data
 
-    def _ensure_dir(self, path: str) -> None:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
 
-    def _load(self, path: str, default):
-        if os.path.exists(path):
-            try:
-                with open(path, "r") as f:
-                    return json.load(f)
-            except Exception:
-                return default
+def load_json(path, default):
+    """Committed state for reading. An unreadable file reads as empty."""
+    try:
+        return _read_json(path, default)
+    except (OSError, ValueError) as e:
+        logger.warning("Could not load %s: %s", path, e)
         return default
 
-    def _save(self, path: str, data) -> None:
-        with open(path, "w") as f:
-            json.dump(data, f, indent=4)
+
+@contextmanager
+def edit_json(path, default):
+    """Change the latest committed state under its lock. Never replaces an unreadable file."""
+    with locked_json(path):
+        data = _read_json(path, default)
+        yield data
+        write_json_atomic(path, data)

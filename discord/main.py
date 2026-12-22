@@ -282,10 +282,13 @@ async def GenerateResponse(message, personality_id: str, model_name: str):
         person_id = f"discord:{author_id}" if author_id is not None else None
         with character_scope(personality_id, person_id):
             if person_id:
-                get_person_profile_store(personality_id).upsert_profile(
-                    person_id, display_name=getattr(author, "display_name", None) or "",
-                    source="discord-author", confidence=0.8,
-                )
+                try:
+                    get_person_profile_store(personality_id).upsert_profile(
+                        person_id, display_name=getattr(author, "display_name", None) or "",
+                        source="discord-author", confidence=0.8,
+                    )
+                except (OSError, ValueError):
+                    logger.warning("Could not save the caller's profile; replying without it")
             system_context = assemble_character_context(agent=None)
             return await orchestrator.process_request(message.content, system_context=system_context)
     except Exception:

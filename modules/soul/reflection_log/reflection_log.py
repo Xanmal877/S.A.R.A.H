@@ -15,7 +15,7 @@ modules.memory.json_file_store.state_dir (the same path rule as goals /
 action_proposals). It is versioned so a later phase can migrate without
 misreading old files, and bounded to the most recent REFLECTION_LOG_CAP entries
 (older entries are dropped, newest kept - FIFO). Unknown versions fail closed
-(loaded as empty) rather than guessing at a shape the code doesn't understand.
+(read as empty, never overwritten) rather than guessing at a shape the code doesn't understand.
 
 Journal layout (a sibling of goals.json / action_proposals.json):
 
@@ -43,15 +43,13 @@ outcome entry it is the interpreter's bounded reason built only from the
 executor success flag + goal state (see outcome_interpreter.py).
 """
 
-import json
 import logging
 import os
 import re
-import threading
 import uuid
 from datetime import datetime
 
-from modules.memory.json_file_store import character_store, state_dir
+from modules.memory.json_file_store import character_store, edit_json, load_json, state_dir
 from modules.soul.identity_state.identity_state import active_character_id
 
 logger = logging.getLogger("ReflectionLog")
@@ -82,6 +80,15 @@ def _new_entry_id() -> str:
     return f"reflection-{uuid.uuid4().hex[:8]}"
 
 
+def _empty() -> dict:
+    return {"version": REFLECTION_LOG_VERSION, "entries": []}
+
+
+def _trim(entries: list) -> None:
+    """Drop the oldest entries beyond the cap (newest kept)."""
+    del entries[:-REFLECTION_LOG_CAP]
+
+
 class ReflectionLogStore:
     """Per-character versioned, bounded reflection journal.
 
@@ -89,61 +96,20 @@ class ReflectionLogStore:
       { "version": 1, "entries": [ {entry...}, ... ] }
     """
 
+    _version = REFLECTION_LOG_VERSION
+
     def __init__(self, character_id: str = "sarah", storage_path: str = None):
         self.character_id = character_id
         self.storage_path = storage_path or os.path.join(
             state_dir(character_id), "reflection_log.json"
         )
         self.storage_path = os.path.expanduser(self.storage_path)
-        self._lock = threading.Lock()
-        self._entries: list = []
-        self._version = REFLECTION_LOG_VERSION
-        self._load()
 
     # ── persistence ───────────────────────────────────────────────────
-    def _load(self):
-        """Load the journal, failing closed (to empty) on any shape we don't
-        understand - including an unknown/newer schema version, exactly like
-        goals / action_proposals."""
-        if not os.path.exists(self.storage_path):
-            return
-        try:
-            with open(self.storage_path, "r") as f:
-                saved = json.load(f)
-        except (OSError, json.JSONDecodeError) as e:
-            logger.warning("Could not load reflection log from %s: %s", self.storage_path, e)
-            return
-        version = saved.get("version")
-        if version != REFLECTION_LOG_VERSION:
-            logger.warning(
-                "Reflection log at %s has unsupported version %r (expected %d); "
-                "loading as empty. A migration would be needed - not guessed.",
-                self.storage_path, version, REFLECTION_LOG_VERSION,
-            )
-            return
-        entries = saved.get("entries") or []
-        if not isinstance(entries, list):
-            logger.warning("Reflection log at %s has no entries list; loading as empty.", self.storage_path)
-            return
-        self._entries = entries
-        self._version = version
-        # Defensively enforce the cap on load too (a hand-edited/oversized file
-        # shouldn't blow past the bound).
-        self._trim_locked()
-
-    def _save(self):
-        os.makedirs(os.path.dirname(self.storage_path), exist_ok=True)
-        try:
-            with open(self.storage_path, "w") as f:
-                json.dump(self.to_dict(), f, indent=2)
-        except OSError as e:
-            logger.warning("Could not save reflection log to %s: %s", self.storage_path, e)
-
-    def _trim_locked(self):
-        """Drop the oldest entries beyond the cap (newest kept)."""
-        excess = len(self._entries) - REFLECTION_LOG_CAP
-        if excess > 0:
-            del self._entries[:excess]
+    def to_dict(self) -> dict:
+        saved = load_json(self.storage_path, _empty())
+        _trim(saved["entries"])
+        return saved
 
     # ── append ───────────────────────────────────────────────────────
     def append(self, *, kind: str, content: str, goal_id: str = None,
@@ -175,30 +141,24 @@ class ReflectionLogStore:
             "outcome": outcome,
             "source": source,
         }
-        with self._lock:
-            self._entries.append(entry)
-            self._trim_locked()
-            self._save()
-            return len(self._entries)
+        try:
+            with edit_json(self.storage_path, _empty()) as state:
+                state["entries"].append(entry)
+                _trim(state["entries"])
+        except (OSError, ValueError) as e:
+            logger.warning("Could not save reflection log to %s: %s", self.storage_path, e)
+            return -1
+        return len(state["entries"])
 
     # ── read / query ────────────────────────────────────────────────
     def list(self, *, limit: int = None) -> list:
         """Return journal entries, newest first (bounded)."""
         if limit is not None:
             limit = max(1, min(int(limit), REFLECTION_LOG_CAP))
-        with self._lock:
-            newest_first = list(reversed(self._entries))
-            if limit is not None:
-                newest_first = newest_first[:limit]
-            return [dict(e) for e in newest_first]
+        return self.to_dict()["entries"][::-1][:limit]
 
     def count(self) -> int:
-        with self._lock:
-            return len(self._entries)
-
-    # ── serialization ───────────────────────────────────────────────
-    def to_dict(self) -> dict:
-        return {"version": self._version, "entries": self._entries}
+        return len(self.to_dict()["entries"])
 
 
 # ── per-character registry + contextvar resolution (same as goals/proposals) ──

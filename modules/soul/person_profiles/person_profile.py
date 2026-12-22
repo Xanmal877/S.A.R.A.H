@@ -16,19 +16,16 @@ each fact so beliefs are auditable rather than a flat text blob.
 The store is deliberately simple and versioned:
   { "version": 1, "people": { "<stable_person_id>": {profile...} } }
 So a later phase can migrate the shape without misreading old files. Unknown
-versions fail closed (loaded as empty) rather than guessing at a structure the
-code doesn't understand.
+versions fail closed (read as empty, never overwritten) rather than guessing at
+a structure the code doesn't understand.
 """
 
-import json
-import logging
+from contextlib import contextmanager
 import os
 from datetime import datetime
 from typing import Optional
 
-from modules.memory.json_file_store import state_dir
-
-logger = logging.getLogger("PersonProfileStore")
+from modules.memory.json_file_store import edit_json, load_json, state_dir
 
 # Schema version for a person profile file. Bump and add a migration path
 # (don't silently rewrite) if the on-disk shape ever changes.
@@ -38,6 +35,10 @@ PERSON_PROFILES_VERSION = 1
 # are, and when it was recorded, so a future fact can be reconsidered on
 # better evidence instead of being indistinguishable from a guess.
 FACT_SOURCE_KEYS = ("source",)
+
+
+def _empty() -> dict:
+    return {"version": PERSON_PROFILES_VERSION, "people": {}}
 
 
 class PersonProfileStore:
@@ -58,49 +59,35 @@ class PersonProfileStore:
       }
     """
 
+    _version = PERSON_PROFILES_VERSION
+
     def __init__(self, character_id: str = "sarah", storage_path: str = None):
         self.character_id = character_id
         self.storage_path = storage_path or os.path.join(
             state_dir(character_id), "person_profiles.json"
         )
         self.storage_path = os.path.expanduser(self.storage_path)
-        self._people: dict = {}
-        self._version = PERSON_PROFILES_VERSION
-        self._load()
 
     # ── persistence ───────────────────────────────────────────────────
-    def _load(self):
-        if not os.path.exists(self.storage_path):
-            return
-        try:
-            with open(self.storage_path, "r") as f:
-                saved = json.load(f)
-        except (OSError, json.JSONDecodeError) as e:
-            logger.warning(
-                "Could not load person profiles from %s: %s", self.storage_path, e
-            )
-            return
-        version = saved.get("version")
-        if version != PERSON_PROFILES_VERSION:
-            # Unknown/newer schema: fail closed rather than guess. A later
-            # version's shape we haven't written yet might not round-trip
-            # through this old store, so don't blindly load it.
-            logger.warning(
-                "Person profiles at %s have unsupported version %r (expected %d); "
-                "loading as empty. A migration would be needed - not guessed.",
-                self.storage_path, version, PERSON_PROFILES_VERSION,
-            )
-            return
-        self._people = saved.get("people", {})
-        self._version = version
+    def to_dict(self) -> dict:
+        return load_json(self.storage_path, _empty())
 
-    def _save(self):
-        os.makedirs(os.path.dirname(self.storage_path), exist_ok=True)
-        try:
-            with open(self.storage_path, "w") as f:
-                json.dump(self.to_dict(), f, indent=2)
-        except OSError as e:
-            logger.warning("Could not save person profiles to %s: %s", self.storage_path, e)
+    @property
+    def _people(self) -> dict:
+        return self.to_dict()["people"]
+
+    @contextmanager
+    def _edit(self, person_id: str):
+        """Yield a person's latest committed profile (blank if new), then save it."""
+        with edit_json(self.storage_path, _empty()) as state:
+            yield state["people"].setdefault(person_id, {
+                "person_id": person_id,
+                "display_name": "",
+                "relationship_notes": [],
+                "preferences": {},
+                "consent_boundaries": {},
+                "provenance": [],
+            })
 
     # ── person lifecycle ─────────────────────────────────────────────
     def upsert_profile(
@@ -120,28 +107,15 @@ class PersonProfileStore:
         person_id = person_id.strip()
         if not person_id:
             raise ValueError("person_id must be a non-empty string")
-        profile = self._people.get(person_id)
-        is_new = profile is None
-        if is_new:
-            profile = {
-                "person_id": person_id,
-                "display_name": "",
-                "relationship_notes": [],
-                "preferences": {},
-                "consent_boundaries": {},
-                "provenance": [],
-            }
-            self._people[person_id] = profile
-        recorded_at = datetime.now().isoformat()
-        if display_name is not None and display_name.strip():
-            profile["display_name"] = display_name.strip()
-        self._provenance(profile, source, confidence, recorded_at)
-        self._save()
+        with self._edit(person_id) as profile:
+            if display_name is not None and display_name.strip():
+                profile["display_name"] = display_name.strip()
+            self._provenance(profile, source, confidence, datetime.now().isoformat())
         return profile
 
     def get_profile(self, person_id: str) -> Optional[dict]:
         """Return the profile dict for a person id, or None."""
-        return dict(self._people.get(person_id, {})) if person_id in self._people else None
+        return self._people.get(person_id)
 
     def list_profiles(self) -> list:
         """Return metadata (id + display name) for every known person."""
@@ -160,16 +134,15 @@ class PersonProfileStore:
     ) -> dict:
         """Add a sourced, timestamped relationship note to a person's profile.
         Returns the note record so callers can inspect provenance."""
-        profile = self._ensure_profile(person_id)
         record = {
             "note": note,
             "source": source,
             "confidence": self._clamp_confidence(confidence),
             "recorded_at": datetime.now().isoformat(),
         }
-        profile["relationship_notes"].append(record)
-        self._provenance(profile, source, confidence, record["recorded_at"])
-        self._save()
+        with self._edit(person_id) as profile:
+            profile["relationship_notes"].append(record)
+            self._provenance(profile, source, confidence, record["recorded_at"])
         return dict(record)
 
     # ── preferences / consent boundaries ─────────────────────────────
@@ -183,16 +156,15 @@ class PersonProfileStore:
     ) -> dict:
         """Record or update a person's preference. Keyed, so each preference
         is a discrete auditable fact rather than a blob of text."""
-        profile = self._ensure_profile(person_id)
         record = {
             "value": value,
             "source": source,
             "confidence": self._clamp_confidence(confidence),
             "recorded_at": datetime.now().isoformat(),
         }
-        profile["preferences"][pref_key] = record
-        self._provenance(profile, source, confidence, record["recorded_at"])
-        self._save()
+        with self._edit(person_id) as profile:
+            profile["preferences"][pref_key] = record
+            self._provenance(profile, source, confidence, record["recorded_at"])
         return dict(record)
 
     def set_consent_boundary(
@@ -205,16 +177,15 @@ class PersonProfileStore:
     ) -> dict:
         """Record or update a person's consent boundary (e.g. what they've
         agreed to / declined). Boundary value is a discrete auditable fact."""
-        profile = self._ensure_profile(person_id)
         record = {
             "value": value,
             "source": source,
             "confidence": self._clamp_confidence(confidence),
             "recorded_at": datetime.now().isoformat(),
         }
-        profile["consent_boundaries"][boundary_key] = record
-        self._provenance(profile, source, confidence, record["recorded_at"])
-        self._save()
+        with self._edit(person_id) as profile:
+            profile["consent_boundaries"][boundary_key] = record
+            self._provenance(profile, source, confidence, record["recorded_at"])
         return dict(record)
 
     def get_preference(self, person_id: str, pref_key: str):
@@ -226,22 +197,6 @@ class PersonProfileStore:
         return dict(profile.get("consent_boundaries", {}).get(boundary_key, {}))
 
     # ── helpers ───────────────────────────────────────────────────────
-    def _ensure_profile(self, person_id: str) -> dict:
-        if person_id in self._people:
-            return self._people[person_id]
-        # Auto-vivify with a blank profile; name can be filled in later via
-        # upsert_profile. Identity is the stable id, not a name.
-        profile = {
-            "person_id": person_id,
-            "display_name": "",
-            "relationship_notes": [],
-            "preferences": {},
-            "consent_boundaries": {},
-            "provenance": [],
-        }
-        self._people[person_id] = profile
-        return profile
-
     @staticmethod
     def _clamp_confidence(confidence: float) -> float:
         try:
@@ -260,9 +215,6 @@ class PersonProfileStore:
                 "recorded_at": recorded_at,
             }
         )
-
-    def to_dict(self) -> dict:
-        return {"version": self._version, "people": self._people}
 
     def summary(self, person_id: str) -> str:
         """A compact, human/LLM-readable summary of one person's profile.

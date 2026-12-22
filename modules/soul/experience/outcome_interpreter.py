@@ -187,7 +187,7 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
     summary["goal"] = _handle_goal(success, proposal, cid)
     try:
         store = get_reflection_log_store(cid)
-        store.append(
+        entries = store.append(
             kind=ENTRY_OUTCOME,
             content=reason,
             goal_id=summary["goal"]["goal_id"],
@@ -195,7 +195,7 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
             outcome=outcome,
             source=SOURCE_OUTCOME_INTERPRETER,
         )
-        summary["journaled"] = True
+        summary["journaled"] = entries != -1
     except Exception as e:  # noqa: BLE001 - journaling is best-effort
         logger.warning("Could not journal outcome: %s", e)
 

@@ -1,10 +1,10 @@
 import os
 from datetime import datetime
 
-from modules.memory.json_file_store import JsonFileStore, state_dir
+from modules.memory.json_file_store import edit_json, load_json, state_dir
 
 
-class ChangeHistory(JsonFileStore):
+class ChangeHistory:
     """
     Records every modification Sarah makes to the system.
     """
@@ -16,11 +16,6 @@ class ChangeHistory(JsonFileStore):
             state_dir(character_id), "history.json"
         )
         self.history_path = os.path.expanduser(self.history_path)
-        self._ensure_dir(self.history_path)
-        self.logs = self._load(self.history_path, [])
-
-    def save(self):
-        self._save(self.history_path, self.logs)
 
     def record(self, request, action, result, files_changed=None, backup_path=None):
         entry = {
@@ -31,8 +26,8 @@ class ChangeHistory(JsonFileStore):
             "files_changed": files_changed or [],
             "backup_path": backup_path
         }
-        self.logs.append(entry)
-        self.save()
+        with edit_json(self.history_path, []) as logs:
+            logs.append(entry)
 
     def get_recent(self, limit=10):
-        return self.logs[-limit:]
+        return load_json(self.history_path, [])[-limit:]
