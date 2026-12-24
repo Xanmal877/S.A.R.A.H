@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shutil
 import sqlite3
 
 from modules.memory.json_file_store import locked_json, open_private_sqlite, state_root
@@ -78,6 +79,25 @@ def _swap_in(root, staging, moves):
             os.rename(root / name, aside)
         os.rename(staging / name, root / name)
     staging.rmdir()
+
+
+_STAMPED = re.compile(r"\d{8}T\d{6}Z")
+
+
+def prune_backups(keep: int) -> list[Path]:
+    """Delete all but the newest `keep` default backups (<root>/backups/<time>); returns what went."""
+    if type(keep) is not int or keep < 1:
+        raise ValueError("--keep must be 1 or more")
+    folder = state_root() / "backups"
+    if not folder.is_dir() or folder.is_symlink():
+        return []
+    ours = sorted(path for path in folder.iterdir()
+                  if _STAMPED.fullmatch(path.name) and path.is_dir() and not path.is_symlink()
+                  and (path / MANIFEST).is_file())
+    doomed = ours[:-keep]
+    for path in doomed:
+        shutil.rmtree(path)
+    return doomed
 
 
 def _stamp(moment) -> str:

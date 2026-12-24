@@ -410,6 +410,18 @@ def cmd_backup(args) -> int:
     return 0
 
 
+def cmd_prune_backups(args) -> int:
+    try:
+        removed = backup.prune_backups(args.keep)
+    except (ValueError, OSError) as e:
+        print(f"Nothing pruned: {e}", file=sys.stderr)
+        return 1
+    for path in removed:
+        print(f"Removed {path}")
+    print(f"Removed {len(removed)} backup(s), kept the newest {args.keep}. Backups made with --to are never touched.")
+    return 0
+
+
 def cmd_verify_backup(args) -> int:
     problems = backup.verify_backup(args.dir)
     print("\n".join(problems) or "OK")
@@ -580,6 +592,10 @@ def _add_backup_commands(sub):
     p = sub.add_parser("backup", help="copy the state root, without secrets, to a private directory")
     p.add_argument("--to", metavar="DIR", help="new or empty directory (default: <root>/backups/<time>)")
     p.set_defaults(func=cmd_backup)
+
+    p = sub.add_parser("prune-backups", help="delete all but the newest N backups in <root>/backups")
+    p.add_argument("--keep", type=int, required=True, metavar="N")
+    p.set_defaults(func=cmd_prune_backups)
 
     p = sub.add_parser("verify-backup", help="check a backup against its manifest")
     p.add_argument("dir")

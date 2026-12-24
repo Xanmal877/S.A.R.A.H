@@ -40,6 +40,7 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 | #32 | Proposal rationale, evidence and approve/reject/resolve notes are stored redacted; args stay exact for the gate. |
 | #33 | A streamed Luna reply is capped at 120 s in total, not only per chunk. |
 | #34 | `forget-fact`/`forget-episode` also erase exact copies (8+ characters, any case) in the journal, the recent conversation and action proposals; a pending proposal that carried the text is rejected. Backups keep theirs. |
+| #35 | `sarah_ctl.py prune-backups --keep N` deletes all but the newest N default backups (stamped, with a manifest, in `<root>/backups`); symlinks, other folders and `--to` backups are never touched. |
 | #20 | `sarah_ctl.py status`: one read-only overview (daemon, outcomes, stop, model route, proposals, memory); writes nothing, contacts nothing. |
 | #17 (open) | `list_windows` asks KWin first on Wayland (temporary script over D-Bus, output read from the user journal, no titles) and falls back to wmctrl. Written and tested with fakes only; the live check is in `docs/desktop-integration.md`. |
 
@@ -55,7 +56,7 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 - A tool already running when the stop is set is not killed; a timed-out sync tool's thread keeps running (the result says so). An async tool that blocks the event loop cannot be timed out.
 - An unlisted model is still sent images: an existing test (`tests/test_llm_privacy.py`) sends one to an unlisted fixture model, and changing it needs the owner. Listed text-only models are refused.
 - Person profiles keep a free-text source per entry, not a source kind. Forgetting also erases exact copies (8+ characters) in the journal, conversation and proposals (#34), not paraphrases; no retention rules (MEM-10).
-- Backups are not encrypted, never pruned, and not reached by forgetting; restoring an old backup brings forgotten memories back.
+- Backups are not encrypted and not reached by forgetting; restoring an old backup brings forgotten memories back. `prune-backups --keep N` removes old default ones by hand (#35); nothing prunes automatically.
 - Redaction is pattern-based: an unusual secret format, or the rest of an unquoted password after a space, gets through. Proposal args are not redacted (the gate needs them exact; only `sarah_ctl.py show` displays them); rationale, evidence and notes are (#32).
 - The `state/` directory above each character's store keeps its old mode (0775 on a fresh tree); the store directory and files are 0700/0600.
 - Existing databases are tightened and migrated on their first write, not on read; directories above the store are not tightened.
@@ -85,7 +86,7 @@ At `c683de7` no function is over 100 lines. 25 are between 51 and 100: `hardware
 ## Next safe actions
 
 1. After the owner answers #16, follow `ROADMAP.md` "Before accepting Phase 1"; a first live cloud chat when he wants one.
-2. Without him: source kinds for person-profile entries, retention rules and forgetting backup copies (MEM-10), backup pruning. Window titles through KWin would need a D-Bus callback into Sarah (a new dependency): ask him first (#17). The consented-capture design is written (`docs/screen-consent-design.md`) and waits on his four decisions (#14).
+2. Without him: source kinds for person-profile entries, retention rules and forgetting backup copies (MEM-10). Window titles through KWin would need a D-Bus callback into Sarah (a new dependency): ask him first (#17). The consented-capture design is written (`docs/screen-consent-design.md`) and waits on his four decisions (#14).
 3. Before resuming, check the remote heads and do not overwrite divergent work. The desktop checkout `~/Projects/repositories/S.A.R.A.H` was clean on `dev` at `5e41900` this morning; `git pull` there brings this batch.
 
 ## How to test
