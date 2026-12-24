@@ -2,6 +2,10 @@
 # ===============================
 # PERSONALITY MODULE (Direct Port)
 # ===============================
+import logging
+
+logger = logging.getLogger("Personality")
+
 
 class PersonalityModule:
     def __init__(self, agent=None):
@@ -42,7 +46,8 @@ class PersonalityModule:
         self.strategy = self.DetermineStrategy()
         
         if self.agent:
-            print(f"{self.agent.characterName} personality: {self.personalityType} ({self.role}, {self.strategy})")
+            logger.debug("%s personality: %s (%s, %s)", self.agent.characterName,
+                         self.personalityType, self.role, self.strategy)
 
     def DetermineRole(self) -> str:
         if self.mind >= 50:  # Intuitive
