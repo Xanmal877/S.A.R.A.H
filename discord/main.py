@@ -183,9 +183,13 @@ def _offer_open(url: str, name: str):
         pass
 
 
-if not _check_ollama():
+# Replies use this node's configured model (~/.sarah/hive_config.json), like
+# every other entry point; OllamaModel names a local Ollama model instead.
+DEFAULT_MODEL = os.getenv("OllamaModel") or None
+
+if DEFAULT_MODEL and not _check_ollama():
     print("\n⚠️  Ollama is not running on http://localhost:11434")
-    print("   The bot needs Ollama for AI responses.")
+    print(f"   OllamaModel={DEFAULT_MODEL} needs Ollama for AI responses.")
     _offer_open("https://ollama.com/download", "Ollama")
     print("   Start Ollama and try again.\n")
 
@@ -196,9 +200,6 @@ if not _check_ffmpeg():
     print("   Install ffmpeg and try again.\n")
 
 # ── Ollama model bootstrap ─────────────────────────────────────────────
-DEFAULT_MODEL = os.getenv("OllamaModel", "gemma4")
-
-
 def _ensure_ollama_model(model_name: str):
     """Report whether the model is installed. Downloading one is the operator's decision."""
     try:
@@ -218,7 +219,16 @@ def _ensure_ollama_model(model_name: str):
         print(f"[Bootstrap] Warning: could not check for '{model_name}': {e}")
 
 
-_ensure_ollama_model(DEFAULT_MODEL)
+def reply_client(model_name):
+    if model_name:
+        return LLMClient(model=model_name, api_type="ollama")
+    return LLMClient.from_node_config()
+
+
+if DEFAULT_MODEL:
+    _ensure_ollama_model(DEFAULT_MODEL)
+else:
+    print(f"[Bootstrap] {reply_client(None).describe_runtime()}")
 
 # ── Personality Configuration ────────────────────────────────────────
 PERSONALITIES = {
@@ -253,7 +263,7 @@ async def GenerateResponse(message, personality_id: str, model_name: str):
     not exposed to Discord (see DISCORD_ALLOWED_TOOLS).
     """
     try:
-        llm_client = LLMClient(model=model_name, api_type="ollama")
+        llm_client = reply_client(model_name)
         orchestrator = ToolOrchestrator(
             llm_client,
             character_id=personality_id,

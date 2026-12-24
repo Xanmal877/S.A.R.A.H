@@ -45,7 +45,7 @@ Create `.env` manually or let the first-run wizard handle it:
 | `ChatChannel` | No | Channel name the bot listens in (default: `general`) |
 | `DefaultPersonality` | No | `tama` or `saki` (default: `tama`) |
 | `BotOwnerId` | No | Discord user ID allowed to use owner-restricted commands (falls back to guild owner/admin) |
-| `OllamaModel` | No | Ollama model for AI responses (default: `gemma4`) |
+| `OllamaModel` | No | A local Ollama model for AI responses. Unset (the default), replies use this machine's configured model from `~/.sarah/hive_config.json`, the same as the CLI and the daemon. |
 
 ## Cogs
 
