@@ -198,7 +198,7 @@ Simple durable key/value memory.
 
 ### Episodic memory
 
-Stores character experiences/events.
+Stores character experiences/events. Episodes record their source the same way facts do (`user_stated`, `inferred` by default, `tool_evidence`, `generated`; older rows read as `unknown`), and recall shows it. The episode that links an action's outcome to its goal is `tool_evidence`. A fact consolidated from an episode takes the episode's kind unless another is given.
 
 ### Semantic memory
 
