@@ -60,8 +60,11 @@ def restore_backup(path, *, now=None) -> Path:
     moves = {name: root / f"{name}.before-restore-{stamp}" for name in ["state", *top]}
     if taken := [str(p) for p in [staging, *moves.values()] if os.path.lexists(p)]:
         raise FileExistsError(f"Already exists: {', '.join(taken)}")
-    _stage(backup, staging, names)
-    _swap_in(root, staging, moves)
+    try:
+        _stage(backup, staging, names)
+        _swap_in(root, staging, moves)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     return moves["state"]
 
 
@@ -73,12 +76,21 @@ def _stage(backup, staging, names):
 
 
 def _swap_in(root, staging, moves):
+    """Move the live files aside and the staged ones in; on any failure, undo
+    every rename so the previous state is live again."""
     private_dirs(root / "state")
-    for name, aside in moves.items():
-        if os.path.lexists(root / name):
-            os.rename(root / name, aside)
-        os.rename(staging / name, root / name)
-    staging.rmdir()
+    done = []
+    try:
+        for name, aside in moves.items():
+            if os.path.lexists(root / name):
+                os.rename(root / name, aside)
+                done.append((root / name, aside))
+            os.rename(staging / name, root / name)
+            done.append((staging / name, root / name))
+    except OSError:
+        for back, now in reversed(done):
+            os.rename(now, back)
+        raise
 
 
 _STAMPED = re.compile(r"\d{8}T\d{6}Z")

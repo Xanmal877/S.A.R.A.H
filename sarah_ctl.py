@@ -343,17 +343,19 @@ def cmd_episodes(args) -> int:
     return 0
 
 
-def _forget(what: str, item_id: int, forget, texts, character) -> int:
+def _forget(what: str, item_id: int, forget, texts, character, derived=()) -> int:
     try:
         count = forget()
     except (ValueError, OSError, sqlite3.Error) as e:
         print(f"Nothing forgotten: {e}", file=sys.stderr)
         return 1
-    if not count:
+    if not count and not derived:
         print(f"Nothing forgotten: no {what} #{item_id}, or it is already forgotten.",
               file=sys.stderr)
         return 1
     print(f"Forgot {count} {what} row(s). The text is erased; a tombstone keeps the reason.")
+    if derived:
+        print(f"Also forgot {len(derived)} fact(s) consolidated from it.")
     try:
         copies = erase_quotes(character, texts)
     except (ValueError, OSError) as e:
@@ -386,8 +388,13 @@ def cmd_forget_episode(args) -> int:
     store = get_episodic_store(args.character)
     episode = store.get_by_id(args.episode_id)
     texts = [episode["content"]] if episode else []
+    try:
+        derived = get_semantic_store(args.character).forget_episode_facts(args.episode_id, args.reason)
+    except (ValueError, sqlite3.Error) as e:
+        print(f"Nothing forgotten: {e}", file=sys.stderr)
+        return 1
     return _forget("episode", args.episode_id, lambda: store.forget_episode(
-        args.episode_id, args.reason), texts, args.character)
+        args.episode_id, args.reason), texts + derived, args.character, derived)
 
 
 def cmd_forget_conversation(args) -> int:

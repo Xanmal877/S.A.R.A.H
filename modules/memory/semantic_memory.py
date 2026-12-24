@@ -146,6 +146,15 @@ def _clamp(value, lo=0.0, hi=1.0) -> float:
     return max(lo, min(hi, v))
 
 
+def _erase_facts(conn, where, params, reason, at) -> int:
+    return conn.execute(
+        "UPDATE facts SET status='forgotten', topic='', value='', "
+        "source_note=NULL, metadata_json=?, superseded_at=? "
+        f"WHERE {where} AND status!='forgotten'",
+        (forgotten_tombstone(reason, at), at, *params),
+    ).rowcount
+
+
 class SemanticMemoryStore:
     """Append-only semantic fact store for a single character.
 
@@ -308,16 +317,34 @@ class SemanticMemoryStore:
                     if whole_topic:
                         where = "character_id=? AND person_id IS ? AND topic=?"
                         params = (self.character_id, row["person_id"], row["topic"])
-                    count = conn.execute(
-                        "UPDATE facts SET status='forgotten', topic='', value='', "
-                        "source_note=NULL, metadata_json=?, superseded_at=? "
-                        f"WHERE {where} AND status!='forgotten'",
-                        (forgotten_tombstone(reason, at), at, *params),
-                    ).rowcount
+                    count = _erase_facts(conn, where, params, reason, at)
             compact_after_erase(conn)
         finally:
             conn.close()
         return count
+
+    def forget_episode_facts(self, episode_id: int, reason: str) -> list:
+        """Operator only: erase every fact consolidated from this episode.
+        Returns the erased values, so their copies can be erased too."""
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValueError("forgetting needs a reason")
+        if not os.path.exists(self.storage_path):
+            return []
+        conn = self._connect()
+        try:
+            conn.execute("PRAGMA secure_delete=ON")
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                where, params = "character_id=? AND source_episode_id=?", (self.character_id, int(episode_id))
+                values = [r["value"] for r in conn.execute(
+                    f"SELECT value FROM facts WHERE {where} AND status!='forgotten'", params)]
+                _erase_facts(conn, where, params, reason, _now_iso())
+            if values:
+                compact_after_erase(conn)
+        finally:
+            conn.close()
+        return values
 
     # ── read ─────────────────────────────────────────────────────────
     def retrieve(self, *, person_id=ALL_PEOPLE, topic: str = None,
