@@ -651,6 +651,7 @@ class ActionProposalStore:
                  "Outcome recorded."),
                 source="action_proposals", person_id=person, confidence=1.0, salience=0.5,
                 goal_id=goal_id, metadata={"proposal_id": proposal["id"]},
+                source_kind="tool_evidence",
             )
             if episode_id is not None:
                 goals.update_goal(
