@@ -481,7 +481,7 @@ If the project interpreter is missing or required imports fail, systemd skips st
 
 For manual background runs, `./sarah_daemon.sh start|status|stop|restart` uses the project environment and Linux `waitpid` (util-linux) for shutdown. It does not manage the systemd service.
 
-Run `python3 -I modules/watchdog.py <pid>` for a health line; `./sarah_daemon.sh status` prints it for manual runs. `storage` is a real write and read. `model` is `ok`, `blocked` (remote endpoint), `unsupported` (cannot make structured decisions), `missing` (not installed) or `failed` (unreachable); the check lists installed models, cloud tags included, and never loads one.
+Run `python3 -I modules/watchdog.py <pid>` for a health line; `./sarah_daemon.sh status` prints it for manual runs. `storage` is a real write and read. `model` is `ok`, `blocked` (remote endpoint), `unsupported` (cannot make structured decisions), `missing` (not installed), `signed_out` (an Ollama cloud tag on an Ollama that is not signed in: `ollama signin`) or `failed` (unreachable, or for Luna, no valid Codex sign-in); the check lists installed models, cloud tags included, and never loads one. For Luna, `sarah_ctl.py status` also shows how long the Codex sign-in lasts (`codex login` renews it).
 
 If Sarah stops while an approved action is running, `sarah_ctl.py pending` shows it as `interrupted, outcome unknown` and the same action is refused. Check what it did, then run `sarah_ctl.py resolve <id> succeeded` or `failed`. Resolving never runs the action.
 
