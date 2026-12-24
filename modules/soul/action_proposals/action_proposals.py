@@ -216,20 +216,30 @@ APPROVAL_REQUIRED_TOOLS = {
 }
 
 
+# Non-destructive tools that may run without a proposal. A tool in none of the
+# three tables needs approval, so a new registration is gated until classified.
+ORDINARY_TOOLS = {
+    "send_notification", "speak", "avatar_move_to", "avatar_say", "avatar_play",
+    "check_new_downloads", "diff_directory", "propose_action", "list_pending_actions",
+    "tool_dispatch_check",
+}
+
+
 def get_risk_category(tool_name: str) -> str:
     """Return the risk category for a tool name.
 
     approval_required means the orchestrator will refuse to run it (even on a
     non-observe interactive request) without a valid operator-approved proposal.
     readonly tools / ordinary non-destructive tools run normally without a
-    proposal under a non-observe request. The observe_only autonomous policy is
-    stricter and handled separately in the orchestrator.
+    proposal under a non-observe request. Unclassified tools are approval_required.
+    The observe_only autonomous policy is stricter and handled separately in the
+    orchestrator.
     """
     if tool_name in READONLY_TOOLS:
         return RISK_READONLY
-    if tool_name in APPROVAL_REQUIRED_TOOLS:
-        return RISK_APPROVAL_REQUIRED
-    return RISK_ORDINARY
+    if tool_name in ORDINARY_TOOLS:
+        return RISK_ORDINARY
+    return RISK_APPROVAL_REQUIRED
 
 
 class ActionProposalStore:
