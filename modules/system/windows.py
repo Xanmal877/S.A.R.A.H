@@ -108,10 +108,30 @@ def _format_window(record):
         raise KWinUnavailable("malformed script output")
 
 
+def _kwin_windows():
+    if not shutil.which("gdbus"):
+        raise KWinUnavailable("gdbus is not installed")
+    lines = [_format_window(record) for record in _run_kwin_script()]
+    return "\n".join([KWIN_HEADER, *(lines or ["none"])])
+
+
 def list_windows():
-    """Lists open windows (id, desktop, PID, host, title). Best-effort: KDE Wayland only
-    exposes windows still running under XWayland this way; native-Wayland-only clients
-    won't appear."""
+    """Lists open windows. On Wayland, asks KWin for native and XWayland windows
+    (class, PID, desktops, active, title); otherwise, or if that fails, falls back to
+    wmctrl (id, desktop, PID, host, title), which only sees X11/XWayland windows."""
+    if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("XDG_SESSION_TYPE") == "wayland"):
+        return _wmctrl_windows()
+    try:
+        return _kwin_windows()
+    except KWinUnavailable as e:
+        reason = str(e)
+    except Exception as e:
+        reason = f"unexpected {type(e).__name__}"
+    logger.warning(f"KWin window listing unavailable: {reason}")
+    return f"{_wmctrl_windows()}\nKWin window listing unavailable: {reason}."
+
+
+def _wmctrl_windows():
     if not shutil.which("wmctrl"):
         return "Error: wmctrl not available (install wmctrl)."
     try:
