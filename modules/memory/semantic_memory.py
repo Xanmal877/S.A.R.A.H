@@ -80,6 +80,29 @@ _KIND_LABELS = {
 }
 SOURCE_KINDS = tuple(kind for kind in _KIND_LABELS if kind != "unknown")
 
+
+def require_source_kind(source_kind: str) -> None:
+    if source_kind not in SOURCE_KINDS:
+        raise ValueError("source_kind must be one of: " + ", ".join(SOURCE_KINDS))
+
+
+def source_kind_label(source_kind: str) -> str:
+    return _KIND_LABELS.get(source_kind, _KIND_LABELS["unknown"])
+
+
+def _has_source_kind(conn, table: str) -> bool:
+    return any(row["name"] == "source_kind"
+               for row in conn.execute(f"PRAGMA table_info({table})"))
+
+
+def add_source_kind_column(conn, table: str) -> None:
+    if _has_source_kind(conn, table):
+        return
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if not _has_source_kind(conn, table):
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN source_kind TEXT")
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS facts (
     fact_id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -145,17 +168,8 @@ class SemanticMemoryStore:
         conn.row_factory = sqlite3.Row
         with conn:
             conn.executescript(_SCHEMA)
-        if not self._has_source_kind(conn):
-            with conn:
-                conn.execute("BEGIN IMMEDIATE")
-                if not self._has_source_kind(conn):
-                    conn.execute("ALTER TABLE facts ADD COLUMN source_kind TEXT")
+        add_source_kind_column(conn, "facts")
         return conn
-
-    @staticmethod
-    def _has_source_kind(conn) -> bool:
-        return any(row["name"] == "source_kind"
-                   for row in conn.execute("PRAGMA table_info(facts)"))
 
     # ── write / consolidation ────────────────────────────────────────
     def _supersede_scope(self, conn, person_id, topic, superseded_at: str) -> None:
@@ -195,8 +209,7 @@ class SemanticMemoryStore:
         A fact with the same topic but a different person scope (e.g. NULL vs a
         person_id, or a different person_id) does not supersede each other.
         """
-        if source_kind not in SOURCE_KINDS:
-            raise ValueError("source_kind must be one of: " + ", ".join(SOURCE_KINDS))
+        require_source_kind(source_kind)
         person_id = person_id or None
         created_at = created_at or _now_iso()
         metadata_json = json.dumps(metadata) if metadata is not None else None
@@ -458,7 +471,7 @@ def render_facts(character_id: str, facts: list, *, with_ids: bool = False) -> s
             label = _person_label(character_id, fact["person_id"])
             if label:
                 parts.append(f"about {label}")
-        parts.append(_KIND_LABELS.get(fact.get("source_kind"), _KIND_LABELS["unknown"]))
+        parts.append(source_kind_label(fact.get("source_kind")))
         parts.append(f"confidence {fact['confidence']:.2f}")
         line = " - ".join(parts)
         if fact.get("source_episode_id"):

@@ -17,6 +17,7 @@ Schema (small and explicit):
     salience      REAL 0-1 -- how important/durable the memory is (ranking)
     goal_id       TEXT     -- nullable; link to an active goal this relates to
     metadata_json TEXT     -- free-form JSON metadata
+    source_kind   TEXT     -- one of SOURCE_KINDS; NULL (legacy rows) reads as 'unknown'
 
 Every query is fully parameterized (user-provided values are bound as ?  placeholders,
 never interpolated into SQL). Retrieval never crosses character or person boundaries:
@@ -34,6 +35,11 @@ import os
 import sqlite3
 from datetime import datetime
 
+from modules.memory.semantic_memory import (
+    add_source_kind_column,
+    require_source_kind,
+    source_kind_label,
+)
 from modules.memory.sqlite_reader import read_rows
 from modules.memory.json_file_store import (
     ALL_PEOPLE,
@@ -65,7 +71,8 @@ CREATE TABLE IF NOT EXISTS episodes (
     confidence    REAL    NOT NULL DEFAULT 0.5,
     salience      REAL    NOT NULL DEFAULT 0.5,
     goal_id       TEXT,
-    metadata_json TEXT
+    metadata_json TEXT,
+    source_kind   TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_episodes_char ON episodes (character_id);
 CREATE INDEX IF NOT EXISTS idx_episodes_char_salience ON episodes (character_id, salience);
@@ -75,14 +82,9 @@ CREATE INDEX IF NOT EXISTS idx_episodes_char_time ON episodes (character_id, rec
 _INSERT = """
 INSERT INTO episodes
     (recorded_at, character_id, person_id, kind, content, source,
-     confidence, salience, goal_id, metadata_json)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     confidence, salience, goal_id, metadata_json, source_kind)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """
-
-_SELECT_COLS = (
-    "id, recorded_at, character_id, person_id, kind, content, source, "
-    "confidence, salience, goal_id, metadata_json"
-)
 
 
 _NOT_FORGOTTEN = (
@@ -135,14 +137,17 @@ class EpisodicMemoryStore:
         # conn.execute() rejects; executescript runs them together.
         with conn:
             conn.executescript(_SCHEMA)
+        add_source_kind_column(conn, "episodes")
         return conn
 
     # ── write ─────────────────────────────────────────────────────────
     def record(self, kind: str, content: str, source: str = "local",
                *, person_id: str = None, confidence: float = 0.5,
                salience: float = 0.5, goal_id: str = None,
-               metadata: dict = None, recorded_at: str = None) -> int:
+               metadata: dict = None, recorded_at: str = None,
+               source_kind: str = "inferred") -> int:
         """Append one episode and return its new row id (or None on failure)."""
+        require_source_kind(source_kind)
         recorded_at = recorded_at or _now_iso()
         metadata_json = json.dumps(metadata) if metadata is not None else None
         params = (
@@ -156,6 +161,7 @@ class EpisodicMemoryStore:
             _clamp(salience),
             goal_id if goal_id else None,
             metadata_json,
+            source_kind,
         )
         try:
             conn = self._connect()
@@ -235,7 +241,7 @@ class EpisodicMemoryStore:
             else "salience DESC, recorded_at DESC, id DESC"
         )
         sql = (
-            f"SELECT {_SELECT_COLS} FROM episodes "
+            f"SELECT * FROM episodes "
             f"WHERE {' AND '.join(where)} ORDER BY {order} LIMIT ?"
         )
         params.append(limit)
@@ -255,7 +261,7 @@ class EpisodicMemoryStore:
             return None
         rows = read_rows(
             self.storage_path,
-            f"SELECT {_SELECT_COLS} FROM episodes "
+            f"SELECT * FROM episodes "
             f"WHERE id = ? AND character_id = ? AND {_NOT_FORGOTTEN}",
             [episode_id, self.character_id],
         )
@@ -295,6 +301,7 @@ class EpisodicMemoryStore:
         else:
             ep["metadata"] = None
         ep.pop("metadata_json", None)
+        ep["source_kind"] = ep.get("source_kind") or "unknown"
         return ep
 
 
@@ -350,6 +357,7 @@ def render_episodes(character_id: str, episodes: list) -> str:
             label = _person_label(character_id, ep["person_id"])
             if label:
                 parts.append(f"about {label}")
+        parts.append(source_kind_label(ep.get("source_kind")))
         parts.append(f"confidence {ep['confidence']:.2f}")
         line = " - ".join(parts)
         if ep.get("goal_id"):
