@@ -2,6 +2,8 @@
 import asyncio
 import functools
 import json
+
+import requests
 import tempfile
 import time
 import unittest
@@ -58,6 +60,28 @@ class Routes(unittest.TestCase):
 
     def test_runtime_line_states_the_scope(self):
         self.assertIn("chat and goals only, screen stays local", LLMClient(model=CLOUD).describe_runtime())
+
+
+class ModelErrors(unittest.TestCase):
+    def reply_for(self, status):
+        response = requests.Response()
+        response.status_code = status
+        error = requests.exceptions.HTTPError(f"{status} Client Error", response=response)
+        client = LLMClient(model=CLOUD)
+        with patch.object(LLMClient, "_request_local", side_effect=error), \
+                patch.dict("os.environ", SARAH_STATE_DIR=self.enterContext(tempfile.TemporaryDirectory())):
+            return asyncio.run(ToolOrchestrator(client, character_id="audit").process_request("fixture"))
+
+    def test_an_unsigned_cloud_route_says_how_to_fix_it(self):
+        reply = self.reply_for(401)
+        self.assertTrue(reply.startswith("Error: Model request failed:"))
+        self.assertIn("ollama signin", reply)
+
+    def test_a_usage_limit_is_named(self):
+        self.assertIn("usage limit", self.reply_for(429))
+
+    def test_other_failures_stay_generic(self):
+        self.assertEqual(self.reply_for(500), "Error: Model request failed. Check the local inference route.")
 
 
 class Health(unittest.IsolatedAsyncioTestCase):

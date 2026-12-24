@@ -24,6 +24,16 @@ def _without_reasoning(text: str) -> str:
     return answer.lstrip() if end and not thoughts.lstrip().startswith("{") else text
 
 
+UNAUTHORIZED = ("Error: the model server refused the request as unauthorized. For a cloud "
+                "model, this machine's Ollama is not signed in (run `ollama signin`).")
+USAGE_LIMIT = "Error: the model's usage limit was reached. Try again later."
+
+
+def _http_error(error) -> str:
+    known = {401: UNAUTHORIZED, 429: USAGE_LIMIT}
+    return known.get(getattr(error.response, "status_code", None), f"Error: HTTP request failed: {error!s}")
+
+
 class LLMClient:
     """
     A swappable reasoning engine (Ollama/local model, OpenAI-compatible API, etc).
@@ -220,6 +230,8 @@ class LLMClient:
             return "Error: LLM request timed out."
         except requests.exceptions.ConnectionError:
             return "Error: Failed to connect to the LLM server."
+        except requests.exceptions.HTTPError as e:
+            return _http_error(e)
         except requests.exceptions.RequestException as e:
             return f"Error: HTTP request failed: {e!s}"
         except Exception as e:
