@@ -15,7 +15,7 @@ Schema (small and explicit):
     source_note       TEXT    -- nullable; free-text provenance when not from an episode
     confidence        REAL 0-1
     salience          REAL 0-1
-    status            TEXT    -- 'active' | 'superseded' | 'retracted'
+    status            TEXT    -- 'active' | 'superseded' | 'retracted' | 'forgotten'
     created_at        TEXT    -- when this revision was created (ISO-8601)
     superseded_at     TEXT    -- when this revision was superseded or retracted (nullable)
     metadata_json     TEXT    -- free-form JSON metadata
@@ -24,8 +24,9 @@ Schema (small and explicit):
 Revision model: this is an *append-only* fact store. A new fact with the same
 scope+topic does NOT update a row in place - it inserts a fresh revision and
 marks the previously-active revision(s) for that (character, person-scope, topic)
-as 'superseded'. History is never deleted, so the full provenance trail survives
-and consumers always read the active revision(s) first.
+as 'superseded'. Rows are never deleted, so the provenance trail survives and
+consumers always read the active revision(s) first. The one exception to kept
+content is the operator's forget_fact, which erases text and leaves a tombstone.
 
 Scope for supersession and retrieval:
     character_id is mandatory (the store is character-scoped anyway).
@@ -55,6 +56,8 @@ from modules.memory.sqlite_reader import read_rows
 from modules.memory.json_file_store import (
     ALL_PEOPLE,
     character_store,
+    compact_after_erase,
+    forgotten_tombstone,
     open_private_sqlite,
     state_dir,
 )
@@ -266,10 +269,48 @@ class SemanticMemoryStore:
             conn.close()
         return self.get_fact(fact_id)
 
+    def forget_fact(self, fact_id: int, reason: str, *, whole_topic: bool = False) -> int:
+        """Operator only: erase a fact's text, keeping a tombstone. whole_topic
+        also erases every revision in the same person scope and topic. Returns
+        the number of rows forgotten."""
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValueError("forgetting needs a reason")
+        if not os.path.exists(self.storage_path):
+            return 0
+        at = _now_iso()
+        count = 0
+        conn = self._connect()
+        try:
+            conn.execute("PRAGMA secure_delete=ON")
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute(
+                    "SELECT person_id, topic FROM facts WHERE fact_id=? AND character_id=? "
+                    "AND status!='forgotten'",
+                    (fact_id, self.character_id),
+                ).fetchone()
+                if row is not None:
+                    where, params = "fact_id=?", (fact_id,)
+                    if whole_topic:
+                        where = "character_id=? AND person_id IS ? AND topic=?"
+                        params = (self.character_id, row["person_id"], row["topic"])
+                    count = conn.execute(
+                        "UPDATE facts SET status='forgotten', topic='', value='', "
+                        "source_note=NULL, metadata_json=?, superseded_at=? "
+                        f"WHERE {where} AND status!='forgotten'",
+                        (forgotten_tombstone(reason, at), at, *params),
+                    ).rowcount
+            compact_after_erase(conn)
+        finally:
+            conn.close()
+        return count
+
     # ── read ─────────────────────────────────────────────────────────
     def retrieve(self, *, person_id=ALL_PEOPLE, topic: str = None,
                  query: str = None, active_only: bool = True,
-                 limit: int = RELEVANT_FACT_LIMIT, strict: bool = False) -> list:
+                 limit: int = RELEVANT_FACT_LIMIT, strict: bool = False,
+                 include_forgotten: bool = False, max_limit: int = 50) -> list:
         """Return facts for this character matching the given filters.
 
         Args:
@@ -282,14 +323,17 @@ class SemanticMemoryStore:
                 (case-insensitive).
             active_only: when True (default) return only 'active' revisions,
                 which is how consumers see the current truth without history.
-            limit: bounded result cap (1..50).
+            limit: bounded result cap (1..max_limit).
+            include_forgotten: with active_only=False, list tombstones too.
         """
-        limit = max(1, min(int(limit), 50))
+        limit = max(1, min(int(limit), max_limit))
         where = ["character_id = ?"]
         params: list = [self.character_id]
 
         if active_only:
             where.append("status = 'active'")
+        elif not include_forgotten:
+            where.append("status != 'forgotten'")
 
         if topic:
             where.append("topic = ?")
@@ -322,7 +366,8 @@ class SemanticMemoryStore:
             return None
         rows = read_rows(
             self.storage_path,
-            "SELECT * FROM facts WHERE fact_id = ? AND character_id = ?",
+            "SELECT * FROM facts WHERE fact_id = ? AND character_id = ? "
+            "AND status != 'forgotten'",
             [fact_id, self.character_id],
         )
         if not rows:

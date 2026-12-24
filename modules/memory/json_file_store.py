@@ -39,6 +39,19 @@ def open_private_sqlite(path) -> sqlite3.Connection:
     return sqlite3.connect(path)
 
 
+def forgotten_tombstone(reason, at) -> str:
+    return json.dumps({"forgotten": {"at": at, "reason": reason, "by": "operator"}})
+
+
+def compact_after_erase(conn):
+    """Rewrite the file so copies left in free pages by earlier writes go too."""
+    try:
+        conn.execute("VACUUM")
+    except sqlite3.Error as e:
+        logger.warning("Forgotten, but could not compact the database (%s); "
+                       "older copies may remain in the file", e)
+
+
 def _tighten(path, mode):
     if os.stat(path).st_mode & 0o777 & ~mode:
         os.chmod(path, mode)

@@ -38,6 +38,8 @@ from modules.memory.sqlite_reader import read_rows
 from modules.memory.json_file_store import (
     ALL_PEOPLE,
     character_store,
+    compact_after_erase,
+    forgotten_tombstone,
     open_private_sqlite,
     state_dir,
 )
@@ -80,6 +82,11 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 _SELECT_COLS = (
     "id, recorded_at, character_id, person_id, kind, content, source, "
     "confidence, salience, goal_id, metadata_json"
+)
+
+
+_NOT_FORGOTTEN = (
+    """NOT (content = '' AND COALESCE(metadata_json, '') LIKE '{"forgotten": %')"""
 )
 
 
@@ -163,9 +170,32 @@ class EpisodicMemoryStore:
             logger.warning("episodic write failed for %s: %s", self.storage_path, e)
             return None
 
+    def forget_episode(self, episode_id: int, reason: str) -> int:
+        """Operator only: erase an episode's content and metadata, keeping a
+        tombstone. Returns the number of rows forgotten."""
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValueError("forgetting needs a reason")
+        if not os.path.exists(self.storage_path):
+            return 0
+        conn = self._connect()
+        try:
+            conn.execute("PRAGMA secure_delete=ON")
+            with conn:
+                count = conn.execute(
+                    "UPDATE episodes SET content='', metadata_json=? "
+                    f"WHERE id=? AND character_id=? AND {_NOT_FORGOTTEN}",
+                    (forgotten_tombstone(reason, _now_iso()), episode_id, self.character_id),
+                ).rowcount
+            compact_after_erase(conn)
+        finally:
+            conn.close()
+        return count
+
     # ── read ─────────────────────────────────────────────────────────
     def retrieve(self, query: str = None, *, person_id=ALL_PEOPLE,
-                 kinds=None, limit: int = 20, rank: str = "salience", strict: bool = False) -> list:
+                 kinds=None, limit: int = 20, rank: str = "salience", strict: bool = False,
+                 max_limit: int = 200) -> list:
         """Return episodes for this character matching the given filters.
 
         Args:
@@ -175,12 +205,12 @@ class EpisodicMemoryStore:
                 that person's episodes PLUS character-general episodes (NULL
                 person_id). A caller never sees another person's private episodes.
             kinds: optional single kind or iterable of kinds.
-            limit: bounded result cap (1..200).
+            limit: bounded result cap (1..max_limit).
             rank: "salience" (default) ranks by salience then recency; "recency"
                 ranks by recorded_at only.
         """
-        limit = max(1, min(int(limit), 200))
-        where = ["character_id = ?"]
+        limit = max(1, min(int(limit), max_limit))
+        where = ["character_id = ?", _NOT_FORGOTTEN]
         params: list = [self.character_id]
 
         kinds = _to_kinds(kinds)
@@ -225,9 +255,8 @@ class EpisodicMemoryStore:
             return None
         rows = read_rows(
             self.storage_path,
-            "SELECT {cols} FROM episodes WHERE id = ? AND character_id = ?".format(
-                cols=_SELECT_COLS
-            ),
+            f"SELECT {_SELECT_COLS} FROM episodes "
+            f"WHERE id = ? AND character_id = ? AND {_NOT_FORGOTTEN}",
             [episode_id, self.character_id],
         )
         if not rows:
