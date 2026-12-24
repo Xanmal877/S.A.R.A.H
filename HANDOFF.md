@@ -45,6 +45,8 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 | #37 | Conversation turns and journal reflections record whether a local model wrote them; a non-local model only recalls what a cloud model wrote (outcome entries are fixed text; legacy records count as local). Every entry point passes `local_model`. |
 | #38 | With a non-local model: no browsing to, or reading of, pages on this machine or its network; `push/pull_file_to_peer` output stays with the operator; `get_hive_summary` leaves peer screens out unless asked. |
 | #39 | A Luna reply that never says `response.completed` is an error, not an answer; the total-time cap is checked per received chunk. |
+| #40 | One-shot `sarah_cli.py "question"` prints only the reply (the personality line is a debug log). |
+| #41 | Every directory Sarah creates (state tree, `~/.sarah`, browser profile, `watch/`, logs, watchdog files) is 0700, through `json_file_store.private_dirs`; existing directories are left alone. |
 | #20 | `sarah_ctl.py status`: one read-only overview (daemon, outcomes, stop, model route, proposals, memory); writes nothing, contacts nothing. |
 | #17 (open) | `list_windows` asks KWin first on Wayland (temporary script over D-Bus, output read from the user journal, no titles) and falls back to wmctrl. Written and tested with fakes only; the live check is in `docs/desktop-integration.md`. |
 
@@ -63,8 +65,8 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 - Backups are not encrypted and not reached by forgetting; restoring an old backup brings forgotten memories back. `prune-backups --keep N` removes old default ones by hand (#35); nothing prunes automatically.
 - Cloud boundary, known and accepted (Luna review, `~/XT/notes/sarah-1224/audit-cloud-boundary.md`): text the operator approved into memory (`store_memory`, `record_change`) is recalled for any model (F2); `list_pending_actions` shows proposal rationale and decisions (F5); `get_system_info` sends distro, uptime and mount names (F7); `observationModule.get_world_state` has no caller (F8). The stated rulings cover the screen, clipboard, files and logs, not these.
 - Redaction is pattern-based: an unusual secret format, or the rest of an unquoted password after a space, gets through. Proposal args are not redacted (the gate needs them exact; only `sarah_ctl.py show` displays them); rationale, evidence and notes are (#32).
-- The `state/` directory above each character's store keeps its old mode (0775 on a fresh tree); the store directory and files are 0700/0600.
-- Existing databases are tightened and migrated on their first write, not on read; directories above the store are not tightened.
+- Every directory Sarah creates is 0700 and her state files 0600 (#41); directories that already existed keep their mode.
+- Existing databases are tightened and migrated on their first write, not on read.
 
 ## Code size (owner rule: 100 lines at most, over 50 reported)
 

@@ -4,6 +4,8 @@ import secrets
 import socket
 import subprocess
 
+from modules.memory.json_file_store import private_dirs
+
 SARAH_HOME = os.path.expanduser("~/.sarah")
 CONFIG_PATH = os.path.join(SARAH_HOME, "hive_config.json")
 SECRET_PATH = os.path.join(SARAH_HOME, "hive_secret")
@@ -63,7 +65,7 @@ def init_secret(force: bool = False) -> str:
     network - copy the resulting file to other trusted machines yourself
     (scp/USB/etc.) so they can join the same hive.
     """
-    os.makedirs(SARAH_HOME, exist_ok=True)
+    private_dirs(SARAH_HOME)
     if os.path.exists(SECRET_PATH) and not force:
         raise FileExistsError(f"{SECRET_PATH} already exists. Pass force=True to overwrite.")
     key = secrets.token_hex(32)
@@ -87,7 +89,7 @@ def init_tls_cert(force: bool = False) -> None:
     this mirrors the existing pre-shared-secret trust model rather than
     introducing per-node PKI/CA management.
     """
-    os.makedirs(SARAH_HOME, exist_ok=True)
+    private_dirs(SARAH_HOME)
     if has_tls_cert() and not force:
         raise FileExistsError(
             f"{TLS_CERT_PATH} / {TLS_KEY_PATH} already exist. Pass force=True to overwrite."

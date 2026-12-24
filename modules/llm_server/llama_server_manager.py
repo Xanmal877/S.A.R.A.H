@@ -6,6 +6,8 @@ import time
 
 import requests
 
+from modules.memory.json_file_store import private_dirs
+
 logger = logging.getLogger("LlamaServerManager")
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -49,7 +51,7 @@ class LlamaServerManager:
             logger.warning(f"Model file not found at {model_full_path} - not starting llama-server.")
             return
 
-        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+        private_dirs(os.path.dirname(LOG_PATH))
         env = dict(os.environ)
         env["LD_LIBRARY_PATH"] = LLAMA_BIN_DIR + ":" + env.get("LD_LIBRARY_PATH", "")
 

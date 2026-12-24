@@ -378,7 +378,7 @@ class Watchdog:
     def _write_dump(self, stall_s: float) -> None:
         """Append a stack dump for every thread. Failure is not fatal."""
         try:
-            os.makedirs(os.path.dirname(self.dump_path) or ".", exist_ok=True)
+            os.makedirs(os.path.dirname(self.dump_path) or ".", mode=0o700, exist_ok=True)
             with open(self.dump_path, "a", encoding="utf-8", opener=_private_log) as fh:
                 fh.write(
                     f"\n===== watchdog fire {_utc_now_iso()} "
@@ -402,7 +402,7 @@ class Watchdog:
                 "exit_code": self.exit_code,
                 "dump": self.dump_path,
             }
-            os.makedirs(os.path.dirname(self.incident_path) or ".", exist_ok=True)
+            os.makedirs(os.path.dirname(self.incident_path) or ".", mode=0o700, exist_ok=True)
             with open(self.incident_path, "a", encoding="utf-8", opener=_private_log) as fh:
                 fh.write(json.dumps(record, default=str) + "\n")
         except Exception:
@@ -416,7 +416,7 @@ class Watchdog:
         tmp = None
         try:
             directory = os.path.dirname(path) or '.'
-            os.makedirs(directory, exist_ok=True)
+            os.makedirs(directory, mode=0o700, exist_ok=True)
             with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=directory,
                                              prefix='.heartbeat-', delete=False) as fh:
                 tmp = fh.name

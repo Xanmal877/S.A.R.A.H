@@ -9,7 +9,7 @@ import re
 import shutil
 import sqlite3
 
-from modules.memory.json_file_store import locked_json, open_private_sqlite, state_root
+from modules.memory.json_file_store import locked_json, open_private_sqlite, private_dirs, state_root
 
 MANIFEST = "MANIFEST.json"
 TOP_FILES = ("operator_stop.json", "hive_config.json")
@@ -66,14 +66,14 @@ def restore_backup(path, *, now=None) -> Path:
 
 
 def _stage(backup, staging, names):
-    _private_dirs(staging / "state")
+    private_dirs(staging / "state")
     for name in names:
-        _private_dirs((staging / name).parent)
+        private_dirs((staging / name).parent)
         _copy(backup / name, staging / name)
 
 
 def _swap_in(root, staging, moves):
-    _private_dirs(root / "state")
+    private_dirs(root / "state")
     for name, aside in moves.items():
         if os.path.lexists(root / name):
             os.rename(root / name, aside)
@@ -107,19 +107,13 @@ def _stamp(moment) -> str:
 def _claim_destination(dest, root):
     if dest.is_relative_to(root / "state"):
         raise ValueError("A backup cannot be written inside the state it copies")
-    _private_dirs(dest.parent)
+    private_dirs(dest.parent)
     try:
         dest.mkdir(mode=0o700)
     except FileExistsError:
         if any(dest.iterdir()):
             raise FileExistsError(f"Backup destination is not empty: {dest}") from None
         dest.chmod(0o700)
-
-
-def _private_dirs(path):
-    if not path.is_dir():
-        _private_dirs(path.parent)
-        path.mkdir(mode=0o700, exist_ok=True)
 
 
 def _walk(base) -> tuple[list[str], list[str]]:
@@ -145,7 +139,7 @@ def _sources(root) -> tuple[list[str], list[str]]:
 
 def _back_up(root, dest, relative) -> dict:
     source, target = root / relative, dest / relative
-    _private_dirs(target.parent)
+    private_dirs(target.parent)
     if source.suffix in _SQLITE:
         _copy_sqlite(source, target)
     else:

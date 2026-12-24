@@ -13,11 +13,19 @@ logger = logging.getLogger("JsonFileStore")
 ALL_PEOPLE = object()
 
 
+def private_dirs(path):
+    """Create `path` and every missing parent as 0700; existing directories are left alone."""
+    path = Path(path)
+    if not path.is_dir():
+        private_dirs(path.parent)
+        path.mkdir(mode=0o700, exist_ok=True)
+
+
 @contextmanager
 def locked_json(path):
     """Lock a stable sidecar across the whole read-modify-replace operation."""
     path = Path(path)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private_dirs(path.parent)
     with open(path.with_name(path.name + ".lock"), "ab", opener=_private_open) as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield path
@@ -29,7 +37,7 @@ def _private_open(path, flags):
 
 def open_private_sqlite(path) -> sqlite3.Connection:
     path = Path(path)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private_dirs(path.parent)
     _tighten(path.parent, 0o700)
     try:
         # Never open() an existing database: closing that fd drops SQLite's POSIX locks.
@@ -59,7 +67,7 @@ def _tighten(path, mode):
 
 def write_json_atomic(path, data):
     path = Path(path)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private_dirs(path.parent)
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
         temp = Path(stream.name)
         try:

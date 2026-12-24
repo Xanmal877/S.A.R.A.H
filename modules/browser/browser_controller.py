@@ -5,6 +5,8 @@ import socket
 import time
 from urllib.parse import urlsplit
 
+from modules.memory.json_file_store import private_dirs
+
 logger = logging.getLogger("BrowserController")
 
 NETWORK_LOG_CAP = 300
@@ -86,7 +88,7 @@ class BrowserController:
         from playwright.async_api import async_playwright
         from playwright_stealth import Stealth
 
-        os.makedirs(PROFILE_DIR, exist_ok=True)
+        private_dirs(PROFILE_DIR)
         self._playwright = await async_playwright().start()
         self._context = await self._playwright.firefox.launch_persistent_context(
             PROFILE_DIR, headless=False

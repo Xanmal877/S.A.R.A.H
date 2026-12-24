@@ -3,6 +3,8 @@ import json
 import logging
 import os
 
+from modules.memory.json_file_store import private_dirs
+
 logger = logging.getLogger("FileWatcher")
 
 SNAPSHOT_DIR = os.path.expanduser("~/.sarah/watch")
@@ -10,7 +12,7 @@ DOWNLOADS_DIR = os.path.expanduser("~/Downloads")
 
 
 def _snapshot_path(path: str) -> str:
-    os.makedirs(SNAPSHOT_DIR, exist_ok=True)
+    private_dirs(SNAPSHOT_DIR)
     key = hashlib.sha1(os.path.abspath(path).encode()).hexdigest()
     return os.path.join(SNAPSHOT_DIR, f"{key}.json")
 
