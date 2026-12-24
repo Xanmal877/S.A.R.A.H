@@ -15,9 +15,9 @@ Schema (small and explicit):
     source_note       TEXT    -- nullable; free-text provenance when not from an episode
     confidence        REAL 0-1
     salience          REAL 0-1
-    status            TEXT    -- 'active' | 'superseded'
+    status            TEXT    -- 'active' | 'superseded' | 'retracted'
     created_at        TEXT    -- when this revision was created (ISO-8601)
-    superseded_at     TEXT    -- when this revision was superseded (nullable)
+    superseded_at     TEXT    -- when this revision was superseded or retracted (nullable)
     metadata_json     TEXT    -- free-form JSON metadata
     source_kind       TEXT    -- one of SOURCE_KINDS; NULL (legacy rows) reads as 'unknown'
 
@@ -230,6 +230,41 @@ class SemanticMemoryStore:
         except sqlite3.Error as e:
             logger.warning("semantic write failed for %s: %s", self.storage_path, e)
             return None, False
+
+    def retract_fact(self, fact_id: int, reason: str, by: str):
+        """Mark an active fact as wrong, keeping the row and the reason. Returns
+        the updated fact, or None when this character has no such active fact."""
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValueError("a retraction needs a reason")
+        at = _now_iso()
+        conn = self._connect()
+        try:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute(
+                    "SELECT metadata_json FROM facts WHERE fact_id=? AND character_id=? "
+                    "AND status='active'",
+                    (fact_id, self.character_id),
+                ).fetchone()
+                if row is None:
+                    return None
+                raw = row["metadata_json"]
+                try:
+                    metadata = json.loads(raw) if raw else {}
+                except json.JSONDecodeError:
+                    metadata = raw
+                if not isinstance(metadata, dict):
+                    metadata = {"raw": metadata}
+                metadata["retraction"] = {"reason": reason, "by": by, "at": at}
+                conn.execute(
+                    "UPDATE facts SET status='retracted', superseded_at=?, metadata_json=? "
+                    "WHERE fact_id=?",
+                    (at, json.dumps(metadata), fact_id),
+                )
+        finally:
+            conn.close()
+        return self.get_fact(fact_id)
 
     # ── read ─────────────────────────────────────────────────────────
     def retrieve(self, *, person_id=ALL_PEOPLE, topic: str = None,
