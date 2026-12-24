@@ -55,10 +55,11 @@ def load() -> dict:
 def capabilities_for(api_type: str, model: str) -> dict:
     data = load()
     known = {"structured_output": None, "vision_input": False, "modalities": ["text"],
-             "reasoning_output": None, "default_num_ctx": None, "max_output_tokens": None}
+             "reasoning_output": None, "default_num_ctx": None, "max_output_tokens": None,
+             "declared": False}
     known.update(data["api_types"].get(api_type, {}))
     for row in data["models"]:
         if row["api_type"] == api_type and fnmatchcase(model.strip(), row["match"]):
-            known.update(row)
+            known.update(row, declared=True)
             break
     return known

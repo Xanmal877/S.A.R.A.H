@@ -243,4 +243,6 @@ class LLMClient:
                 "describe_image() refused: this LLMClient is not local. "
                 "Images must only ever be sent to a local reasoning engine."
             )
+        if self.capabilities["declared"] and self.capability_gaps("vision"):
+            raise RuntimeError(f"describe_image() refused: model {self.model} has no image input.")
         return await asyncio.to_thread(self._sync_generate_vision, prompt, image_b64)
