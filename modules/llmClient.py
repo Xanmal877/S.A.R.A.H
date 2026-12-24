@@ -69,17 +69,40 @@ class LLMClient:
     @property
     def is_cloud_routed(self) -> bool:
         """
-        True when this reasoning engine is cloud-routed, i.e. when Ollama's
-        model tag carries the ":cloud" suffix (the tag choice selects local
-        vs cloud; see AGENTS.md) or the base_url is not a loopback address.
-        Pure config inspection - never contacts the network.
+        True when this reasoning engine is not on this machine: Ollama's
+        ":cloud" model tag routes through Ollama's cloud, and a non-loopback
+        base_url is remote. Pure config inspection - never contacts the network.
         """
         return self._local_endpoint() is None
+
+    @property
+    def route(self) -> str:
+        """local, cloud (a cloud model through this machine's Ollama) or unsupported.
+
+        Owner ruling 2026-12-24 (#15): "Cloud is fine for chat and goals, screen
+        stays local." Text reasoning may use the cloud route; images, screen
+        descriptions and screen tools never do.
+        """
+        if self._local_endpoint():
+            return "local"
+        return "cloud" if self._cloud_endpoint() else "unsupported"
+
+    def _cloud_endpoint(self) -> str | None:
+        model = self.model.strip().lower()
+        if self.api_type != "ollama" or not model.endswith((":cloud", "-cloud")):
+            return None
+        return self._loopback_base()
+
+    def _text_endpoint(self) -> str | None:
+        return self._local_endpoint() or self._cloud_endpoint()
 
     def _local_endpoint(self) -> str | None:
         model = self.model.strip().lower()
         if not model or any(marker in model for marker in (":cloud", "-cloud")):
             return None
+        return self._loopback_base()
+
+    def _loopback_base(self) -> str | None:
         if any(ch.isspace() or ord(ch) < 32 or ch in "\\?#" for ch in self.base_url):
             return None
         try:
@@ -121,7 +144,11 @@ class LLMClient:
         config inspection - makes no network calls and never logs or emits
         any prompt content.
         """
-        route = "cloud-routed or invalid; blocked by local-only policy" if self.is_cloud_routed else "local"
+        route = {
+            "local": "local",
+            "cloud": "cloud-routed through this machine's Ollama; chat and goals only, screen stays local",
+            "unsupported": "unsupported route; blocked",
+        }[self.route]
         return (
             f"reasoning runtime: api_type={self.api_type}, "
             f"model={self.model} ({route}), endpoint={self.base_url}, "
@@ -142,8 +169,8 @@ class LLMClient:
 
     def probe(self) -> str:
         """Whether the configured model could answer, without running it: ok,
-        blocked (local-only policy), missing (not installed) or failed."""
-        base = self._local_endpoint()
+        blocked (unsupported route), missing (not installed) or failed."""
+        base = self._text_endpoint()
         if base is None:
             return "blocked"
         path, rows, field = (("/v1/models", "data", "id") if self.api_type == "openai"
@@ -158,9 +185,10 @@ class LLMClient:
         return "ok" if (model if ":" in model else model + ":latest") in names else "missing"
 
     def _sync_generate(self, prompt: str, decision: bool = False) -> str:
-        base = self._local_endpoint()
+        base = self._text_endpoint()
         if base is None:
-            return "Error: local-only inference requires a local model and loopback endpoint."
+            return ("Error: local-only endpoint required: reasoning needs a loopback endpoint, "
+                    "with a local model or a cloud model through this machine's Ollama.")
         reasoning = self.capabilities["reasoning_output"]
         try:
             if self.api_type == "ollama":

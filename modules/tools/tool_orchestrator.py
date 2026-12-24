@@ -71,6 +71,10 @@ def _parse_model_json(response_text: str):
             raise ValueError('unexpected proposal id')
     return decision
 
+SCREEN_TOOLS = frozenset({"list_windows"})
+SCREEN_REFUSAL = ("Refused: what is on the screen stays on this machine, and the "
+                  "reasoning model is cloud-routed.")
+
 
 class ToolOrchestrator:
     """
@@ -132,6 +136,9 @@ class ToolOrchestrator:
         }
         # The effective allowlist actually used for dispatch (see below).
         self._effective_allowlist = self._compute_effective_allowlist()
+        # Owner ruling 2026-12-24 (#15): screen content stays local. Anything
+        # that is not provably a local engine never gets screen tools.
+        self.screen_allowed = getattr(llm_client, "is_local", False) is True
 
     def _compute_effective_allowlist(self):
         """Effective tool allowlist after observing the observe-only policy.
@@ -154,6 +161,8 @@ class ToolOrchestrator:
         tools = registry.list_tools()
         if self._effective_allowlist is not None:
             tools = {name: desc for name, desc in tools.items() if name in self._effective_allowlist}
+        if not self.screen_allowed:
+            tools = {name: desc for name, desc in tools.items() if name not in SCREEN_TOOLS}
         lines = []
         for name, desc in tools.items():
             schema = registry.get_tool(name)['args_schema']
@@ -273,7 +282,10 @@ class ToolOrchestrator:
                 return refused
             tool_name = decision["tool"]
             args = decision["args"]
-            if self._effective_allowlist is not None and tool_name not in self._effective_allowlist:
+            if tool_name in SCREEN_TOOLS and not self.screen_allowed:
+                logger.warning("Blocked a screen tool for a cloud-routed model")
+                result = SCREEN_REFUSAL
+            elif self._effective_allowlist is not None and tool_name not in self._effective_allowlist:
                 logger.warning("Blocked disallowed tool call")
                 if self.observe_only:
                     result = "Action requires operator approval and was not executed. Only observe tools are allowed."

@@ -135,12 +135,16 @@ class StatusCommand(unittest.TestCase):
         self.assertTrue(lines['proposals'].startswith('unreadable'))
         self.assertTrue(lines['memory'].startswith('unreadable'))
 
-    def test_cloud_model_is_refused_without_being_contacted(self):
+    def test_routes_are_described_without_being_contacted(self):
         self.state.mkdir()
-        (self.state / 'hive_config.json').write_text('{"model": "some-model:cloud"}')
+        config = self.state / 'hive_config.json'
+        config.write_text('{"model": "some-model:cloud"}')
         _, lines = self.status()
-        self.assertIn('blocked by local-only policy', lines['model route'])
+        self.assertIn('chat and goals only, screen stays local', lines['model route'])
         self.assertIn('the route was not contacted', lines['model route'])
+        config.write_text('{"model": "some-model", "base_url": "http://192.0.2.1:11434"}')
+        _, lines = self.status()
+        self.assertIn('unsupported route; blocked', lines['model route'])
 
 
 if __name__ == '__main__':

@@ -62,7 +62,8 @@ class RuntimeHealthTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cloud_down_and_broken_backends_are_told_apart(self):
         with patch('socket.socket.connect') as connect:
-            self.assertEqual((await self.check(LLMClient(model='x:cloud')))['model_status'], 'blocked')
+            remote = LLMClient('http://192.0.2.1:11434', 'x:cloud')
+            self.assertEqual((await self.check(remote))['model_status'], 'blocked')
             connect.assert_not_called()
         self.assertEqual((await self.check(LLMClient('http://127.0.0.1:9', 'x')))['model_status'], 'failed')
         for body, status in [({'models': 'private'}, 200), ([], 200), ({}, 500)]:
@@ -76,7 +77,7 @@ class RuntimeHealthTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status, {'storage_status': 'ok', 'model_status': 'disabled'})
 
     async def test_storage_failure_and_recovery(self):
-        client = LLMClient(model='x:cloud')
+        client = LLMClient('http://192.0.2.1:11434', 'x:cloud')
         with patch('os.replace', side_effect=OSError('disk full')):
             self.assertEqual((await self.check(client))['storage_status'], 'failed')
         self.assertEqual((await self.check(client))['storage_status'], 'ok')
@@ -85,7 +86,7 @@ class RuntimeHealthTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_stuck_check_is_a_failure_and_never_overlaps(self):
         release = threading.Event()
         self.addCleanup(release.set)
-        health = RuntimeHealth(LLMClient(model='x:cloud'), 'audit')
+        health = RuntimeHealth(LLMClient('http://192.0.2.1:11434', 'x:cloud'), 'audit')
         with patch('modules.health._storage_status', side_effect=lambda _: release.wait(5) and 'ok') as storage:
             health.poll()
             await asyncio.sleep(0.05)

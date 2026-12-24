@@ -61,9 +61,9 @@ class SarahStateMachine:
 
         # Continuous screen awareness. A LOCAL vision model does the actual
         # looking and redaction - it never leaves this machine (see
-        # LLMClient.is_local / ScreenWatcher). Only its sanitized text
-        # description is ever handed to self.llm_client (which may be the
-        # cloud engine) below.
+        # LLMClient.is_local / ScreenWatcher). Owner ruling 2026-12-24 (#15):
+        # "screen stays local", so the description only reaches a local
+        # self.llm_client; with a cloud one the screen is not looked at.
         # The registry gives this model an explicit num_ctx: with no value the
         # request inherits the daemon's OLLAMA_CONTEXT_LENGTH (65536 on this
         # machine), and describing one screenshot needs a fraction of that
@@ -117,10 +117,15 @@ class SarahStateMachine:
         if rounds <= 0:
             logger.warning('Autonomous perception and reflection disabled by round budget')
         interval = 3600.0 / rounds if rounds > 0 else float('inf')
+        look = interval if raw is not None else 1.0
+        llm = getattr(self, "llm_client", None)
+        if isinstance(llm, LLMClient) and llm.route != "local":
+            logger.info("Screen perception off: the reasoning model is not local, and the screen stays local")
+            look = float('inf')
         self.reflection_scheduler = ReflectionScheduler(
             perception_fn=perception_fn,
             reflection_fn=reflection_fn,
-            perception_interval_s=interval if raw is not None else 1.0,
+            perception_interval_s=look,
             reflection_interval_s=interval,
             suggestion_cache_size=50,
         )
@@ -192,13 +197,18 @@ class SarahStateMachine:
             logger.exception("Error in reflection task: %s", e)
         return False
 
+    @property
+    def screen_allowed(self) -> bool:
+        return getattr(getattr(self, "llm_client", None), "is_local", False) is True
+
     def _autonomous_world_state(self) -> str:
         # The raw screenshot goes only to the local vision model, which
         # redacts sensitive content on the way out (see
-        # modules/perception/screen_watcher.py). What comes back here is
-        # already safe to hand to self.llm_client, cloud or not.
-        screen_text = self.screen_watcher.get_summary()
-        hive_summary = self.hive_core.get_hive_summary() if self.hive_core else None
+        # modules/perception/screen_watcher.py). Its description, and peers'
+        # screen descriptions, reach only a local reasoning engine.
+        local = self.screen_allowed
+        screen_text = self.screen_watcher.get_summary() if local else None
+        hive_summary = self.hive_core.get_hive_summary(include_screens=local) if self.hive_core else None
         body_state = self.observation_module._body_state(self.agent)
         from modules.context import assemble_autonomous_context
         return assemble_autonomous_context(

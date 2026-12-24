@@ -72,14 +72,12 @@ class HiveCore:
         finally:
             writer.close()
 
-    def get_hive_summary(self, max_chars: int = 800) -> str:
+    def get_hive_summary(self, max_chars: int = 800, include_screens: bool = True) -> str:
         if not self.peer_info:
             return "No hive peers currently known."
         lines = []
         for name, info in self.peer_info.items():
             age = time.time() - info["last_polled"]
-            lines.append(
-                f"- {name} ({info['host']}, last polled {age:.0f}s ago): "
-                f"{info['screen_description'][:200]}"
-            )
+            screen = info["screen_description"][:200] if include_screens else "(screen withheld: it stays local)"
+            lines.append(f"- {name} ({info['host']}, last polled {age:.0f}s ago): {screen}")
         return "\n".join(lines)[:max_chars]

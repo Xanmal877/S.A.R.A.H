@@ -46,7 +46,9 @@ class RuntimeHealth:
         if reasoning:
             if not isinstance(self.client, LLMClient):
                 model = "unknown"
-            elif not self.client.is_cloud_routed and self.client.capability_gaps("decide"):
+            elif self.client.route == "unsupported":
+                model = "blocked"
+            elif self.client.capability_gaps("decide"):
                 model = "unsupported"
             else:
                 model = await asyncio.to_thread(self.client.probe)

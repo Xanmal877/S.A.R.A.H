@@ -101,12 +101,15 @@ class Requests(unittest.TestCase):
         report = LLMClient(model='gemma4:e4b').describe_runtime()
         self.assertIn('input=text+image, structured_output=format, reasoning=unknown', report)
 
-    def test_a_cloud_model_is_refused_for_locality_first(self):
+    def test_a_cloud_model_is_refused_images_for_locality_first(self):
         client = LLMClient(model='x:cloud')
         with patch.object(LLMClient, '_request_local') as request:
-            self.assertIn('local-only', asyncio.run(client.generate_decision('fixture')))
             with self.assertRaisesRegex(RuntimeError, 'not local'):
                 asyncio.run(client.describe_image('aW1hZ2U=', 'fixture'))
+        request.assert_not_called()
+        remote = LLMClient('http://192.0.2.1:11434', 'x')
+        with patch.object(LLMClient, '_request_local') as request:
+            self.assertIn('local-only', asyncio.run(remote.generate_decision('fixture')))
         request.assert_not_called()
 
 
@@ -125,7 +128,8 @@ class Health(unittest.IsolatedAsyncioTestCase):
         data['api_types']['ollama']['structured_output'] = None
         with patch.object(model_capabilities, 'load', return_value=data):
             self.assertEqual(await self.model_status(model='local'), 'unsupported')
-            self.assertEqual(await self.model_status(model='x:cloud'), 'blocked')
+            self.assertEqual(await self.model_status(model='x:cloud'), 'unsupported')
+            self.assertEqual(await self.model_status(base_url='http://192.0.2.1:11434', model='x'), 'blocked')
 
     def test_the_status_command_counts_unsupported_as_degraded(self):
         import contextlib

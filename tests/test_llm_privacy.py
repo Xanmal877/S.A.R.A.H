@@ -53,11 +53,14 @@ class LocalInferenceTests(unittest.TestCase):
             self.assertEqual(calls[1][1]['images'], ['Zml4dHVyZQ=='])
             self.assertEqual(proxied, [])
 
-    def test_cloud_model_never_reaches_local_daemon(self):
+    def test_cloud_model_reasons_through_local_daemon_but_never_sees_images(self):
         with reasoning_fixture() as (base, calls):
             client = LLMClient(base, 'fixture:CLOUD')
-            self.assertIn('local-only', asyncio.run(client.generate_decision('fixture request')))
-            self.assertEqual(calls, [])
+            self.assertEqual(asyncio.run(client.generate_decision('fixture request')), 'fixture answer')
+            with self.assertRaisesRegex(RuntimeError, 'not local'):
+                asyncio.run(client.describe_image('Zml4dHVyZQ==', 'fixture image'))
+            self.assertEqual([path for path, _ in calls], ['/api/generate'])
+            self.assertNotIn('images', calls[0][1])
 
     def test_nonlocal_or_invalid_endpoint_never_connects(self):
         for base in ('http://192.0.2.1:11434', 'http://127.0.0.1:abc', 'http://127.0.0.1?query=1'):
