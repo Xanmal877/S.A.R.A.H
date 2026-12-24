@@ -1,5 +1,7 @@
 # XEDB — Xanrean Echo Discord Bot
 
+> This page covers the bot's setup and commands. How it reasons inside S.A.R.A.H. (model, tools, memory, who it trusts) is in the main `README.md`, section "Discord".
+
 A unified Discord bot with multi-personality AI, voice music playback, an RPG system, and scheduled daily trivia. Powered by Ollama (Gemma 4) and discord.py.
 
 ## Architecture

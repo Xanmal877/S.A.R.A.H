@@ -4,7 +4,7 @@
 
 ## How it works today
 
-- Whenever the daemon runs, `ScreenWatcher` (`modules/perception/screen_watcher.py`) tries to capture the whole screen every 60 seconds: `spectacle -b -n -f -o <tmp>`, then `grim`. A frame that has not changed enough is not described.
+- Whenever the daemon runs with a local reasoning model, `ScreenWatcher` (`modules/perception/screen_watcher.py`) tries to capture the whole screen every 60 seconds (with a cloud model such as Luna it never captures): `spectacle -b -n -f -o <tmp>`, then `grim`. A frame that has not changed enough is not described.
 - The PNG lives only in a temporary directory that is removed after the capture, and only goes to a local vision model (`gemma4:e4b`, `keep_alive=0`). Cloud models are refused for images in code.
 - The model is asked to describe, not transcribe, and to leave out passwords, keys, messages and personal details. That is an instruction to a model, not an enforced mask.
 - There is no grant, no visible indicator, no per-app exclusion, and no way to see from the desktop that it is happening. The operator stop (`sarah_ctl.py stop`, #1) halts it, and `SARAH_AUTONOMOUS_ROUNDS_PER_HOUR=0` turns autonomous perception off.
