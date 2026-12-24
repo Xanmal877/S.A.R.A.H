@@ -25,6 +25,7 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl episodes [--query Q]
     sarah_ctl forget-fact <id> --reason R [--whole-topic]
     sarah_ctl forget-episode <id> --reason R
+    sarah_ctl forget-conversation [--person ID]
 
 Forgetting erases the text for good and keeps a tombstone with the reason.
 
@@ -59,6 +60,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from modules import operator_stop, watchdog  # noqa: E402
 from modules.llmClient import LLMClient  # noqa: E402
+from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store  # noqa: E402
 from modules.memory.semantic_memory import (  # noqa: E402
     _person_label,
@@ -355,6 +357,16 @@ def cmd_forget_episode(args) -> int:
         args.character).forget_episode(args.episode_id, args.reason))
 
 
+def cmd_forget_conversation(args) -> int:
+    try:
+        count = forget_conversation(args.character, args.person)
+    except (ValueError, OSError) as e:
+        print(f"Nothing forgotten: {e}", file=sys.stderr)
+        return 1
+    print(f"Forgot {count} conversation turn(s).")
+    return 0
+
+
 async def _run(args) -> int:
     store = _store(args.character)
     entry = store.get(args.proposal_id)
@@ -502,6 +514,10 @@ def main() -> int:
     p.add_argument("episode_id", type=int)
     p.add_argument("--reason", required=True)
     p.set_defaults(func=cmd_forget_episode)
+
+    p = sub.add_parser("forget-conversation", help="erase recent conversation turns (irreversible)")
+    p.add_argument("--person", help="only this caller, e.g. local:operator (default: everyone)")
+    p.set_defaults(func=cmd_forget_conversation)
 
     add_archive_commands(sub)
     args = ap.parse_args()
