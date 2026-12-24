@@ -247,6 +247,47 @@ def get_risk_category(tool_name: str) -> str:
     return RISK_APPROVAL_REQUIRED
 
 
+def _new_proposal_entry(tool: str, args, rationale: str, evidence: str, goal_id: str,
+                        resolved_person: str, ttl_seconds: int) -> dict:
+    risk = get_risk_category(tool)
+    try:
+        ttl = max(60, int(ttl_seconds))
+    except (TypeError, ValueError):
+        ttl = DEFAULT_TTL_SECONDS
+    pid = _new_proposal_id()
+    now = _now_iso()
+    created_dt = datetime.fromisoformat(now)
+    expires_at = (created_dt + timedelta(seconds=ttl)).isoformat(timespec="microseconds")
+    entry = {
+        "id": pid,
+        "person_id": resolved_person or None,
+        "goal_id": goal_id or None,
+        "tool": tool,
+        "args": _sanitize_args(args),
+        "rationale": redact(rationale or ""),
+        "evidence": redact(evidence or ""),
+        "risk_category": risk,
+        "status": "proposed",
+        "created_at": now,
+        "expires_at": expires_at,
+        "decision": None,
+        "actor": None,
+        "outcome": "",
+        "history": [{
+            "at": now,
+            "action": "propose",
+            "new": {
+                "tool": tool,
+                "risk_category": risk,
+                "goal_id": goal_id or None,
+                "person_id": resolved_person or None,
+            },
+            "actor": "model",
+        }],
+    }
+    return entry
+
+
 class ActionProposalStore:
     """Persistent, versioned action-proposal store for a single character.
 
@@ -325,43 +366,10 @@ class ActionProposalStore:
                 active_person, person_id,
             )
             return None
-        risk = get_risk_category(tool)
-        try:
-            ttl = max(60, int(ttl_seconds))
-        except (TypeError, ValueError):
-            ttl = DEFAULT_TTL_SECONDS
-        pid = _new_proposal_id()
-        now = _now_iso()
-        created_dt = datetime.fromisoformat(now)
-        expires_at = (created_dt + timedelta(seconds=ttl)).isoformat(timespec="microseconds")
         resolved_person = active_person if active_person is not None else person_id
-        entry = {
-            "id": pid,
-            "person_id": resolved_person or None,
-            "goal_id": goal_id or None,
-            "tool": tool,
-            "args": _sanitize_args(args),
-            "rationale": redact(rationale or ""),
-            "evidence": redact(evidence or ""),
-            "risk_category": risk,
-            "status": "proposed",
-            "created_at": now,
-            "expires_at": expires_at,
-            "decision": None,
-            "actor": None,
-            "outcome": "",
-            "history": [{
-                "at": now,
-                "action": "propose",
-                "new": {
-                    "tool": tool,
-                    "risk_category": risk,
-                    "goal_id": goal_id or None,
-                    "person_id": resolved_person or None,
-                },
-                "actor": "model",
-            }],
-        }
+        entry = _new_proposal_entry(tool, args, rationale, evidence, goal_id,
+                                    resolved_person, ttl_seconds)
+        pid = entry["id"]
         with self._transaction():
             if pid in self._proposals:
                 raise ValueError("Proposal ID already exists")
@@ -502,66 +510,83 @@ class ActionProposalStore:
         """
         with self._transaction():
             entry = self._proposals.get(proposal_id)
-            if entry is None:
-                # Store is character-scoped, so a proposal from another
-                # character simply does not exist here - inherent isolation.
+            refusal = self._grant_refusal_locked(proposal_id, entry)
+            if refusal is None:
+                refusal = self._match_refusal_locked(proposal_id, entry, tool, args)
+            if refusal is not None:
+                return refusal
+            return self._consume_locked(entry)
+
+    def _grant_refusal_locked(self, proposal_id: str, entry) -> "Optional[dict]":
+        """Refusal when there is no approved grant this caller may use."""
+        if entry is None:
+            # Store is character-scoped, so a proposal from another
+            # character simply does not exist here - inherent isolation.
+            return {"error": (
+                f"Approval required: proposal '{proposal_id}' was not found or "
+                f"does not belong to the current character. Request an operator "
+                f"approval (propose_action) and submit the approved proposal id."
+            )}
+        access = self._person_access_error_locked(entry)
+        if access is not None:
+            return {"error": (
+                f"Approval required: proposal '{proposal_id}' belongs to a "
+                "different caller. The current caller cannot consume another "
+                "person's action proposal."
+            )}
+        if entry["status"] == "expired":
+            return {"error":
+                    f"Approval required: proposal '{proposal_id}' has expired "
+                    "before execution. Propose it again for operator approval."}
+        if entry["status"] != "approved":
+            from_state = entry["status"]
+            return {"error": (
+                f"Approval required: proposal '{proposal_id}' is '{from_state}' "
+                "and has not been approved by the operator."
+            )}
+        return None
+
+    def _match_refusal_locked(self, proposal_id: str, entry, tool: str, args) -> "Optional[dict]":
+        """Refusal when the approved grant does not cover exactly this request,
+        or the same action was interrupted earlier."""
+        if entry["tool"] != tool:
+            return {"error": (
+                f"Approval required: proposal '{proposal_id}' approves tool "
+                f"'{entry['tool']}', not '{tool}'. The approved proposal is "
+                "exact to the requested tool."
+            )}
+        expected = json.dumps(entry["args"], sort_keys=True, allow_nan=False)
+        if expected != json.dumps(_sanitize_args(args), sort_keys=True, allow_nan=False):
+            return {"error": (
+                f"Approval required: proposal '{proposal_id}' approves a "
+                "specific set of arguments that does not match this request. "
+                "The approved proposal is exact to the requested args."
+            )}
+        for other in self._proposals.values():
+            if (_interrupted(other) and other["tool"] == tool
+                    and json.dumps(other["args"], sort_keys=True, allow_nan=False) == expected):
                 return {"error": (
-                    f"Approval required: proposal '{proposal_id}' was not found or "
-                    f"does not belong to the current character. Request an operator "
-                    f"approval (propose_action) and submit the approved proposal id."
+                    f"Refused: the same action was interrupted as '{other['id']}' and may already have "
+                    "taken effect. The operator must check it and resolve that proposal first."
                 )}
-            access = self._person_access_error_locked(entry)
-            if access is not None:
-                return {"error": (
-                    f"Approval required: proposal '{proposal_id}' belongs to a "
-                    "different caller. The current caller cannot consume another "
-                    "person's action proposal."
-                )}
-            if entry["status"] == "expired":
-                return {"error":
-                        f"Approval required: proposal '{proposal_id}' has expired "
-                        "before execution. Propose it again for operator approval."}
-            if entry["status"] != "approved":
-                from_state = entry["status"]
-                return {"error": (
-                    f"Approval required: proposal '{proposal_id}' is '{from_state}' "
-                    "and has not been approved by the operator."
-                )}
-            if entry["tool"] != tool:
-                return {"error": (
-                    f"Approval required: proposal '{proposal_id}' approves tool "
-                    f"'{entry['tool']}', not '{tool}'. The approved proposal is "
-                    "exact to the requested tool."
-                )}
-            expected = json.dumps(entry["args"], sort_keys=True, allow_nan=False)
-            if expected != json.dumps(_sanitize_args(args), sort_keys=True, allow_nan=False):
-                return {"error": (
-                    f"Approval required: proposal '{proposal_id}' approves a "
-                    "specific set of arguments that does not match this request. "
-                    "The approved proposal is exact to the requested args."
-                )}
-            for other in self._proposals.values():
-                if (_interrupted(other) and other["tool"] == tool
-                        and json.dumps(other["args"], sort_keys=True, allow_nan=False) == expected):
-                    return {"error": (
-                        f"Refused: the same action was interrupted as '{other['id']}' and may already have "
-                        "taken effect. The operator must check it and resolve that proposal first."
-                    )}
-            # Atomically consume: mark executed before handing back.
-            entry["runner"] = _process_identity(os.getpid())
-            old = entry["status"]
-            now = _now_iso()
-            entry["status"] = "executed"
-            entry["history"].append({
-                "at": now,
-                "action": "status",
-                "field": "status",
-                "old": old,
-                "new": "executed",
-                "note": "proposal consumed - authorizes exactly one execution",
-            })
-            self._save()
-            return dict(entry)
+        return None
+
+    def _consume_locked(self, entry) -> dict:
+        # Atomically consume: mark executed before handing back.
+        entry["runner"] = _process_identity(os.getpid())
+        old = entry["status"]
+        now = _now_iso()
+        entry["status"] = "executed"
+        entry["history"].append({
+            "at": now,
+            "action": "status",
+            "field": "status",
+            "old": old,
+            "new": "executed",
+            "note": "proposal consumed - authorizes exactly one execution",
+        })
+        self._save()
+        return dict(entry)
 
     def list_interrupted(self) -> list:
         """Spent proposals whose real-world outcome nobody recorded."""
