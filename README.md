@@ -259,7 +259,7 @@ memory/experience    → modules/memory/ + related soul stores
 
 ### `modules/model_capabilities.json`
 
-What each model and server is known to do, with the evidence for each entry: input types, structured decision output, how a model writes its reasoning (`<think>` tags or a separate field), default context window and output budget. `LLMClient` builds its requests from it, `describe_runtime()` prints it, and the daemon status reports `model=unsupported` when the configured model cannot make structured decisions. A model that is not listed gets no assumed capabilities beyond text and the server's own features. A listed text-only model is refused images; an unlisted one is still sent them, as before. Add a model by adding an entry, not code. The registry never grants a cloud route: the local-only rule is separate and unchanged.
+What each model and server is known to do, with the evidence for each entry: input types, structured decision output, how a model writes its reasoning (`<think>` tags or a separate field), default context window and output budget. `LLMClient` builds its requests from it, `describe_runtime()` prints it, and the daemon status reports `model=unsupported` when the configured model cannot make structured decisions. A model that is not listed gets no assumed capabilities beyond text and the server's own features. A listed text-only model is refused images; an unlisted one is still sent them, as before. Add a model by adding an entry, not code. The registry never decides the route; the cloud rule below does.
 
 ### `modules/tools/tool_orchestrator.py`
 
@@ -333,7 +333,7 @@ Git push is deliberately not exposed as an autonomous capability.
 Implemented foundations include:
 
 - continuous screen awareness;
-- local preprocessing/redaction before cloud reasoning where applicable;
+- screen descriptions made by a local vision model and used only by a local reasoning model;
 - Playwright + Firefox browser control;
 - accessibility-tree reading;
 - network logging;
@@ -441,7 +441,7 @@ S.A.R.A.H. is designed to remain self-owned and locally controlled where practic
 
 Important boundaries include:
 
-- local screen redaction before cloud reasoning;
+- the screen stays local: with a cloud reasoning model, no screenshot, screen description, peer screen description or window list reaches it;
 - code-enforced tool allowlists;
 - persistent action approval for privileged changes;
 - person/caller isolation;
@@ -466,7 +466,7 @@ uv venv --python /usr/bin/python3 .venv
 uv pip install --python .venv/bin/python -r requirements.txt
 ```
 
-The daemon can capture the desktop and uses the configured reasoning backend. Sarah’s Python inference client refuses cloud-tagged models and non-loopback endpoints, including its legacy `deepseek-v4-flash:cloud` default. Set `model` in `~/.sarah/hive_config.json` to an installed local model before starting. The client sends inference requests directly to loopback without environment proxies or redirects. This trusts the local backend not to forward requests; it does not govern Hermes providers or other services.
+The daemon can capture the desktop and uses the configured reasoning backend. Owner ruling, December 24 (#15): "Cloud is fine for chat and goals, screen stays local." So a cloud model through this machine's Ollama (a `:cloud` or `-cloud` tag, such as the default `deepseek-v4-flash:cloud`) may reason about conversation, goals, memory and tool results, while images, the screen description, peers' screen descriptions and `list_windows` reach only a local model: with a cloud model the autonomous context has no `[SCREEN]` section, peers' screens read "withheld", and the window tool is neither offered nor run. Non-loopback endpoints stay refused. The client sends requests directly to loopback without environment proxies or redirects; for a cloud tag, the local Ollama forwards them to its cloud service. With a cloud model the screen is not looked at at all (perception status `disabled`), so the local vision model is never loaded for nothing; peers then get no screen description from this node either.
 
 Run `.venv/bin/python main.py` in the foreground, or install the user service below. Use only one launcher at a time. The unit targets the checkout path above; adjust all paths if you moved it. It inherits the graphical session environment from the user manager.
 
@@ -481,7 +481,7 @@ If the project interpreter is missing or required imports fail, systemd skips st
 
 For manual background runs, `./sarah_daemon.sh start|status|stop|restart` uses the project environment and Linux `waitpid` (util-linux) for shutdown. It does not manage the systemd service.
 
-Run `python3 -I modules/watchdog.py <pid>` for a health line; `./sarah_daemon.sh status` prints it for manual runs. `storage` is a real write and read. `model` is `ok`, `blocked` (cloud-tagged or remote), `missing` (not installed) or `failed` (unreachable); the check lists installed models and never loads one.
+Run `python3 -I modules/watchdog.py <pid>` for a health line; `./sarah_daemon.sh status` prints it for manual runs. `storage` is a real write and read. `model` is `ok`, `blocked` (remote endpoint), `unsupported` (cannot make structured decisions), `missing` (not installed) or `failed` (unreachable); the check lists installed models, cloud tags included, and never loads one.
 
 If Sarah stops while an approved action is running, `sarah_ctl.py pending` shows it as `interrupted, outcome unknown` and the same action is refused. Check what it did, then run `sarah_ctl.py resolve <id> succeeded` or `failed`. Resolving never runs the action.
 

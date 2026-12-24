@@ -1,6 +1,6 @@
 # Screen awareness with consent: design proposal (#14)
 
-**Status: proposal, December 24, 2026. Nothing here is built.** The owner decides the open points below before any implementation or live test. Live tests need his permission each time (they capture his screen and load `gemma4:e4b` on his GPU).
+**Status: proposal, December 24, 2026. Nothing here is built.** Owner ruling (#15): the screen stays local, so with a cloud reasoning model the screen is not captured at all; this design only matters while reasoning is local. The owner decides the open points below before any implementation or live test. Live tests need his permission each time (they capture his screen and load `gemma4:e4b` on his GPU).
 
 ## How it works today
 
