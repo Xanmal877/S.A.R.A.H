@@ -351,72 +351,12 @@ class BodyStateAdapter:
         """
         self.tick_count += 1
         action = self.body_intent.desired_action
-        succeeded = False
-        detail = ""
         
         # Sense first to get fresh obstacle data
         self.sense()
         
-        if action == "move_forward":
-            # Check obstacle before moving
-            if self.hardware.obstacle_too_close():
-                detail = (
-                    f"Obstacle detected at {self.hardware.current_distance_cm}cm "
-                    f"(threshold: {self.hardware.obstacle_threshold_cm}cm)"
-                )
-                logger.warning(f"Movement refused: {detail}")
-            elif self.hardware.move_forward():
-                # Hardware acknowledged; update position on axis of heading
-                dx, dy = self._get_heading_delta()
-                new_pos = (
-                    self.body_state.position[0] + dx,
-                    self.body_state.position[1] + dy,
-                )
-                self.body_state.position = new_pos
-                self.body_state.last_move_succeeded = True
-                self.body_state.battery = max(0.0, self.body_state.battery - 0.35)
-                succeeded = True
-                detail = f"Moved to {new_pos}"
-                logger.info(detail)
-            else:
-                detail = "Hardware move_forward failed"
-                logger.error(detail)
-                self.body_state.last_move_succeeded = False
-        
-        elif action == "turn_left":
-            if self.hardware.turn_left():
-                # Hardware acknowledged; update heading
-                self.body_state.heading = turn_heading(self.body_state.heading, -1)
-                succeeded = True
-                detail = f"Turned left, heading now {self.body_state.heading}"
-                logger.info(detail)
-            else:
-                detail = "Hardware turn_left failed"
-                logger.error(detail)
-        
-        elif action == "turn_right":
-            if self.hardware.turn_right():
-                # Hardware acknowledged; update heading
-                self.body_state.heading = turn_heading(self.body_state.heading, 1)
-                succeeded = True
-                detail = f"Turned right, heading now {self.body_state.heading}"
-                logger.info(detail)
-            else:
-                detail = "Hardware turn_right failed"
-                logger.error(detail)
-        
-        elif action == "idle":
-            succeeded = True
-            detail = "Idling"
-        
-        else:
-            detail = f"Unknown action: {action}"
-            logger.warning(detail)
-
-        if action in ("turn_left", "turn_right") and succeeded:
-            self.body_state.battery = max(0.0, self.body_state.battery - 0.15)
-        if action not in ("charge",) and not self.body_state.is_charging:
-            self.body_state.battery = max(0.0, self.body_state.battery - 0.08 * delta)
+        succeeded, detail = self._perform_action(action)
+        self._drain_battery(action, succeeded, delta)
         self.body_state.last_move_succeeded = succeeded
         
         # Create telemetry snapshot
@@ -432,6 +372,65 @@ class BodyStateAdapter:
         
         self.action_history.append(result)
         return result
+
+    def _perform_action(self, action: str) -> tuple[bool, str]:
+        """Run one action on the hardware and return (succeeded, detail)."""
+        if action == "move_forward":
+            return self._move_forward()
+        if action == "turn_left":
+            return self._turn(self.hardware.turn_left, "left", -1)
+        if action == "turn_right":
+            return self._turn(self.hardware.turn_right, "right", 1)
+        if action == "idle":
+            return True, "Idling"
+        detail = f"Unknown action: {action}"
+        logger.warning(detail)
+        return False, detail
+
+    def _move_forward(self) -> tuple[bool, str]:
+        succeeded = False
+        # Check obstacle before moving
+        if self.hardware.obstacle_too_close():
+            detail = (
+                f"Obstacle detected at {self.hardware.current_distance_cm}cm "
+                f"(threshold: {self.hardware.obstacle_threshold_cm}cm)"
+            )
+            logger.warning(f"Movement refused: {detail}")
+        elif self.hardware.move_forward():
+            # Hardware acknowledged; update position on axis of heading
+            dx, dy = self._get_heading_delta()
+            new_pos = (
+                self.body_state.position[0] + dx,
+                self.body_state.position[1] + dy,
+            )
+            self.body_state.position = new_pos
+            self.body_state.last_move_succeeded = True
+            self.body_state.battery = max(0.0, self.body_state.battery - 0.35)
+            succeeded = True
+            detail = f"Moved to {new_pos}"
+            logger.info(detail)
+        else:
+            detail = "Hardware move_forward failed"
+            logger.error(detail)
+            self.body_state.last_move_succeeded = False
+        return succeeded, detail
+
+    def _turn(self, command, side: str, step: int) -> tuple[bool, str]:
+        if command():
+            # Hardware acknowledged; update heading
+            self.body_state.heading = turn_heading(self.body_state.heading, step)
+            detail = f"Turned {side}, heading now {self.body_state.heading}"
+            logger.info(detail)
+            return True, detail
+        detail = f"Hardware turn_{side} failed"
+        logger.error(detail)
+        return False, detail
+
+    def _drain_battery(self, action: str, succeeded: bool, delta: float) -> None:
+        if action in ("turn_left", "turn_right") and succeeded:
+            self.body_state.battery = max(0.0, self.body_state.battery - 0.15)
+        if action not in ("charge",) and not self.body_state.is_charging:
+            self.body_state.battery = max(0.0, self.body_state.battery - 0.08 * delta)
 
     def safe_stop(self) -> bool:
         """Execute safe stop.
