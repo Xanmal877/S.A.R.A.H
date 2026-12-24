@@ -265,15 +265,7 @@ class ActionProposalStore:
     @contextmanager
     def _transaction(self):
         with locked_json(self.storage_path):
-            try:
-                with open(self.storage_path, encoding="utf-8") as stream:
-                    saved = json.load(stream)
-            except FileNotFoundError:
-                saved = {"version": PROPOSALS_VERSION, "proposals": {}}
-            if (not isinstance(saved, dict) or type(saved.get("version")) is not int
-                    or saved["version"] != PROPOSALS_VERSION or not isinstance(saved.get("proposals"), dict)):
-                raise ValueError("Unsupported action proposal store; refusing to overwrite")
-            self._proposals = saved["proposals"]
+            self._proposals = self._read()
             expired = False
             for entry in self._proposals.values():
                 if self._expire_if_needed_locked(entry):
@@ -281,6 +273,25 @@ class ActionProposalStore:
             if expired:
                 self._save()
             yield
+
+    def _read(self) -> dict:
+        try:
+            with open(self.storage_path, encoding="utf-8") as stream:
+                saved = json.load(stream)
+        except FileNotFoundError:
+            return {}
+        if (not isinstance(saved, dict) or type(saved.get("version")) is not int
+                or saved["version"] != PROPOSALS_VERSION or not isinstance(saved.get("proposals"), dict)):
+            raise ValueError("Unsupported action proposal store; refusing to overwrite")
+        return saved["proposals"]
+
+    def peek_counts(self) -> tuple[int, int, int]:
+        """(proposed, approved, interrupted) without locking, creating or saving anything."""
+        entries = list(self._read().values())
+        for entry in entries:
+            self._expire_if_needed_locked(entry)
+        statuses = [entry["status"] for entry in entries]
+        return statuses.count("proposed"), statuses.count("approved"), sum(map(_interrupted, entries))
 
     def _save(self):
         write_json_atomic(self.storage_path, {"version": PROPOSALS_VERSION, "proposals": self._proposals})

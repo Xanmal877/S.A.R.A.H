@@ -119,7 +119,8 @@ def _heartbeat_fields(pairs):
     return fields
 
 
-def _recent_heartbeat(pid: int, path: str) -> Optional[dict]:
+def heartbeat_snapshot(path: str) -> Optional[dict]:
+    """The daemon's last heartbeat however old it is, or None if unreadable."""
     def open_snapshot(name, flags):
         return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
 
@@ -130,17 +131,33 @@ def _recent_heartbeat(pid: int, path: str) -> Optional[dict]:
             record = json.load(stream, object_pairs_hook=_heartbeat_fields)
         if not isinstance(record, dict) or record.get('character') != 'sarah':
             return None
-        for key, expected in _process_identity(pid).items():
-            if type(record.get(key)) is not type(expected) or record[key] != expected:
-                return None
+        return record
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
+def heartbeat_is_from(record: dict, pid: int) -> bool:
+    try:
+        identity = _process_identity(pid)
+    except (OSError, ValueError, IndexError, OverflowError):
+        return False
+    return all(type(record.get(key)) is type(expected) and record[key] == expected
+               for key, expected in identity.items())
+
+
+def _recent_heartbeat(pid: int, path: str) -> Optional[dict]:
+    record = heartbeat_snapshot(path)
+    if record is None or not heartbeat_is_from(record, pid):
+        return None
+    try:
         for key, now in (('tick_monotonic', time.monotonic()),
                          ('tick_boottime', time.clock_gettime(time.CLOCK_BOOTTIME))):
             tick = record.get(key)
             if type(tick) not in (int, float) or not 0 <= now - tick <= 3 * DEFAULT_HEARTBEAT_INTERVAL_S:
                 return None
-        return record
-    except (OSError, ValueError, IndexError, OverflowError, RecursionError):
+    except (OSError, OverflowError):
         return None
+    return record
 
 
 def recent_core_tick(pid: int, path: str = DEFAULT_HEARTBEAT_PATH) -> bool:
@@ -151,16 +168,21 @@ def recent_core_tick(pid: int, path: str = DEFAULT_HEARTBEAT_PATH) -> bool:
 _BROKEN = {'failed', 'blocked', 'missing', 'unsupported'}
 
 
-def _report_status(pid: int) -> int:
-    record = _recent_heartbeat(pid, DEFAULT_HEARTBEAT_PATH)
-    if record is None:
-        return 1
+def component_outcomes(record: dict) -> tuple[bool, str]:
+    """(degraded, "name=value, ...") for one heartbeat."""
     outcomes = {}
     for name in ('perception', 'reflection', 'tool_dispatch', 'scheduler', 'storage', 'model'):
         value = record.get(name + '_status')
         outcomes[name] = value if value in ('ok', 'disabled', 'stopped', *_BROKEN) else 'unknown'
     degraded = not _BROKEN.isdisjoint(outcomes.values())
-    detail = ', '.join(f'{name}={value}' for name, value in outcomes.items())
+    return degraded, ', '.join(f'{name}={value}' for name, value in outcomes.items())
+
+
+def _report_status(pid: int) -> int:
+    record = _recent_heartbeat(pid, DEFAULT_HEARTBEAT_PATH)
+    if record is None:
+        return 1
+    degraded, detail = component_outcomes(record)
     state = 'degraded' if degraded else 'running'
     stopped = record.get('operator_stop')
     if isinstance(stopped, str):
