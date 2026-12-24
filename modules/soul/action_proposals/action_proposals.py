@@ -338,8 +338,8 @@ class ActionProposalStore:
             "goal_id": goal_id or None,
             "tool": tool,
             "args": _sanitize_args(args),
-            "rationale": rationale or "",
-            "evidence": evidence or "",
+            "rationale": redact(rationale or ""),
+            "evidence": redact(evidence or ""),
             "risk_category": risk,
             "status": "proposed",
             "created_at": now,
@@ -401,7 +401,7 @@ class ActionProposalStore:
             old = entry["status"]
             now = _now_iso()
             entry["status"] = "approved"
-            entry["decision"] = decision or None
+            entry["decision"] = redact(decision) if decision else None
             entry["actor"] = actor or "operator"
             entry["history"].append({
                 "at": now,
@@ -409,7 +409,7 @@ class ActionProposalStore:
                 "field": "status",
                 "old": old,
                 "new": "approved",
-                "note": decision or None,
+                "note": entry["decision"],
                 "actor": actor or "operator",
             })
             self._save()
@@ -431,7 +431,7 @@ class ActionProposalStore:
             old = entry["status"]
             now = _now_iso()
             entry["status"] = "rejected"
-            entry["decision"] = decision or None
+            entry["decision"] = redact(decision) if decision else None
             entry["actor"] = actor or "operator"
             entry["history"].append({
                 "at": now,
@@ -439,7 +439,7 @@ class ActionProposalStore:
                 "field": "status",
                 "old": old,
                 "new": "rejected",
-                "note": decision or None,
+                "note": entry["decision"],
                 "actor": actor or "operator",
             })
             self._save()
@@ -579,7 +579,8 @@ class ActionProposalStore:
             entry = self._proposals.get(proposal_id)
             if entry is None or not _interrupted(entry) or self._person_access_error_locked(entry):
                 return None
-            entry["history"].append({"at": _now_iso(), "action": "resolve", "note": note or None, "actor": actor})
+            entry["history"].append({"at": _now_iso(), "action": "resolve", "note": redact(note) if note else None,
+                                     "actor": actor})
             self._save()
         verdict = "succeeded" if success else "failed"
         return self.record_outcome(proposal_id, f"Interrupted; {actor} confirmed it {verdict}. {note}".strip(), success)
