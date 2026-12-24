@@ -157,12 +157,7 @@ def add_semantic_fact(topic: str, value: str, *, person_id: str = None,
                 return "Refused: the source episode belongs to another person."
             person_id = source_person
 
-    meta = None
-    if metadata:
-        try:
-            meta = json.loads(metadata)
-        except (json.JSONDecodeError, TypeError):
-            meta = {"raw": metadata}
+    meta = _parse_metadata(metadata)
 
     # Bound caller: never let model-provided args redirect a fact into another
     # person's record.
