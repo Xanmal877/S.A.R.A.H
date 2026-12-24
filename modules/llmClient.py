@@ -238,7 +238,7 @@ class LLMClient:
         endpoint = self.base_url
         if self.api_type == "openai-codex" and self.route == "cloud":
             route = ("OpenAI through this machine's Codex sign-in; chat and goals only, "
-                     "screen, clipboard and files stay local")
+                     "screen, clipboard, files and logs stay local")
             endpoint = CODEX_URL
         return (
             f"reasoning runtime: api_type={self.api_type}, "

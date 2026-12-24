@@ -90,7 +90,7 @@ class Route(unittest.TestCase):
             self.assertEqual(client.route, "cloud")
             self.assertFalse(client.is_local)
             self.assertIn(f"endpoint={CODEX_URL}", client.describe_runtime())
-            self.assertIn("screen, clipboard and files stay local", client.describe_runtime())
+            self.assertIn("screen, clipboard, files and logs stay local", client.describe_runtime())
             self.assertEqual(client.capability_gaps("decide"), [])
 
     def test_no_model_or_an_unknown_api_is_never_local(self):
