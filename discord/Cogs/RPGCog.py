@@ -649,120 +649,139 @@ class RPG(commands.Cog):
 
         monster = user["current_monster"]
 
-        player_damage = 0
         dodged = False
         shielded = False
         if skill_name:
-            skill_data = next(
-                (s for level in self.SKILLS.values() for s in level if s["name"] == skill_name),
-                None,
-            )
-            if not skill_data:
-                return (f"❌ Skill {skill_name} not found!", [])
-
-            cost_map = dict(rpg_logic.SKILL_COSTS.get(skill_name, {}))
-            if user.get("factions", {}).get("ARCANE_ORDER", 0) > 0 and "mana" in cost_map:
-                # ARCANE_ORDER's described "Faster Magic training" bonus - 20% cheaper mana costs.
-                cost_map["mana"] = max(1, round(cost_map["mana"] * 0.8))
-            for resource, cost in cost_map.items():
-                if user.get(resource, 0) < cost:
-                    return (f"❌ Not enough {resource} to use {skill_name}!", [])
-            for resource, cost in cost_map.items():
-                user[resource] -= cost
-
-            base_damage = rpg_logic.player_attack_damage(user["attack"], user["level"])
-            if skill_name == "Power Strike":
-                player_damage = rpg_logic.skill_power_strike(base_damage)
-            elif skill_name == "Fireball":
-                player_damage = rpg_logic.skill_fireball(base_damage)
-            elif skill_name == "Dodge":
-                dodged = rpg_logic.skill_dodge_succeeds()
-            elif skill_name == "Mana Shield":
-                shielded = True
-            else:
-                player_damage = base_damage
+            error = self._pay_for_skill(user, skill_name)
+            if error:
+                return (error, [])
+            player_damage, dodged, shielded = self._skill_effect(user, skill_name)
         else:
             player_damage = rpg_logic.roll_crit(rpg_logic.player_attack_damage(user["attack"], user["level"]))
 
         monster["health"] -= player_damage
 
         if monster["health"] <= 0:
-            exp_gain = rpg_logic.xp_reward(monster)
-            gold_gain = random.randint(10, 30)
-            user["experience"] += exp_gain
-            user["gold"] += gold_gain
-            response = f"⚔️ You defeated the {monster['name']}!\n🏆 Gained {exp_gain} XP and {gold_gain} gold!"
-            kill_biome, _ = self.get_world_location(user["x"], user["y"])
-            self.advance_quest_progress(user, "kill", kill_biome)
-            if random.random() < 0.2:
-                dropped_item = self.generate_random_item(monster["name"])
-                self.add_to_inventory(
-                    user,
-                    dropped_item["name"],
-                    type=dropped_item["type"],
-                    slot=dropped_item["slot"],
-                    bonus=dropped_item["bonus"],
-                )
-                response += f"\n✨ It dropped **{dropped_item['name']}**!"
-            del user["current_monster"]
-            user["cooldowns"]["battle"] = datetime.datetime.now().timestamp()
+            return self._resolve_victory(user, monster)
 
-            unlock_names = []
-            owned = set(user["skills"])
-            while user["experience"] >= rpg_logic.xp_to_next_level(user["level"]):
-                old_level = user["level"]
-                user["level"] += 1
-                rpg_logic.apply_level_up(user)
-                response += f"\n🎉 Level up! You're now level {user['level']}!"
-                for unlock_level in (2, 4):
-                    if old_level < unlock_level <= user["level"]:
-                        for skill in self.SKILLS.get(unlock_level, []):
-                            if skill["name"] not in owned:
-                                unlock_names.append(skill["name"])
-                                owned.add(skill["name"])
-            save_json(PLAYERS_PATH, self.user_data)
-            return (response, unlock_names)
-
-        if dodged:
-            monster_damage = 0
-        elif shielded:
-            monster_damage = rpg_logic.skill_mana_shield(rpg_logic.monster_attack_damage(monster["attack"], user["defense"]))
-        else:
-            monster_damage = rpg_logic.monster_attack_damage(monster["attack"], user["defense"])
-
+        monster_damage = self._monster_damage(user, monster, dodged, shielded)
         user["health"] -= monster_damage
         save_json(PLAYERS_PATH, self.user_data)
 
         if user["health"] <= 0:
-            user["health"] = 0
-            user["defeated"] = True
-            del user["current_monster"]
-            return (
-                "💀 You were defeated! Wait for health regeneration or use a potion to recover.",
-                [],
-            )
+            return self._resolve_defeat(user)
 
-        if dodged:
-            response = f"🌀 You dodged the {monster['name']}'s attack! It dealt no damage!"
-        elif shielded:
-            response = (
-                f"🛡️ Mana Shield absorbed most of the damage!\n"
-                f"💔 The {monster['name']} hit you for {monster_damage} damage!\n"
-                f"❤️ Your health: {user['health']}/{user['max_health']}"
-            )
-        elif skill_name:
-            response = (
-                f"✨ You used **{skill_name}** for {player_damage} damage!\n"
-                f"💔 The {monster['name']} hit you for {monster_damage} damage!\n"
-                f"❤️ Your health: {user['health']}/{user['max_health']}"
-            )
-        else:
-            response = (
-                f"⚔️ You attacked the {monster['name']} for {player_damage} damage!\n"
-                f"💔 The {monster['name']} hit you for {monster_damage} damage!\n"
-                f"❤️ Your health: {user['health']}/{user['max_health']}"
-            )
+        response = self._exchange_report(user, monster, skill_name, player_damage, monster_damage, dodged, shielded)
         return (response, [])
+
+    def _pay_for_skill(self, user: dict, skill_name: str) -> str | None:
+        skill_data = next(
+            (s for level in self.SKILLS.values() for s in level if s["name"] == skill_name),
+            None,
+        )
+        if not skill_data:
+            return f"❌ Skill {skill_name} not found!"
+
+        cost_map = dict(rpg_logic.SKILL_COSTS.get(skill_name, {}))
+        if user.get("factions", {}).get("ARCANE_ORDER", 0) > 0 and "mana" in cost_map:
+            # ARCANE_ORDER's described "Faster Magic training" bonus - 20% cheaper mana costs.
+            cost_map["mana"] = max(1, round(cost_map["mana"] * 0.8))
+        for resource, cost in cost_map.items():
+            if user.get(resource, 0) < cost:
+                return f"❌ Not enough {resource} to use {skill_name}!"
+        for resource, cost in cost_map.items():
+            user[resource] -= cost
+        return None
+
+    def _skill_effect(self, user: dict, skill_name: str) -> tuple[int, bool, bool]:
+        """Return (player_damage, dodged, shielded)."""
+        base_damage = rpg_logic.player_attack_damage(user["attack"], user["level"])
+        if skill_name == "Power Strike":
+            return rpg_logic.skill_power_strike(base_damage), False, False
+        if skill_name == "Fireball":
+            return rpg_logic.skill_fireball(base_damage), False, False
+        if skill_name == "Dodge":
+            return 0, rpg_logic.skill_dodge_succeeds(), False
+        if skill_name == "Mana Shield":
+            return 0, False, True
+        return base_damage, False, False
+
+    def _resolve_victory(self, user: dict, monster: dict):
+        response = self._claim_kill_rewards(user, monster)
+        del user["current_monster"]
+        user["cooldowns"]["battle"] = datetime.datetime.now().timestamp()
+
+        level_up_text, unlock_names = self._apply_level_ups(user)
+        response += level_up_text
+        save_json(PLAYERS_PATH, self.user_data)
+        return (response, unlock_names)
+
+    def _claim_kill_rewards(self, user: dict, monster: dict) -> str:
+        exp_gain = rpg_logic.xp_reward(monster)
+        gold_gain = random.randint(10, 30)
+        user["experience"] += exp_gain
+        user["gold"] += gold_gain
+        response = f"⚔️ You defeated the {monster['name']}!\n🏆 Gained {exp_gain} XP and {gold_gain} gold!"
+        kill_biome, _ = self.get_world_location(user["x"], user["y"])
+        self.advance_quest_progress(user, "kill", kill_biome)
+        if random.random() < 0.2:
+            dropped_item = self.generate_random_item(monster["name"])
+            self.add_to_inventory(
+                user,
+                dropped_item["name"],
+                type=dropped_item["type"],
+                slot=dropped_item["slot"],
+                bonus=dropped_item["bonus"],
+            )
+            response += f"\n✨ It dropped **{dropped_item['name']}**!"
+        return response
+
+    def _apply_level_ups(self, user: dict) -> tuple[str, list]:
+        text = ""
+        unlock_names = []
+        owned = set(user["skills"])
+        while user["experience"] >= rpg_logic.xp_to_next_level(user["level"]):
+            old_level = user["level"]
+            user["level"] += 1
+            rpg_logic.apply_level_up(user)
+            text += f"\n🎉 Level up! You're now level {user['level']}!"
+            for unlock_level in (2, 4):
+                if old_level < unlock_level <= user["level"]:
+                    for skill in self.SKILLS.get(unlock_level, []):
+                        if skill["name"] not in owned:
+                            unlock_names.append(skill["name"])
+                            owned.add(skill["name"])
+        return text, unlock_names
+
+    def _monster_damage(self, user: dict, monster: dict, dodged: bool, shielded: bool) -> int:
+        if dodged:
+            return 0
+        damage = rpg_logic.monster_attack_damage(monster["attack"], user["defense"])
+        return rpg_logic.skill_mana_shield(damage) if shielded else damage
+
+    def _resolve_defeat(self, user: dict):
+        user["health"] = 0
+        user["defeated"] = True
+        del user["current_monster"]
+        return (
+            "💀 You were defeated! Wait for health regeneration or use a potion to recover.",
+            [],
+        )
+
+    def _exchange_report(self, user, monster, skill_name, player_damage, monster_damage, dodged, shielded) -> str:
+        if dodged:
+            return f"🌀 You dodged the {monster['name']}'s attack! It dealt no damage!"
+        if shielded:
+            opening = "🛡️ Mana Shield absorbed most of the damage!"
+        elif skill_name:
+            opening = f"✨ You used **{skill_name}** for {player_damage} damage!"
+        else:
+            opening = f"⚔️ You attacked the {monster['name']} for {player_damage} damage!"
+        return (
+            f"{opening}\n"
+            f"💔 The {monster['name']} hit you for {monster_damage} damage!\n"
+            f"❤️ Your health: {user['health']}/{user['max_health']}"
+        )
 
     async def render_after_attack(self, interaction: discord.Interaction, result):
         response, unlock_names = result

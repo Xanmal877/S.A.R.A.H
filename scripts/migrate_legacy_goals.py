@@ -64,6 +64,96 @@ def _write_archive(path, character_id, revision, goals, notes):
     print(f"archived -> {path}")
 
 
+def _print_legacy_summary(goals, notes):
+    titles = Counter(_legacy_goal_title(g) for g in goals)
+    note_texts = Counter(
+        n.get("note") if isinstance(n, dict) else str(n) for n in notes
+    )
+    print(f"\nlegacy goals   : {len(goals)} rows, {len(titles)} distinct titles")
+    for t, n in titles.most_common(8):
+        print(f"    {n:4d}x {t!r}")
+    print(f"notes          : {len(notes)} rows, {len(note_texts)} distinct")
+
+
+def _duplicate_goal_indices(goals):
+    return [i for i, row in enumerate(goals) if isinstance(row, dict)
+            and row.get("status") == "active" and _legacy_goal_title(row) == CANONICAL_TITLE]
+
+
+def _dedupe_notes(notes):
+    seen_notes = set()
+    kept_notes = []
+    archived_notes = []
+    for n in notes:
+        text = n.get("note") if isinstance(n, dict) else str(n)
+        if text in seen_notes:
+            archived_notes.append(n)
+            continue
+        seen_notes.add(text)
+        kept_notes.append(n)
+    return kept_notes, archived_notes
+
+
+def _find_explicit_goal(goal_store):
+    for g in goal_store.list_active(limit=None):
+        if g.get("title") == CANONICAL_TITLE and g.get("person_id") is None:
+            return g
+    return None
+
+
+def _print_plan(goals, kept, archived, notes, kept_notes, archived_notes, existing):
+    print("\nplan:")
+    print(f"  legacy goals   : {len(goals)} -> {len(kept)} kept, "
+          f"{len(archived)} archived")
+    print(f"  notes          : {len(notes)} -> {len(kept_notes)} kept, "
+          f"{len(archived_notes)} archived")
+    if existing is not None:
+        print(f"  explicit goal  : already present ({existing['goal_id']}) - skip")
+    else:
+        print(f"  explicit goal  : create {CANONICAL_TITLE!r} "
+              f"(criterion: {CANONICAL_CRITERION})")
+
+
+def _rewrite_identity(identity, original, identity_path, archive_path, stamp,
+                      kept, archived, kept_notes, archived_notes) -> bool:
+    with identity._edit() as current:
+        if current != original:
+            logger.error("Identity changed after the migration plan; retry on an offline checkout.")
+            return False
+        backup = _backup(identity_path, stamp)
+        print(f"\nbacked up identity file -> {backup}")
+        if archived or archived_notes:
+            _write_archive(archive_path, identity.character_id, original["revision"], archived, archived_notes)
+            current["goals"] = kept
+            current["relationship_notes"] = kept_notes
+    if archived or archived_notes:
+        print(f"rewrote identity file: {len(kept)} goal row(s), {len(kept_notes)} note(s)")
+    return True
+
+
+def _create_explicit_goal(goal_store) -> bool:
+    gid = goal_store.create_goal(
+        CANONICAL_TITLE,
+        rationale=CANONICAL_RATIONALE,
+        source="migration",
+        priority=4,
+        next_action=CANONICAL_NEXT_ACTION,
+        status="active",
+    )
+    if gid:
+        print(f"created explicit goal {gid}: {CANONICAL_TITLE!r}")
+        return True
+    print("WARNING: could not create the explicit goal.", file=sys.stderr)
+    return False
+
+
+def _print_verify_hint(character_id):
+    print("\nDone. Verify with:")
+    print(f"  python3 -c \"import sys; sys.path.insert(0,'.'); "
+          f"from modules.soul.goals.goals import active_goals_summary; "
+          f"print(active_goals_summary('{character_id}'))\"")
+
+
 def cleanup(character_id: str, dry_run: bool) -> int:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     identity_path = os.path.join(state_dir(character_id), "identity_state.json")
@@ -84,58 +174,24 @@ def cleanup(character_id: str, dry_run: bool) -> int:
     original = identity.to_dict()
     goals = list(original["goals"])
     notes = list(original["relationship_notes"])
+    _print_legacy_summary(goals, notes)
 
-    titles = Counter(_legacy_goal_title(g) for g in goals)
-    note_texts = Counter(
-        n.get("note") if isinstance(n, dict) else str(n) for n in notes
-    )
-    print(f"\nlegacy goals   : {len(goals)} rows, {len(titles)} distinct titles")
-    for t, n in titles.most_common(8):
-        print(f"    {n:4d}x {t!r}")
-    print(f"notes          : {len(notes)} rows, {len(note_texts)} distinct")
-
-    duplicate_indices = [i for i, row in enumerate(goals) if isinstance(row, dict)
-                         and row.get("status") == "active" and _legacy_goal_title(row) == CANONICAL_TITLE]
+    duplicate_indices = _duplicate_goal_indices(goals)
     if not duplicate_indices:
         print(f"No active {CANONICAL_TITLE!r} legacy goal; no changes made.")
         return 0
     archive_indices = set(duplicate_indices[1:])
     kept = [row for i, row in enumerate(goals) if i not in archive_indices]
     archived = [row for i, row in enumerate(goals) if i in archive_indices]
+    kept_notes, archived_notes = _dedupe_notes(notes)
 
-    # ---- plan the note dedupe ---------------------------------------------
-    seen_notes = set()
-    kept_notes = []
-    archived_notes = []
-    for n in notes:
-        text = n.get("note") if isinstance(n, dict) else str(n)
-        if text in seen_notes:
-            archived_notes.append(n)
-            continue
-        seen_notes.add(text)
-        kept_notes.append(n)
-
-    # ---- plan the explicit-goal creation ----------------------------------
-    existing = None
     try:
-        for g in goal_store.list_active(limit=None):
-            if g.get("title") == CANONICAL_TITLE and g.get("person_id") is None:
-                existing = g
-                break
+        existing = _find_explicit_goal(goal_store)
     except (OSError, ValueError) as e:
         logger.error("Cannot verify explicit goal store; leaving legacy state unchanged: %s", e)
         return 2
 
-    print("\nplan:")
-    print(f"  legacy goals   : {len(goals)} -> {len(kept)} kept, "
-          f"{len(archived)} archived")
-    print(f"  notes          : {len(notes)} -> {len(kept_notes)} kept, "
-          f"{len(archived_notes)} archived")
-    if existing is not None:
-        print(f"  explicit goal  : already present ({existing['goal_id']}) - skip")
-    else:
-        print(f"  explicit goal  : create {CANONICAL_TITLE!r} "
-              f"(criterion: {CANONICAL_CRITERION})")
+    _print_plan(goals, kept, archived, notes, kept_notes, archived_notes, existing)
     if not archived and not archived_notes and existing is not None:
         print("\nNothing to do (already clean).")
         return 0
@@ -144,38 +200,13 @@ def cleanup(character_id: str, dry_run: bool) -> int:
         print("\n--dry-run: no files written.")
         return 0
 
-    with identity._edit() as current:
-        if current != original:
-            logger.error("Identity changed after the migration plan; retry on an offline checkout.")
-            return 2
-        backup = _backup(identity_path, stamp)
-        print(f"\nbacked up identity file -> {backup}")
-        if archived or archived_notes:
-            _write_archive(archive_path, character_id, original["revision"], archived, archived_notes)
-            current["goals"] = kept
-            current["relationship_notes"] = kept_notes
-    if archived or archived_notes:
-        print(f"rewrote identity file: {len(kept)} goal row(s), {len(kept_notes)} note(s)")
+    if not _rewrite_identity(identity, original, identity_path, archive_path, stamp,
+                             kept, archived, kept_notes, archived_notes):
+        return 2
+    if existing is None and not _create_explicit_goal(goal_store):
+        return 2
 
-    if existing is None:
-        gid = goal_store.create_goal(
-            CANONICAL_TITLE,
-            rationale=CANONICAL_RATIONALE,
-            source="migration",
-            priority=4,
-            next_action=CANONICAL_NEXT_ACTION,
-            status="active",
-        )
-        if gid:
-            print(f"created explicit goal {gid}: {CANONICAL_TITLE!r}")
-        else:
-            print("WARNING: could not create the explicit goal.", file=sys.stderr)
-            return 2
-
-    print("\nDone. Verify with:")
-    print(f"  python3 -c \"import sys; sys.path.insert(0,'.'); "
-          f"from modules.soul.goals.goals import active_goals_summary; "
-          f"print(active_goals_summary('{character_id}'))\"")
+    _print_verify_hint(character_id)
     return 0
 
 
