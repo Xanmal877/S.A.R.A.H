@@ -137,7 +137,7 @@ class PersistenceTests(unittest.IsolatedAsyncioTestCase):
         args = {"command": "true"}
         pid = store.propose("run_command", args)
         store.approve(pid)
-        orchestrator = ToolOrchestrator(mock.Mock())
+        orchestrator = ToolOrchestrator(mock.Mock(is_local=True))
         with mock.patch("modules.tools.tool_orchestrator.executor.execute",
                         mock.AsyncMock(return_value=raw)), \
              mock.patch("modules.tools.tool_orchestrator._proposal_active_store", return_value=store), \

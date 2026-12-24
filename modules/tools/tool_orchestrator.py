@@ -81,6 +81,15 @@ LOCAL_ONLY_TOOLS = {
 }
 
 
+# A shell command can print any file, so with a cloud model its output stays here too.
+COMMAND_TOOLS = frozenset({"run_command", "run_remote_command"})
+
+
+def command_output_withheld(tool_name, proposal_id, success):
+    return (f"{tool_name} {'ran' if success else 'failed'}. Its output stays on this machine because the "
+            f"reasoning model is cloud-routed; the operator can read it with `sarah_ctl.py show {proposal_id}`.")
+
+
 def local_only_refusal(tool_name):
     return (f"Refused: {tool_name} shows {LOCAL_ONLY_TOOLS[tool_name]}, which stay on this "
             "machine, and the reasoning model is cloud-routed.")
@@ -377,6 +386,8 @@ class ToolOrchestrator:
             success = not (isinstance(result, str) and result.startswith(("Error", operator_stop.PREFIX)))
             recorded = store.record_outcome(proposal_id, result, success=success)
             self._interpret_outcome(recorded)
+            if tool_name in COMMAND_TOOLS and not self.local_data_allowed:
+                return command_output_withheld(tool_name, proposal_id, success)
             return result
 
         # read-only / ordinary interactive non-destructive tools:

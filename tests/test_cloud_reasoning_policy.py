@@ -13,7 +13,10 @@ from mainAgent import SarahStateMachine
 from modules.health import RuntimeHealth
 from modules.hive.core import HiveCore
 from modules.llmClient import LLMClient
-from modules.tools.tool_orchestrator import LOCAL_ONLY_TOOLS, ToolOrchestrator, local_only_refusal
+from modules.context import character_scope
+from modules.soul.action_proposals import get_action_proposal_store
+from modules.tools.tool_orchestrator import (COMMAND_TOOLS, LOCAL_ONLY_TOOLS, ToolOrchestrator,
+                                             command_output_withheld, local_only_refusal)
 from modules.tools.tool_registry import registry
 
 CLOUD = "deepseek-v4-flash:cloud"
@@ -149,6 +152,44 @@ class LocalOnlyTools(unittest.TestCase):
                 self.assertIn(f"- {name}:", llm.prompts[-2])
                 self.assertIn(f"PRIVATE {name} OUTPUT", llm.prompts[-1])
                 self.assertEqual(self.calls, [name])
+
+
+class CommandOutput(unittest.IsolatedAsyncioTestCase):
+    """Live chat 2026-12-24: with the file tools withheld, Luna proposed `find ~/Downloads`."""
+
+    ARGS = {"command": "find ~/Downloads -maxdepth 1", "use_sudo": False}
+
+    def setUp(self):
+        import modules.tools.init_tools  # noqa: F401
+        self.enterContext(patch.dict("os.environ", SARAH_STATE_DIR=self.enterContext(tempfile.TemporaryDirectory())))
+        entry = registry.get_tool("run_command")
+
+        @functools.wraps(entry["func"])
+        def fake(*args, **kwargs):
+            return "PRIVATE FILE LIST"
+        self.enterContext(patch.dict(entry, func=fake))
+
+    async def run_approved(self, client):
+        store = get_action_proposal_store("sarah")
+        pid = store.propose("run_command", dict(self.ARGS))
+        store.approve(pid)
+        with character_scope("sarah", None):
+            result = await ToolOrchestrator(client, character_id="sarah")._execute_gated(
+                "run_command", dict(self.ARGS), pid)
+        return store, pid, result
+
+    async def test_a_cloud_model_never_sees_command_output(self):
+        self.assertEqual(COMMAND_TOOLS, {"run_command", "run_remote_command"})
+        for client in (LLMClient(model=CLOUD), LLMClient(model="gpt-6-luna", api_type="openai-codex")):
+            with self.subTest(model=client.model):
+                store, pid, result = await self.run_approved(client)
+                self.assertEqual(result, command_output_withheld("run_command", pid, True))
+                self.assertIn(f"sarah_ctl.py show {pid}", result)
+                self.assertEqual(store.get(pid)["outcome"], "PRIVATE FILE LIST")
+
+    async def test_a_local_model_still_reads_it(self):
+        _, _, result = await self.run_approved(LLMClient(model="gemma4:e4b"))
+        self.assertEqual(result, "PRIVATE FILE LIST")
 
 
 class Perception(unittest.IsolatedAsyncioTestCase):
