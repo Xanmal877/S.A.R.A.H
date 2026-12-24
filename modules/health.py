@@ -44,7 +44,12 @@ class RuntimeHealth:
         storage = await asyncio.to_thread(_storage_status, self.character_id)
         model = "disabled"
         if reasoning:
-            model = await asyncio.to_thread(self.client.probe) if isinstance(self.client, LLMClient) else "unknown"
+            if not isinstance(self.client, LLMClient):
+                model = "unknown"
+            elif not self.client.is_cloud_routed and self.client.capability_gaps("decide"):
+                model = "unsupported"
+            else:
+                model = await asyncio.to_thread(self.client.probe)
         self.status = {"storage_status": storage, "model_status": model}
 
     async def stop(self) -> None:

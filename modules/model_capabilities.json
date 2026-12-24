@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "api_types": {
+    "ollama": {"structured_output": "format", "vision_input": true},
+    "openai": {"structured_output": "response_format", "vision_input": false}
+  },
+  "models": [
+    {
+      "match": "gemma4:e4b",
+      "api_type": "ollama",
+      "modalities": ["text", "image"],
+      "reasoning_output": null,
+      "default_num_ctx": 4096,
+      "max_output_tokens": null,
+      "evidence": "mainAgent.py vision client: screen descriptions with num_ctx 4096",
+      "checked": "2026-12-24"
+    },
+    {
+      "match": "ornith-1.5:9b",
+      "api_type": "ollama",
+      "modalities": ["text"],
+      "reasoning_output": "think_tags",
+      "default_num_ctx": null,
+      "max_output_tokens": null,
+      "evidence": "ROADMAP.md BRAIN-02 live trial; commit 9719a88 drops its </think> thoughts",
+      "checked": "2026-12-24"
+    },
+    {
+      "match": "smolswarm-9b",
+      "api_type": "openai",
+      "modalities": ["text"],
+      "reasoning_output": "reasoning_field",
+      "default_num_ctx": null,
+      "max_output_tokens": 1024,
+      "evidence": "ROADMAP.md SOUL-02 llama.cpp trial; llmClient.py reasoning_content fallback and max_tokens 1024",
+      "checked": "2026-12-24"
+    }
+  ]
+}
