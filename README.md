@@ -441,7 +441,7 @@ S.A.R.A.H. is designed to remain self-owned and locally controlled where practic
 
 Important boundaries include:
 
-- the screen stays local: with a cloud reasoning model, no screenshot, screen description, peer screen description or window list reaches it;
+- the screen, the clipboard and the owner's files stay local: with a cloud reasoning model, no screenshot, screen description, peer screen description, window list, clipboard text, directory listing or git output reaches it;
 - code-enforced tool allowlists;
 - persistent action approval for privileged changes;
 - person/caller isolation;
@@ -466,7 +466,7 @@ uv venv --python /usr/bin/python3 .venv
 uv pip install --python .venv/bin/python -r requirements.txt
 ```
 
-The daemon can capture the desktop and uses the configured reasoning backend. Owner ruling, December 24 (#15): "Cloud is fine for chat and goals, screen stays local." So a cloud model through this machine's Ollama (a `:cloud` or `-cloud` tag, such as the default `deepseek-v4-flash:cloud`) may reason about conversation, goals, memory and tool results, while images, the screen description, peers' screen descriptions and `list_windows` reach only a local model: with a cloud model the autonomous context has no `[SCREEN]` section, peers' screens read "withheld", and the window tool is neither offered nor run. Non-loopback endpoints stay refused. The client sends requests directly to loopback without environment proxies or redirects; for a cloud tag, the local Ollama forwards them to its cloud service. With a cloud model the screen is not looked at at all (perception status `disabled`), so the local vision model is never loaded for nothing; peers then get no screen description from this node either.
+The daemon can capture the desktop and uses the configured reasoning backend. Owner ruling, December 24 (#15): "Cloud is fine for chat and goals, screen stays local." So a cloud model through this machine's Ollama (a `:cloud` or `-cloud` tag, such as the default `deepseek-v4-flash:cloud`) may reason about conversation, goals, memory and tool results, while images, the screen description, peers' screen descriptions and `list_windows` reach only a local model: with a cloud model the autonomous context has no `[SCREEN]` section, peers' screens read "withheld", and the window tool is neither offered nor run. Follow-up ruling (#26): "Keep clipboard and files local too." `LOCAL_ONLY_TOOLS` in `modules/tools/tool_orchestrator.py` (window list, clipboard read, directory diff, new downloads, the git tools) are offered and run only for a provably local model. Logs and shell output are not covered: a shell command the operator approves can still print a file to a cloud model. Non-loopback endpoints stay refused. The client sends requests directly to loopback without environment proxies or redirects; for a cloud tag, the local Ollama forwards them to its cloud service. With a cloud model the screen is not looked at at all (perception status `disabled`), so the local vision model is never loaded for nothing; peers then get no screen description from this node either.
 
 Run `.venv/bin/python main.py` in the foreground, or install the user service below. Use only one launcher at a time. The unit targets the checkout path above; adjust all paths if you moved it. It inherits the graphical session environment from the user manager.
 

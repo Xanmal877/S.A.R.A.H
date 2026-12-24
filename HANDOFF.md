@@ -7,7 +7,7 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 ## Delivery
 
 - This is the owner's personal Python repo: work lands on `dev` (owner-confirmed), never `master`. Commits are authored and committed by `Saki <saki@worldofxanrea.com>` and name their issue.
-- December 24 batch: branch `task/sarah-batch-1224`, merging lanes `task/sarah-policy-1224`, `task/sarah-stop-timeouts-1224`, `task/sarah-memory-provenance-1224`, `task/sarah-capabilities-1224`, `task/sarah-retract-1224`, plus lead fixes. Later waves: `task/sarah-redaction-1224`, `task/sarah-forget-1224`, `task/sarah-kwin-windows-1224`, `task/sarah-status-1224`, `task/sarah-conversation-1224`, `task/sarah-backup-1224`, `task/sarah-long-functions-1224`, `task/sarah-episode-provenance-1224`, plus lead splits of three functions that had passed 100 lines or were close (tool registration, the autonomous turn, `sarah_ctl` main). Code tested at `b7ddf2c` (later commits are documentation only).
+- December 24 batch: branch `task/sarah-batch-1224`, merging lanes `task/sarah-policy-1224`, `task/sarah-stop-timeouts-1224`, `task/sarah-memory-provenance-1224`, `task/sarah-capabilities-1224`, `task/sarah-retract-1224`, plus lead fixes. Later waves: `task/sarah-redaction-1224`, `task/sarah-forget-1224`, `task/sarah-kwin-windows-1224`, `task/sarah-status-1224`, `task/sarah-conversation-1224`, `task/sarah-backup-1224`, `task/sarah-long-functions-1224`, `task/sarah-episode-provenance-1224`, plus lead splits of three functions that had passed 100 lines or were close (tool registration, the autonomous turn, `sarah_ctl` main). Code tested at `ba86181` (later commits are documentation only).
 
 ## What changed on December 24 (written, tested, landed on `dev`; not owner-verified)
 
@@ -31,12 +31,14 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 | #24 | Episodes record and show their source kind like facts; legacy rows read as unknown and gain the column on first write; consolidation inherits the episode's kind; action-outcome episodes are tool evidence. |
 | #25 | Operator commands no longer print 87 tool-registration lines first (registration logs at debug). |
 | #15 | Cloud reasoning for chat and goals through this machine's Ollama (`:cloud` tags, e.g. the default `deepseek-v4-flash:cloud`). With a non-local model: no screen capture, no `[SCREEN]` section, peers' screens withheld, `list_windows` neither offered nor run; images only to a local model; remote endpoints refused. |
+| #26 | Clipboard and files stay local too: the clipboard reader, directory diff, new downloads and the git tools are neither offered to nor run for a non-local model. |
+| #27 | A 401 (cloud route not signed in) or 429 (usage limit) from the model server is named in the reply with what to do; other provider errors stay generic. |
 | #20 | `sarah_ctl.py status`: one read-only overview (daemon, outcomes, stop, model route, proposals, memory); writes nothing, contacts nothing. |
 | #17 (open) | `list_windows` asks KWin first on Wayland (temporary script over D-Bus, output read from the user journal, no titles) and falls back to wmctrl. Written and tested with fakes only; the live check is in `docs/desktop-integration.md`. |
 
 ## Evidence and its limits
 
-- Full suite at `b7ddf2c`: `Ran 569 tests` / `OK` (Mini, disposable HOME, `unshare -rn`, no network; `~/XT/notes/sarah-1222/suite.sh`). The Dec 22 baseline was 385.
+- Full suite at `ba86181`: `Ran 573 tests` / `OK` (Mini, disposable HOME, `unshare -rn`, no network; `~/XT/notes/sarah-1222/suite.sh`). The Dec 22 baseline was 385.
 - New regression files: `test_policy_hardening.py` (19 failures and 1 error against `5e41900`), `test_operator_stop.py`, `test_tool_timeouts.py`, `test_memory_privacy.py`, `test_fact_provenance.py`, `test_fact_retraction.py`, `test_model_capabilities.py`, `test_stop_body_and_recall_source.py`, `test_capability_and_recall_followups.py`, `test_redaction.py`, `test_memory_forget.py`, `test_kwin_windows.py`, `test_status_command.py`, `test_conversation_memory.py`, `test_state_backup.py`, `test_long_function_splits.py`, `test_episode_provenance.py`, `test_episode_kind_followups.py`, `test_ctl_quiet.py` (the last two fail against the code before their fix). The Discord cog tests run with stand-ins for `discord`, `aiohttp` and `pytz`, which are not installed in the test environment. The three function splits were checked for sameness directly: the tool registry (87 tools, order, functions, descriptions), the autonomous prompt and goal text, and the `sarah_ctl` help for all 18 subcommands are identical before and after. No pre-existing test was edited except where the owner's cloud ruling (#15) changed the rule it pinned: `test_llm_privacy.py`, `test_model_capabilities.py`, `test_runtime_health.py`, `test_status_command.py` (listed in commit `b7ddf2c`). One test written today in this batch (`test_tool_timeouts.py`) was given an explicitly ordinary tool name after #6 made its unclassified fixture name need approval.
 - `sarah_ctl.py stop`, `stop-status` and `resume` were run once in a throwaway root: the latch file was written 0600 and read back. `facts`, `forget-fact` and `facts --history` were run the same way: the fact's text was gone from the `.sqlite` file afterwards. `status` on an empty root printed `daemon: not running` and `memory: none stored`, exited 1 and created no files. In a throwaway root: a fact and a conversation turn were stored, backed up, forgotten (gone from the live files, still in the backup, the turn's `token=` value stored as `[REDACTED]`), then the backup was restored and the fact was back, with the previous state moved aside.
 - These are fixture and unit results. Nothing here was exercised on a live daemon, with a real model, on the desktop, or across a reboot.
@@ -57,10 +59,11 @@ At `c683de7` no function is over 100 lines. 25 are between 51 and 100: `hardware
 
 ## Owner decisions needed
 
+0. **Ollama sign-in on KDXDesktop:** run `ollama signin` there once (it links that Ollama to your ollama.com account); the cloud route, including the default model, cannot answer until then.
 1. **#16 reboot test:** permission and a time for a temporary restricted user service on KDXDesktop with a disposable home, an owner-performed reboot, checks, then removal.
 2. **Existing test change (#10 follow-up):** allow `tests/test_llm_privacy.py` to send its image to `gemma4:e4b`, so unlisted models can be refused images too.
 3. **#14 screen consent:** four decisions in `docs/screen-consent-design.md` (grant required or not, grant length, portal capture with a new dependency, the default deny list). Only relevant while reasoning is local.
-4. **Optional:** whether clipboard, file, log and shell output the operator asks for may go to the cloud model, or should be labelled and kept local like the screen. Today they go.
+4. **Optional:** logs and approved shell output still reach a cloud model (not covered by the #26 ruling).
 
 ## Live checks deferred (each needs the owner's permission; none is scheduled)
 
@@ -69,7 +72,7 @@ At `c683de7` no function is over 100 lines. 25 are between 51 and 100: `hardware
 - The KWin window listing (#17); steps in `docs/desktop-integration.md`.
 - A voice wake and stop check (opens the microphone).
 - A live daemon with `sarah_ctl.py stop` while a reflection is in flight.
-- A first live chat on the cloud route (`sarah_cli.py`, uses his Ollama cloud quota).
+- **Live chat (owner-approved Dec 24, `gemma4:31b-cloud`) ran and was blocked:** KDXDesktop, a throwaway clone of `dev` at `9f9d923` and a throwaway home in `/tmp/sarah-live-1224`; every request got HTTP 401 from the desktop Ollama, which is not signed in to Ollama's cloud. The cloud tag's 312-byte manifest was pulled (`ollama pull gemma4:31b-cloud`). Rerun: `ssh desktop bash -s < live-chat.sh` (`~/XT/notes/sarah-1224/live-chat.sh`) after `ollama signin` on the desktop. Health shows a listed cloud tag as `ok` even when not signed in.
 
 ## Next safe actions
 
