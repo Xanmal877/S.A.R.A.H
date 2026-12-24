@@ -6,6 +6,7 @@ Sarah's autonomous loop is observe-and-suggest only: it may *propose* an action
 one. This CLI is the other half of that consent boundary - the human decision
 that turns a proposal into exactly one execution.
 
+    sarah_ctl status                  # read-only overview; contacts nothing
     sarah_ctl pending                 # what is she asking for?
     sarah_ctl show <id>              # what exactly would run? (tool + raw args)
     sarah_ctl approve <id>           # yes - now it MAY run once
@@ -51,15 +52,19 @@ import json
 import os
 import sqlite3
 import sys
+import time
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from modules import operator_stop  # noqa: E402
-from modules.memory.episodic_memory import get_episodic_store  # noqa: E402
+from modules import operator_stop, watchdog  # noqa: E402
+from modules.llmClient import LLMClient  # noqa: E402
+from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store  # noqa: E402
 from modules.memory.semantic_memory import (  # noqa: E402
     _person_label,
     get_semantic_store,
 )
+from modules.memory.sqlite_reader import read_rows  # noqa: E402
 from modules.soul.action_proposals import (  # noqa: E402
     get_action_proposal_store,
     render_proposals,
@@ -78,6 +83,104 @@ def _store(character_id: str):
     # to the same character - exactly as the ToolOrchestrator does per request.
     active_character_id.set(character_id)
     return get_action_proposal_store(character_id)
+
+
+def _daemon_pid() -> int | None:
+    """The PID sarah_daemon.sh recorded, if that process is still this checkout's daemon."""
+    try:
+        pid = int(Path("~/.sarah/daemon.pid").expanduser().read_text().strip())
+        argv = Path(f"/proc/{pid}/cmdline").read_bytes().rstrip(b"\0").split(b"\0")
+    except (OSError, ValueError):
+        return None
+    main_py = os.fsencode(Path(__file__).resolve().parent / "main.py")
+    is_daemon = os.path.basename(argv[0]).startswith(b"python") and argv[-1] == main_py
+    return pid if is_daemon else None
+
+
+def _heartbeat_age(record: dict) -> str:
+    try:
+        age = time.clock_gettime(time.CLOCK_BOOTTIME) - record["tick_boottime"]
+        same_boot = record["boot_id"] == Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    except (OSError, KeyError, TypeError):
+        return "heartbeat age unknown"
+    return f"heartbeat {age:.0f}s old" if same_boot and age >= 0 else "heartbeat from before this boot"
+
+
+def _daemon_status() -> tuple[int, str, str]:
+    """(exit code, daemon line, component outcomes line)."""
+    path = watchdog.DEFAULT_HEARTBEAT_PATH
+    record = watchdog.heartbeat_snapshot(path)
+    degraded, outcomes, age, pid = False, "none recorded", "no heartbeat", None
+    if record is not None:
+        degraded, outcomes = watchdog.component_outcomes(record)
+        age, pid = _heartbeat_age(record), record.get("pid")
+    if type(pid) is int and watchdog.recent_core_tick(pid, path):
+        state = "degraded" if degraded else "running"
+        return 3 if degraded else 0, f"{state} (PID {pid}, {age})", outcomes
+    if record is not None:
+        outcomes += f" ({age}, not current)"
+    live = _daemon_pid()
+    if live is None and type(pid) is int and watchdog.heartbeat_is_from(record, pid):
+        live = pid
+    if live is None:
+        return 1, "not running", outcomes
+    return 3, f"stale heartbeat (PID {live} is alive but has no recent core tick; {age})", outcomes
+
+
+def _stop_status() -> tuple[bool, str]:
+    record = operator_stop.current()
+    if record is None:
+        return False, "running (no stop set)"
+    reason = "".join(c if c.isprintable() else " " for c in record["reason"])
+    return True, f"stopped since {record.get('stopped_at') or 'an unknown time'}: {reason}"
+
+
+def _model_status() -> str:
+    client = LLMClient.from_node_config()
+    line = client.describe_runtime()
+    if gaps := client.capability_gaps("decide"):
+        line += f"; cannot make structured decisions: {', '.join(gaps)}"
+    return f"{line} (configuration only; the route was not contacted)"
+
+
+def _proposal_status(character: str) -> str:
+    try:
+        proposed, approved, interrupted = get_action_proposal_store(character).peek_counts()
+    except (OSError, ValueError, LookupError, TypeError, AttributeError) as e:
+        return f"unreadable ({type(e).__name__})"
+    line = (f"{proposed} awaiting a decision, {approved} approved and not yet run, "
+            f"{interrupted} interrupted with outcome unknown")
+    if interrupted:
+        ctl = "sarah_ctl.py" + ("" if character == "sarah" else f" -c {character}")
+        line += f" (list: {ctl} pending; then: {ctl} resolve <id> succeeded|failed)"
+    return line
+
+
+def _memory_status(character: str) -> str:
+    try:
+        facts, episodes = (
+            sum(row[0] for row in read_rows(
+                store.storage_path,
+                f"SELECT COUNT(*) FROM {table} WHERE character_id = ? AND {wanted}",
+                [character], strict=True))
+            for store, table, wanted in (
+                (get_semantic_store(character), "facts", "status = 'active'"),
+                (get_episodic_store(character), "episodes", _NOT_FORGOTTEN)))
+    except ValueError as e:
+        return f"unreadable ({e})"
+    return f"{facts} active facts, {episodes} episodes" if facts or episodes else "none stored"
+
+
+def cmd_status(args) -> int:
+    code, daemon, outcomes = _daemon_status()
+    stopped, stop_line = _stop_status()
+    print(f"daemon: {daemon}")
+    print(f"last component outcomes: {outcomes}")
+    print(f"operator stop: {stop_line}")
+    print(f"model route: {_model_status()}")
+    print(f"proposals: {_proposal_status(args.character)}")
+    print(f"memory: {_memory_status(args.character)}")
+    return 3 if stopped and code == 0 else code
 
 
 def cmd_pending(args) -> int:
@@ -337,6 +440,9 @@ def main() -> int:
     ap.add_argument("-c", "--character", default="sarah",
                     help="character whose proposals to operate on (default: sarah)")
     sub = ap.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("status", help="read-only overview of daemon, stop, model, proposals, memory"
+                   ).set_defaults(func=cmd_status)
 
     p = sub.add_parser("pending", help="list proposals awaiting a decision")
     p.add_argument("--limit", type=int, default=PROPOSAL_LIST_LIMIT)
