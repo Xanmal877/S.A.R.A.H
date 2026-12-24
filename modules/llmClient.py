@@ -4,6 +4,8 @@ from urllib.parse import urlsplit
 
 import requests
 
+from modules.model_capabilities import capabilities_for
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("LLMClient")
 
@@ -34,7 +36,9 @@ class LLMClient:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_type = api_type.lower()
-        self.num_ctx = num_ctx  # Ollama context window, in tokens; None = model default
+        self.capabilities = capabilities_for(self.api_type, model)
+        # Ollama context window, in tokens; None = model default
+        self.num_ctx = self.capabilities["default_num_ctx"] if num_ctx is None else num_ctx
         # How long Ollama keeps this model resident in VRAM after a request
         # ("60s", a number of seconds, or 0 to unload straight away). None =
         # Ollama's server default (5 minutes) - which a caller that ticks more
@@ -120,8 +124,21 @@ class LLMClient:
         route = "cloud-routed or invalid; blocked by local-only policy" if self.is_cloud_routed else "local"
         return (
             f"reasoning runtime: api_type={self.api_type}, "
-            f"model={self.model} ({route}), endpoint={self.base_url}"
+            f"model={self.model} ({route}), endpoint={self.base_url}, "
+            f"input={'+'.join(self.capabilities['modalities'])}, "
+            f"structured_output={self.capabilities['structured_output'] or 'unknown'}, "
+            f"reasoning={self.capabilities['reasoning_output'] or 'unknown'}"
         )
+
+    def capability_gaps(self, needs: str) -> list[str]:
+        """The capabilities the configured model lacks for 'decide' or 'vision'."""
+        have = set(self.capabilities["modalities"])
+        if not self.capabilities["vision_input"]:
+            have.discard("image")
+        if self.capabilities["structured_output"]:
+            have.add("structured_output")
+        required = {"decide": ("text", "structured_output"), "vision": ("image",)}[needs]
+        return [name for name in required if name not in have]
 
     def probe(self) -> str:
         """Whether the configured model could answer, without running it: ok,
@@ -144,30 +161,33 @@ class LLMClient:
         base = self._local_endpoint()
         if base is None:
             return "Error: local-only inference requires a local model and loopback endpoint."
+        reasoning = self.capabilities["reasoning_output"]
         try:
             if self.api_type == "ollama":
                 url = f"{base}/api/generate"
                 payload = {"model": self.model, "prompt": prompt, "stream": False}
-                if decision:
+                if decision and self.capabilities["structured_output"]:
                     payload["format"] = DECISION_SCHEMA
                 if self.keep_alive is not None:
                     payload["keep_alive"] = self.keep_alive
                 if self.num_ctx:
                     payload["options"] = {"num_ctx": self.num_ctx}
-                return _without_reasoning(self._request_local("POST", url, payload=payload, timeout=120).get("response", ""))
+                text = self._request_local("POST", url, payload=payload, timeout=120).get("response", "")
             elif self.api_type == "openai":
                 url = f"{base}/v1/chat/completions"
                 # max_tokens is generous on purpose: a "thinking" model (see
                 # models/*.gguf via llama-server) spends part of the budget
                 # on a reasoning_content phase before the real answer - too
                 # small a budget gets cut off mid-thought with empty content.
-                payload = {"model": self.model, "messages": [{"role": "user", "content": prompt}], "max_tokens": 1024}
-                if decision:
+                payload = {"model": self.model, "messages": [{"role": "user", "content": prompt}], "max_tokens": self.capabilities["max_output_tokens"] or 1024}
+                if decision and self.capabilities["structured_output"]:
                     payload["response_format"] = {"type": "json_schema", "json_schema": {"name": "decision", "schema": DECISION_SCHEMA}}
                 message = self._request_local("POST", url, payload=payload, timeout=120)["choices"][0]["message"]
-                return _without_reasoning(message.get("content") or message.get("reasoning_content", ""))
+                text = message.get("content") or (
+                    "" if reasoning == "think_tags" else message.get("reasoning_content", ""))
             else:
                 raise ValueError(f"Unsupported api_type: {self.api_type}")
+            return text if reasoning == "none" else _without_reasoning(text)
         except requests.exceptions.Timeout:
             return "Error: LLM request timed out."
         except requests.exceptions.ConnectionError:

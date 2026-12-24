@@ -63,10 +63,10 @@ class SarahStateMachine:
         # LLMClient.is_local / ScreenWatcher). Only its sanitized text
         # description is ever handed to self.llm_client (which may be the
         # cloud engine) below.
-        # num_ctx is explicit here on purpose: with no value the request
-        # inherits the daemon's OLLAMA_CONTEXT_LENGTH (65536 on this machine),
-        # and describing one screenshot needs a fraction of that (~1 GiB of
-        # context buffers, measured).
+        # The registry gives this model an explicit num_ctx: with no value the
+        # request inherits the daemon's OLLAMA_CONTEXT_LENGTH (65536 on this
+        # machine), and describing one screenshot needs a fraction of that
+        # (~1 GiB of context buffers, measured).
         #
         # keep_alive=0 is the load-bearing one. This is a 3.3 GiB vision model
         # on a 12 GB card that Xanmal also renders on, and ANY nonzero
@@ -83,7 +83,7 @@ class SarahStateMachine:
         # CPU (options num_gpu=0) was measured as the zero-VRAM alternative and
         # rejected: 161s per describe.
         self.vision_client = LLMClient(
-            model="gemma4:e4b", api_type="ollama", num_ctx=4096, keep_alive=0,
+            model="gemma4:e4b", api_type="ollama", keep_alive=0,
         )
         self.screen_watcher = ScreenWatcher(vision_client=self.vision_client, interval=60.0)
 
