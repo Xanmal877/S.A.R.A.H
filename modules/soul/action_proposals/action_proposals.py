@@ -209,6 +209,7 @@ APPROVAL_REQUIRED_TOOLS = {
     "add_goal", "complete_goal",
     "store_memory", "record_change",
     "record_episode", "consolidate_episode", "add_semantic_fact",
+    "retract_semantic_fact",
     "upsert_person_profile", "set_person_preference",
     "set_person_consent_boundary", "add_person_relationship_note",
     "create_goal", "update_goal", "mark_goal_active", "mark_goal_blocked",
