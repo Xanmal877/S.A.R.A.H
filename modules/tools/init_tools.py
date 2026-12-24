@@ -101,8 +101,7 @@ async def speak(text: str):
 def run_command(command: str, use_sudo: bool = False):
     return shell.run_command(command, use_sudo=use_sudo)
 
-def register_all_tools():
-    """Registers all available system tools into the global registry."""
+def _register_system_tools():
     registry.register('tool_dispatch_check', tool_dispatch_check, 'Checks local tool dispatch without invoking any actions.')
     registry.register("get_system_info", get_system_info, "Retrieves detailed system information (distro, uptime, CPU, RAM, Disks).")
     registry.register("install_package", install_package, "Installs a system package using the package manager (requires sudo).")
@@ -118,6 +117,8 @@ def register_all_tools():
     registry.register("run_remote_command", run_remote_command, "Runs a shell command on a remote machine over SSH. The host must currently be a discovered hive peer. Args: host (str), command (str), use_sudo (bool).")
     registry.register("speak", speak, "Speaks text out loud through this machine's speakers via local TTS. Args: text (str).")
 
+
+def _register_memory_tools():
     # Memory tools
     registry.register("store_memory", store_memory, "Stores a piece of information in long-term memory. Args: key (str), value (str).")
     registry.register("retrieve_memory", retrieve_memory, "Retrieves a piece of information from long-term memory. Args: key (str).")
@@ -147,6 +148,7 @@ def register_all_tools():
     registry.register("get_semantic_fact_summary", get_semantic_fact_summary, "Returns this character's current most-relevant semantic fact summary, without raw person ids.")
 
 
+def _register_identity_and_goal_tools():
     # Identity tools - the calling character's own persistent opinions/
     # interests/relationship/goals (modules/soul/identity_state/), resolved
     # per-character via active_character_id, independent of whichever LLM
@@ -178,6 +180,8 @@ def register_all_tools():
     registry.register("complete_goal_explicit", complete_explicit_goal, "Marks a live goal completed, recording its outcome (audited). Args: goal_id (str), outcome (str, optional).")
     registry.register("abandon_goal", abandon_goal, "Abandons a live goal, recording why (audited). Args: goal_id (str), reason (str, optional).")
 
+
+def _register_people_and_proposal_tools():
     # Person profiles - structured, per-person relationship records (stable
     # person IDs, auditable source/confidence/timestamp for every fact). These
     # are per-character via active_character_id and only affect the current
@@ -202,6 +206,8 @@ def register_all_tools():
     registry.register("propose_action", propose_action, "Proposes a non-observe action for operator approval; returns a stable proposal id. The action runs only after approval with exact matching tool+args. Args: tool (str), args (str, optional JSON), rationale (str, optional), evidence (str, optional), goal_id (str, optional), person_id (str, optional; scoped to the bound caller), ttl_seconds (int, optional).")
     registry.register("list_pending_actions", list_pending_actions, "Lists this character's action proposals awaiting operator approval (read-only, bounded, no raw args shown). Args: limit (int, optional).")
 
+
+def _register_browser_and_desktop_tools():
     # Browser tools (Playwright/Firefox, dedicated profile - see modules/browser/)
     registry.register("browser_navigate", browser.navigate, "Navigates Sarah's own browser to a URL. Args: url (str).")
     registry.register("browser_click", browser.click, "Clicks the first visible element whose text matches. Args: text (str).")
@@ -230,6 +236,8 @@ def register_all_tools():
     registry.register("diff_directory", diff_directory, "Compares a directory against its last recorded snapshot and reports new/removed/changed files, then updates the snapshot. Args: path (str, optional, defaults to ~/Downloads).")
     registry.register("check_new_downloads", check_new_downloads, "Checks ~/Downloads specifically for changes since the last check.")
 
+
+def _register_dev_and_remote_tools():
     # Git tooling
     registry.register("git_status", git_status, "Gets short status + branch info for a git repo. Args: repo_path (str).")
     registry.register("git_log", git_log, "Gets recent commit log for a git repo. Args: repo_path (str), count (int, optional).")
@@ -254,6 +262,16 @@ def register_all_tools():
     # Remote file transfer (rsync+SSH, hive-peer restricted - same trust boundary as run_remote_command)
     registry.register("push_file_to_peer", push_file_to_peer, "Copies a local file/directory to a hive peer over rsync+SSH. Args: host (str), local_path (str), remote_path (str).")
     registry.register("pull_file_from_peer", pull_file_from_peer, "Copies a file/directory from a hive peer to this machine over rsync+SSH. Args: host (str), remote_path (str), local_path (str).")
+
+
+def register_all_tools():
+    """Registers all available system tools into the global registry."""
+    _register_system_tools()
+    _register_memory_tools()
+    _register_identity_and_goal_tools()
+    _register_people_and_proposal_tools()
+    _register_browser_and_desktop_tools()
+    _register_dev_and_remote_tools()
 
 # Execute registration immediately on import
 register_all_tools()
