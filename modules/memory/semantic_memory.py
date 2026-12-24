@@ -19,6 +19,7 @@ Schema (small and explicit):
     created_at        TEXT    -- when this revision was created (ISO-8601)
     superseded_at     TEXT    -- when this revision was superseded (nullable)
     metadata_json     TEXT    -- free-form JSON metadata
+    source_kind       TEXT    -- one of SOURCE_KINDS; NULL (legacy rows) reads as 'unknown'
 
 Revision model: this is an *append-only* fact store. A new fact with the same
 scope+topic does NOT update a row in place - it inserts a fresh revision and
@@ -67,6 +68,15 @@ logger = logging.getLogger("SemanticMemory")
 # Default bound for context/model-visible fact recall.
 RELEVANT_FACT_LIMIT = 6
 
+_KIND_LABELS = {
+    "user_stated": "user said",
+    "inferred": "I inferred",
+    "tool_evidence": "tool evidence",
+    "generated": "generated",
+    "unknown": "source unknown",
+}
+SOURCE_KINDS = tuple(kind for kind in _KIND_LABELS if kind != "unknown")
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS facts (
     fact_id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,7 +91,8 @@ CREATE TABLE IF NOT EXISTS facts (
     status            TEXT    NOT NULL DEFAULT 'active',
     created_at        TEXT    NOT NULL,
     superseded_at     TEXT,
-    metadata_json     TEXT
+    metadata_json     TEXT,
+    source_kind       TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_facts_char ON facts (character_id);
 CREATE INDEX IF NOT EXISTS idx_facts_char_topic ON facts (character_id, topic);
@@ -92,16 +103,10 @@ CREATE INDEX IF NOT EXISTS idx_facts_char_person ON facts (character_id, person_
 _INSERT = """
 INSERT INTO facts
     (character_id, person_id, topic, value, source_episode_id, source_note,
-     confidence, salience, status, created_at, superseded_at, metadata_json)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, NULL, ?)
+     confidence, salience, status, created_at, superseded_at, metadata_json,
+     source_kind)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, NULL, ?, ?)
 """
-
-_SELECT_COLS = (
-    "fact_id, character_id, person_id, topic, value, source_episode_id, "
-    "source_note, confidence, salience, status, created_at, superseded_at, "
-    "metadata_json"
-)
-
 
 def _now_iso() -> str:
     return datetime.now().isoformat(timespec="microseconds")
@@ -137,7 +142,17 @@ class SemanticMemoryStore:
         conn.row_factory = sqlite3.Row
         with conn:
             conn.executescript(_SCHEMA)
+        if not self._has_source_kind(conn):
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                if not self._has_source_kind(conn):
+                    conn.execute("ALTER TABLE facts ADD COLUMN source_kind TEXT")
         return conn
+
+    @staticmethod
+    def _has_source_kind(conn) -> bool:
+        return any(row["name"] == "source_kind"
+                   for row in conn.execute("PRAGMA table_info(facts)"))
 
     # ── write / consolidation ────────────────────────────────────────
     def _supersede_scope(self, conn, person_id, topic, superseded_at: str) -> None:
@@ -163,7 +178,8 @@ class SemanticMemoryStore:
     def add_fact(self, topic: str, value: str, *, person_id: str = None,
                  source_episode_id=None, source_note: str = None,
                  confidence: float = 0.5, salience: float = 0.5,
-                 metadata: dict = None, created_at: str = None) -> int:
+                 metadata: dict = None, created_at: str = None,
+                 source_kind: str = "inferred") -> int:
         """Append a new active fact revision, superseding any prior active
         revision in the same scope+topic. Returns the new fact_id (or None on
         failure). Does not modify history - prior revisions are marked
@@ -172,6 +188,8 @@ class SemanticMemoryStore:
         A fact with the same topic but a different person scope (e.g. NULL vs a
         person_id, or a different person_id) does not supersede each other.
         """
+        if source_kind not in SOURCE_KINDS:
+            raise ValueError("source_kind must be one of: " + ", ".join(SOURCE_KINDS))
         created_at = created_at or _now_iso()
         metadata_json = json.dumps(metadata) if metadata is not None else None
         params = (
@@ -185,6 +203,7 @@ class SemanticMemoryStore:
             _clamp(salience),
             created_at,
             metadata_json,
+            source_kind,
         )
         try:
             conn = self._connect()
@@ -239,7 +258,7 @@ class SemanticMemoryStore:
             params.append(person_id)
 
         sql = (
-            f"SELECT {_SELECT_COLS} FROM facts "
+            f"SELECT * FROM facts "
             f"WHERE {' AND '.join(where)} "
             f"ORDER BY salience DESC, created_at DESC, fact_id DESC LIMIT ?"
         )
@@ -255,9 +274,7 @@ class SemanticMemoryStore:
             return None
         rows = read_rows(
             self.storage_path,
-            "SELECT {cols} FROM facts WHERE fact_id = ? AND character_id = ?".format(
-                cols=_SELECT_COLS
-            ),
+            "SELECT * FROM facts WHERE fact_id = ? AND character_id = ?",
             [fact_id, self.character_id],
         )
         if not rows:
@@ -295,6 +312,7 @@ class SemanticMemoryStore:
         else:
             f["metadata"] = None
         f.pop("metadata_json", None)
+        f["source_kind"] = f.get("source_kind") or "unknown"
         return f
 
 
@@ -346,6 +364,7 @@ def render_facts(character_id: str, facts: list) -> str:
             label = _person_label(character_id, fact["person_id"])
             if label:
                 parts.append(f"about {label}")
+        parts.append(_KIND_LABELS.get(fact.get("source_kind"), _KIND_LABELS["unknown"]))
         parts.append(f"confidence {fact['confidence']:.2f}")
         line = " - ".join(parts)
         if fact.get("source_episode_id"):

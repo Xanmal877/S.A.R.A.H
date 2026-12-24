@@ -53,7 +53,8 @@ def _check_episode_access(store, episode_id, bound_person) -> tuple:
 
 def consolidate_episode(episode_id: int, topic: str, value: str, *,
                         confidence: float = 0.5, salience: float = 0.5,
-                        source_note: str = None, metadata: str = None):
+                        source_note: str = None, metadata: str = None,
+                        source_kind: str = "inferred"):
     """Explicitly consolidate a durable semantic fact from a source episode.
 
     Provenance is recorded (the source episode id) and the resulting fact takes
@@ -68,7 +69,8 @@ def consolidate_episode(episode_id: int, topic: str, value: str, *,
     Args: episode_id (int, the episode to consolidate from), topic (str, the
     fact's key/subject), value (str, the asserted value), confidence (float
     0-1), salience (float 0-1), source_note (str, optional free-text
-    provenance), metadata (str, optional JSON)."""
+    provenance), metadata (str, optional JSON), source_kind (str, optional:
+    user_stated, inferred (default), tool_evidence or generated)."""
     store = _active_store()
     episode_store = _active_episode_store()
     bound_person = _resolve_bound_person()
@@ -98,6 +100,7 @@ def consolidate_episode(episode_id: int, topic: str, value: str, *,
         topic, value, person_id=fact_person,
         source_episode_id=episode_id, source_note=source_note,
         confidence=confidence, salience=salience, metadata=meta,
+        source_kind=source_kind,
     )
     if fact_id is None:
         return "Failed to consolidate fact (storage error)."
@@ -107,7 +110,7 @@ def consolidate_episode(episode_id: int, topic: str, value: str, *,
 def add_semantic_fact(topic: str, value: str, *, person_id: str = None,
                       source_episode_id: int = None, source_note: str = None,
                       confidence: float = 0.5, salience: float = 0.5,
-                      metadata: str = None):
+                      metadata: str = None, source_kind: str = "inferred"):
     """Explicitly append a semantic fact for the current character (optionally
     sourced from an episode). If sourced from an episode, the episode must belong
     to the active character. When a caller is bound, a caller cannot write
@@ -115,7 +118,8 @@ def add_semantic_fact(topic: str, value: str, *, person_id: str = None,
 
     Args: topic (str), value (str), person_id (str, optional), source_episode_id
     (int, optional), source_note (str, optional), confidence (float 0-1),
-    salience (float 0-1), metadata (str, optional JSON)."""
+    salience (float 0-1), metadata (str, optional JSON), source_kind (str,
+    optional: user_stated, inferred (default), tool_evidence or generated)."""
     store = _active_store()
     episode_store = _active_episode_store()
     bound_person = _resolve_bound_person()
@@ -147,6 +151,7 @@ def add_semantic_fact(topic: str, value: str, *, person_id: str = None,
         topic, value, person_id=fact_person,
         source_episode_id=source_episode_id, source_note=source_note,
         confidence=confidence, salience=salience, metadata=meta,
+        source_kind=source_kind,
     )
     if fact_id is None:
         return "Failed to add fact (storage error)."
