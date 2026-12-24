@@ -57,9 +57,16 @@ async def run_single_command(command):
         agent, local_model=orchestrator.local_data_allowed))
     print(response)
 
+USAGE = """usage: sarah_cli.py [question ...]
+
+With a question, Sarah answers it once and exits; without one, she chats until
+'quit', Ctrl-C or end of input. Operator commands are in sarah_ctl.py --help."""
+
 if __name__ == "__main__":
     install_log_redaction()
-    if len(sys.argv) > 1:
+    if sys.argv[1:] in (["-h"], ["--help"]):
+        print(USAGE)
+    elif len(sys.argv) > 1:
         # Combine all arguments into a single command string
         cmd = " ".join(sys.argv[1:])
         asyncio.run(run_single_command(cmd))
