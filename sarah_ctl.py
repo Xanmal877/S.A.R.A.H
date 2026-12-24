@@ -44,6 +44,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from modules import operator_stop  # noqa: E402
 from modules.soul.action_proposals import (  # noqa: E402
     get_action_proposal_store,
     render_proposals,
@@ -158,6 +159,22 @@ def cmd_resolve(args) -> int:
     return 0
 
 
+def cmd_stop(args) -> int:
+    operator_stop.stop(args.reason)
+    return cmd_stop_status(args)
+
+
+def cmd_resume(args) -> int:
+    operator_stop.resume()
+    return cmd_stop_status(args)
+
+
+def cmd_stop_status(args) -> int:
+    record = operator_stop.current()
+    print("running" if record is None else f"stopped: {json.dumps(record)}")
+    return 0
+
+
 async def _run(args) -> int:
     store = _store(args.character)
     entry = store.get(args.proposal_id)
@@ -165,6 +182,10 @@ async def _run(args) -> int:
         print(f"No action proposal with id '{args.proposal_id}'.", file=sys.stderr)
         return 1
     tool = entry["tool"]
+
+    if refused := operator_stop.refusal():
+        print(refused, file=sys.stderr)
+        return 1
 
     # Atomic single-use gate: present + approved + unexpired + exact tool/args
     # match, consumed in the same locked step. A refusal here is a clear,
@@ -187,7 +208,7 @@ async def _run(args) -> int:
         return 2
 
     result_text = result if isinstance(result, str) else str(result)
-    success = not result_text.startswith("Error")
+    success = not result_text.startswith(("Error", operator_stop.PREFIX))
     recorded = store.record_outcome(args.proposal_id, result_text, success=success)
     _interpret(recorded, args.character)
 
@@ -259,6 +280,13 @@ def main() -> int:
     p.add_argument("result", choices=("succeeded", "failed"))
     p.add_argument("--note", default="", help="what you checked (audited)")
     p.set_defaults(func=cmd_resolve)
+
+    p = sub.add_parser("stop", help="halt tool and autonomous model activity on this node")
+    p.add_argument("--reason", default="no reason given")
+    p.set_defaults(func=cmd_stop)
+
+    sub.add_parser("resume", help="clear the operator stop").set_defaults(func=cmd_resume)
+    sub.add_parser("stop-status", help="show the stop latch").set_defaults(func=cmd_stop_status)
 
     add_archive_commands(sub)
     args = ap.parse_args()

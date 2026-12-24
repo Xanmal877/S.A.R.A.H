@@ -158,10 +158,13 @@ def _report_status(pid: int) -> int:
     outcomes = {}
     for name in ('perception', 'reflection', 'tool_dispatch', 'scheduler', 'storage', 'model'):
         value = record.get(name + '_status')
-        outcomes[name] = value if value in ('ok', 'disabled', *_BROKEN) else 'unknown'
+        outcomes[name] = value if value in ('ok', 'disabled', 'stopped', *_BROKEN) else 'unknown'
     degraded = not _BROKEN.isdisjoint(outcomes.values())
     detail = ', '.join(f'{name}={value}' for name, value in outcomes.items())
     state = 'degraded' if degraded else 'running'
+    stopped = record.get('operator_stop')
+    if isinstance(stopped, str):
+        state = f"stopped by operator: {''.join(c if c.isprintable() else ' ' for c in stopped)}"
     print(f'S.A.R.A.H. is {state} (PID {pid}, recent core tick). Last outcomes: {detail}.')
     return 3 if degraded else 0
 
@@ -232,6 +235,7 @@ class Watchdog:
         self._last_kick = now
         self._last_heartbeat = -float("inf")
         self._last_boot_tick = -float("inf")
+        self._last_operator_stop = None
         self._lock = threading.Lock()
         self._armed = False
         self._fired = False
@@ -299,7 +303,10 @@ class Watchdog:
         # Include suspend in heartbeat age, but not in the watchdog exit deadline.
         try:
             boot_tick = time.clock_gettime(time.CLOCK_BOOTTIME)
-            if max(now - self._last_heartbeat, boot_tick - self._last_boot_tick) < self.heartbeat_interval_s:
+            operator_stop = (value or {}).get('operator_stop') or None
+            if (operator_stop == self._last_operator_stop
+                    and max(now - self._last_heartbeat,
+                            boot_tick - self._last_boot_tick) < self.heartbeat_interval_s):
                 return
             payload = dict(value or {})
             payload.update(_process_identity(os.getpid()))
@@ -309,6 +316,7 @@ class Watchdog:
         if self._write_heartbeat(payload):
             self._last_heartbeat = now
             self._last_boot_tick = boot_tick
+            self._last_operator_stop = operator_stop
 
     def seconds_until_fire(self) -> float:
         """Seconds left before the watchdog fires (negative once overdue)."""

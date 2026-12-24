@@ -17,6 +17,8 @@ import logging
 import time
 from typing import Awaitable, Callable, Optional
 
+from modules import operator_stop
+
 logger = logging.getLogger("ReflectionScheduler")
 SHUTDOWN_GRACE_S = 5.0
 PERCEPTION_TICK_WAIT_S = 0.1
@@ -99,9 +101,23 @@ class ReflectionScheduler:
     def _record_cancellations(self) -> None:
         # A task cancelled before entry never reaches the coroutine's exception handler.
         if self._perception_task is not None and self._perception_task.cancelled():
-            self._perception_status = 'failed'
+            self._perception_status = self._cancel_status()
         if self._reflection_task is not None and self._reflection_task.cancelled():
-            self._reflection_status = 'failed'
+            self._reflection_status = self._cancel_status()
+
+    def _cancel_status(self) -> str:
+        return 'stopped' if operator_stop.is_stopped() else 'failed'
+
+    async def _halt_if_stopped(self) -> bool:
+        if not operator_stop.is_stopped():
+            return False
+        tasks = [task for task in (self._perception_task, self._reflection_task) if task is not None]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self._record_cancellations()
+        self._perception_task = self._reflection_task = None
+        return True
 
     def _perceiving(self) -> bool:
         return self._perception_task is not None and not self._perception_task.done()
@@ -110,12 +126,16 @@ class ReflectionScheduler:
         """Check if it's time to perceive (interval gate)."""
         if self._shutdown or self._perceiving() or self.perception_interval_s == float('inf'):
             return False
+        if operator_stop.is_stopped():
+            return False
         now = self._now()
         return (now - self._perception_last_s) >= self.perception_interval_s
     
     def should_reflect(self) -> bool:
         """Check if it's time to reflect and no task is in flight."""
         if self._shutdown or self.reflection_interval_s == float('inf'):
+            return False
+        if operator_stop.is_stopped():
             return False
         if self._reflection_task is not None and not self._reflection_task.done():
             self._reflection_skipped_in_flight += 1
@@ -149,6 +169,8 @@ class ReflectionScheduler:
     async def maybe_perceive(self) -> bool:
         """Invoke perception if interval gate permits. Returns True if called.
         Safe to call every tick; returns False if gated."""
+        if await self._halt_if_stopped():
+            return False
         if self._perception_task is not None:
             # Give reasoning a turn with the completed frame before starting another.
             if self._perception_task.done():
@@ -172,7 +194,7 @@ class ReflectionScheduler:
             if result is not None:
                 self._perception_status = 'ok' if result else 'failed'
         except asyncio.CancelledError:
-            self._perception_status = 'failed'
+            self._perception_status = self._cancel_status()
             raise
         except Exception:
             self._perception_status = 'failed'
@@ -183,7 +205,7 @@ class ReflectionScheduler:
     async def maybe_reflect(self) -> bool:
         """Invoke reflection if interval gate and no task in flight. Returns True if called.
         Safe to call every tick; returns False if gated or task is in flight."""
-        if not self.should_reflect():
+        if await self._halt_if_stopped() or not self.should_reflect():
             return False
         
         self._record_cancellations()
@@ -202,7 +224,7 @@ class ReflectionScheduler:
             if result is not None:
                 self._reflection_status = 'ok' if result else 'failed'
         except asyncio.CancelledError:
-            self._reflection_status = 'failed'
+            self._reflection_status = self._cancel_status()
             raise
         except Exception:
             self._reflection_status = 'failed'
@@ -218,10 +240,15 @@ class ReflectionScheduler:
         reflecting = self._reflection_task is not None and not self._reflection_task.done()
         stalled = reflecting and now - self._reflection_last_s >= AUTONOMOUS_OVERDUE_S
         overdue = perceiving and now - self._perception_last_s >= AUTONOMOUS_OVERDUE_S
+        perception = 'failed' if overdue else self._perception_status
+        reflection = 'failed' if stalled else self._reflection_status
+        if operator_stop.is_stopped():
+            perception, reflection = (status if status == 'disabled' else 'stopped'
+                                      for status in (perception, reflection))
         return {
             "perception_task_in_flight": perceiving,
-            "perception_status": 'failed' if overdue else self._perception_status,
-            "reflection_status": 'failed' if stalled else self._reflection_status,
+            "perception_status": perception,
+            "reflection_status": reflection,
             "perception_calls": self._perception_calls,
             "reflection_calls": self._reflection_calls,
             "reflection_skipped_in_flight": self._reflection_skipped_in_flight,

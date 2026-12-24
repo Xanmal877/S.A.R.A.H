@@ -6,6 +6,7 @@ import asyncio
 import time
 from contextlib import AsyncExitStack
 
+from modules import operator_stop
 from modules.health import RuntimeHealth
 from modules.tools.executor import probe_tool_dispatch
 
@@ -268,7 +269,9 @@ class BaseCharacter:
                 # external monitor reads (~/.sarah/heartbeat.json). The write is
                 # rate-limited inside kick() (default every 15s) - this is not a
                 # filesystem write per second.
+                stopped = operator_stop.current()
                 heartbeat = {
+                    "operator_stop": stopped["reason"] if stopped else False,
                     "tool_dispatch_status": tool_status,
                     "character": self.character_id,
                     "task": self.currentTask,

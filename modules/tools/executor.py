@@ -1,6 +1,7 @@
 import asyncio
 import logging
 
+from modules import operator_stop
 from modules.tools.tool_registry import registry, validate_arguments
 
 logger = logging.getLogger("ToolExecutor")
@@ -28,6 +29,8 @@ class ToolExecutor:
         error instead of taking down the loop.
         """
         tool_name = _tool_name
+        if tool_name != 'tool_dispatch_check' and (refused := operator_stop.refusal()):
+            return refused
         tool_info = registry.get_tool(tool_name)
         if not tool_info:
             return f"Error: Tool '{tool_name}' not found in registry."
