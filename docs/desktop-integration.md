@@ -25,7 +25,7 @@ Since #6, any tool that is not in one of the three risk tables needs approval.
 
 ## Supported methods for the next steps (not built, need owner approval to test live)
 
-- **All windows, native Wayland included:** a KWin script loaded over D-Bus (`org.kde.KWin /Scripting`) can enumerate windows and report them back; `kdotool` wraps the same mechanism but is not installed. Either is a supported KWin method; `wmctrl` is not.
+- **All windows, native Wayland included:** a KWin script loaded over D-Bus (`org.kde.KWin /Scripting`) can enumerate windows and report them back; `kdotool` wraps the same mechanism but is not installed. Either is a supported KWin method; `wmctrl` is not (#17).
 - **Screen capture with consent (#14):** the `org.freedesktop.portal.Screenshot` / `ScreenCast` portal (installed) asks the user and shows that capture is active. Design: capture only under an explicit, revocable grant that the operator can see, and fail closed without one.
 - **Desktop input:** the `RemoteDesktop` portal is the supported route on Plasma Wayland. Nothing should be built here before the stop latch (#1), the approval surface and an owner decision.
 

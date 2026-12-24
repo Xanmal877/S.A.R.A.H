@@ -1,26 +1,63 @@
-# S.A.R.A.H. | Phase 1 handoff | 2026-12-19 MST
+# S.A.R.A.H. handoff | 2026-12-24 MST
 
-**Stop for the night. No Phase 2.** The owner superseded the 10 PM continuation with a Phase 1 closeout, handoff and requested `dev` push. Both SARAH schedules were paused and the in-flight job cancelled. Do not resume them automatically.
+**Phase 1 is open. Phase 2 has not started.** Two owner decisions block the rest of Phase 1: whether Sarah may reason with a cloud model (#15), and the reboot test (#16). Nothing was deployed: no service installed, no daemon started on KDXDesktop, no model loaded, no screen, clipboard, microphone or input touched.
 
-**Acceptance: open.** A clean operating-system reboot into an installed, healthy user service has not been demonstrated. This is not a deployment. `sarah.service` was not installed or enabled, and no desktop restart or live screen capture was authorized. No live external messages, avatar controls or profile resets were exercised.
+Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). The capability matrix is `docs/SARAH_Implementation_Matrix.csv`; the phase plan and the Dec 19/22 evidence are in `ROADMAP.md`; the desktop audit is `docs/desktop-integration.md`. The Dec 19 handoff is in git history (`git show 3fa2860:HANDOFF.md`).
 
-## Revision and delivery
+## Delivery
 
-- Base `dev`: `0fec586584819679bf21b875257dcec648849d9d`. Reviewed code: `519bc5e09bc67d7992238e49df20a221fadff4f5` on `task/sarah-evening-1219`. The handoff commit follows that code revision. No unreviewed continuation branch required.
-- This is the personal Python repository, not a Godot milestone. Owner requested `dev`, not `master`. The owner added Saki as a collaborator. Gitea confirmed read and write access on this repository; the earlier 404 is resolved. Keep unrelated avatar workspace changes out.
+- This is the owner's personal Python repo: work lands on `dev` (owner-confirmed), never `master`. Commits are authored and committed by `Saki <saki@worldofxanrea.com>` and name their issue.
+- December 24 batch: branch `task/sarah-batch-1224`, merging lanes `task/sarah-policy-1224`, `task/sarah-stop-timeouts-1224`, `task/sarah-memory-provenance-1224`, `task/sarah-capabilities-1224`, `task/sarah-retract-1224`, plus lead fixes. Code tested at `8ff6d56`; later commits are documentation only.
 
-## Evidence from this revision
+## What changed on December 24 (written, tested, landed on `dev`; not owner-verified)
 
-- KDXDesktop: 355 tests passed in 11.082 s with the MCP SDK installed, in a new disposable home with external networking disabled. An earlier combined run failed the first heartbeat assertion: the tool probe yielded after scheduling reflection. Running the probe first fixed it. A new subprocess regression imports real daemon registrations; existing assertions were retained.
-- Real `main.py` ran twice without capture or reflection. Both processes published a current tick with scheduler and registered tool dispatch OK, saved state and exited on SIGTERM with status 0. The old tick was rejected after exit. Needs advanced and the identity checkpoint survived. `systemd-analyze --user verify ./sarah.service` passed. User manager: `LoadState=not-found`, `ActiveState=inactive`. Unit now checks the executable and package imports and limits failures to three starts per 120 seconds. Process restarts are not an OS reboot.
-- Native Hermes `sarah-soul` against the approved `~/.sarah` returned `sarah`, `ready`, schema 1, revision 1. Live profile is pinned and **status-only**. No personal history seeded. Opt-in general recall and proposal writes were only exercised with synthetic state. Fresh Hermes and Python clients saw the same linked episode and fact, without another caller or character. Sarah, Saki and Tama isolation was tested with disposable data, not live gateways.
-- One ToolOrchestrator changed providers between turns through a test transport, not a deployed auto-router. llama.cpp `smolswarm-9b` returned all six synthetic values. Ollama `ornith-1.5:9b` returned the same six plus the new checkpoint without turn-one replay. The Library lease returned valid, no invalidations. An earlier ambiguous two-model prompt failed; the explicit extraction prompt passed. No private data or cloud inference.
-- A live isolated Sarah loop supplied a heartbeat. The fixture recorded it and created a linked goal. Scripted malformed model output was rejected, then a valid proposal went through the actual tool and CLI. Premature, altered and replayed execution were denied. Approval did not mutate identity; exact execution did so once. The running and restarted readers saw the linked event and outcome and one journal receipt. Duplicate-goal, expiry and concurrent-consumption regressions passed. No live legacy migration.
+| Issue | Change |
+|---|---|
+| #1 | Operator stop: `sarah_ctl.py stop --reason` / `resume` / `stop-status`. Durable latch file `operator_stop.json` under the state root; unreadable counts as stopped. Halts perception, reflection, model calls, all executor tool calls and the robot body (idle plus one hardware safe stop). Refused runs never spend an approval. |
+| #2 | Every tool call is time-limited (120 s default, per-tool `timeout_s`). Timeout = outcome unknown; a timed-out approved action is left interrupted for `sarah_ctl.py resolve`. |
+| #3 | Semantic and episodic databases are owner-only (0700/0600), tightened on next write. |
+| #4, #11 | Discord cannot reach the shared key/value memory; the bot no longer pip-installs, re-executes itself or pulls models. |
+| #5 | The unattended loop cannot read the clipboard. |
+| #6 | Tools missing from the risk tables need approval; a test fails when a registered tool is unclassified. |
+| #7, #8 | Facts record their source (`user_stated`, `inferred` default, `tool_evidence`, `generated`; legacy `unknown`), shown in context, tool recall and Soul recall. Re-asserting an identical fact adds nothing. |
+| #9 | Approval-gated `retract_semantic_fact(fact_id, reason)` keeps history with reason, actor and time; `retrieve_facts` shows ids. |
+| #10 | `modules/model_capabilities.json` registry drives request construction, `describe_runtime()` and `model=unsupported` status. Three evidenced models only. |
+| #12, #13 | Avatar tools report undelivered commands; the window list says it is XWayland-only. |
 
-## Resume first, only when requested
+## Evidence and its limits
 
-1. Check the latest remote heads before resuming. Keep the reviewed work on its task branch unless the integration target is confirmed. Do not overwrite divergent work.
-2. Obtain explicit approval for a temporary restricted user-service installation and coordinate an owner-controlled reboot. Use a disposable home, no capture or actuators. Verify the exact checkout and venv (the checked-in unit targets the original checkout), a new boot ID, startup, storage round trip, fresh tick, tool and model health, recovery after a dependency failure, and a manual stop that stays stopped. Remove the temporary unit. No silent production rollout.
-3. Review outstanding deployment-only profile separation, private listener and permission checks and get owner acceptance before advancing. The original Phase 0 inventory is a historical baseline, not a live pass list.
+- Full suite at code `8ff6d56`: `Ran 456 tests` / `OK` (Mini, disposable HOME, `unshare -rn`, no network; `~/XT/notes/sarah-1222/suite.sh`). The Dec 22 baseline was 385.
+- New regression files: `test_policy_hardening.py` (19 failures and 1 error against `5e41900`), `test_operator_stop.py`, `test_tool_timeouts.py`, `test_memory_privacy.py`, `test_fact_provenance.py`, `test_fact_retraction.py`, `test_model_capabilities.py`, `test_stop_body_and_recall_source.py`, `test_capability_and_recall_followups.py`. No pre-existing test was edited. One test written today in this batch (`test_tool_timeouts.py`) was given an explicitly ordinary tool name after #6 made its unclassified fixture name need approval.
+- `sarah_ctl.py stop`, `stop-status` and `resume` were run once in a throwaway root: the latch file was written 0600 and read back.
+- These are fixture and unit results. Nothing here was exercised on a live daemon, with a real model, on the desktop, or across a reboot.
 
-For a repeatable suite, use a disposable Linux home with the repository dependencies and `requirements-soul-mcp.txt`, no real sessions, display or external network. Run `python -B -m unittest discover -s tests`. Check for skipped MCP tests. The desktop operator has the full evidence report; the Python test fixtures contain no production state.
+## Known limits (recorded, not hidden)
+
+- A tool already running when the stop is set is not killed; a timed-out sync tool's thread keeps running (the result says so). An async tool that blocks the event loop cannot be timed out.
+- An unlisted model is still sent images: an existing test (`tests/test_llm_privacy.py`) sends one to an unlisted fixture model, and changing it needs the owner. Listed text-only models are refused.
+- Episodes and person profiles carry no source kind yet. No forget or retention (MEM-10).
+- Existing databases are tightened and migrated on their first write, not on read; directories above the store are not tightened.
+
+## Owner decisions needed
+
+1. **#15 cloud reasoning:** may Sarah reason with a cloud model, and with which data (Dec 22 proposal: chat and goals yes, screen content stays local)? Today she cannot reason with the default configuration.
+2. **#16 reboot test:** permission and a time for a temporary restricted user service on KDXDesktop with a disposable home, an owner-performed reboot, checks, then removal.
+3. **Existing test change (#10 follow-up):** allow `tests/test_llm_privacy.py` to send its image to `gemma4:e4b`, so unlisted models can be refused images too.
+
+## Live checks deferred (each needs the owner's permission; none is scheduled)
+
+- The reboot test (#16).
+- One spectacle capture plus a local `gemma4:e4b` description with a disposable home (loads his GPU).
+- A KWin-script window listing (#17; shows his window titles).
+- A voice wake and stop check (opens the microphone).
+- A live daemon with `sarah_ctl.py stop` while a reflection is in flight.
+
+## Next safe actions
+
+1. After the owner answers #15 and #16, follow `ROADMAP.md` "Before accepting Phase 1".
+2. Without him: provenance for episodes and profiles, a forget/retention design (MEM-10), the consented-capture design (#14), native window listing in code (#17) without a live run.
+3. Before resuming, check the remote heads and do not overwrite divergent work. The desktop checkout `~/Projects/repositories/S.A.R.A.H` was clean on `dev` at `5e41900` this morning; `git pull` there brings this batch.
+
+## How to test
+
+On a Linux host with the repository dependencies and `requirements-soul-mcp.txt`, in a disposable home with no real sessions, display or external network: `python -B -m unittest discover -s tests`. The Mini wrapper `~/XT/notes/sarah-1222/suite.sh <checkout> [-p pattern]` does exactly this under `unshare -rn`; where user namespaces are unavailable, `~/XT/notes/sarah-1224/suite.sh` blocks non-loopback and model ports in-process instead. Check for skipped MCP tests.

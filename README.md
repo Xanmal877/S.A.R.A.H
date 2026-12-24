@@ -204,7 +204,7 @@ Stores character experiences/events.
 
 Stores structured facts with revision/supersession behavior and character/person scoping.
 
-Each fact records where it came from: `user_stated`, `inferred` (the default when nothing is declared), `tool_evidence` or `generated`. Facts written before December 24 read as `unknown`. Recall shows the source next to the confidence, for example `- [home] has a garden - user said - confidence 0.80`. Re-asserting an active fact with the same value and source adds nothing.
+Each fact records where it came from: `user_stated`, `inferred` (the default when nothing is declared), `tool_evidence` or `generated`. Facts written before December 24 read as `unknown`. Recall shows the source next to the confidence, for example `- [home] has a garden - user said - confidence 0.80`. Re-asserting an active fact with the same value and source adds nothing. A wrong fact is corrected by asserting the right value (the old one is superseded) or, when there is no right value, retracted with `retract_semantic_fact(fact_id, reason)`: it needs approval, leaves recall, and stays in the history with the reason, who retracted it and when. `retrieve_facts` shows each fact's id for this.
 
 The semantic and episodic databases are created owner-only (directory 0700, files 0600), and broader permissions on an existing database are tightened on its next write.
 
@@ -250,6 +250,10 @@ mental simulation    → modules/soul/mental_state/
 goals                → modules/soul/goals/
 memory/experience    → modules/memory/ + related soul stores
 ```
+
+### `modules/model_capabilities.json`
+
+What each model and server is known to do, with the evidence for each entry: input types, structured decision output, how a model writes its reasoning (`<think>` tags or a separate field), default context window and output budget. `LLMClient` builds its requests from it, `describe_runtime()` prints it, and the daemon status reports `model=unsupported` when the configured model cannot make structured decisions. A model that is not listed gets no assumed capabilities beyond text and the server's own features. A listed text-only model is refused images; an unlisted one is still sent them, as before. Add a model by adding an entry, not code. The registry never grants a cloud route: the local-only rule is separate and unchanged.
 
 ### `modules/tools/tool_orchestrator.py`
 
