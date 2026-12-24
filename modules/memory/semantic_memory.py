@@ -396,11 +396,12 @@ def _person_label(character_id: str, person_id: str) -> str:
     return name
 
 
-def render_facts(character_id: str, facts: list) -> str:
+def render_facts(character_id: str, facts: list, *, with_ids: bool = False) -> str:
     """Concise, model-visible rendering of facts.
 
     Raw stable person ids are never shown: a person is labeled by display name
     only (or not at all when unknown). Only active revisions are shown.
+    with_ids prefixes each line with its fact id so a tool caller can retract it.
     """
     active = [f for f in facts if f.get("status") == "active"]
     if not active:
@@ -417,7 +418,7 @@ def render_facts(character_id: str, facts: list) -> str:
         line = " - ".join(parts)
         if fact.get("source_episode_id"):
             line += f" [from episode #{fact['source_episode_id']}]"
-        lines.append("- " + line)
+        lines.append(f"- #{fact['fact_id']} " + line if with_ids else "- " + line)
     return "\n".join(lines)
 
 

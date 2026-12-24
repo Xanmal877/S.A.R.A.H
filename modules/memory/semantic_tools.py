@@ -204,7 +204,7 @@ def retrieve_facts(topic: str = None, query: str = "", limit: int = RELEVANT_FAC
     )
     if not facts:
         return "No matching facts found."
-    return render_facts(store.character_id, facts)
+    return render_facts(store.character_id, facts, with_ids=True)
 
 
 def get_semantic_fact_summary():
