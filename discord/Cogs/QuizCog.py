@@ -193,13 +193,8 @@ class Quiz(commands.Cog):
             raise RuntimeError("Failed to reset token")
 
     async def fetch_questions_from_api(self) -> bool:
-        if not self.data.get("session_token"):
-            try:
-                self.data["session_token"] = await self.get_session_token()
-                save_json(QUIZ_DATA_PATH, self.data)
-            except Exception as e:
-                logger.warning("Error getting session token: %s", e)
-                return False
+        if not await self._ensure_session_token():
+            return False
 
         headers = {"User-Agent": USER_AGENT}
         url = "https://opentdb.com/api.php"
@@ -208,12 +203,7 @@ class Quiz(commands.Cog):
         max_attempts = 3
         for attempt in range(1, max_attempts + 1):
             try:
-                async with (
-                    aiohttp.ClientSession(timeout=API_TIMEOUT, headers=headers) as session,
-                    session.get(url, params=params) as response,
-                ):
-                    response.raise_for_status()
-                    data = await response.json()
+                data = await self._request_questions(url, headers, params)
             except asyncio.TimeoutError:
                 if attempt < max_attempts:
                     logger.warning("OpenTDB request timed out (attempt %s/%s); retrying", attempt, max_attempts)
@@ -230,81 +220,111 @@ class Quiz(commands.Cog):
                 return False
 
             response_code = data.get("response_code")
-            if response_code == 1:
-                logger.warning("OpenTDB returned no results for this token")
-                return False
             if response_code in (3, 4):
-                try:
-                    if response_code == 3:
-                        self.data["session_token"] = await self.get_session_token()
-                        logger.info("OpenTDB token expired; requested a new one")
-                    else:
-                        self.data["session_token"] = await self.reset_session_token(self.data["session_token"])
-                        logger.info("OpenTDB token exhausted; reset it")
-                    save_json(QUIZ_DATA_PATH, self.data)
-                    params["token"] = self.data["session_token"]
-                except Exception as e:
-                    logger.warning("Failed to refresh OpenTDB token: %s", e)
+                if not await self._refresh_session_token(response_code, params):
                     return False
-                if attempt < max_attempts:
-                    continue
-                return False
-            if response_code != 0:
-                logger.warning("Unknown OpenTDB response code: %s", response_code)
-                return False
-
-            raw_questions = data.get("results", [])
+                continue
+            raw_questions = self._usable_results(data)
             if not raw_questions:
-                logger.warning("OpenTDB returned an empty results list")
                 return False
-
-            enabled_categories = self.data.get("enabled_categories", ["General Knowledge"])
-            new_questions = []
-
-            for q in raw_questions:
-                category = html.unescape(q["category"])
-                if category not in enabled_categories:
-                    continue
-
-                question_text = html.unescape(q["question"])
-                correct_answer = html.unescape(q["correct_answer"])
-                incorrect_answers = [html.unescape(a) for a in q["incorrect_answers"]]
-
-                is_duplicate = False
-                for used_q in self.used_questions.get(category, []):
-                    if used_q["question"] == question_text:
-                        is_duplicate = True
-                        break
-                if is_duplicate:
-                    continue
-
-                choices = list(dict.fromkeys([*incorrect_answers, correct_answer]))
-                random.shuffle(choices)
-                correct_index = choices.index(correct_answer)
-
-                new_questions.append(
-                    (
-                        category,
-                        {
-                            "question": question_text,
-                            "choices": choices,
-                            "correct_index": correct_index,
-                            "category": category,
-                        },
-                    )
-                )
-
-            for category, question in new_questions:
-                if category not in self.questions:
-                    self.questions[category] = []
-                self.questions[category].append(question)
-
-            if new_questions:
-                save_json(QUESTIONS_PATH, self.questions)
-            logger.info("Added %s new questions from OpenTDB", len(new_questions))
-            return len(new_questions) > 0
+            return self._store_new_questions(raw_questions)
 
         return False
+
+    async def _ensure_session_token(self) -> bool:
+        if not self.data.get("session_token"):
+            try:
+                self.data["session_token"] = await self.get_session_token()
+                save_json(QUIZ_DATA_PATH, self.data)
+            except Exception as e:
+                logger.warning("Error getting session token: %s", e)
+                return False
+        return True
+
+    async def _request_questions(self, url: str, headers: dict, params: dict) -> dict:
+        async with (
+            aiohttp.ClientSession(timeout=API_TIMEOUT, headers=headers) as session,
+            session.get(url, params=params) as response,
+        ):
+            response.raise_for_status()
+            return await response.json()
+
+    async def _refresh_session_token(self, response_code: int, params: dict) -> bool:
+        """Replace an expired (3) or exhausted (4) token, updating *params* in place."""
+        try:
+            if response_code == 3:
+                self.data["session_token"] = await self.get_session_token()
+                logger.info("OpenTDB token expired; requested a new one")
+            else:
+                self.data["session_token"] = await self.reset_session_token(self.data["session_token"])
+                logger.info("OpenTDB token exhausted; reset it")
+            save_json(QUIZ_DATA_PATH, self.data)
+            params["token"] = self.data["session_token"]
+        except Exception as e:
+            logger.warning("Failed to refresh OpenTDB token: %s", e)
+            return False
+        return True
+
+    def _usable_results(self, data: dict) -> list | None:
+        response_code = data.get("response_code")
+        if response_code == 1:
+            logger.warning("OpenTDB returned no results for this token")
+            return None
+        if response_code != 0:
+            logger.warning("Unknown OpenTDB response code: %s", response_code)
+            return None
+
+        raw_questions = data.get("results", [])
+        if not raw_questions:
+            logger.warning("OpenTDB returned an empty results list")
+            return None
+        return raw_questions
+
+    def _store_new_questions(self, raw_questions: list) -> bool:
+        enabled_categories = self.data.get("enabled_categories", ["General Knowledge"])
+        new_questions = []
+        for q in raw_questions:
+            parsed = self._parse_question(q, enabled_categories)
+            if parsed:
+                new_questions.append(parsed)
+
+        for category, question in new_questions:
+            if category not in self.questions:
+                self.questions[category] = []
+            self.questions[category].append(question)
+
+        if new_questions:
+            save_json(QUESTIONS_PATH, self.questions)
+        logger.info("Added %s new questions from OpenTDB", len(new_questions))
+        return len(new_questions) > 0
+
+    def _parse_question(self, q: dict, enabled_categories: list) -> tuple[str, dict] | None:
+        """Return (category, question), or None if disabled or already used."""
+        category = html.unescape(q["category"])
+        if category not in enabled_categories:
+            return None
+
+        question_text = html.unescape(q["question"])
+        correct_answer = html.unescape(q["correct_answer"])
+        incorrect_answers = [html.unescape(a) for a in q["incorrect_answers"]]
+
+        for used_q in self.used_questions.get(category, []):
+            if used_q["question"] == question_text:
+                return None
+
+        choices = list(dict.fromkeys([*incorrect_answers, correct_answer]))
+        random.shuffle(choices)
+        correct_index = choices.index(correct_answer)
+
+        return (
+            category,
+            {
+                "question": question_text,
+                "choices": choices,
+                "correct_index": correct_index,
+                "category": category,
+            },
+        )
 
     def get_random_question(self):
         enabled_categories = self.data.get("enabled_categories", [])
