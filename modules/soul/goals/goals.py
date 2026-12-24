@@ -178,19 +178,25 @@ class GoalStore:
         with locked_json(self.storage_path):
             goals = self._load()
             if status in NON_TERMINAL_STATUSES:
-                fields = entry.keys() - {"goal_id", "created_at", "updated_at", "history", "status"}
-                for existing in goals.values():
-                    if existing["status"] not in NON_TERMINAL_STATUSES:
-                        continue
-                    history = existing.get("history") or []
-                    initial = history[0].get("new", {}) if history else {}
-                    if initial.get("status", existing["status"]) != status:
-                        continue
-                    if all(existing.get(key) == entry[key] for key in fields):
-                        return existing["goal_id"]
+                existing = self._find_live_duplicate(goals, entry, status)
+                if existing is not None:
+                    return existing["goal_id"]
             goals[gid] = entry
             self._save(goals)
             return gid
+
+    def _find_live_duplicate(self, goals: dict, entry: dict, status: str) -> Optional[dict]:
+        fields = entry.keys() - {"goal_id", "created_at", "updated_at", "history", "status"}
+        for existing in goals.values():
+            if existing["status"] not in NON_TERMINAL_STATUSES:
+                continue
+            history = existing.get("history") or []
+            initial = history[0].get("new", {}) if history else {}
+            if initial.get("status", existing["status"]) != status:
+                continue
+            if all(existing.get(key) == entry[key] for key in fields):
+                return existing
+        return None
 
     def get_goal(self, goal_id: str) -> Optional[dict]:
         return self._load().get(goal_id)
