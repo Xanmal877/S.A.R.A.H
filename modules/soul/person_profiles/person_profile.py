@@ -26,6 +26,7 @@ from datetime import datetime
 from typing import Optional
 
 from modules.memory.json_file_store import edit_json, load_json, state_dir
+from modules.memory.semantic_memory import require_source_kind, source_kind_label
 
 # Schema version for a person profile file. Bump and add a migration path
 # (don't silently rewrite) if the on-disk shape ever changes.
@@ -50,9 +51,9 @@ class PersonProfileStore:
           "<person_id>": {
             "person_id": "<person_id>",
             "display_name": str,
-            "relationship_notes": [{"note": str, "source": str, "confidence": float, "recorded_at": str}],
-            "preferences": {"<pref_key>": {"value": str, "source": str, "confidence": float, "recorded_at": str}},
-            "consent_boundaries": {"<boundary_key>": {"value": str, "source": str, "confidence": float, "recorded_at": str}},
+            "relationship_notes": [{"note": str, "source": str, "source_kind": str, "confidence": float, "recorded_at": str}],
+            "preferences": {"<pref_key>": {"value": str, "source": str, "source_kind": str, "confidence": float, "recorded_at": str}},
+            "consent_boundaries": {"<boundary_key>": {"value": str, "source": str, "source_kind": str, "confidence": float, "recorded_at": str}},
             "provenance": ["<source_ref>"],
           }
         }
@@ -96,6 +97,7 @@ class PersonProfileStore:
         display_name: str = None,
         source: str = "unknown",
         confidence: float = 0.5,
+        source_kind: str = "inferred",
     ) -> dict:
         """Create a person profile if new, or update the display name on an
         existing one. Identity is by stable person_id (never display_name).
@@ -107,10 +109,12 @@ class PersonProfileStore:
         person_id = person_id.strip()
         if not person_id:
             raise ValueError("person_id must be a non-empty string")
+        require_source_kind(source_kind)
         with self._edit(person_id) as profile:
             if display_name is not None and display_name.strip():
                 profile["display_name"] = display_name.strip()
-            self._provenance(profile, source, confidence, datetime.now().isoformat())
+            self._provenance(profile, source, source_kind, confidence,
+                             datetime.now().isoformat())
         return profile
 
     def get_profile(self, person_id: str) -> Optional[dict]:
@@ -131,18 +135,21 @@ class PersonProfileStore:
         note: str,
         source: str = "unknown",
         confidence: float = 0.5,
+        source_kind: str = "inferred",
     ) -> dict:
         """Add a sourced, timestamped relationship note to a person's profile.
         Returns the note record so callers can inspect provenance."""
+        require_source_kind(source_kind)
         record = {
             "note": note,
             "source": source,
+            "source_kind": source_kind,
             "confidence": self._clamp_confidence(confidence),
             "recorded_at": datetime.now().isoformat(),
         }
         with self._edit(person_id) as profile:
             profile["relationship_notes"].append(record)
-            self._provenance(profile, source, confidence, record["recorded_at"])
+            self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
 
     # ── preferences / consent boundaries ─────────────────────────────
@@ -153,18 +160,21 @@ class PersonProfileStore:
         value: str,
         source: str = "unknown",
         confidence: float = 0.5,
+        source_kind: str = "inferred",
     ) -> dict:
         """Record or update a person's preference. Keyed, so each preference
         is a discrete auditable fact rather than a blob of text."""
+        require_source_kind(source_kind)
         record = {
             "value": value,
             "source": source,
+            "source_kind": source_kind,
             "confidence": self._clamp_confidence(confidence),
             "recorded_at": datetime.now().isoformat(),
         }
         with self._edit(person_id) as profile:
             profile["preferences"][pref_key] = record
-            self._provenance(profile, source, confidence, record["recorded_at"])
+            self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
 
     def set_consent_boundary(
@@ -174,18 +184,21 @@ class PersonProfileStore:
         value: str,
         source: str = "unknown",
         confidence: float = 0.5,
+        source_kind: str = "inferred",
     ) -> dict:
         """Record or update a person's consent boundary (e.g. what they've
         agreed to / declined). Boundary value is a discrete auditable fact."""
+        require_source_kind(source_kind)
         record = {
             "value": value,
             "source": source,
+            "source_kind": source_kind,
             "confidence": self._clamp_confidence(confidence),
             "recorded_at": datetime.now().isoformat(),
         }
         with self._edit(person_id) as profile:
             profile["consent_boundaries"][boundary_key] = record
-            self._provenance(profile, source, confidence, record["recorded_at"])
+            self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
 
     def get_preference(self, person_id: str, pref_key: str):
@@ -206,11 +219,13 @@ class PersonProfileStore:
         return max(0.0, min(1.0, c))
 
     @staticmethod
-    def _provenance(profile: dict, source: str, confidence: float, recorded_at: str):
+    def _provenance(profile: dict, source: str, source_kind: str, confidence: float,
+                    recorded_at: str):
         """Append an audited fact line about who asserted what, when."""
         profile["provenance"].append(
             {
                 "source": source,
+                "source_kind": source_kind,
                 "confidence": PersonProfileStore._clamp_confidence(confidence),
                 "recorded_at": recorded_at,
             }
@@ -236,9 +251,10 @@ class PersonProfileStore:
         notes = profile.get("relationship_notes", [])
         if notes:
             most_recent = notes[-1]
+            kind = source_kind_label(most_recent.get("source_kind"))
             lines.append(
                 f"Recent relationship note: {most_recent['note']} "
-                f"(confidence {most_recent['confidence']}, from {most_recent['source']})"
+                f"(confidence {most_recent['confidence']}, from {most_recent['source']}, {kind})"
             )
         prefs = profile.get("preferences", {})
         if prefs:
