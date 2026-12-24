@@ -1,0 +1,187 @@
+"""Private backup, verify and restore of the state root. Secrets and bulky data never go in."""
+from contextlib import closing, nullcontext
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import sqlite3
+
+from modules.memory.json_file_store import locked_json, open_private_sqlite, state_root
+
+MANIFEST = "MANIFEST.json"
+TOP_FILES = ("operator_stop.json", "hive_config.json")
+EXCLUDED = ("hive_secret", "hive_key.pem", "hive_cert.pem", "browser_profile",
+            "heartbeat.json", "daemon.pid", "watch")
+_SQLITE = (".sqlite", ".sqlite3", ".db")
+_TRANSIENT = re.compile(r"(.*(\.lock|\.tmp|-wal|-shm|-journal)|tmp[a-z0-9_]{8}|\.heartbeat-.*)")
+
+
+def create_backup(dest=None) -> Path:
+    root = state_root()
+    created = datetime.now(timezone.utc)
+    dest = Path(dest).expanduser().resolve() if dest else root / "backups" / _stamp(created)
+    _claim_destination(dest, root)
+    sources, links = _sources(root)
+    files = [_back_up(root, dest, relative) for relative in sources]
+    excluded = [name for name in EXCLUDED if os.path.lexists(root / name)]
+    manifest = {"version": 1, "created_at": created.isoformat(timespec="seconds"),
+                "root": str(root), "files": files, "excluded": excluded + links}
+    with _create_private(dest / MANIFEST) as stream:
+        stream.write(json.dumps(manifest, indent=2).encode())
+    return dest
+
+
+def verify_backup(path) -> list[str]:
+    backup = Path(path).expanduser().resolve()
+    try:
+        manifest = _manifest(backup)
+        expected = {entry["path"]: entry for entry in manifest["files"]}
+        problems = [problem for name, entry in expected.items()
+                    if (problem := _check(backup, name, entry))]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return [f"unreadable manifest: {e}"]
+    found, links = _walk(backup)
+    extra = set(found + links) - set(expected) - {MANIFEST}
+    return problems + [f"extra file: {name}" for name in sorted(extra)]
+
+
+def restore_backup(path, *, now=None) -> Path:
+    backup = Path(path).expanduser().resolve()
+    if problems := verify_backup(backup):
+        raise ValueError("Backup failed verification: " + "; ".join(problems))
+    root = state_root()
+    stamp = _stamp(now or datetime.now(timezone.utc))
+    names = [entry["path"] for entry in _manifest(backup)["files"]]
+    top = [name for name in TOP_FILES if name in names]
+    staging = root / f"state.restoring-{stamp}"
+    moves = {name: root / f"{name}.before-restore-{stamp}" for name in ["state", *top]}
+    if taken := [str(p) for p in [staging, *moves.values()] if os.path.lexists(p)]:
+        raise FileExistsError(f"Already exists: {', '.join(taken)}")
+    _stage(backup, staging, names)
+    _swap_in(root, staging, moves)
+    return moves["state"]
+
+
+def _stage(backup, staging, names):
+    _private_dirs(staging / "state")
+    for name in names:
+        _private_dirs((staging / name).parent)
+        _copy(backup / name, staging / name)
+
+
+def _swap_in(root, staging, moves):
+    _private_dirs(root / "state")
+    for name, aside in moves.items():
+        if os.path.lexists(root / name):
+            os.rename(root / name, aside)
+        os.rename(staging / name, root / name)
+    staging.rmdir()
+
+
+def _stamp(moment) -> str:
+    return moment.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def _claim_destination(dest, root):
+    if dest.is_relative_to(root / "state"):
+        raise ValueError("A backup cannot be written inside the state it copies")
+    _private_dirs(dest.parent)
+    try:
+        dest.mkdir(mode=0o700)
+    except FileExistsError:
+        if any(dest.iterdir()):
+            raise FileExistsError(f"Backup destination is not empty: {dest}") from None
+        dest.chmod(0o700)
+
+
+def _private_dirs(path):
+    if not path.is_dir():
+        _private_dirs(path.parent)
+        path.mkdir(mode=0o700, exist_ok=True)
+
+
+def _walk(base) -> tuple[list[str], list[str]]:
+    """Relative paths of the (regular files, symlinks) below base."""
+    files, links = [], []
+    for directory, dirs, names in os.walk(base):
+        for name in dirs + names:
+            path = Path(directory, name)
+            if path.is_symlink():
+                links.append(path.relative_to(base).as_posix())
+            elif name in names:
+                files.append(path.relative_to(base).as_posix())
+    return sorted(files), sorted(links)
+
+
+def _sources(root) -> tuple[list[str], list[str]]:
+    files, links = _walk(root / "state")
+    wanted = [f"state/{name}" for name in files
+              if not _TRANSIENT.fullmatch(PurePosixPath(name).name)]
+    wanted += [name for name in TOP_FILES if (root / name).is_file()]
+    return wanted, [f"state/{name}" for name in links]
+
+
+def _back_up(root, dest, relative) -> dict:
+    source, target = root / relative, dest / relative
+    _private_dirs(target.parent)
+    if source.suffix in _SQLITE:
+        _copy_sqlite(source, target)
+    else:
+        lock = source.with_name(source.name + ".lock")
+        with locked_json(source) if lock.exists() else nullcontext():
+            _copy(source, target)
+    return {"path": relative, "bytes": target.stat().st_size, "sha256": _sha256(target)}
+
+
+def _copy_sqlite(source, target):
+    # mode=rw: never create the source, but allow recovery of a crashed writer's journal.
+    with closing(sqlite3.connect(source.as_uri() + "?mode=rw", uri=True)) as live:
+        with closing(open_private_sqlite(target)) as copy:
+            live.backup(copy)
+            copy.execute("PRAGMA journal_mode=DELETE")
+
+
+def _create_private(path):
+    return open(path, "xb", opener=lambda name, flags: os.open(name, flags, 0o600))
+
+
+def _copy(source, target):
+    with open(source, "rb") as stream, _create_private(target) as out:
+        while chunk := stream.read(1 << 20):
+            out.write(chunk)
+
+
+def _sha256(path) -> str:
+    with open(path, "rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _manifest(backup) -> dict:
+    manifest = json.loads((backup / MANIFEST).read_text(encoding="utf-8"))
+    if manifest["version"] != 1:
+        raise ValueError(f"unsupported version {manifest['version']!r}")
+    return manifest
+
+
+def _check(backup, name, entry) -> str | None:
+    parts = PurePosixPath(name).parts
+    if not (name in TOP_FILES or (len(parts) > 1 and parts[0] == "state" and ".." not in parts)):
+        return f"unexpected path: {name}"
+    path = backup / name
+    if path.resolve() != path or not path.is_file():
+        return f"missing file: {name}"
+    if path.stat().st_size != entry["bytes"] or _sha256(path) != entry["sha256"]:
+        return f"hash mismatch: {name}"
+    if path.suffix in _SQLITE and (result := _integrity(path)) != "ok":
+        return f"integrity check failed: {name}: {result}"
+    return None
+
+
+def _integrity(path) -> str:
+    try:
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as conn:
+            return conn.execute("PRAGMA integrity_check").fetchone()[0]
+    except sqlite3.Error as e:
+        return str(e)
