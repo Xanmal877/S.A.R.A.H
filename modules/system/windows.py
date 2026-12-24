@@ -1,11 +1,111 @@
+import json
 import logging
+import os
+import re
+import secrets
 import shutil
 import subprocess
+import tempfile
+import time
 
 logger = logging.getLogger("Windows")
 
 XWAYLAND_ONLY = ("Partial list: X11/XWayland windows only. Native Wayland windows "
                  "(most KDE Plasma apps) are not shown.")
+
+KWIN_HEADER = "Windows (KWin, native and XWayland):"
+KWIN_WAIT_SECONDS = 2.0
+
+KWIN_SCRIPT = """for (const w of workspace.windowList()) {
+    if (w.specialWindow || !w.normalWindow) continue;
+    print(MARKER + JSON.stringify({caption: w.caption, resourceClass: w.resourceClass, pid: w.pid,
+        desktop: (w.desktops || []).map(d => d.name), active: w === workspace.activeWindow}));
+}
+print(MARKER + "END");
+"""
+
+
+class KWinUnavailable(Exception):
+    pass
+
+
+def _command(argv):
+    name = argv[0]
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=5)
+    except subprocess.TimeoutExpired:
+        raise KWinUnavailable(f"{name} timed out")
+    except OSError:
+        raise KWinUnavailable(f"{name} could not be run")
+    if result.returncode != 0:
+        raise KWinUnavailable(f"{name} failed")
+    return result.stdout
+
+
+def _kwin_call(path, method, *args):
+    return _command(["gdbus", "call", "--session", "--dest", "org.kde.KWin",
+                     "--object-path", path, "--method", method, *args])
+
+
+def _read_journal(marker, since):
+    deadline = time.monotonic() + KWIN_WAIT_SECONDS
+    while True:
+        output = _command(["journalctl", "--user", "--since", since, "-o", "cat", "--no-pager"])
+        # KWin's print() reaches the journal with a "js: " prefix.
+        lines = [line.removeprefix("js: ") for line in output.split("\n")]
+        found = [line[len(marker):] for line in lines if line.startswith(marker)]
+        if "END" in found:
+            return found[:found.index("END")]
+        if time.monotonic() >= deadline:
+            raise KWinUnavailable("no complete script output in the journal")
+        time.sleep(0.1)
+
+
+def _unload_script(plugin, script_path):
+    calls = [("/Scripting", "org.kde.kwin.Scripting.unloadScript", plugin)]
+    if script_path:
+        calls.insert(0, (script_path, "org.kde.kwin.Script.stop"))
+    for call in calls:
+        try:
+            _kwin_call(*call)
+        except KWinUnavailable as e:
+            logger.warning(f"KWin script cleanup failed: {e}")
+
+
+def _run_kwin_script():
+    token = secrets.token_hex(8)
+    marker, plugin = f"SARAHWIN-{token} ", f"sarah-windows-{token}"
+    descriptor, path = tempfile.mkstemp(prefix="sarah-kwin-", suffix=".js")
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as script:
+            script.write(KWIN_SCRIPT.replace("MARKER", json.dumps(marker)))
+        since = f"@{int(time.time())}"
+        script_path = None
+        try:
+            reply = _kwin_call("/Scripting", "org.kde.kwin.Scripting.loadScript", path, plugin)
+            loaded = re.fullmatch(r"\((?:int32 )?(\d+),\)", reply.strip())
+            if not loaded:
+                raise KWinUnavailable("KWin did not load the script")
+            script_path = f"/Scripting/Script{loaded[1]}"
+            _kwin_call(script_path, "org.kde.kwin.Script.run")
+            # run() returns before the script has executed, so read before unloading.
+            return _read_journal(marker, since)
+        finally:
+            _unload_script(plugin, script_path)
+    finally:
+        os.remove(path)
+
+
+def _format_window(record):
+    try:
+        window = json.loads(record)
+        desktops = ", ".join(window["desktop"]) or "all"
+        caption = " ".join(window["caption"].split())
+        active = " [active]" if window["active"] else ""
+        return (f"{window['resourceClass']} pid={int(window['pid'])} "
+                f"desktop={desktops}{active} {caption}")
+    except (ValueError, TypeError, KeyError, AttributeError):
+        raise KWinUnavailable("malformed script output")
 
 
 def list_windows():
