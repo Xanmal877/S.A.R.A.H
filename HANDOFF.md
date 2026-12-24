@@ -7,7 +7,7 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 ## Delivery
 
 - This is the owner's personal Python repo: work lands on `dev` (owner-confirmed), never `master`. Commits are authored and committed by `Saki <saki@worldofxanrea.com>` and name their issue.
-- December 24 batch: branch `task/sarah-batch-1224`, merging lanes `task/sarah-policy-1224`, `task/sarah-stop-timeouts-1224`, `task/sarah-memory-provenance-1224`, `task/sarah-capabilities-1224`, `task/sarah-retract-1224`, plus lead fixes. A second wave (`task/sarah-redaction-1224`, `task/sarah-forget-1224`) followed. Code tested at `364ed8d`; later commits are documentation only.
+- December 24 batch: branch `task/sarah-batch-1224`, merging lanes `task/sarah-policy-1224`, `task/sarah-stop-timeouts-1224`, `task/sarah-memory-provenance-1224`, `task/sarah-capabilities-1224`, `task/sarah-retract-1224`, plus lead fixes. Later waves: `task/sarah-redaction-1224`, `task/sarah-forget-1224`, `task/sarah-kwin-windows-1224`, `task/sarah-status-1224`. Code tested at `a78a88f`; later commits are documentation only.
 
 ## What changed on December 24 (written, tested, landed on `dev`; not owner-verified)
 
@@ -25,12 +25,14 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 | #12, #13 | Avatar tools report undelivered commands; the window list says it is XWayland-only. |
 | #18 | Secret-looking text is replaced with `[REDACTED]` in logs, the autonomous output line, the reflection journal and stored action outcomes (`modules/redaction.py`). |
 | #19 | Operator-only `sarah_ctl.py facts`, `episodes`, `forget-fact`, `forget-episode`: text erased from the database file, tombstone kept. |
+| #20 | `sarah_ctl.py status`: one read-only overview (daemon, outcomes, stop, model route, proposals, memory); writes nothing, contacts nothing. |
+| #17 (open) | `list_windows` asks KWin first on Wayland (temporary script over D-Bus, output read from the user journal, no titles) and falls back to wmctrl. Written and tested with fakes only; the live check is in `docs/desktop-integration.md`. |
 
 ## Evidence and its limits
 
-- Full suite at code `364ed8d`: `Ran 480 tests` / `OK` (Mini, disposable HOME, `unshare -rn`, no network; `~/XT/notes/sarah-1222/suite.sh`). The Dec 22 baseline was 385.
-- New regression files: `test_policy_hardening.py` (19 failures and 1 error against `5e41900`), `test_operator_stop.py`, `test_tool_timeouts.py`, `test_memory_privacy.py`, `test_fact_provenance.py`, `test_fact_retraction.py`, `test_model_capabilities.py`, `test_stop_body_and_recall_source.py`, `test_capability_and_recall_followups.py`, `test_redaction.py`, `test_memory_forget.py`. No pre-existing test was edited. One test written today in this batch (`test_tool_timeouts.py`) was given an explicitly ordinary tool name after #6 made its unclassified fixture name need approval.
-- `sarah_ctl.py stop`, `stop-status` and `resume` were run once in a throwaway root: the latch file was written 0600 and read back. `facts`, `forget-fact` and `facts --history` were run the same way: the fact's text was gone from the `.sqlite` file afterwards.
+- Full suite at code `a78a88f`: `Ran 498 tests` / `OK` (Mini, disposable HOME, `unshare -rn`, no network; `~/XT/notes/sarah-1222/suite.sh`). The Dec 22 baseline was 385.
+- New regression files: `test_policy_hardening.py` (19 failures and 1 error against `5e41900`), `test_operator_stop.py`, `test_tool_timeouts.py`, `test_memory_privacy.py`, `test_fact_provenance.py`, `test_fact_retraction.py`, `test_model_capabilities.py`, `test_stop_body_and_recall_source.py`, `test_capability_and_recall_followups.py`, `test_redaction.py`, `test_memory_forget.py`, `test_kwin_windows.py`, `test_status_command.py`. No pre-existing test was edited. One test written today in this batch (`test_tool_timeouts.py`) was given an explicitly ordinary tool name after #6 made its unclassified fixture name need approval.
+- `sarah_ctl.py stop`, `stop-status` and `resume` were run once in a throwaway root: the latch file was written 0600 and read back. `facts`, `forget-fact` and `facts --history` were run the same way: the fact's text was gone from the `.sqlite` file afterwards. `status` on an empty root printed `daemon: not running` and `memory: none stored`, exited 1 and created no files.
 - These are fixture and unit results. Nothing here was exercised on a live daemon, with a real model, on the desktop, or across a reboot.
 
 ## Known limits (recorded, not hidden)
@@ -53,14 +55,14 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 
 - The reboot test (#16).
 - One spectacle capture plus a local `gemma4:e4b` description with a disposable home (loads his GPU).
-- A KWin-script window listing (#17; shows his window titles).
+- The KWin window listing (#17); steps in `docs/desktop-integration.md`.
 - A voice wake and stop check (opens the microphone).
 - A live daemon with `sarah_ctl.py stop` while a reflection is in flight.
 
 ## Next safe actions
 
 1. After the owner answers #15 and #16, follow `ROADMAP.md` "Before accepting Phase 1".
-2. Without him: provenance for episodes and profiles, retention rules and forgetting journal copies (MEM-10), native window listing in code (#17) without a live run. The consented-capture design is written (`docs/screen-consent-design.md`) and waits on his four decisions (#14).
+2. Without him: provenance for episodes and profiles, retention rules and forgetting journal copies (MEM-10). Window titles through KWin would need a D-Bus callback into Sarah (a new dependency): ask him first (#17). The consented-capture design is written (`docs/screen-consent-design.md`) and waits on his four decisions (#14).
 3. Before resuming, check the remote heads and do not overwrite divergent work. The desktop checkout `~/Projects/repositories/S.A.R.A.H` was clean on `dev` at `5e41900` this morning; `git pull` there brings this batch.
 
 ## How to test

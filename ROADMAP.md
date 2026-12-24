@@ -1,8 +1,8 @@
 # S.A.R.A.H. development roadmap
 
-**December 24, 2026 · Phase 1 is open. Phase 2 has not started.** The code passed 480 tests on December 24 (`364ed8d`), but the service has not started after an operating-system reboot. A process restart is not a reboot. With her default settings Sarah cannot reason at all: the default model is cloud-routed and refused, and running a local model needs the owner's permission each time (#15).
+**December 24, 2026 · Phase 1 is open. Phase 2 has not started.** The code passed 498 tests on December 24 (`a78a88f`), but the service has not started after an operating-system reboot. A process restart is not a reboot. With her default settings Sarah cannot reason at all: the default model is cloud-routed and refused, and running a local model needs the owner's permission each time (#15).
 
-**Next:** the owner's two decisions (#15 cloud reasoning, #16 reboot test). Meanwhile: Gitea issues #17 and #14 (native window list, consented capture design), episode/profile provenance, and retention rules plus forgetting journal copies (MEM-10).
+**Next:** the owner's two decisions (#15 cloud reasoning, #16 reboot test). Meanwhile: the live check of the KWin window list (#17, written today), the consented-capture decisions (#14), episode/profile provenance, and retention rules plus forgetting journal copies (MEM-10).
 
 This follows the December 19 master roadmap, §7. The [October roadmap](docs/roadmap-2026-10-05.md) is a historical snapshot with different phase numbers. For test conditions and deployment limits, see the [handoff](HANDOFF.md).
 

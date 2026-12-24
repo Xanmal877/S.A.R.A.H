@@ -307,7 +307,7 @@ The shared tool registry exposes capabilities including:
 - desktop notifications
 - media control
 - journal/log inspection
-- window enumeration (X11/XWayland windows only on KDE Plasma Wayland; the result says so)
+- window enumeration (on KDE Plasma Wayland through a temporary KWin script, without titles; falls back to wmctrl, which only sees XWayland windows and says so)
 - Git
 - browser automation
 - remote hive operations
