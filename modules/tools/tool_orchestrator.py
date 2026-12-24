@@ -8,7 +8,7 @@ from modules import operator_stop
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
 from modules.context import character_scope
-from modules.llmClient import UNAUTHORIZED, USAGE_LIMIT
+from modules.llmClient import NAMED_ERRORS
 from modules.memory.conversation import record_turn
 from modules.memory.json_file_store import state_dir
 from modules.soul.identity_state.identity_state import active_person_id
@@ -274,7 +274,7 @@ class ToolOrchestrator:
             logger.info("Reasoning cycle %s/%s", i + 1, self.max_iterations)
             response = await self.llm_client.generate_decision(self._build_prompt(messages))
             if isinstance(response, str) and response.startswith("Error:"):
-                if response in (UNAUTHORIZED, USAGE_LIMIT):
+                if response in NAMED_ERRORS:
                     logger.warning("Model request failed: %s", response[len("Error: "):])
                     return f"Error: Model request failed: {response[len('Error: '):]}"
                 return "Error: Model request failed. Check the local inference route."

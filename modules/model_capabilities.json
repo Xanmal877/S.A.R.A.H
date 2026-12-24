@@ -2,7 +2,8 @@
   "schema_version": 1,
   "api_types": {
     "ollama": {"structured_output": "format", "vision_input": true},
-    "openai": {"structured_output": "response_format", "vision_input": false}
+    "openai": {"structured_output": "response_format", "vision_input": false},
+    "openai-codex": {"structured_output": "json_object", "vision_input": false}
   },
   "models": [
     {

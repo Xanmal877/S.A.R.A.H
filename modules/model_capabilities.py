@@ -11,7 +11,7 @@ def _optional_count(value) -> bool:
 
 
 _API_FIELDS = {
-    "structured_output": lambda v: v in (None, "format", "response_format"),
+    "structured_output": lambda v: v in (None, "format", "response_format", "json_object"),
     "vision_input": lambda v: type(v) is bool,
 }
 _MODEL_FIELDS = {

@@ -1,5 +1,9 @@
 import asyncio
+import base64
+import json
 import logging
+import os
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import requests
@@ -26,12 +30,63 @@ def _without_reasoning(text: str) -> str:
 
 UNAUTHORIZED = ("Error: the model server refused the request as unauthorized. For a cloud "
                 "model, this machine's Ollama is not signed in (run `ollama signin`).")
+CODEX_SIGNED_OUT = ("Error: OpenAI refused the request: this machine's Codex sign-in is "
+                    "missing or expired (run `codex login`).")
 USAGE_LIMIT = "Error: the model's usage limit was reached. Try again later."
+NAMED_ERRORS = (UNAUTHORIZED, CODEX_SIGNED_OUT, USAGE_LIMIT)
+
+# Owner, 2026-12-24: "Just use Luna 6.1 or the latest Luna from OpenAI". The
+# endpoint is fixed: the Codex sign-in only ever goes to OpenAI.
+CODEX_URL = "https://chatgpt.com/backend-api/codex"
 
 
-def _http_error(error) -> str:
-    known = {401: UNAUTHORIZED, 429: USAGE_LIMIT}
+def _http_error(error, unauthorized=UNAUTHORIZED) -> str:
+    known = {401: unauthorized, 429: USAGE_LIMIT}
     return known.get(getattr(error.response, "status_code", None), f"Error: HTTP request failed: {error!s}")
+
+
+def _codex_token() -> str | None:
+    """The access token from the Codex CLI sign-in; read per request, never stored or refreshed."""
+    home = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
+    try:
+        token = json.loads(Path(home, "auth.json").read_text(encoding="utf-8"))["tokens"]["access_token"]
+    except (OSError, ValueError, LookupError, TypeError):
+        return None
+    return token if isinstance(token, str) and token.count(".") == 2 else None
+
+
+def _codex_headers(token: str) -> dict:
+    headers = {"Authorization": f"Bearer {token}", "originator": "sarah", "User-Agent": "SARAH/1.0"}
+    try:
+        part = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        account = claims.get("https://api.openai.com/auth", {}).get("chatgpt_account_id")
+    except (ValueError, AttributeError, IndexError):
+        account = None
+    if isinstance(account, str) and account:
+        headers["ChatGPT-Account-ID"] = account
+    return headers
+
+
+def _codex_text(lines) -> str:
+    deltas, done = [], None
+    for line in lines:
+        if not line or not line.startswith("data: "):
+            continue
+        try:
+            event = json.loads(line[len("data: "):])
+        except ValueError:
+            continue
+        kind = event.get("type")
+        if kind == "response.output_text.delta":
+            deltas.append(event.get("delta", ""))
+        elif kind == "response.output_text.done":
+            done = event.get("text")
+        elif kind in ("response.failed", "error"):
+            raise requests.exceptions.RequestException("the model reported a failed response")
+        elif kind in ("response.completed", "response.incomplete"):
+            break
+    return done if isinstance(done, str) else "".join(deltas)
 
 
 class LLMClient:
@@ -95,6 +150,8 @@ class LLMClient:
         """
         if self._local_endpoint():
             return "local"
+        if self.api_type == "openai-codex":
+            return "cloud" if self.model.strip() else "unsupported"
         return "cloud" if self._cloud_endpoint() else "unsupported"
 
     def _cloud_endpoint(self) -> str | None:
@@ -108,7 +165,8 @@ class LLMClient:
 
     def _local_endpoint(self) -> str | None:
         model = self.model.strip().lower()
-        if not model or any(marker in model for marker in (":cloud", "-cloud")):
+        if self.api_type not in ("ollama", "openai") or not model or any(
+                marker in model for marker in (":cloud", "-cloud")):
             return None
         return self._loopback_base()
 
@@ -135,6 +193,24 @@ class LLMClient:
             response.raise_for_status()
             return response.json()
 
+    @staticmethod
+    def _request_codex(method, path, timeout, payload=None):
+        """Lines of a streamed response, or JSON for a GET; only ever to CODEX_URL."""
+        token = _codex_token()
+        if token is None:
+            raise PermissionError("no Codex sign-in")
+        with requests.Session() as session:
+            session.trust_env = False
+            response = session.request(method, CODEX_URL + path, json=payload, headers=_codex_headers(token),
+                                       timeout=timeout, allow_redirects=False, stream=payload is not None)
+            if 300 <= response.status_code < 400:
+                raise requests.exceptions.RequestException("Redirect refused.")
+            response.raise_for_status()
+            if payload is None:
+                return response.json()
+            response.encoding = "utf-8"
+            return list(response.iter_lines(decode_unicode=True))
+
     @property
     def is_local(self) -> bool:
         """
@@ -159,9 +235,14 @@ class LLMClient:
             "cloud": "cloud-routed through this machine's Ollama; chat and goals only, screen stays local",
             "unsupported": "unsupported route; blocked",
         }[self.route]
+        endpoint = self.base_url
+        if self.api_type == "openai-codex" and self.route == "cloud":
+            route = ("OpenAI through this machine's Codex sign-in; chat and goals only, "
+                     "screen, clipboard and files stay local")
+            endpoint = CODEX_URL
         return (
             f"reasoning runtime: api_type={self.api_type}, "
-            f"model={self.model} ({route}), endpoint={self.base_url}, "
+            f"model={self.model} ({route}), endpoint={endpoint}, "
             f"input={'+'.join(self.capabilities['modalities'])}, "
             f"structured_output={self.capabilities['structured_output'] or 'unknown'}, "
             f"reasoning={self.capabilities['reasoning_output'] or 'unknown'}"
@@ -180,6 +261,12 @@ class LLMClient:
     def probe(self) -> str:
         """Whether the configured model could answer, without running it: ok,
         blocked (unsupported route), missing (not installed) or failed."""
+        if self.api_type == "openai-codex" and self.route == "cloud":
+            try:
+                rows = self._request_codex("GET", "/models?client_version=99.0.0", timeout=10)["models"]
+                return "ok" if self.model.strip() in {row["slug"] for row in rows} else "missing"
+            except (requests.exceptions.RequestException, PermissionError, ValueError, LookupError, TypeError):
+                return "failed"
         base = self._text_endpoint()
         if base is None:
             return "blocked"
@@ -194,7 +281,27 @@ class LLMClient:
         model = self.model.strip()
         return "ok" if (model if ":" in model else model + ":latest") in names else "missing"
 
+    def _codex_generate(self, prompt: str, decision: bool) -> str:
+        payload = {"model": self.model.strip(), "instructions": "Answer the request.", "store": False,
+                   "stream": True, "input": [{"role": "user", "content": [{"type": "input_text", "text": prompt}]}]}
+        if decision and self.capabilities["structured_output"]:
+            payload["text"] = {"format": {"type": "json_object"}}
+        try:
+            return _codex_text(self._request_codex("POST", "/responses", timeout=120, payload=payload))
+        except PermissionError:
+            return CODEX_SIGNED_OUT
+        except requests.exceptions.HTTPError as e:
+            return _http_error(e, unauthorized=CODEX_SIGNED_OUT)
+        except requests.exceptions.Timeout:
+            return "Error: LLM request timed out."
+        except requests.exceptions.ConnectionError:
+            return "Error: Failed to connect to the LLM server."
+        except requests.exceptions.RequestException as e:
+            return f"Error: HTTP request failed: {e!s}"
+
     def _sync_generate(self, prompt: str, decision: bool = False) -> str:
+        if self.api_type == "openai-codex" and self.route == "cloud":
+            return self._codex_generate(prompt, decision)
         base = self._text_endpoint()
         if base is None:
             return ("Error: local-only endpoint required: reasoning needs a loopback endpoint, "
