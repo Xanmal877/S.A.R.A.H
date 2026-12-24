@@ -24,6 +24,10 @@ class StreamListener:
     async def _serve_client(self, reader, writer):
         raise NotImplementedError
 
+    @property
+    def serving(self) -> bool:
+        return self._server is not None
+
     async def stop(self):
         self._stopping = True
         server, self._server = self._server, None

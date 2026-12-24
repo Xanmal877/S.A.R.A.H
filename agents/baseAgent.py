@@ -111,6 +111,9 @@ class BaseCharacter:
         server = HiveServer(hive_cfg["node_name"], hive_cfg["port"], screen_watcher=screen_watcher)
         resources.push_async_callback(server.stop)
         await server.start()
+        if not server.serving:
+            # No secret or TLS cert: never advertise a node nobody can reach.
+            await discovery.stop()
 
         if hive_cfg.get("role") == "core":
             hive_core = HiveCore(poll_interval=hive_cfg.get("poll_interval", 20.0))
