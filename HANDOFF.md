@@ -55,7 +55,7 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 - Full suite at `4b744d2`: `Ran 621 tests` / `OK` (Mini, disposable HOME, `unshare -rn`, no network; `~/XT/notes/sarah-1222/suite.sh`). The Dec 22 baseline was 385.
 - New regression files: `test_policy_hardening.py` (19 failures and 1 error against `5e41900`), `test_operator_stop.py`, `test_tool_timeouts.py`, `test_memory_privacy.py`, `test_fact_provenance.py`, `test_fact_retraction.py`, `test_model_capabilities.py`, `test_stop_body_and_recall_source.py`, `test_capability_and_recall_followups.py`, `test_redaction.py`, `test_memory_forget.py`, `test_kwin_windows.py`, `test_status_command.py`, `test_conversation_memory.py`, `test_state_backup.py`, `test_long_function_splits.py`, `test_episode_provenance.py`, `test_episode_kind_followups.py`, `test_ctl_quiet.py` (the last two fail against the code before their fix). The Discord cog tests run with stand-ins for `discord`, `aiohttp` and `pytz`, which are not installed in the test environment. The three function splits were checked for sameness directly: the tool registry (87 tools, order, functions, descriptions), the autonomous prompt and goal text, and the `sarah_ctl` help for all 18 subcommands are identical before and after. No pre-existing test was edited except where the owner's cloud ruling (#15) changed the rule it pinned: `test_llm_privacy.py`, `test_model_capabilities.py`, `test_runtime_health.py`, `test_status_command.py` (listed in commit `b7ddf2c`). One test written today in this batch (`test_tool_timeouts.py`) was given an explicitly ordinary tool name after #6 made its unclassified fixture name need approval.
 - `sarah_ctl.py stop`, `stop-status` and `resume` were run once in a throwaway root: the latch file was written 0600 and read back. `facts`, `forget-fact` and `facts --history` were run the same way: the fact's text was gone from the `.sqlite` file afterwards. `status` on an empty root printed `daemon: not running` and `memory: none stored`, exited 1 and created no files. In a throwaway root: a fact and a conversation turn were stored, backed up, forgotten (gone from the live files, still in the backup, the turn's `token=` value stored as `[REDACTED]`), then the backup was restored and the fact was back, with the previous state moved aside.
-- These are fixture and unit results. Nothing here was exercised on a live daemon, with a real model, on the desktop, or across a reboot.
+- Most rows are fixture and unit results. Live on KDXDesktop with throwaway homes (Dec 24, on Luna): chats, approved-command output withheld, sign-in status, a 150 s daemon run, the hive advertisement check (see "Live checks"). Nothing has run across a reboot, with a local model, or in his real `~/.sarah` beyond the status line and model probe.
 
 ## Known limits (recorded, not hidden)
 
@@ -93,9 +93,9 @@ At `4b744d2` no function is over 100 lines. 25 are between 51 and 100: `hardware
 
 ## Next safe actions
 
-1. After the owner answers #16, follow `ROADMAP.md` "Before accepting Phase 1"; a first live cloud chat when he wants one.
-2. Without him: source kinds for person-profile entries, retention rules and forgetting backup copies (MEM-10). Window titles through KWin would need a D-Bus callback into Sarah (a new dependency): ask him first (#17). The consented-capture design is written (`docs/screen-consent-design.md`) and waits on his four decisions (#14).
-3. Before resuming, check the remote heads and do not overwrite divergent work. The desktop checkout `~/Projects/repositories/S.A.R.A.H` was clean on `dev` at `5e41900` this morning; `git pull` there brings this batch.
+1. After the owner answers #16, follow `ROADMAP.md` "Before accepting Phase 1".
+2. Without him: retention rules (MEM-10). Window titles through KWin would need a D-Bus callback into Sarah (a new dependency): ask him first (#17). The consented-capture design (`docs/screen-consent-design.md`) waits on his four decisions (#14) and only matters with a local model.
+3. Before resuming, check the remote heads and do not overwrite divergent work. His desktop checkout `~/Projects/repositories/S.A.R.A.H` is fast-forwarded to `dev` only when clean (`git merge --ff-only origin/dev`); never commit or reset there.
 
 ## How to test
 
