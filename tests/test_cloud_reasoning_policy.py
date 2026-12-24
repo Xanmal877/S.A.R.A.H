@@ -1,5 +1,6 @@
 """Owner ruling 2026-12-24 (#15): "Cloud is fine for chat and goals, screen stays local."."""
 import asyncio
+import functools
 import json
 import tempfile
 import time
@@ -10,7 +11,7 @@ from mainAgent import SarahStateMachine
 from modules.health import RuntimeHealth
 from modules.hive.core import HiveCore
 from modules.llmClient import LLMClient
-from modules.tools.tool_orchestrator import SCREEN_REFUSAL, ToolOrchestrator
+from modules.tools.tool_orchestrator import LOCAL_ONLY_TOOLS, ToolOrchestrator, local_only_refusal
 from modules.tools.tool_registry import registry
 
 CLOUD = "deepseek-v4-flash:cloud"
@@ -71,41 +72,59 @@ class Health(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(request.call_args.args[:2], ("GET", "http://127.0.0.1:11434/api/tags"))
 
 
-class ScreenTools(unittest.TestCase):
+class LocalOnlyTools(unittest.TestCase):
+    """Owner rulings 2026-12-24: screen (#15), clipboard and files (#26) stay local."""
+
     def setUp(self):
         import modules.tools.init_tools  # noqa: F401
         self.calls = []
-
-        def fake_list_windows():
-            self.calls.append(1)
-            return "SECRET WINDOW TITLE"
-
-        self.enterContext(patch.dict(registry.get_tool("list_windows"), func=fake_list_windows))
+        for name in LOCAL_ONLY_TOOLS:
+            entry = registry.get_tool(name)
+            self.enterContext(patch.dict(entry, func=self.fake(name, entry["func"])))
         self.enterContext(patch.dict("os.environ", SARAH_STATE_DIR=self.enterContext(tempfile.TemporaryDirectory())))
 
-    def run_list_windows(self, llm):
+    def fake(self, name, original):
+        @functools.wraps(original)
+        def fake(*args, **kwargs):
+            self.calls.append(name)
+            return f"PRIVATE {name} OUTPUT"
+        return fake
+
+    def ask(self, llm, name):
+        args = {"repo_path": "/fixture"} if name.startswith("git_") else {}
+        if name == "git_commit":
+            args["message"] = "fixture"
+        llm._decisions = [json.dumps({"tool": name, "args": args}), json.dumps({"final_answer": "done"})]
         orchestrator = ToolOrchestrator(llm, character_id="audit")
-        reply = asyncio.run(orchestrator.process_request("which windows are open?"))
-        return orchestrator, self.calls, reply
+        return orchestrator, asyncio.run(orchestrator.process_request("fixture request"))
 
-    def test_cloud_model_is_never_offered_or_given_the_window_list(self):
-        for llm in (_Decisions({"tool": "list_windows", "args": {}}, {"final_answer": "done"}, is_local=False),
-                    _Decisions({"tool": "list_windows", "args": {}}, {"final_answer": "done"})):
-            with self.subTest(is_local=getattr(llm, "is_local", "missing")):
-                orchestrator, calls, reply = self.run_list_windows(llm)
-                self.assertFalse(orchestrator.screen_allowed)
-                self.assertNotIn("- list_windows:", llm.prompts[0])
-                self.assertIn(SCREEN_REFUSAL, llm.prompts[1])
-                self.assertNotIn("SECRET WINDOW TITLE", "".join(llm.prompts))
-                self.assertEqual(calls, [])
-                self.assertEqual(reply, "done")
+    def test_every_local_only_tool_is_registered(self):
+        self.assertEqual(set(LOCAL_ONLY_TOOLS) - set(registry.list_tools()), set())
+        self.assertLessEqual({"list_windows", "get_clipboard", "check_new_downloads", "git_diff"},
+                             set(LOCAL_ONLY_TOOLS))
 
-    def test_local_model_gets_the_window_list(self):
-        llm = _Decisions({"tool": "list_windows", "args": {}}, {"final_answer": "done"}, is_local=True)
-        _, calls, _ = self.run_list_windows(llm)
-        self.assertIn("- list_windows:", llm.prompts[0])
-        self.assertIn("SECRET WINDOW TITLE", llm.prompts[1])
-        self.assertEqual(calls, [1])
+    def test_a_cloud_or_unknown_model_is_never_offered_or_given_them(self):
+        for name in LOCAL_ONLY_TOOLS:
+            for llm in (_Decisions(is_local=False), _Decisions()):
+                with self.subTest(tool=name, is_local=getattr(llm, "is_local", "missing")):
+                    self.calls.clear()
+                    orchestrator, reply = self.ask(llm, name)
+                    self.assertFalse(orchestrator.local_data_allowed)
+                    self.assertNotIn(f"- {name}:", llm.prompts[-2])
+                    self.assertIn(local_only_refusal(name), llm.prompts[-1])
+                    self.assertNotIn("PRIVATE", "".join(llm.prompts))
+                    self.assertEqual(self.calls, [])
+                    self.assertEqual(reply, "done")
+
+    def test_a_local_model_gets_them(self):
+        for name in ("list_windows", "get_clipboard", "check_new_downloads"):
+            with self.subTest(tool=name):
+                llm = _Decisions(is_local=True)
+                self.calls.clear()
+                self.ask(llm, name)
+                self.assertIn(f"- {name}:", llm.prompts[-2])
+                self.assertIn(f"PRIVATE {name} OUTPUT", llm.prompts[-1])
+                self.assertEqual(self.calls, [name])
 
 
 class Perception(unittest.IsolatedAsyncioTestCase):
