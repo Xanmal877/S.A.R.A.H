@@ -289,6 +289,21 @@ class ToolOrchestrator:
             {"role": "user", "content": f"Context: {system_context}\n\nRequest: {user_request}"}
         ]
 
+    def _refusal(self, tool_name, args):
+        """Why this call must not run here, or None."""
+        if not self.local_data_allowed and tool_name in LOCAL_ONLY_TOOLS:
+            logger.warning("Blocked a local-only tool for a cloud-routed model")
+            return local_only_refusal(tool_name)
+        if not self.local_data_allowed and opens_local_page(tool_name, args):
+            logger.warning("Blocked a local page for a cloud-routed model")
+            return LOCAL_PAGE_REFUSAL
+        if self._effective_allowlist is not None and tool_name not in self._effective_allowlist:
+            logger.warning("Blocked disallowed tool call")
+            if self.observe_only:
+                return "Action requires operator approval and was not executed. Only observe tools are allowed."
+            return "Error: tool is not permitted in this context."
+        return None
+
     async def _run_decisions(self, messages):
         for i in range(self.max_iterations):
             if refused := operator_stop.refusal():
@@ -317,19 +332,8 @@ class ToolOrchestrator:
                 return refused
             tool_name = decision["tool"]
             args = decision["args"]
-            if tool_name in LOCAL_ONLY_TOOLS and not self.local_data_allowed:
-                logger.warning("Blocked a local-only tool for a cloud-routed model")
-                result = local_only_refusal(tool_name)
-            elif not self.local_data_allowed and opens_local_page(tool_name, args):
-                logger.warning("Blocked a local page for a cloud-routed model")
-                result = LOCAL_PAGE_REFUSAL
-            elif self._effective_allowlist is not None and tool_name not in self._effective_allowlist:
-                logger.warning("Blocked disallowed tool call")
-                if self.observe_only:
-                    result = "Action requires operator approval and was not executed. Only observe tools are allowed."
-                else:
-                    result = "Error: tool is not permitted in this context."
-            else:
+            result = self._refusal(tool_name, args)
+            if result is None:
                 info = registry.get_tool(tool_name)
                 if not info:
                     return "Error: Unregistered tool."
