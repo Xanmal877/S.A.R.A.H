@@ -210,41 +210,14 @@ class GoalStore:
             if g is None or g["status"] in ("completed", "abandoned"):
                 return None
             now = _now_iso()
-            changes = []
-            if title is not None and title.strip() and title.strip() != g["title"]:
-                changes.append(("title", g["title"], title.strip()))
-                g["title"] = title.strip()
-            if rationale is not None and rationale != g["rationale"]:
-                changes.append(("rationale", g["rationale"], rationale))
-                g["rationale"] = rationale
-            if source is not None and source != g["source"]:
-                changes.append(("source", g["source"], source))
-                g["source"] = source
-            if priority is not None:
-                newp = _clamp_priority(priority)
-                if newp != g["priority"]:
-                    changes.append(("priority", g["priority"], newp))
-                    g["priority"] = newp
-            if next_action is not None and next_action != g["next_action"]:
-                changes.append(("next_action", g["next_action"], next_action))
-                g["next_action"] = next_action
-            if person_id is not None and person_id != g.get("person_id"):
-                changes.append(("person_id", g.get("person_id"), person_id or None))
-                g["person_id"] = person_id or None
+            changes = self._apply_field_changes(g, title, rationale, source, priority,
+                                                next_action, person_id)
             if append_episode_id is not None:
                 if g.get("person_id") not in (None, episode_person_id) or linked_episode_ids is not None:
                     return None
                 linked_episode_ids = [*g.get("linked_episode_ids", []), append_episode_id]
-            if linked_episode_ids is not None:
-                newids = [int(i) for i in linked_episode_ids if i is not None]
-                if newids != g.get("linked_episode_ids", []):
-                    changes.append(("linked_episode_ids", g.get("linked_episode_ids", []), newids))
-                    g["linked_episode_ids"] = newids
-            if linked_fact_ids is not None:
-                newids = [int(i) for i in linked_fact_ids if i is not None]
-                if newids != g.get("linked_fact_ids", []):
-                    changes.append(("linked_fact_ids", g.get("linked_fact_ids", []), newids))
-                    g["linked_fact_ids"] = newids
+            self._apply_linked_ids(g, "linked_episode_ids", linked_episode_ids, changes)
+            self._apply_linked_ids(g, "linked_fact_ids", linked_fact_ids, changes)
             if not changes:
                 return dict(g)
             g["updated_at"] = now
@@ -256,6 +229,39 @@ class GoalStore:
             })
             self._save(goals)
             return dict(g)
+
+    def _apply_field_changes(self, g: dict, title, rationale, source, priority,
+                             next_action, person_id) -> list:
+        """Set each supplied field that differs; return (field, old, new) rows."""
+        changes = []
+        if title is not None and title.strip() and title.strip() != g["title"]:
+            changes.append(("title", g["title"], title.strip()))
+            g["title"] = title.strip()
+        if rationale is not None and rationale != g["rationale"]:
+            changes.append(("rationale", g["rationale"], rationale))
+            g["rationale"] = rationale
+        if source is not None and source != g["source"]:
+            changes.append(("source", g["source"], source))
+            g["source"] = source
+        if priority is not None:
+            newp = _clamp_priority(priority)
+            if newp != g["priority"]:
+                changes.append(("priority", g["priority"], newp))
+                g["priority"] = newp
+        if next_action is not None and next_action != g["next_action"]:
+            changes.append(("next_action", g["next_action"], next_action))
+            g["next_action"] = next_action
+        if person_id is not None and person_id != g.get("person_id"):
+            changes.append(("person_id", g.get("person_id"), person_id or None))
+            g["person_id"] = person_id or None
+        return changes
+
+    def _apply_linked_ids(self, g: dict, field: str, ids, changes: list) -> None:
+        if ids is not None:
+            newids = [int(i) for i in ids if i is not None]
+            if newids != g.get(field, []):
+                changes.append((field, g.get(field, []), newids))
+                g[field] = newids
 
     # ── status transitions (each appends an audit entry) ─────────────
     def _transition(self, goal_id: str, new_status: str, *, note: str = "",
