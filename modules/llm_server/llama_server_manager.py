@@ -57,7 +57,8 @@ class LlamaServerManager:
 
         log_file = open(LOG_PATH, "a")
         self._proc = subprocess.Popen(
-            [LLAMA_SERVER_BIN, "-m", model_full_path, "--port", str(port), "-ngl", str(n_gpu_layers)],
+            [LLAMA_SERVER_BIN, "-m", model_full_path, "--host", "127.0.0.1", "--port", str(port),
+             "-ngl", str(n_gpu_layers)],
             env=env, stdout=log_file, stderr=subprocess.STDOUT,
         )
         logger.info(f"Starting llama-server (pid {self._proc.pid}) on port {port} with {model_full_path}")
