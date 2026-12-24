@@ -7,7 +7,7 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 ## Delivery
 
 - This is the owner's personal Python repo: work lands on `dev` (owner-confirmed), never `master`. Commits are authored and committed by `Saki <saki@worldofxanrea.com>` and name their issue.
-- December 24 batch: branch `task/sarah-batch-1224`, merging lanes `task/sarah-policy-1224`, `task/sarah-stop-timeouts-1224`, `task/sarah-memory-provenance-1224`, `task/sarah-capabilities-1224`, `task/sarah-retract-1224`, plus lead fixes. Later waves: `task/sarah-redaction-1224`, `task/sarah-forget-1224`, `task/sarah-kwin-windows-1224`, `task/sarah-status-1224`, `task/sarah-conversation-1224`, `task/sarah-backup-1224`, `task/sarah-long-functions-1224`, `task/sarah-episode-provenance-1224`, plus lead splits of three functions that had passed 100 lines or were close (tool registration, the autonomous turn, `sarah_ctl` main). Code tested at `8ac4d2e` (later commits are documentation only).
+- December 24 batch: branch `task/sarah-batch-1224`, merging lanes `task/sarah-policy-1224`, `task/sarah-stop-timeouts-1224`, `task/sarah-memory-provenance-1224`, `task/sarah-capabilities-1224`, `task/sarah-retract-1224`, plus lead fixes. Later waves: `task/sarah-redaction-1224`, `task/sarah-forget-1224`, `task/sarah-kwin-windows-1224`, `task/sarah-status-1224`, `task/sarah-conversation-1224`, `task/sarah-backup-1224`, `task/sarah-long-functions-1224`, `task/sarah-episode-provenance-1224`, plus lead splits of three functions that had passed 100 lines or were close (tool registration, the autonomous turn, `sarah_ctl` main). Code tested at `63f3f54` (later commits are documentation only).
 
 ## What changed on December 24 (written, tested, landed on `dev`; not owner-verified)
 
@@ -39,12 +39,13 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 | #31 | Health reports `signed_out` for a listed Ollama cloud tag when Ollama refuses `/api/me` with 401 (the watchdog counts it as broken); `sarah_ctl.py status` shows `Codex sign-in: valid for N h` for Luna, read offline. |
 | #32 | Proposal rationale, evidence and approve/reject/resolve notes are stored redacted; args stay exact for the gate. |
 | #33 | A streamed Luna reply is capped at 120 s in total, not only per chunk. |
+| #34 | `forget-fact`/`forget-episode` also erase exact copies (8+ characters, any case) in the journal, the recent conversation and action proposals; a pending proposal that carried the text is rejected. Backups keep theirs. |
 | #20 | `sarah_ctl.py status`: one read-only overview (daemon, outcomes, stop, model route, proposals, memory); writes nothing, contacts nothing. |
 | #17 (open) | `list_windows` asks KWin first on Wayland (temporary script over D-Bus, output read from the user journal, no titles) and falls back to wmctrl. Written and tested with fakes only; the live check is in `docs/desktop-integration.md`. |
 
 ## Evidence and its limits
 
-- Full suite at `8ac4d2e`: `Ran 598 tests` / `OK` (Mini, disposable HOME, `unshare -rn`, no network; `~/XT/notes/sarah-1222/suite.sh`). The Dec 22 baseline was 385.
+- Full suite at `63f3f54`: `Ran 603 tests` / `OK` (Mini, disposable HOME, `unshare -rn`, no network; `~/XT/notes/sarah-1222/suite.sh`). The Dec 22 baseline was 385.
 - New regression files: `test_policy_hardening.py` (19 failures and 1 error against `5e41900`), `test_operator_stop.py`, `test_tool_timeouts.py`, `test_memory_privacy.py`, `test_fact_provenance.py`, `test_fact_retraction.py`, `test_model_capabilities.py`, `test_stop_body_and_recall_source.py`, `test_capability_and_recall_followups.py`, `test_redaction.py`, `test_memory_forget.py`, `test_kwin_windows.py`, `test_status_command.py`, `test_conversation_memory.py`, `test_state_backup.py`, `test_long_function_splits.py`, `test_episode_provenance.py`, `test_episode_kind_followups.py`, `test_ctl_quiet.py` (the last two fail against the code before their fix). The Discord cog tests run with stand-ins for `discord`, `aiohttp` and `pytz`, which are not installed in the test environment. The three function splits were checked for sameness directly: the tool registry (87 tools, order, functions, descriptions), the autonomous prompt and goal text, and the `sarah_ctl` help for all 18 subcommands are identical before and after. No pre-existing test was edited except where the owner's cloud ruling (#15) changed the rule it pinned: `test_llm_privacy.py`, `test_model_capabilities.py`, `test_runtime_health.py`, `test_status_command.py` (listed in commit `b7ddf2c`). One test written today in this batch (`test_tool_timeouts.py`) was given an explicitly ordinary tool name after #6 made its unclassified fixture name need approval.
 - `sarah_ctl.py stop`, `stop-status` and `resume` were run once in a throwaway root: the latch file was written 0600 and read back. `facts`, `forget-fact` and `facts --history` were run the same way: the fact's text was gone from the `.sqlite` file afterwards. `status` on an empty root printed `daemon: not running` and `memory: none stored`, exited 1 and created no files. In a throwaway root: a fact and a conversation turn were stored, backed up, forgotten (gone from the live files, still in the backup, the turn's `token=` value stored as `[REDACTED]`), then the backup was restored and the fact was back, with the previous state moved aside.
 - These are fixture and unit results. Nothing here was exercised on a live daemon, with a real model, on the desktop, or across a reboot.
@@ -53,7 +54,7 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 
 - A tool already running when the stop is set is not killed; a timed-out sync tool's thread keeps running (the result says so). An async tool that blocks the event loop cannot be timed out.
 - An unlisted model is still sent images: an existing test (`tests/test_llm_privacy.py`) sends one to an unlisted fixture model, and changing it needs the owner. Listed text-only models are refused.
-- Person profiles keep a free-text source per entry, not a source kind. Forgetting covers the fact and episode databases, not copies in the reflection journal or proposal records; no retention rules (MEM-10).
+- Person profiles keep a free-text source per entry, not a source kind. Forgetting also erases exact copies (8+ characters) in the journal, conversation and proposals (#34), not paraphrases; no retention rules (MEM-10).
 - Backups are not encrypted, never pruned, and not reached by forgetting; restoring an old backup brings forgotten memories back.
 - Redaction is pattern-based: an unusual secret format, or the rest of an unquoted password after a space, gets through. Proposal args are not redacted (the gate needs them exact; only `sarah_ctl.py show` displays them); rationale, evidence and notes are (#32).
 - The `state/` directory above each character's store keeps its old mode (0775 on a fresh tree); the store directory and files are 0700/0600.
@@ -84,7 +85,7 @@ At `c683de7` no function is over 100 lines. 25 are between 51 and 100: `hardware
 ## Next safe actions
 
 1. After the owner answers #16, follow `ROADMAP.md` "Before accepting Phase 1"; a first live cloud chat when he wants one.
-2. Without him: source kinds for person-profile entries, retention rules and forgetting journal, proposal and backup copies (MEM-10), backup pruning. Window titles through KWin would need a D-Bus callback into Sarah (a new dependency): ask him first (#17). The consented-capture design is written (`docs/screen-consent-design.md`) and waits on his four decisions (#14).
+2. Without him: source kinds for person-profile entries, retention rules and forgetting backup copies (MEM-10), backup pruning. Window titles through KWin would need a D-Bus callback into Sarah (a new dependency): ask him first (#17). The consented-capture design is written (`docs/screen-consent-design.md`) and waits on his four decisions (#14).
 3. Before resuming, check the remote heads and do not overwrite divergent work. The desktop checkout `~/Projects/repositories/S.A.R.A.H` was clean on `dev` at `5e41900` this morning; `git pull` there brings this batch.
 
 ## How to test
