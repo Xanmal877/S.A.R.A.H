@@ -206,6 +206,8 @@ Stores structured facts with revision/supersession behavior and character/person
 
 Each fact records where it came from: `user_stated`, `inferred` (the default when nothing is declared), `tool_evidence` or `generated`. Facts written before December 24 read as `unknown`. Recall shows the source next to the confidence, for example `- [home] has a garden - user said - confidence 0.80`. Re-asserting an active fact with the same value and source adds nothing. A wrong fact is corrected by asserting the right value (the old one is superseded) or, when there is no right value, retracted with `retract_semantic_fact(fact_id, reason)`: it needs approval, leaves recall, and stays in the history with the reason, who retracted it and when. `retrieve_facts` shows each fact's id for this.
 
+The operator can look at and erase memories directly; the model cannot reach these commands: `sarah_ctl.py facts [--topic T] [--history]`, `sarah_ctl.py episodes [--query Q]`, `sarah_ctl.py forget-fact ID --reason R [--whole-topic]` and `sarah_ctl.py forget-episode ID --reason R`. Forgetting erases the text (SQLite `secure_delete`, then `VACUUM`) and keeps a tombstone with the time and reason. It covers the fact and episode databases only: copies of the same words in the reflection journal or a proposal record are not erased.
+
 The semantic and episodic databases are created owner-only (directory 0700, files 0600), and broader permissions on an existing database are tightened on its next write.
 
 ### Person profiles
@@ -444,7 +446,8 @@ Important boundaries include:
 - hardware disabled by default;
 - an operator stop that halts thinking, tools and the body;
 - owner-only memory databases;
-- no clipboard reading in the unattended loop.
+- no clipboard reading in the unattended loop;
+- secret-looking text (private keys, API tokens, `password=` values, bearer headers) replaced with `[REDACTED]` in logs, the autonomous output line, the reflection journal and stored action outcomes. The operator's own `sarah_ctl.py run` output stays complete. This is a pattern safety net, not a guarantee.
 
 Prompt instructions are never treated as sufficient protection for privileged capabilities.
 
