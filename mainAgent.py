@@ -213,7 +213,7 @@ class SarahStateMachine:
         from modules.context import assemble_autonomous_context
         return assemble_autonomous_context(
             self.agent, screen_text=screen_text, hive_summary=hive_summary,
-            body_state=body_state,
+            body_state=body_state, local_model=local,
         )
 
     def _goal_focus(self):
@@ -296,6 +296,7 @@ class SarahStateMachine:
                 content=response_text,
                 goal_id=goal_id,
                 source=SOURCE_AUTONOMOUS_LOOP,
+                local=self.screen_allowed,
             )
         except Exception as e:  # noqa: BLE001 - journal write must never break the loop
             logger.warning("Could not persist autonomous reflection: %s", e)

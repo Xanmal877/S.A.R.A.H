@@ -15,7 +15,7 @@ from modules.hive.core import HiveCore
 from modules.llmClient import LLMClient
 from modules.context import character_scope
 from modules.soul.action_proposals import get_action_proposal_store
-from modules.tools.tool_orchestrator import (COMMAND_TOOLS, LOCAL_ONLY_TOOLS, ToolOrchestrator,
+from modules.tools.tool_orchestrator import (COMMAND_TOOLS, LOCAL_ONLY_TOOLS, LOCAL_PAGE_REFUSAL, ToolOrchestrator,
                                              command_output_withheld, local_only_refusal)
 from modules.tools.tool_registry import registry
 
@@ -224,7 +224,9 @@ class CommandOutput(unittest.IsolatedAsyncioTestCase):
         return store, pid, result
 
     async def test_a_cloud_model_never_sees_command_output(self):
-        self.assertEqual(COMMAND_TOOLS, {"run_command", "run_remote_command"})
+        self.assertEqual(COMMAND_TOOLS, {"run_command", "run_remote_command",
+                                         "push_file_to_peer", "pull_file_from_peer"})
+        self.assertLessEqual(COMMAND_TOOLS, set(registry.list_tools()))
         for client in (LLMClient(model=CLOUD), LLMClient(model="gpt-6-luna", api_type="openai-codex")):
             with self.subTest(model=client.model):
                 store, pid, result = await self.run_approved(client)
@@ -260,6 +262,82 @@ class Perception(unittest.IsolatedAsyncioTestCase):
     async def test_a_local_model_still_looks(self):
         machine = await self.scheduler_for(LLMClient(model="gemma4:e4b"))
         machine.screen_watcher.maybe_capture.assert_awaited()
+
+
+class LocalPages(unittest.TestCase):
+    """Luna review F1: pages on this machine or its network (Gitea, Nextcloud) stay local."""
+
+    def test_which_addresses_are_local(self):
+        from modules.browser.browser_controller import is_local_url
+        local = ("localhost:3000", "http://127.0.0.1:3000", "http://192.168.1.71/", "http://100.85.149.36:3000",
+                 "http://[::1]/", "http://[fe80::1]/", "http://gitea/", "nas.local", "http://box.lan",
+                 "file:///etc/passwd", "data:text/html,x", "http://10.0.0.5")
+        for url in local:
+            with self.subTest(url=url):
+                self.assertTrue(is_local_url(url))
+        for url in ("", "about:blank", "https://8.8.8.8/", "1.1.1.1"):
+            with self.subTest(url=url):
+                self.assertFalse(is_local_url(url))
+        resolves = "modules.browser.browser_controller.socket.getaddrinfo"
+        with patch(resolves, return_value=[(2, 1, 6, "", ("93.184.215.14", 0))]):
+            self.assertFalse(is_local_url("https://example.com/page"))
+        with patch(resolves, return_value=[(2, 1, 6, "", ("10.0.0.5", 0))]):
+            self.assertTrue(is_local_url("https://git.example.com/"))
+        with patch(resolves, side_effect=OSError("no such name")):
+            self.assertFalse(is_local_url("https://nowhere.invalid/"))
+
+    def setUp(self):
+        import modules.tools.init_tools  # noqa: F401
+        from modules.browser.browser_controller import browser
+        self.calls = []
+        for name in ("browser_navigate", "browser_read_page"):
+            entry = registry.get_tool(name)
+            self.enterContext(patch.dict(entry, func=self.fake(name, entry["func"])))
+        self.enterContext(patch.object(browser, "_page", Mock(url="about:blank")))
+        self.browser = browser
+        self.enterContext(patch.dict("os.environ", SARAH_STATE_DIR=self.enterContext(tempfile.TemporaryDirectory())))
+        self.enterContext(patch("modules.tools.tool_orchestrator._proposal_active_store"))
+        self.enterContext(patch.object(ToolOrchestrator, "_execute_gated", self.gated))
+
+    def fake(self, name, original):
+        @functools.wraps(original)
+        async def fake(*args, **kwargs):
+            self.calls.append(name)
+            return f"PRIVATE {name} OUTPUT"
+        return fake
+
+    async def gated(self, tool_name, args, proposal_id):
+        return await registry.get_tool(tool_name)["func"](**args)
+
+    def ask(self, is_local, tool, args):
+        llm = _Decisions({"tool": tool, "args": args}, {"final_answer": "done"}, is_local=is_local)
+        asyncio.run(ToolOrchestrator(llm, character_id="audit").process_request("fixture"))
+        return llm.prompts[-1]
+
+    def test_a_cloud_model_cannot_open_or_read_a_local_page(self):
+        prompt = self.ask(False, "browser_navigate", {"url": "http://127.0.0.1:3000/PurpleX"})
+        self.assertIn(LOCAL_PAGE_REFUSAL, prompt)
+        self.browser._page.url = "http://192.168.1.71:8080/files"
+        prompt = self.ask(False, "browser_read_page", {})
+        self.assertIn(LOCAL_PAGE_REFUSAL, prompt)
+        self.assertEqual(self.calls, [])
+
+    def test_public_pages_and_local_models_are_unchanged(self):
+        self.browser._page.url = "https://8.8.8.8/"
+        self.assertIn("PRIVATE browser_read_page OUTPUT", self.ask(False, "browser_read_page", {}))
+        self.browser._page.url = "http://127.0.0.1:3000/"
+        self.assertIn("PRIVATE browser_read_page OUTPUT", self.ask(True, "browser_read_page", {}))
+        self.ask(True, "browser_navigate", {"url": "http://127.0.0.1:3000/"})
+        self.assertEqual(self.calls, ["browser_read_page", "browser_read_page", "browser_navigate"])
+
+
+class HiveSummaryDefault(unittest.TestCase):
+    def test_peer_screens_are_left_out_unless_asked(self):
+        core = HiveCore.__new__(HiveCore)
+        core.peer_info = {"desk": {"host": "10.0.0.2", "last_polled": time.time(),
+                                   "screen_description": "PEER SCREEN: mail from Anna"}}
+        self.assertNotIn("PEER SCREEN", core.get_hive_summary())
+        self.assertIn("PEER SCREEN", core.get_hive_summary(include_screens=True))
 
 
 class AutonomousContext(unittest.TestCase):

@@ -54,7 +54,8 @@ async def main():
             print(f"You: {text}")
             active_person_id.set("local:operator")
             response = await orchestrator.process_request(
-                text, system_context=assemble_character_context(agent)
+                text, system_context=assemble_character_context(
+                    agent, local_model=orchestrator.local_data_allowed)
             )
             print(f"S.A.R.A.H.: {response}")
             await tts.speak(response)

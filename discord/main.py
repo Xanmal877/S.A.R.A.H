@@ -272,7 +272,8 @@ async def GenerateResponse(message, personality_id: str, model_name: str):
                     )
                 except (OSError, ValueError):
                     logger.warning("Could not save the caller's profile; replying without it")
-            system_context = assemble_character_context(agent=None)
+            system_context = assemble_character_context(
+                agent=None, local_model=orchestrator.local_data_allowed)
             return await orchestrator.process_request(message.content, system_context=system_context)
     except Exception:
         logger.exception("Error in GenerateResponse")

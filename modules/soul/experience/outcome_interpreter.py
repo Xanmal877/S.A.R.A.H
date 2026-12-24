@@ -194,6 +194,7 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
             proposal_id=proposal.get("id"),
             outcome=outcome,
             source=SOURCE_OUTCOME_INTERPRETER,
+            local=False,
         )
         summary["journaled"] = entries != -1
     except Exception as e:  # noqa: BLE001 - journaling is best-effort

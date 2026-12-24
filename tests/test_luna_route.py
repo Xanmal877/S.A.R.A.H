@@ -49,8 +49,10 @@ class _Response:
     def json(self):
         return self.body
 
-    def iter_lines(self, decode_unicode=False):
-        return iter(self.lines)
+    def iter_content(self, chunk_size=None, decode_unicode=False):
+        if getattr(self, "chunks", None) is not None:
+            return iter(self.chunks)
+        return (line + "\n" for line in self.lines)
 
 
 class _Session:
@@ -155,6 +157,30 @@ class Generate(_Fixture):
         with patch("modules.llmClient.time.monotonic", side_effect=lambda: next(clock)):
             reply = LLMClient(model=LUNA, api_type="openai-codex")._sync_generate("x")
         self.assertEqual(reply, "Error: LLM request timed out.")
+
+    def test_lines_split_across_chunks_still_parse(self):
+        self.sign_in()
+        text = "\n".join(_sse({"type": "response.output_text.done", "text": "whole"}, {"type": "response.completed"}))
+        self.response.chunks = [text[i:i + 7] for i in range(0, len(text), 7)]
+        self.assertEqual(LLMClient(model=LUNA, api_type="openai-codex")._sync_generate("x"), "whole")
+
+    def test_a_trickle_without_line_breaks_is_cut_off(self):
+        self.sign_in()
+        clock = iter(range(0, 10_000, 50))
+        self.response.chunks = ["d" for _ in range(10)]
+        with patch("modules.llmClient.time.monotonic", side_effect=lambda: next(clock)):
+            reply = LLMClient(model=LUNA, api_type="openai-codex")._sync_generate("x")
+        self.assertEqual(reply, "Error: LLM request timed out.")
+
+    def test_an_unfinished_reply_is_not_an_answer(self):
+        """Luna review: a response.incomplete reply was returned as if it were complete."""
+        self.sign_in()
+        for tail in ({"type": "response.incomplete"}, None):
+            with self.subTest(tail=tail):
+                events = [{"type": "response.output_text.delta", "delta": '{"final_answer": "ha'}]
+                self.response.lines = _sse(*events, *([tail] if tail else []))
+                reply = LLMClient(model=LUNA, api_type="openai-codex")._sync_generate("x", decision=True)
+                self.assertTrue(reply.startswith("Error:"), reply)
 
     def test_a_failed_response_is_an_error_not_an_answer(self):
         self.sign_in()

@@ -1,6 +1,9 @@
+import ipaddress
 import logging
 import os
+import socket
 import time
+from urllib.parse import urlsplit
 
 logger = logging.getLogger("BrowserController")
 
@@ -16,6 +19,37 @@ _BOT_CHECK_MARKERS = [
     "verify you are human", "unusual traffic", "captcha",
     "cf-turnstile", "datadome", "please verify you are a human",
 ]
+
+
+_LOCAL_SUFFIXES = (".localhost", ".local", ".lan", ".home.arpa", ".internal")
+
+
+def is_local_url(url: str) -> bool:
+    """True for a page on this machine or its private network (loopback, LAN,
+    link-local, Tailscale's 100.64/10, single-label or .local names, non-web
+    schemes). about:blank is nothing. A name that does not resolve is not local:
+    the browser cannot open it either."""
+    url = (url or "").strip()
+    if url in ("", "about:blank"):
+        return False
+    target = url if "://" in url else "https://" + url
+    try:
+        parts = urlsplit(target)
+        host = (parts.hostname or "").rstrip(".").lower()
+    except ValueError:
+        return True
+    if parts.scheme not in ("http", "https") or not host:
+        return True
+    if host == "localhost" or host.endswith(_LOCAL_SUFFIXES) or ("." not in host and ":" not in host):
+        return True
+    try:
+        addresses = {ipaddress.ip_address(host)}
+    except ValueError:
+        try:
+            addresses = {ipaddress.ip_address(info[4][0].split("%")[0]) for info in socket.getaddrinfo(host, None)}
+        except (OSError, ValueError, UnicodeError):
+            return False
+    return any(not address.is_global for address in addresses)
 
 
 class BrowserController:
@@ -41,6 +75,10 @@ class BrowserController:
         self._page = None
         self._network_log = []
         self._tracing_active = False
+
+    @property
+    def current_url(self) -> str:
+        return getattr(self._page, "url", "") or ""
 
     async def _ensure_started(self):
         if self._page is not None:

@@ -72,7 +72,7 @@ class HiveCore:
         finally:
             writer.close()
 
-    def get_hive_summary(self, max_chars: int = 800, include_screens: bool = True) -> str:
+    def get_hive_summary(self, max_chars: int = 800, include_screens: bool = False) -> str:
         if not self.peer_info:
             return "No hive peers currently known."
         lines = []

@@ -87,7 +87,8 @@ def _codex_headers(token: str) -> dict:
 
 
 def _codex_text(lines) -> str:
-    deltas, done = [], None
+    """The reply text; a reply that never says it completed is an error, not an answer."""
+    deltas, done, completed = [], None, False
     for line in lines:
         if not line or not line.startswith("data: "):
             continue
@@ -100,10 +101,13 @@ def _codex_text(lines) -> str:
             deltas.append(event.get("delta", ""))
         elif kind == "response.output_text.done":
             done = event.get("text")
-        elif kind in ("response.failed", "error"):
-            raise requests.exceptions.RequestException("the model reported a failed response")
-        elif kind in ("response.completed", "response.incomplete"):
+        elif kind in ("response.failed", "response.incomplete", "error"):
+            raise requests.exceptions.RequestException("the model did not finish its reply")
+        elif kind == "response.completed":
+            completed = True
             break
+    if not completed:
+        raise requests.exceptions.RequestException("the model did not finish its reply")
     return done if isinstance(done, str) else "".join(deltas)
 
 
@@ -228,12 +232,13 @@ class LLMClient:
             if payload is None:
                 return response.json()
             response.encoding = "utf-8"
-            deadline, lines = time.monotonic() + timeout, []
-            for line in response.iter_lines(decode_unicode=True):
+            deadline, buffer, lines = time.monotonic() + timeout, "", []
+            for chunk in response.iter_content(chunk_size=None, decode_unicode=True):
                 if time.monotonic() > deadline:
                     raise requests.exceptions.Timeout("the model's reply took too long")
-                lines.append(line)
-            return lines
+                *finished, buffer = (buffer + chunk).split("\n")
+                lines.extend(line.rstrip("\r") for line in finished)
+            return lines + [buffer]
 
     @property
     def is_local(self) -> bool:

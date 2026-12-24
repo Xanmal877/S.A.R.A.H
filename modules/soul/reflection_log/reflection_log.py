@@ -115,7 +115,7 @@ class ReflectionLogStore:
     # ── append ───────────────────────────────────────────────────────
     def append(self, *, kind: str, content: str, goal_id: str = None,
                proposal_id: str = None, outcome: str = None,
-               source: str = None) -> int:
+               source: str = None, local: bool = None) -> int:
         """Append one journal entry (system-written only). Returns the new
         total entry count, or -1 on invalid input/storage failure.
 
@@ -141,6 +141,7 @@ class ReflectionLogStore:
             "proposal_id": proposal_id or None,
             "outcome": outcome,
             "source": source,
+            "local": local if isinstance(local, bool) else None,
         }
         try:
             with edit_json(self.storage_path, _empty()) as state:
@@ -204,7 +205,7 @@ _INTERNAL_REFERENCE_PATTERN = re.compile(r"\b(?:goal|proposal)-[0-9a-f]+\b", re.
 
 
 def recent_experiences_summary(character_id: str = None, *,
-                               limit: int = RECENT_EXPERIENCE_LIMIT) -> str:
+                               limit: int = RECENT_EXPERIENCE_LIMIT, local_model: bool = None) -> str:
     """Render the most recent reflection-log entries for a character as a
     bounded context snippet for autonomous reasoning.
 
@@ -227,9 +228,13 @@ def recent_experiences_summary(character_id: str = None, *,
     except (TypeError, ValueError):
         limit = RECENT_EXPERIENCE_LIMIT
     try:
-        entries = get_reflection_log_store(cid).list(limit=limit)
+        entries = get_reflection_log_store(cid).list()
     except Exception:  # noqa: BLE001 - recall must never break context assembly
         return ""
+    if local_model is False:
+        # A local model's reflections may describe the screen; they never reach a cloud one.
+        entries = [entry for entry in entries if entry.get("local") is False]
+    entries = entries[:limit]
     lines = []
     for e in entries:
         kind = e.get("kind")

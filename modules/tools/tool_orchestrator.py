@@ -83,7 +83,19 @@ LOCAL_ONLY_TOOLS = {
 
 
 # A shell command can print any file, so with a cloud model its output stays here too.
-COMMAND_TOOLS = frozenset({"run_command", "run_remote_command"})
+# The peer copy tools report file names, so theirs does as well.
+COMMAND_TOOLS = frozenset({"run_command", "run_remote_command", "push_file_to_peer", "pull_file_from_peer"})
+# Pages on this machine or its network (Gitea, Nextcloud, routers) stay local too.
+BROWSER_PAGE_TOOLS = frozenset({"browser_read_page", "browser_accessibility_tree", "browser_network_log"})
+LOCAL_PAGE_REFUSAL = ("Refused: that page is on this machine or its network, which stays local, "
+                      "and the reasoning model is cloud-routed.")
+
+
+def opens_local_page(tool_name, args) -> bool:
+    from modules.browser.browser_controller import browser, is_local_url
+    if tool_name == "browser_navigate":
+        return is_local_url(str(args.get("url", "")))
+    return tool_name in BROWSER_PAGE_TOOLS and is_local_url(browser.current_url)
 
 
 def command_output_withheld(tool_name, proposal_id, success):
@@ -206,7 +218,7 @@ class ToolOrchestrator:
         if reply.startswith(("Error:", operator_stop.PREFIX)):
             return
         try:
-            record_turn(self.character_id, person_id, user_request, reply)
+            record_turn(self.character_id, person_id, user_request, reply, local=self.local_data_allowed)
         except Exception as exc:  # noqa: BLE001 - memory must never change the reply
             logger.warning("Could not record the conversation turn: %s", type(exc).__name__)
 
@@ -308,6 +320,9 @@ class ToolOrchestrator:
             if tool_name in LOCAL_ONLY_TOOLS and not self.local_data_allowed:
                 logger.warning("Blocked a local-only tool for a cloud-routed model")
                 result = local_only_refusal(tool_name)
+            elif not self.local_data_allowed and opens_local_page(tool_name, args):
+                logger.warning("Blocked a local page for a cloud-routed model")
+                result = LOCAL_PAGE_REFUSAL
             elif self._effective_allowlist is not None and tool_name not in self._effective_allowlist:
                 logger.warning("Blocked disallowed tool call")
                 if self.observe_only:
