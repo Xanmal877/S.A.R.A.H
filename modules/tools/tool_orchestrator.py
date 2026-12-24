@@ -78,6 +78,7 @@ LOCAL_ONLY_TOOLS = {
     "diff_directory": "files", "check_new_downloads": "files",
     "git_status": "files", "git_log": "files", "git_diff": "files",
     "git_pull": "files", "git_commit": "files",
+    "get_recent_logs": "logs", "container_logs": "logs",
 }
 
 
@@ -155,8 +156,8 @@ class ToolOrchestrator:
         }
         # The effective allowlist actually used for dispatch (see below).
         self._effective_allowlist = self._compute_effective_allowlist()
-        # Owner rulings 2026-12-24: screen (#15), clipboard and files (#26) stay
-        # local. Anything that is not provably a local engine never gets them.
+        # Owner rulings 2026-12-24: screen (#15), clipboard and files (#26) and
+        # logs (#30) stay local. Anything not provably local never gets them.
         self.local_data_allowed = getattr(llm_client, "is_local", False) is True
 
     def _compute_effective_allowlist(self):

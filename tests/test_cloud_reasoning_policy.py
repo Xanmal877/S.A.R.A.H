@@ -100,7 +100,7 @@ class Health(unittest.IsolatedAsyncioTestCase):
 
 
 class LocalOnlyTools(unittest.TestCase):
-    """Owner rulings 2026-12-24: screen (#15), clipboard and files (#26) stay local."""
+    """Owner rulings 2026-12-24: screen (#15), clipboard and files (#26), logs (#30) stay local."""
 
     def setUp(self):
         import modules.tools.init_tools  # noqa: F401
@@ -127,8 +127,8 @@ class LocalOnlyTools(unittest.TestCase):
 
     def test_every_local_only_tool_is_registered(self):
         self.assertEqual(set(LOCAL_ONLY_TOOLS) - set(registry.list_tools()), set())
-        self.assertLessEqual({"list_windows", "get_clipboard", "check_new_downloads", "git_diff"},
-                             set(LOCAL_ONLY_TOOLS))
+        self.assertLessEqual({"list_windows", "get_clipboard", "check_new_downloads", "git_diff",
+                              "get_recent_logs", "container_logs"}, set(LOCAL_ONLY_TOOLS))
 
     def test_a_cloud_or_unknown_model_is_never_offered_or_given_them(self):
         for name in LOCAL_ONLY_TOOLS:
@@ -152,6 +152,17 @@ class LocalOnlyTools(unittest.TestCase):
                 self.assertIn(f"- {name}:", llm.prompts[-2])
                 self.assertIn(f"PRIVATE {name} OUTPUT", llm.prompts[-1])
                 self.assertEqual(self.calls, [name])
+
+
+class ServiceStatus(unittest.TestCase):
+    """Owner 2026-12-24 (#30): "keep logs local too". systemctl status prints journal lines."""
+
+    def test_status_carries_no_log_lines_and_takes_no_flags(self):
+        from modules.system.services import ServiceManager
+        with patch("modules.system.services.shell.run_argv", return_value="ok") as run:
+            ServiceManager().status("sshd -n 50")
+        self.assertEqual(run.call_args.args[0],
+                         ["systemctl", "status", "--lines=0", "--no-pager", "--", "sshd", "-n", "50"])
 
 
 class CommandOutput(unittest.IsolatedAsyncioTestCase):

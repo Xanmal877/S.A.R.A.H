@@ -9,7 +9,8 @@ class ServiceManager:
     Manages systemd services.
     """
     def status(self, service_name: str):
-        return shell.run_argv(["systemctl", "status", *service_name.split()])
+        # Owner 2026-12-24: logs stay local. Status only; the journal is get_recent_logs.
+        return shell.run_argv(["systemctl", "status", "--lines=0", "--no-pager", "--", *service_name.split()])
 
     def start(self, service_name: str):
         return shell.run_argv(["systemctl", "start", *service_name.split()], use_sudo=True)
