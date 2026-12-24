@@ -47,7 +47,7 @@ def recall(identity, arguments):
         episodes = select(get_episodic_store('sarah'),
                           ('id', 'recorded_at', 'kind', 'content', 'source', 'confidence'))
         facts = select(get_semantic_store('sarah'),
-                       ('fact_id', 'created_at', 'topic', 'value', 'source_episode_id', 'confidence'))
+                       ('fact_id', 'created_at', 'topic', 'value', 'source_episode_id', 'source_kind', 'confidence'))
     except (OSError, ValueError):
         raise ValueError('Soul or memory storage unavailable') from None
     return {'character_id': 'sarah', 'scope': 'general', 'episodes': episodes, 'facts': facts}
