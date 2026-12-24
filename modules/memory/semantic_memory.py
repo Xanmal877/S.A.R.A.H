@@ -175,26 +175,31 @@ class SemanticMemoryStore:
                 (superseded_at, self.character_id, person_id, topic),
             )
 
-    def add_fact(self, topic: str, value: str, *, person_id: str = None,
-                 source_episode_id=None, source_note: str = None,
-                 confidence: float = 0.5, salience: float = 0.5,
-                 metadata: dict = None, created_at: str = None,
-                 source_kind: str = "inferred") -> int:
+    def add_fact(self, topic: str, value: str, **fields) -> int:
+        return self.assert_fact(topic, value, **fields)[0]
+
+    def assert_fact(self, topic: str, value: str, *, person_id: str = None,
+                    source_episode_id=None, source_note: str = None,
+                    confidence: float = 0.5, salience: float = 0.5,
+                    metadata: dict = None, created_at: str = None,
+                    source_kind: str = "inferred") -> tuple:
         """Append a new active fact revision, superseding any prior active
-        revision in the same scope+topic. Returns the new fact_id (or None on
-        failure). Does not modify history - prior revisions are marked
-        'superseded', never deleted.
+        revision in the same scope+topic. Re-asserting the active value with the
+        same source_kind writes nothing. Returns (fact_id, already_known), with
+        fact_id None on failure. Does not modify history - prior revisions are
+        marked 'superseded', never deleted.
 
         A fact with the same topic but a different person scope (e.g. NULL vs a
         person_id, or a different person_id) does not supersede each other.
         """
         if source_kind not in SOURCE_KINDS:
             raise ValueError("source_kind must be one of: " + ", ".join(SOURCE_KINDS))
+        person_id = person_id or None
         created_at = created_at or _now_iso()
         metadata_json = json.dumps(metadata) if metadata is not None else None
         params = (
             self.character_id,
-            person_id if person_id else None,
+            person_id,
             topic,
             value,
             int(source_episode_id) if source_episode_id is not None else None,
@@ -209,14 +214,22 @@ class SemanticMemoryStore:
             conn = self._connect()
             try:
                 with conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    known = conn.execute(
+                        "SELECT fact_id FROM facts WHERE character_id=? AND person_id IS ? "
+                        "AND topic=? AND value=? AND source_kind=? AND status='active'",
+                        (self.character_id, person_id, topic, value, source_kind),
+                    ).fetchone()
+                    if known:
+                        return known["fact_id"], True
                     self._supersede_scope(conn, person_id, topic, created_at)
                     cur = conn.execute(_INSERT, params)
-                    return cur.lastrowid
+                    return cur.lastrowid, False
             finally:
                 conn.close()
         except sqlite3.Error as e:
             logger.warning("semantic write failed for %s: %s", self.storage_path, e)
-            return None
+            return None, False
 
     # ── read ─────────────────────────────────────────────────────────
     def retrieve(self, *, person_id=ALL_PEOPLE, topic: str = None,

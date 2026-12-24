@@ -96,7 +96,7 @@ def consolidate_episode(episode_id: int, topic: str, value: str, *,
         # bound session's behalf without an explicit episode carrying it).
         fact_person = bound_person
 
-    fact_id = store.add_fact(
+    fact_id, known = store.assert_fact(
         topic, value, person_id=fact_person,
         source_episode_id=episode_id, source_note=source_note,
         confidence=confidence, salience=salience, metadata=meta,
@@ -104,6 +104,8 @@ def consolidate_episode(episode_id: int, topic: str, value: str, *,
     )
     if fact_id is None:
         return "Failed to consolidate fact (storage error)."
+    if known:
+        return f"Already known as fact #{fact_id}; nothing added."
     return f"Consolidated fact #{fact_id} from episode #{episode_id}."
 
 
@@ -147,7 +149,7 @@ def add_semantic_fact(topic: str, value: str, *, person_id: str = None,
         return "Refused: the current caller identity cannot be overridden."
     fact_person = bound_person if bound_person is not None else person_id
 
-    fact_id = store.add_fact(
+    fact_id, known = store.assert_fact(
         topic, value, person_id=fact_person,
         source_episode_id=source_episode_id, source_note=source_note,
         confidence=confidence, salience=salience, metadata=meta,
@@ -155,6 +157,8 @@ def add_semantic_fact(topic: str, value: str, *, person_id: str = None,
     )
     if fact_id is None:
         return "Failed to add fact (storage error)."
+    if known:
+        return f"Already known as fact #{fact_id}; nothing added."
     return f"Added fact #{fact_id}."
 
 

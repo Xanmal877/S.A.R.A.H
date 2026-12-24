@@ -110,5 +110,45 @@ class SourceKindTests(_StateCase):
         ]))
 
 
+class ReassertionTests(_StateCase):
+    def test_identical_reassertion_returns_the_same_fact(self):
+        for person in (None, "alice"):
+            with self.subTest(person=person):
+                first = self.store.add_fact("home", "has a garden", person_id=person,
+                                            confidence=0.4)
+                before = self.store.count()
+                again = self.store.add_fact("home", "has a garden", person_id=person,
+                                            confidence=0.9)
+                self.assertEqual(again, first)
+                self.assertEqual(self.store.count(), before)
+                self.assertEqual(self.store.get_fact(first)["confidence"], 0.4)
+                self.assertEqual(self.store.get_fact(first)["status"], "active")
+
+    def test_changed_value_or_kind_supersedes(self):
+        first = self.store.add_fact("home", "has a garden")
+        for value, kind in (("has a garden", "user_stated"), ("has a yard", "user_stated"),
+                            ("has a garden", "inferred")):
+            with self.subTest(value=value, kind=kind):
+                before = self.store.count()
+                new = self.store.add_fact("home", value, source_kind=kind)
+                self.assertEqual(self.store.count(), before + 1)
+                self.assertEqual([f["fact_id"] for f in self.store.retrieve()], [new])
+        self.assertEqual(self.store.get_fact(first)["status"], "superseded")
+
+    def test_empty_person_id_is_the_general_scope(self):
+        first = self.store.add_fact("home", "has a garden", person_id="")
+        self.assertEqual(self.store.add_fact("home", "has a garden"), first)
+        self.store.add_fact("home", "has a yard", person_id="")
+        self.assertEqual([f["value"] for f in self.store.retrieve()], ["has a yard"])
+
+    def test_tools_say_when_a_fact_was_already_known(self):
+        episode = get_episodic_store("sarah").record("conversation", "talked", source="cli")
+        self.assertEqual(add_semantic_fact("pet", "likes cats"), "Added fact #1.")
+        for result in (add_semantic_fact("pet", "likes cats"),
+                       consolidate_episode(episode, "pet", "likes cats")):
+            self.assertEqual(result, "Already known as fact #1; nothing added.")
+        self.assertEqual(self.store.count(), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
