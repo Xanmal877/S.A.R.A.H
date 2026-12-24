@@ -162,6 +162,27 @@ def add_semantic_fact(topic: str, value: str, *, person_id: str = None,
     return f"Added fact #{fact_id}."
 
 
+def retract_semantic_fact(fact_id: int, reason: str):
+    """Retract a fact that is simply wrong. It leaves recall but stays in the
+    history with the reason. When a caller is bound, only that caller's facts
+    and character-general facts can be retracted.
+
+    Args: fact_id (int), reason (str, why the fact is wrong)."""
+    store = _active_store()
+    bound_person = _resolve_bound_person()
+    missing = f"Fact #{fact_id} was not found or is not active; nothing retracted."
+    fact = store.get_fact(fact_id)
+    if fact is None:
+        return missing
+    if bound_person is not None and fact["person_id"] not in (None, bound_person):
+        return "Refused: cannot retract another person's fact."
+    if not reason.strip():
+        return "Refused: a retraction needs a reason."
+    if store.retract_fact(fact_id, reason, bound_person or "operator") is None:
+        return missing
+    return f"Retracted fact #{fact_id}."
+
+
 def retrieve_facts(topic: str = None, query: str = "", limit: int = RELEVANT_FACT_LIMIT,
                    person_id: str = None):
     """Retrieve relevant active semantic facts for the current character.
