@@ -213,7 +213,8 @@ class LLMClient:
 
     @staticmethod
     def _request_codex(method, path, timeout, payload=None):
-        """Lines of a streamed response, or JSON for a GET; only ever to CODEX_URL."""
+        """Lines of a streamed response, or JSON for a GET; only ever to CODEX_URL.
+        `timeout` bounds each wait and the whole streamed reply."""
         token = _codex_token()
         if token is None:
             raise PermissionError("no Codex sign-in")
@@ -227,7 +228,12 @@ class LLMClient:
             if payload is None:
                 return response.json()
             response.encoding = "utf-8"
-            return list(response.iter_lines(decode_unicode=True))
+            deadline, lines = time.monotonic() + timeout, []
+            for line in response.iter_lines(decode_unicode=True):
+                if time.monotonic() > deadline:
+                    raise requests.exceptions.Timeout("the model's reply took too long")
+                lines.append(line)
+            return lines
 
     @property
     def is_local(self) -> bool:

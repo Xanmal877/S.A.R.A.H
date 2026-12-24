@@ -148,6 +148,14 @@ class Generate(_Fixture):
         self.response = _Response(status=429)
         self.assertEqual(client._sync_generate("x"), USAGE_LIMIT)
 
+    def test_a_reply_that_streams_too_long_is_cut_off(self):
+        self.sign_in()
+        clock = iter(range(0, 10_000, 50))
+        self.response.lines = _sse(*({"type": "response.output_text.delta", "delta": "x"} for _ in range(10)))
+        with patch("modules.llmClient.time.monotonic", side_effect=lambda: next(clock)):
+            reply = LLMClient(model=LUNA, api_type="openai-codex")._sync_generate("x")
+        self.assertEqual(reply, "Error: LLM request timed out.")
+
     def test_a_failed_response_is_an_error_not_an_answer(self):
         self.sign_in()
         self.response.lines = _sse({"type": "response.output_text.delta", "delta": "partial"},
