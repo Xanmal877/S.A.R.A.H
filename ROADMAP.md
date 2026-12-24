@@ -1,6 +1,6 @@
 # S.A.R.A.H. development roadmap
 
-**December 24, 2026 · Phase 1 is open. Phase 2 has not started.** The code passed 557 tests on December 24 (`c683de7`), but the service has not started after an operating-system reboot. A process restart is not a reboot. With her default settings Sarah cannot reason at all: the default model is cloud-routed and refused, and running a local model needs the owner's permission each time (#15).
+**December 24, 2026 · Phase 1 is open. Phase 2 has not started.** The code passed 558 tests on December 24 (`a8392b3`), but the service has not started after an operating-system reboot. A process restart is not a reboot. With her default settings Sarah cannot reason at all: the default model is cloud-routed and refused, and running a local model needs the owner's permission each time (#15).
 
 **Next:** the owner's two decisions (#15 cloud reasoning, #16 reboot test). Meanwhile: the live check of the KWin window list (#17, written today), the consented-capture decisions (#14), episode/profile provenance, and retention rules plus forgetting journal copies (MEM-10).
 
