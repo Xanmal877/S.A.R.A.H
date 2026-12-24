@@ -108,7 +108,7 @@ def local_only_refusal(tool_name):
             "machine, and the reasoning model is cloud-routed.")
 
 
-_OBSERVE_ALLOWLIST = {
+_OBSERVE_ALLOWLIST = frozenset({
     "get_recent_logs", "get_recent_changes", "get_identity_summary",
     "get_system_info", "service_status", "list_failed_services",
     "list_containers", "list_images", "container_logs",
@@ -128,7 +128,7 @@ _OBSERVE_ALLOWLIST = {
     # _execute_gated is untouched: an approved proposal is still
     # consumed by a human-driven caller, never by this loop.
     "propose_action", "list_pending_actions",
-}
+})
 
 
 class ToolOrchestrator:
