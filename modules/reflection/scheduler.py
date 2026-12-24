@@ -23,6 +23,10 @@ logger = logging.getLogger("ReflectionScheduler")
 SHUTDOWN_GRACE_S = 5.0
 PERCEPTION_TICK_WAIT_S = 0.1
 AUTONOMOUS_OVERDUE_S = 180.0
+# After this many failed reflections in a row the wait doubles each time, up to
+# BACKOFF_CAP_S, so a signed-out or rate-limited model is not asked every minute.
+BACKOFF_AFTER = 10
+BACKOFF_CAP_S = 3600.0
 
 
 class ReflectionScheduler:
@@ -72,6 +76,7 @@ class ReflectionScheduler:
         # Timing state
         self._perception_last_s = -float('inf')
         self._reflection_last_s = -float('inf')
+        self._reflection_failures = 0
         
         self._perception_task: Optional[asyncio.Task] = None
         self._reflection_task: Optional[asyncio.Task] = None
@@ -143,7 +148,14 @@ class ReflectionScheduler:
         now = self._now()
         if self._perceiving() and now - self._perception_last_s < AUTONOMOUS_OVERDUE_S:
             return False
-        return (now - self._reflection_last_s) >= self.reflection_interval_s
+        return (now - self._reflection_last_s) >= self.reflection_wait_s()
+
+    def reflection_wait_s(self) -> float:
+        """The reflection interval, stretched after a run of failures."""
+        extra = self._reflection_failures - BACKOFF_AFTER + 1
+        if extra <= 0:
+            return self.reflection_interval_s
+        return max(self.reflection_interval_s, min(BACKOFF_CAP_S, self.reflection_interval_s * 2 ** min(extra, 32)))
     
     # ===== Suggestion cache
     
@@ -223,12 +235,19 @@ class ReflectionScheduler:
             result = await self.reflection_fn()
             if result is not None:
                 self._reflection_status = 'ok' if result else 'failed'
+                self._count_reflection(bool(result))
         except asyncio.CancelledError:
             self._reflection_status = self._cancel_status()
             raise
         except Exception:
             self._reflection_status = 'failed'
+            self._count_reflection(False)
             logger.exception("Reflection error")
+
+    def _count_reflection(self, ok: bool) -> None:
+        self._reflection_failures = 0 if ok else self._reflection_failures + 1
+        if self._reflection_failures == BACKOFF_AFTER:
+            logger.warning("%s reflections failed in a row; waiting longer between tries", BACKOFF_AFTER)
     
     # ===== Diagnostics
     

@@ -40,7 +40,8 @@ async def run_interactive():
             print(f"S.A.R.A.H.: {response}")
             await tts.speak(response)
 
-        except KeyboardInterrupt:
+        except (KeyboardInterrupt, EOFError):
+            print()
             break
         except Exception as e:
             print(f"Error: {e}")

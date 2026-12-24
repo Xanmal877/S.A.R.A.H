@@ -4,9 +4,11 @@
 
 import asyncio
 import signal
+import sys
 
 from agents.sarah import SarahAgent
 from modules.llmClient import LLMClient
+from modules.memory.json_file_store import StateBusy, daemon_lock
 from modules.redaction import install_log_redaction
 # Register the tool layer before the loop starts. modules/tools/init_tools.py
 # auto-registers all 88 tools on import - but nothing in the daemon's import
@@ -42,4 +44,9 @@ async def main():
         print(f"\n{sarah.characterName} shutting down...")
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        with daemon_lock():
+            asyncio.run(main())
+    except StateBusy as e:
+        print(f"Not starting: {e}.", file=sys.stderr)
+        sys.exit(1)

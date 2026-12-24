@@ -35,6 +35,27 @@ def _private_open(path, flags):
     return os.open(path, flags, 0o600)
 
 
+class StateBusy(RuntimeError):
+    """Another daemon, or a restore, is using this state root."""
+
+
+@contextmanager
+def daemon_lock():
+    """Held by the daemon for its whole life and by a restore while it swaps the
+    state. The lock is on the state root directory itself, so it leaves no file."""
+    root = state_root()
+    private_dirs(root)
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise StateBusy(f"a Sarah daemon or a restore is using {root}") from None
+        yield
+    finally:
+        os.close(fd)
+
+
 def open_private_sqlite(path) -> sqlite3.Connection:
     path = Path(path)
     private_dirs(path.parent)

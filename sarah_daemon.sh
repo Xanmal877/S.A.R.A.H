@@ -15,7 +15,7 @@ export PYTHONPATH="$PROJECT_ROOT"
 SARAH_HOME="$HOME/.sarah"
 PID_FILE="$SARAH_HOME/daemon.pid"
 LOG_FILE="$SARAH_HOME/daemon.log"
-mkdir -p "$SARAH_HOME"
+(umask 077 && mkdir -p "$SARAH_HOME")
 
 is_running() {
     local -a argv

@@ -68,6 +68,7 @@ from modules import backup, operator_stop, watchdog  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
+from modules.memory.json_file_store import StateBusy, daemon_lock  # noqa: E402
 from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store  # noqa: E402
 from modules.memory.semantic_memory import (  # noqa: E402
     _person_label,
@@ -438,7 +439,11 @@ def cmd_restore(args) -> int:
         print(f"Refused: stop the daemon first (daemon: {daemon}).", file=sys.stderr)
         return 1
     try:
-        aside = backup.restore_backup(args.dir)
+        with daemon_lock():
+            aside = backup.restore_backup(args.dir)
+    except StateBusy as e:
+        print(f"Refused: {e}; stop the daemon first.", file=sys.stderr)
+        return 1
     except (ValueError, OSError) as e:
         print(f"Restore failed: {e}", file=sys.stderr)
         return 1
