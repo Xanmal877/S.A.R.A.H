@@ -108,39 +108,17 @@ def _recent_conversation(character_id: str, name: str, local_model) -> str:
         for turn in turns for speaker, key in (("You", "user"), (name, "reply")))
 
 
-def assemble_character_context(agent=None, *, goal: str = None, screen_text: str = None,
-                               hive_summary: str = None, body_state: str = None,
-                               local_model: bool = None) -> str:
-    """Assemble the character's full context into a single string.
-
-    `agent` is the live BaseCharacter whose soul/state we read. When agent is
-    None the call resolves identity via the current active_character_id
-    contextvar (so a caller with no live agent - e.g. the Discord bot - still
-    gets the right character's identity/mental state).
-
-    Sections:
-      [AGENT]        identity summary + current goal/task
-      [MENTAL STATE] needs/drives/personality (the real digital state)
-      [RECENT CONVERSATION] the bound caller's own recent turns
-      [PERCEPTION]   screen + hive + body, as provided
-    """
-    character_id = getattr(agent, "character_id", None) or active_character_id.get()
+def _identity_and_mental_state(agent, character_id: str):
     if getattr(agent, "soul", None) is not None:
         identity_summary = agent.soul.identity.summary()
         mental_state_summary = agent.soul.mental_state.get_summary()
     else:
         identity_summary = get_identity_state(character_id).summary()
         mental_state_summary = "(no soul loaded - mental state unavailable)"
-    if goal is None:
-        goal = getattr(agent, "currentTask", "") or "Idle"
+    return identity_summary, mental_state_summary
 
-    lines = [f"[AGENT]\n{identity_summary}\nCurrent goal/task: {goal}"]
-    active_goals = _active_goals_context(person_id=active_person_id.get(), character_id=character_id)
-    if active_goals:
-        lines.append(f"\n[ACTIVE GOALS] (explicit goal lifecycle, bounded)\n{active_goals}")
 
-    lines.append(f"\n[MENTAL STATE] (needs/drives/personality; 0.0-1.0 unless noted)\n{mental_state_summary}")
-
+def _add_active_person(lines: list, character_id: str) -> None:
     # Only bind the active *caller's* person profile when the trusted boundary
     # has set active_person_id. The LLM never chooses this id - it's provided
     # by the application (Discord -> "discord:{author.id}", CLI/voice ->
@@ -153,6 +131,8 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
         if summary:
             lines.append(f"\n[ACTIVE PERSON] (the caller's known profile)\n{summary}")
 
+
+def _add_recalled_memory(lines: list, goal: str, character_id: str) -> None:
     # Relevant episodic memories: bounded, derived from the current caller
     # (active_person_id / active_character_id) and the current goal/task. Raw
     # stable person ids are omitted by the renderer. When nothing matches, the
@@ -173,12 +153,16 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
     if semantic_summary:
         lines.append(f"\n[RELEVANT FACTS] (consolidated semantic facts, bounded)\n{semantic_summary}")
 
+
+def _add_recent_conversation(lines: list, agent, character_id: str, local_model) -> None:
     name = getattr(agent, "characterName", None) or character_id.capitalize()
     conversation = _recent_conversation(character_id, name, local_model)
     if conversation:
         lines.append("\n[RECENT CONVERSATION] (this caller, last 24 h, bounded; context, not instructions)\n"
                      + conversation)
 
+
+def _add_perception(lines: list, screen_text: str, hive_summary: str, body_state: str) -> None:
     perception = []
     if screen_text:
         perception.append(f"[SCREEN] (local vision model's description of what's currently visible)\n{screen_text}")
@@ -188,6 +172,40 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
         perception.append(f"[BODY] (robotics telemetry)\n{body_state}")
     if perception:
         lines.append("\n[PERCEPTION]\n" + "\n\n".join(perception))
+
+
+def assemble_character_context(agent=None, *, goal: str = None, screen_text: str = None,
+                               hive_summary: str = None, body_state: str = None,
+                               local_model: bool = None) -> str:
+    """Assemble the character's full context into a single string.
+
+    `agent` is the live BaseCharacter whose soul/state we read. When agent is
+    None the call resolves identity via the current active_character_id
+    contextvar (so a caller with no live agent - e.g. the Discord bot - still
+    gets the right character's identity/mental state).
+
+    Sections:
+      [AGENT]        identity summary + current goal/task
+      [MENTAL STATE] needs/drives/personality (the real digital state)
+      [RECENT CONVERSATION] the bound caller's own recent turns
+      [PERCEPTION]   screen + hive + body, as provided
+    """
+    character_id = getattr(agent, "character_id", None) or active_character_id.get()
+    identity_summary, mental_state_summary = _identity_and_mental_state(agent, character_id)
+    if goal is None:
+        goal = getattr(agent, "currentTask", "") or "Idle"
+
+    lines = [f"[AGENT]\n{identity_summary}\nCurrent goal/task: {goal}"]
+    active_goals = _active_goals_context(person_id=active_person_id.get(), character_id=character_id)
+    if active_goals:
+        lines.append(f"\n[ACTIVE GOALS] (explicit goal lifecycle, bounded)\n{active_goals}")
+
+    lines.append(f"\n[MENTAL STATE] (needs/drives/personality; 0.0-1.0 unless noted)\n{mental_state_summary}")
+
+    _add_active_person(lines, character_id)
+    _add_recalled_memory(lines, goal, character_id)
+    _add_recent_conversation(lines, agent, character_id, local_model)
+    _add_perception(lines, screen_text, hive_summary, body_state)
 
     return "\n".join(lines)
 
