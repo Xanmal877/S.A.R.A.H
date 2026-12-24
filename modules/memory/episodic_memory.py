@@ -35,7 +35,12 @@ import sqlite3
 from datetime import datetime
 
 from modules.memory.sqlite_reader import read_rows
-from modules.memory.json_file_store import ALL_PEOPLE, character_store, state_dir
+from modules.memory.json_file_store import (
+    ALL_PEOPLE,
+    character_store,
+    open_private_sqlite,
+    state_dir,
+)
 from modules.soul.identity_state.identity_state import (
     active_character_id,
     active_person_id,
@@ -117,8 +122,7 @@ class EpisodicMemoryStore:
 
     # ── low-level connection ──────────────────────────────────────────
     def _connect(self) -> sqlite3.Connection:
-        os.makedirs(os.path.dirname(self.storage_path), exist_ok=True)
-        conn = sqlite3.connect(self.storage_path)
+        conn = open_private_sqlite(self.storage_path)
         conn.row_factory = sqlite3.Row
         # _SCHEMA is multiple statements (CREATE TABLE + indexes), which
         # conn.execute() rejects; executescript runs them together.

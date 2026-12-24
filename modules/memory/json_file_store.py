@@ -4,6 +4,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import sqlite3
 from tempfile import NamedTemporaryFile
 
 
@@ -24,6 +25,23 @@ def locked_json(path):
 
 def _private_open(path, flags):
     return os.open(path, flags, 0o600)
+
+
+def open_private_sqlite(path) -> sqlite3.Connection:
+    path = Path(path)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _tighten(path.parent, 0o700)
+    try:
+        # Never open() an existing database: closing that fd drops SQLite's POSIX locks.
+        os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600))
+    except FileExistsError:
+        _tighten(path, 0o600)
+    return sqlite3.connect(path)
+
+
+def _tighten(path, mode):
+    if os.stat(path).st_mode & 0o777 & ~mode:
+        os.chmod(path, mode)
 
 
 def write_json_atomic(path, data):
