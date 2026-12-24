@@ -89,7 +89,7 @@ def _valid_registration(info):
 def validate_arguments(info, args):
     if not _valid_registration(info):
         raise TypeError('Invalid tool registration')
-    if 'self' in args or '_tool_name' in args:
+    if not {'self', '_tool_name', 'timeout_s'}.isdisjoint(args):
         raise TypeError('Reserved executor argument')
     inspect.signature(info['func']).bind(**args)
     # JSON accepts escaped lone surrogates that cannot cross a UTF-8 boundary.
@@ -117,13 +117,15 @@ class ToolRegistry:
     def __init__(self):
         self._tools = {}
 
-    def register(self, name, func, description=""):
+    def register(self, name, func, description="", timeout_s=None):
         """Registers a tool function."""
         self._tools[name] = {
             "func": func,
             "args_schema": argument_schema(func),
             "description": description
         }
+        if timeout_s is not None:
+            self._tools[name]["timeout_s"] = timeout_s
         logger.info(f"Registered tool: {name}")
 
     def get_tool(self, name):

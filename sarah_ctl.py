@@ -53,7 +53,7 @@ from modules.soul.action_proposals.action_proposals import (  # noqa: E402
     PROPOSAL_LIST_LIMIT,
 )
 from modules.soul.identity_state.identity_state import active_character_id  # noqa: E402
-from modules.tools.executor import executor  # noqa: E402
+from modules.tools.executor import ToolTimeout, executor  # noqa: E402
 from modules.tools.init_tools import register_all_tools  # noqa: E402
 
 
@@ -187,6 +187,10 @@ async def _run(args) -> int:
         print(refused, file=sys.stderr)
         return 1
 
+    if "timeout_s" in entry["args"]:
+        print("Refused: 'timeout_s' is reserved by the executor.", file=sys.stderr)
+        return 1
+
     # Atomic single-use gate: present + approved + unexpired + exact tool/args
     # match, consumed in the same locked step. A refusal here is a clear,
     # operator-facing message and nothing is executed.
@@ -200,6 +204,10 @@ async def _run(args) -> int:
     register_all_tools()
     try:
         result = await executor.execute(tool, **entry["args"])
+    except ToolTimeout as e:
+        store.release(args.proposal_id)
+        print(e, file=sys.stderr, flush=True)
+        return 2
     except Exception as e:  # noqa: BLE001 - report any executor failure
         err = f"Error executing {tool}: {e!s}"
         recorded = store.record_outcome(args.proposal_id, err[:4000], success=False)
