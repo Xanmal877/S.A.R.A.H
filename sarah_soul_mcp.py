@@ -7,6 +7,7 @@ from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp.types import Tool, ToolAnnotations
 
+from modules.redaction import install_log_redaction
 from modules.soul.identity_state import get_identity_state
 
 
@@ -107,6 +108,7 @@ async def serve(allow_proposals: bool, allow_recall: bool):
 
 
 def main():
+    install_log_redaction()
     parser = argparse.ArgumentParser(description='Sarah-only MCP identity status over stdio; read-only by default')
     parser.add_argument('--state-root', required=True, type=Path)
     parser.add_argument('--allow-interest-proposals', action='store_true')

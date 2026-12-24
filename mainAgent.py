@@ -26,6 +26,7 @@ from modules.llmClient import LLMClient
 from modules.observationModule import ObservationModule
 from modules.perception import ScreenWatcher
 from modules.personaMapper import PersonaMapper
+from modules.redaction import redact
 from modules.reflection import ReflectionScheduler
 
 logger = logging.getLogger("SarahStateMachine")
@@ -251,7 +252,7 @@ class SarahStateMachine:
             # De-duplicate suggestions: only log if not recently seen
             scheduler = self.reflection_scheduler
             if scheduler and not scheduler.is_duplicate_suggestion(response_text):
-                print(f"[S.A.R.A.H. Autonomous]: {response_text}")
+                print(f"[S.A.R.A.H. Autonomous]: {redact(response_text)}")
                 scheduler.record_suggestion(response_text)
                 # Persist this successful (non-duplicate) autonomous reflection
                 # output to this character's bounded reflection journal

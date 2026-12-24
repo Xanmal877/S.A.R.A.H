@@ -73,6 +73,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from modules.memory.json_file_store import character_store, locked_json, state_dir, write_json_atomic
+from modules.redaction import redact
 from modules.soul.identity_state.identity_state import active_character_id
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.watchdog import _process_identity
@@ -586,7 +587,7 @@ class ActionProposalStore:
             now = _now_iso()
             entry["character_id"] = self.character_id
             entry["outcome_recorded_at"] = now
-            entry["outcome"] = str(result or "")[:4000]
+            entry["outcome"] = redact(str(result or ""))[:4000]
             if not success:
                 old = entry["status"]
                 entry["status"] = "failed"

@@ -15,11 +15,13 @@ from modules.audio.tts import tts
 from modules.audio.wake_word import DEFAULT_WAKE_WORD, WakeWordListener
 from modules.context import assemble_character_context
 from modules.llmClient import LLMClient
+from modules.redaction import install_log_redaction
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_orchestrator import ToolOrchestrator
 
 logging.basicConfig(level=logging.INFO)
+install_log_redaction()
 
 
 async def main():
