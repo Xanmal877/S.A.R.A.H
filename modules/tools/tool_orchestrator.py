@@ -111,7 +111,7 @@ class ToolOrchestrator:
             "get_recent_logs", "get_recent_changes", "get_identity_summary",
             "get_system_info", "service_status", "list_failed_services",
             "list_containers", "list_images", "container_logs",
-            "list_media_players", "media_status", "get_clipboard",
+            "list_media_players", "media_status",
             "list_windows", "git_status", "git_log", "git_diff",
             "retrieve_memory", "get_opinion",
             # propose_action is a *suggestion*, not an action: it mints a

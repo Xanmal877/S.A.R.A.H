@@ -48,8 +48,8 @@ class AvatarBridge(StreamListener):
     The avatar process connects to us, not the other way around, since the
     Python daemon is the long-lived side (systemd service) and the avatar
     is whatever gets started/restarted independently. If no avatar is
-    connected, send_* calls are silently no-ops - callers (tools) should
-    treat "no avatar" as normal, not an error.
+    connected, send_* calls deliver nothing and return False - callers (tools)
+    report that plainly; "no avatar" is a normal state, not an error.
     """
 
     def __init__(self, character_id: str = "sarah", port: int = DEFAULT_PORT, on_event=None):
@@ -107,23 +107,26 @@ class AvatarBridge(StreamListener):
         if self.on_event:
             self.on_event(name, args)
 
-    async def _send(self, name: str, args: dict = None):
+    async def _send(self, name: str, args: dict = None) -> bool:
+        """True when the command reached a connected avatar's socket."""
         if not self._writer:
             logger.debug(f"No avatar connected, dropping command '{name}'")
-            return
+            return False
         payload = json.dumps({"type": "cmd", "name": name, "args": args or {}}) + "\n"
         try:
             self._writer.write(payload.encode("utf-8"))
             await self._writer.drain()
+            return True
         except (ConnectionResetError, BrokenPipeError) as e:
             logger.warning(f"Failed to send '{name}' to avatar: {e}")
             self._writer = None
+            return False
 
-    async def move_to(self, x: float, y: float, running: bool = False):
-        await self._send("move_to", {"x": x, "y": y, "running": running})
+    async def move_to(self, x: float, y: float, running: bool = False) -> bool:
+        return await self._send("move_to", {"x": x, "y": y, "running": running})
 
-    async def play(self, animation: str):
-        await self._send("play", {"animation": animation})
+    async def play(self, animation: str) -> bool:
+        return await self._send("play", {"animation": animation})
 
-    async def say(self, text: str):
-        await self._send("say", {"text": text})
+    async def say(self, text: str) -> bool:
+        return await self._send("say", {"text": text})

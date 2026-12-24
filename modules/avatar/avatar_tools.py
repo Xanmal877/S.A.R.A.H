@@ -2,6 +2,9 @@ from modules.avatar.avatar_bridge import get_bridge
 from modules.soul.identity_state.identity_state import active_character_id
 
 
+_NOT_DELIVERED = "No avatar is connected for this character, so nothing was shown."
+
+
 def _bridge():
     return get_bridge(active_character_id.get())
 
@@ -11,8 +14,9 @@ async def avatar_move_to(x: float, y: float, running: bool = False):
     bridge = _bridge()
     if not bridge:
         return "No avatar bridge running for this character."
-    await bridge.move_to(x, y, running)
-    return f"Avatar moving to ({x}, {y})."
+    if not await bridge.move_to(x, y, running):
+        return _NOT_DELIVERED
+    return f"Sent the avatar to ({x}, {y})."
 
 
 async def avatar_say(text: str):
@@ -20,8 +24,9 @@ async def avatar_say(text: str):
     bridge = _bridge()
     if not bridge:
         return "No avatar bridge running for this character."
-    await bridge.say(text)
-    return "Avatar spoke."
+    if not await bridge.say(text):
+        return _NOT_DELIVERED
+    return "Sent the speech bubble to the avatar."
 
 
 async def avatar_play(animation: str):
@@ -29,5 +34,6 @@ async def avatar_play(animation: str):
     bridge = _bridge()
     if not bridge:
         return "No avatar bridge running for this character."
-    await bridge.play(animation)
-    return f"Avatar played '{animation}'."
+    if not await bridge.play(animation):
+        return _NOT_DELIVERED
+    return f"Sent animation '{animation}' to the avatar."

@@ -14,27 +14,16 @@ REQUIREMENTS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "re
 
 
 def _ensure_deps():
-    """Install dependencies into the repo venv, never into system Python."""
+    """Refuse to start without the bot's dependencies; installing them is the operator's step."""
     required = ("discord", "dotenv", "ollama", "yt_dlp", "pytz")
     missing = [module for module in required if importlib.util.find_spec(module) is None]
-    if not missing:
-        return
-
-    if os.path.abspath(sys.prefix) != os.path.abspath(VENV_DIR):
-        if not os.path.exists(VENV_PYTHON):
-            print(f"[Bootstrap] Creating isolated environment at {VENV_DIR}")
-            subprocess.check_call([sys.executable, "-m", "venv", VENV_DIR])
-        print(f"[Bootstrap] Installing Discord dependencies into {VENV_DIR}")
-        subprocess.check_call([VENV_PYTHON, "-m", "pip", "install", "-r", REQUIREMENTS_PATH])
-        print("[Bootstrap] Restarting with the isolated environment...")
-        os.execv(VENV_PYTHON, [VENV_PYTHON, *sys.argv])
-
-    raise RuntimeError(
-        "Discord dependencies are missing from the bot virtual environment: "
-        f"{', '.join(missing)}. "
-        f"Install them with: {VENV_PYTHON} -m pip install -r {REQUIREMENTS_PATH} "
-        f"(interpreter: {sys.executable})"
-    )
+    if missing:
+        raise RuntimeError(
+            "Discord dependencies are missing: "
+            f"{', '.join(missing)}. "
+            f"Create the venv with: {sys.executable} -m venv {VENV_DIR}, then install them with: "
+            f"{VENV_PYTHON} -m pip install -r {REQUIREMENTS_PATH} (interpreter: {sys.executable})"
+        )
 
 
 _ensure_deps()
@@ -114,7 +103,6 @@ from modules.memory.identity_tools import (
     get_identity_summary,
     get_opinion,
 )
-from modules.memory.memory_tools import retrieve_memory, store_memory
 from modules.context import assemble_character_context, character_scope
 from modules.soul.person_profiles import get_person_profile_store
 from modules.tools.tool_orchestrator import ToolOrchestrator
@@ -139,8 +127,6 @@ def _register_discord_tools():
         "avatar_move_to": avatar_move_to,
         "avatar_say": avatar_say,
         "avatar_play": avatar_play,
-        "store_memory": store_memory,
-        "retrieve_memory": retrieve_memory,
     }
     for name, function in tools.items():
         registry.register(name, function, function.__doc__ or "")
@@ -158,7 +144,6 @@ DISCORD_ALLOWED_TOOLS = {
     "form_opinion", "get_opinion", "add_interest", "add_dislike",
     "add_relationship_note", "add_goal", "complete_goal", "get_identity_summary",
     "avatar_move_to", "avatar_say", "avatar_play",
-    "store_memory", "retrieve_memory",
 }
 
 
@@ -213,7 +198,7 @@ DEFAULT_MODEL = os.getenv("OllamaModel", "gemma4")
 
 
 def _ensure_ollama_model(model_name: str):
-    """Pull the model from Ollama if it's not already available locally."""
+    """Report whether the model is installed. Downloading one is the operator's decision."""
     try:
         response = ollama.list()
         models = []
@@ -225,13 +210,10 @@ def _ensure_ollama_model(model_name: str):
         if any(model_name == m or model_name in m for m in models):
             print(f"[Bootstrap] Ollama model '{model_name}' is available")
             return
-
-        print(f"[Bootstrap] Pulling Ollama model '{model_name}' (this may take a few minutes)...")
-        ollama.pull(model_name)
-        print(f"[Bootstrap] Model '{model_name}' ready")
+        print(f"[Bootstrap] Ollama model '{model_name}' is not installed. Replies will fail until "
+              f"the operator installs it: ollama pull {model_name}")
     except Exception as e:
-        print(f"[Bootstrap] Warning: could not pull '{model_name}': {e}")
-        print(f"   Make sure Ollama is running and try manually: ollama pull {model_name}")
+        print(f"[Bootstrap] Warning: could not check for '{model_name}': {e}")
 
 
 _ensure_ollama_model(DEFAULT_MODEL)
