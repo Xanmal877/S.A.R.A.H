@@ -198,6 +198,23 @@ def _no_goal_reason(candidates: list) -> str:
     )
 
 
+def _scored_goal(g: dict, drives) -> dict:
+    gid = g.get("goal_id", "")
+    fit = drive_fit_for_goal(g, drives)
+    return {
+        "goal_id": gid,
+        "title": g.get("title", ""),
+        "rationale": g.get("rationale", ""),
+        "next_action": g.get("next_action", ""),
+        "status": g.get("status", "proposed"),
+        "priority": g.get("priority", PRIORITY_DEFAULT),
+        "drive_fit": fit["fit"],
+        "drive_fit_breakdown": fit,
+        "_updated_at": g.get("updated_at", g.get("created_at", "")),
+        "_created_at": g.get("created_at", ""),
+    }
+
+
 def select_goal(character_id: str = "sarah", *, drives=None, person_id=None) -> dict:
     """Deterministically select the single goal an autonomous turn should focus
     on, for a given character (optionally scoped to one person).
@@ -230,23 +247,7 @@ def select_goal(character_id: str = "sarah", *, drives=None, person_id=None) -> 
             "candidates": [],
         }
 
-    scored = []
-    for g in actionable:
-        gid = g.get("goal_id", "")
-        fit = drive_fit_for_goal(g, drives)
-        scored.append({
-            "goal_id": gid,
-            "title": g.get("title", ""),
-            "rationale": g.get("rationale", ""),
-            "next_action": g.get("next_action", ""),
-            "status": g.get("status", "proposed"),
-            "priority": g.get("priority", PRIORITY_DEFAULT),
-            "drive_fit": fit["fit"],
-            "drive_fit_breakdown": fit,
-            "_updated_at": g.get("updated_at", g.get("created_at", "")),
-            "_created_at": g.get("created_at", ""),
-        })
-
+    scored = [_scored_goal(g, drives) for g in actionable]
     scored.sort(key=_rank_key)
     top = scored[0]
     decision = {
