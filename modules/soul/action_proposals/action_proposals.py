@@ -127,6 +127,15 @@ def _coerce_iso(value):
         return None
 
 
+def _finished_before(entry, cutoff: str) -> bool:
+    """Nothing can still happen to it, and its last change is older than cutoff."""
+    status = entry.get("status")
+    done = status in ("rejected", "expired", "failed") or (
+        status == "executed" and bool(entry.get("outcome_recorded_at") or entry.get("outcome")))
+    changes = [entry.get("created_at") or ""] + [h.get("at") or "" for h in entry.get("history") or []]
+    return done and max(changes) < cutoff
+
+
 def _interrupted(entry) -> bool:
     """Spent, but its process ended before recording what happened."""
     if entry.get("status") != "executed" or entry.get("outcome_recorded_at") or entry.get("outcome"):
@@ -660,6 +669,23 @@ class ActionProposalStore:
                 "note": "proposal expired before approval/execution",
             })
             return True
+
+    def remove_finished(self, cutoff: str, *, apply: bool = True) -> int:
+        """Operator only: drop finished proposals last changed before `cutoff`.
+        Pending, approved, running and interrupted ones always stay. With
+        apply=False only count them, without locking or saving."""
+        if not apply:
+            entries = list(self._read().values())
+            for entry in entries:
+                self._expire_if_needed_locked(entry)
+            return sum(_finished_before(entry, cutoff) for entry in entries)
+        with self._transaction():
+            old = [pid for pid, entry in self._proposals.items() if _finished_before(entry, cutoff)]
+            for pid in old:
+                del self._proposals[pid]
+            if old:
+                self._save()
+        return len(old)
 
     def erase_quotes(self, quoted) -> int:
         """Operator forgot a memory: blank every text that `quoted` picks, and

@@ -26,8 +26,12 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl forget-fact <id> --reason R [--whole-topic]
     sarah_ctl forget-episode <id> --reason R
     sarah_ctl forget-conversation [--person ID]
+    sarah_ctl expire --older-than DAYS [--yes]   # without --yes it only counts
 
 Forgetting erases the text for good and keeps a tombstone with the reason.
+`expire` forgets episodes and old fact revisions older than DAYS and drops
+finished proposals (with their recorded output); active facts, goals and
+anything still pending, approved or interrupted stay. It never runs by itself.
 
 Backups of the state root (secrets and browser data are never included):
 
@@ -60,6 +64,7 @@ import os
 import sqlite3
 import sys
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -397,6 +402,31 @@ def cmd_forget_episode(args) -> int:
         args.episode_id, args.reason), texts + derived, args.character, derived)
 
 
+def cmd_expire(args) -> int:
+    if args.older_than < 1:
+        print("Nothing expired: --older-than must be 1 day or more.", file=sys.stderr)
+        return 1
+    cutoff = (datetime.now() - timedelta(days=args.older_than)).isoformat(timespec="microseconds")
+    reason = f"expired: older than {args.older_than} days"
+    try:
+        counts = {
+            "finished proposals": _store(args.character).remove_finished(cutoff, apply=args.yes),
+            "episodes": get_episodic_store(args.character).forget_before(cutoff, reason, apply=args.yes),
+            "old fact revisions": get_semantic_store(args.character).forget_old_revisions(
+                cutoff, reason, apply=args.yes),
+        }
+    except (ValueError, OSError, sqlite3.Error) as e:
+        print(f"Stopped: {e}", file=sys.stderr)
+        return 1
+    what = ", ".join(f"{count} {name}" for name, count in counts.items())
+    if not args.yes:
+        print(f"Older than {args.older_than} days: {what}. Nothing changed; add --yes to expire them.")
+        return 0
+    print(f"Expired {what}. Erased text keeps a tombstone; active facts, goals, open proposals "
+          "and backups are untouched.")
+    return 0
+
+
 def cmd_forget_conversation(args) -> int:
     try:
         count = forget_conversation(args.character, args.person)
@@ -594,6 +624,11 @@ def _add_memory_commands(sub):
     p.add_argument("episode_id", type=int)
     p.add_argument("--reason", required=True)
     p.set_defaults(func=cmd_forget_episode)
+
+    p = sub.add_parser("expire", help="forget memories and finished proposals older than N days")
+    p.add_argument("--older-than", type=int, required=True, metavar="DAYS")
+    p.add_argument("--yes", action="store_true", help="really expire them (default: only count)")
+    p.set_defaults(func=cmd_expire)
 
     p = sub.add_parser("forget-conversation", help="erase recent conversation turns (irreversible)")
     p.add_argument("--person", help="only this caller, e.g. local:operator (default: everyone)")

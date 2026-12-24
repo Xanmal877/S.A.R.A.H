@@ -198,6 +198,30 @@ class EpisodicMemoryStore:
             conn.close()
         return count
 
+    def forget_before(self, cutoff: str, reason: str, *, apply: bool = True) -> int:
+        """Operator only: erase every episode recorded before `cutoff` (local ISO
+        time), keeping tombstones. With apply=False only count them."""
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValueError("forgetting needs a reason")
+        if not os.path.exists(self.storage_path):
+            return 0
+        where = f"character_id=? AND recorded_at < ? AND {_NOT_FORGOTTEN}"
+        params = (self.character_id, cutoff)
+        conn = self._connect()
+        try:
+            if not apply:
+                return conn.execute(f"SELECT COUNT(*) FROM episodes WHERE {where}", params).fetchone()[0]
+            conn.execute("PRAGMA secure_delete=ON")
+            with conn:
+                count = conn.execute(f"UPDATE episodes SET content='', metadata_json=? WHERE {where}",
+                                     (forgotten_tombstone(reason, _now_iso()), *params)).rowcount
+            if count:
+                compact_after_erase(conn)
+        finally:
+            conn.close()
+        return count
+
     # ── read ─────────────────────────────────────────────────────────
     def retrieve(self, query: str = None, *, person_id=ALL_PEOPLE,
                  kinds=None, limit: int = 20, rank: str = "salience", strict: bool = False,

@@ -328,6 +328,31 @@ class SemanticMemoryStore:
             conn.close()
         return count
 
+    def forget_old_revisions(self, cutoff: str, reason: str, *, apply: bool = True) -> int:
+        """Operator only: erase superseded and retracted revisions that ended
+        before `cutoff` (local ISO time); active facts stay. With apply=False
+        only count them."""
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValueError("forgetting needs a reason")
+        if not os.path.exists(self.storage_path):
+            return 0
+        where = "character_id=? AND status IN ('superseded', 'retracted') AND superseded_at < ?"
+        params = (self.character_id, cutoff)
+        conn = self._connect()
+        try:
+            if not apply:
+                return conn.execute(f"SELECT COUNT(*) FROM facts WHERE {where}", params).fetchone()[0]
+            conn.execute("PRAGMA secure_delete=ON")
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                count = _erase_facts(conn, where, params, reason, _now_iso())
+            if count:
+                compact_after_erase(conn)
+        finally:
+            conn.close()
+        return count
+
     def forget_episode_facts(self, episode_id: int, reason: str) -> list:
         """Operator only: erase every fact consolidated from this episode.
         Returns the erased values, so their copies can be erased too."""
