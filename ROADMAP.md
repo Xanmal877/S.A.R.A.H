@@ -1,6 +1,6 @@
 # S.A.R.A.H. development roadmap
 
-**December 24, 2026 · Phase 1 is open. Phase 2 has not started.** The code passed 603 tests on December 24 (`63f3f54`), but the service has not started after an operating-system reboot. A process restart is not a reboot. Owner ruling (#15): "Cloud is fine for chat and goals, screen stays local." The default cloud model may now reason, and so may OpenAI's Luna (`gpt-6-luna`, #28), which held a live chat on KDXDesktop on December 24; with a cloud model the screen is neither looked at nor sent, and clipboard, files, logs and command output stay local. Sarah on KDXDesktop is configured for Luna.
+**December 24, 2026 · Phase 1 is open. Phase 2 has not started.** The code passed 607 tests on December 24 (`237d4cf`), but the service has not started after an operating-system reboot. A process restart is not a reboot. Owner ruling (#15): "Cloud is fine for chat and goals, screen stays local." The default cloud model may now reason, and so may OpenAI's Luna (`gpt-6-luna`, #28), which held a live chat on KDXDesktop on December 24; with a cloud model the screen is neither looked at nor sent, and clipboard, files, logs and command output stay local. Sarah on KDXDesktop is configured for Luna.
 
 **Next:** the owner's reboot test (#16). The Ollama cloud tags still need `ollama signin` on KDXDesktop (HTTP 401 on December 24); Luna does not.
 
