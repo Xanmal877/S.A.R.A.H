@@ -1,6 +1,37 @@
 from modules.personalityModule import PersonalityModule
 
 
+_TRAIT_MAPPINGS = {
+    "energy": {
+        (0, 30): "introverted, reserved",
+        (31, 70): "balanced",
+        (71, 100): "extraverted, energetic"
+    },
+    "mind": {
+        (0, 30): "focused on concrete facts and details",
+        (31, 70): "balanced",
+        (71, 100): "intuitive, focused on patterns and possibilities"
+    },
+    "nature": {
+        (0, 30): "logical, objective",
+        (31, 70): "balanced",
+        (71, 100): "empathetic, value-driven"
+    },
+    "tactics": {
+        (0, 30): "organized, decisive",
+        (31, 70): "balanced",
+        (71, 100): "spontaneous, flexible"
+    },
+    "identity": {
+        (0, 30): "self-critical, cautious",
+        (31, 70): "balanced",
+        (71, 100): "confident, assertive"
+    }
+}
+
+_TRAIT_ORDER = ("energy", "mind", "nature", "tactics", "identity")
+
+
 class PersonaMapper:
     """
     Translates numerical personality traits from a PersonalityModule
@@ -12,45 +43,13 @@ class PersonaMapper:
         Maps numerical personality traits to a cohesive descriptive paragraph.
         """
 
-        # Mapping definitions
-        mappings = {
-            "energy": {
-                (0, 30): "introverted, reserved",
-                (31, 70): "balanced",
-                (71, 100): "extraverted, energetic"
-            },
-            "mind": {
-                (0, 30): "focused on concrete facts and details",
-                (31, 70): "balanced",
-                (71, 100): "intuitive, focused on patterns and possibilities"
-            },
-            "nature": {
-                (0, 30): "logical, objective",
-                (31, 70): "balanced",
-                (71, 100): "empathetic, value-driven"
-            },
-            "tactics": {
-                (0, 30): "organized, decisive",
-                (31, 70): "balanced",
-                (71, 100): "spontaneous, flexible"
-            },
-            "identity": {
-                (0, 30): "self-critical, cautious",
-                (31, 70): "balanced",
-                (71, 100): "confident, assertive"
-            }
-        }
-
         traits_descriptions = []
 
-        # Order of traits to maintain a consistent paragraph flow
-        trait_order = ["energy", "mind", "nature", "tactics", "identity"]
-
-        for trait in trait_order:
+        for trait in _TRAIT_ORDER:
             value = getattr(personality_module, trait)
             description = "balanced" # Default
 
-            for (low, high), text in mappings[trait].items():
+            for (low, high), text in _TRAIT_MAPPINGS[trait].items():
                 if low <= value <= high:
                     description = text
                     break
