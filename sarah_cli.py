@@ -5,6 +5,7 @@ from agents.sarah import SarahAgent
 from modules.audio.tts import tts
 from modules.context import assemble_character_context
 from modules.llmClient import LLMClient
+from modules.redaction import install_log_redaction
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_orchestrator import ToolOrchestrator
@@ -54,6 +55,7 @@ async def run_single_command(command):
     print(response)
 
 if __name__ == "__main__":
+    install_log_redaction()
     if len(sys.argv) > 1:
         # Combine all arguments into a single command string
         cmd = " ".join(sys.argv[1:])

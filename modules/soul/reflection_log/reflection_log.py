@@ -50,6 +50,7 @@ import uuid
 from datetime import datetime
 
 from modules.memory.json_file_store import character_store, edit_json, load_json, state_dir
+from modules.redaction import redact
 from modules.soul.identity_state.identity_state import active_character_id
 
 logger = logging.getLogger("ReflectionLog")
@@ -127,7 +128,7 @@ class ReflectionLogStore:
             return -1
         if content is None:
             content = ""
-        content = str(content)[:4000]
+        content = redact(str(content))[:4000]
         outcome = outcome if outcome in ("success", "failure") else None
         source = source or (SOURCE_AUTONOMOUS_LOOP if kind == ENTRY_AUTONOMOUS
                             else SOURCE_OUTCOME_INTERPRETER)

@@ -7,6 +7,7 @@ import signal
 
 from agents.sarah import SarahAgent
 from modules.llmClient import LLMClient
+from modules.redaction import install_log_redaction
 # Register the tool layer before the loop starts. modules/tools/init_tools.py
 # auto-registers all 88 tools on import - but nothing in the daemon's import
 # chain ever imported it, so the daemon's registry was EMPTY and every tool
@@ -17,6 +18,7 @@ import modules.tools.init_tools  # noqa: F401 - import side effect registers all
 
 
 async def main():
+    install_log_redaction()
     # Create S.A.R.A.H agent
     sarah = SarahAgent()
 
