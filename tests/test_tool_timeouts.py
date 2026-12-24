@@ -86,9 +86,10 @@ class ToolTimeouts(unittest.IsolatedAsyncioTestCase):
             validate_arguments(registry.get_tool('open'), {'timeout_s': 1e9})
 
     async def test_ordinary_tool_reports_unknown_outcome(self):
-        registry.register('hang', self.hang_async, timeout_s=0.02)
-        result = await ToolOrchestrator(AsyncMock(), character_id='sarah')._execute_gated('hang', {}, None)
-        self.assertEqual(result, 'Error: hang did not finish within 0.02 s; '
+        registry.register('send_notification', self.hang_async, timeout_s=0.02)
+        result = await ToolOrchestrator(AsyncMock(), character_id='sarah')._execute_gated(
+            'send_notification', {}, None)
+        self.assertEqual(result, 'Error: send_notification did not finish within 0.02 s; '
                                  'its outcome is unknown and it may still be running.')
 
     async def test_approved_action_is_left_interrupted(self):
