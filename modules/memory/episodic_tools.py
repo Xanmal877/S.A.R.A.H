@@ -29,14 +29,15 @@ from modules.soul.identity_state.identity_state import active_person_id
 def record_episode(kind: str, content: str, source: str = "local",
                    confidence: float = 0.5, salience: float = 0.5,
                    goal_id: str = None, person_id: str = None,
-                   metadata: str = None):
+                   metadata: str = None, source_kind: str = "inferred"):
     """Explicitly record a durable episodic memory for the current character.
     Capture is deliberate - the model records only what is worth remembering.
 
     Args: kind (str, e.g. 'conversation'/'task'/'observation'), content (str,
     what happened), source (str, optional provenance), confidence (float 0-1),
     salience (float 0-1, how important), goal_id (str, optional), person_id
-    (str, optional; defaults to the current caller)."""
+    (str, optional; defaults to the current caller), source_kind (str, optional:
+    user_stated, inferred (default), tool_evidence or generated)."""
     store = _active_store()
     meta = None
     if metadata:
@@ -55,6 +56,7 @@ def record_episode(kind: str, content: str, source: str = "local",
     row_id = store.record(
         kind, content, source=source, person_id=person,
         confidence=confidence, salience=salience, goal_id=goal_id, metadata=meta,
+        source_kind=source_kind,
     )
     if row_id is None:
         return "Failed to record episode (storage error)."

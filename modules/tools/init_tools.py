@@ -130,7 +130,7 @@ def _register_memory_tools():
     # exposed to Discord): record_episode appends deliberately, retrieve is
     # read-only. Retrieval never crosses character/person boundaries, and raw
     # person ids are omitted from model-visible summaries.
-    registry.register("record_episode", record_episode, "Explicitly records a durable episodic memory for this character. Args: kind (str), content (str), source (str, optional), confidence (float 0-1, optional), salience (float 0-1, optional), goal_id (str, optional), person_id (str, optional), metadata (str, optional JSON).")
+    registry.register("record_episode", record_episode, "Explicitly records a durable episodic memory for this character. Args: kind (str), content (str), source (str, optional), confidence (float 0-1, optional), salience (float 0-1, optional), goal_id (str, optional), person_id (str, optional), metadata (str, optional JSON), source_kind (str, optional: user_stated when the user said it, tool_evidence when a tool showed it, generated for your own ideas; default inferred).")
     registry.register("retrieve_episodes", retrieve_episodes, "Retrieves relevant episodic memories for this character (read-only, bounded). Args: query (str, optional), kinds (str, optional comma-separated), limit (int, optional default 6), rank (str, optional 'salience'|'recency'), person_id (str, optional).")
     registry.register("get_memory_summary", get_memory_summary, "Returns this character's current most-relevant episodic memory summary, without raw person ids.")
 
