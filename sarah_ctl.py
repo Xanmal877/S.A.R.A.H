@@ -28,6 +28,12 @@ Stored memory, inspected and erased by the operator only:
 
 Forgetting erases the text for good and keeps a tombstone with the reason.
 
+Backups of the state root (secrets and browser data are never included):
+
+    sarah_ctl backup [--to DIR]
+    sarah_ctl verify-backup DIR
+    sarah_ctl restore DIR --yes      # daemon stopped; old state is moved aside
+
 `run` uses the same store primitives the orchestrator's gate uses
 (ActionProposalStore.validate_and_consume -> executor.execute ->
 record_outcome -> interpret_outcome), so:
@@ -57,7 +63,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from modules import operator_stop, watchdog  # noqa: E402
+from modules import backup, operator_stop, watchdog  # noqa: E402
 from modules.llmClient import LLMClient  # noqa: E402
 from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store  # noqa: E402
 from modules.memory.semantic_memory import (  # noqa: E402
@@ -355,6 +361,41 @@ def cmd_forget_episode(args) -> int:
         args.character).forget_episode(args.episode_id, args.reason))
 
 
+def cmd_backup(args) -> int:
+    try:
+        path = backup.create_backup(args.to)
+    except (ValueError, OSError, sqlite3.Error) as e:
+        print(f"Backup failed: {e}", file=sys.stderr)
+        return 1
+    count = len(json.loads((path / backup.MANIFEST).read_text(encoding="utf-8"))["files"])
+    print(f"Backed up {count} file(s) to {path}")
+    return 0
+
+
+def cmd_verify_backup(args) -> int:
+    problems = backup.verify_backup(args.dir)
+    print("\n".join(problems) or "OK")
+    return 1 if problems else 0
+
+
+def cmd_restore(args) -> int:
+    if not args.yes:
+        print(f"Would verify {args.dir}, move the current state aside and restore the backup. "
+              "Nothing was changed; add --yes to do it.")
+        return 1
+    code, daemon, _ = _daemon_status()
+    if code != 1:
+        print(f"Refused: stop the daemon first (daemon: {daemon}).", file=sys.stderr)
+        return 1
+    try:
+        aside = backup.restore_backup(args.dir)
+    except (ValueError, OSError) as e:
+        print(f"Restore failed: {e}", file=sys.stderr)
+        return 1
+    print(f"Restored {args.dir}. The previous state was moved to {aside}")
+    return 0
+
+
 async def _run(args) -> int:
     store = _store(args.character)
     entry = store.get(args.proposal_id)
@@ -502,6 +543,19 @@ def main() -> int:
     p.add_argument("episode_id", type=int)
     p.add_argument("--reason", required=True)
     p.set_defaults(func=cmd_forget_episode)
+
+    p = sub.add_parser("backup", help="copy the state root, without secrets, to a private directory")
+    p.add_argument("--to", metavar="DIR", help="new or empty directory (default: <root>/backups/<time>)")
+    p.set_defaults(func=cmd_backup)
+
+    p = sub.add_parser("verify-backup", help="check a backup against its manifest")
+    p.add_argument("dir")
+    p.set_defaults(func=cmd_verify_backup)
+
+    p = sub.add_parser("restore", help="replace the state with a backup (daemon must be stopped)")
+    p.add_argument("dir")
+    p.add_argument("--yes", action="store_true", help="really do it")
+    p.set_defaults(func=cmd_restore)
 
     add_archive_commands(sub)
     args = ap.parse_args()
