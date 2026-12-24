@@ -163,84 +163,20 @@ class SarahStateMachine:
     async def _do_reflection(self) -> bool:
         """Report a usable reasoning result, independent of journal persistence."""
         try:
-            # 1. Aggregate Context
-            # The raw screenshot goes only to the local vision model, which
-            # redacts sensitive content on the way out (see
-            # modules/perception/screen_watcher.py). What comes back here is
-            # already safe to hand to self.llm_client, cloud or not.
-            screen_text = self.screen_watcher.get_summary()
-            hive_summary = self.hive_core.get_hive_summary() if self.hive_core else None
-            body_state = self.observation_module._body_state(self.agent)
+            world_state = self._autonomous_world_state()
+            goal_dec, goal_focus = self._goal_focus()
 
-            # Reusable context path (identity + mental state + goal/task +
-            # available perception). This folds the same per-character
-            # identity/manifest the tool layer resolves via active_character_id.
-            from modules.context import assemble_autonomous_context
-            world_state = assemble_autonomous_context(
-                self.agent, screen_text=screen_text, hive_summary=hive_summary,
-                body_state=body_state,
-            )
-
-            # Deterministically select the single explicit goal this turn should
-            # focus on (an active/proposed non-terminal goal, drive-aware but
-            # fully deterministic). Selection never creates/governs goals and may
-            # be empty when nothing actionable exists - we then fall back to the
-            # generic observe-and-suggest behavior exactly as before.
-            goal_dec = None
-            try:
-                from modules.soul.goals.goal_selection import select_goal
-                goal_dec = select_goal(
-                    getattr(self.agent, "character_id", "sarah"),
-                    drives=self.agent.soul.mental_state.drives,
-                )
-            except Exception:  # noqa: BLE001 - selection must never break the loop
-                goal_dec = None
-
-            selected = goal_dec["selected"] if goal_dec else None
-            goal_focus = ""
-            if selected:
-                goal_focus = (
-                    f"\n[SELECTED GOAL] (deterministic focus for this turn)\n"
-                    f"{selected['title']} [{selected['status']}, priority "
-                    f"{selected['priority']}]\n"
-                    f"why: {goal_dec['reason']}"
-                )
-
-            # Use the ToolOrchestrator for autonomous reasoning
-            # Instead of fixed states, we ask her what she wants to do.
             # observe_only=True restricts her to a read-only observe
             # allowlist (policy, see ToolOrchestrator) - she may never act.
             from modules.tools.tool_orchestrator import ToolOrchestrator
             orchestrator = ToolOrchestrator(
                 self.llm_client, agent=self.agent, observe_only=True,
             )
-
-            prompt = (
-                f"You are {self.agent.characterName} in your autonomous loop. "
-                f"Current context:\n{world_state}\n"
-                f"{goal_focus}\n\n"
-                f"You observe ONLY, in service of the selected goal above (if a "
-                f"goal is present). Look only for what might inform the next step "
-                f"for that goal and suggest concrete next steps for it. If no "
-                f"goal was selected, simply observe generally. If you spot "
-                f"something worth reporting to the operator, say so clearly. You "
-                f"do not take action on your own and you do not create, modify, "
-                f"or complete goals; you only notice and suggest.\n\n"
-                f"If the next step needs something done that you may not do "
-                f"yourself (running a command, changing a service or package, "
-                f"writing state, or creating/updating a goal), do not merely "
-                f"narrate it - file it with propose_action (the exact tool, its "
-                f"exact args, why, and what you inspected). Proposing is a "
-                f"request, not an action: it cannot execute anything, and filing "
-                f"one is how a suggestion actually reaches the operator instead "
-                f"of scrolling past in a journal. Check list_pending_actions "
-                f"first so you do not file the same proposal twice. What have "
-                f"you observed / what next step do you suggest for the goal?"
-            )
-
-            # Wrap orchestrator processing in asyncio.wait_for with configurable timeout
             response_text = await asyncio.wait_for(
-                orchestrator.process_request(prompt, system_context=world_state),
+                orchestrator.process_request(
+                    self._autonomous_prompt(world_state, goal_focus),
+                    system_context=world_state,
+                ),
                 timeout=self.orchestrator_timeout_s,
             )
 
@@ -248,28 +184,83 @@ class SarahStateMachine:
                     or response_text.lstrip().startswith(('Error:', 'Stopped by operator: '))):
                 logger.warning('Autonomous reasoning returned no usable answer')
                 return False
-
-            # De-duplicate suggestions: only log if not recently seen
-            scheduler = self.reflection_scheduler
-            if scheduler and not scheduler.is_duplicate_suggestion(response_text):
-                print(f"[S.A.R.A.H. Autonomous]: {redact(response_text)}")
-                scheduler.record_suggestion(response_text)
-                # Persist this successful (non-duplicate) autonomous reflection
-                # output to this character's bounded reflection journal
-                # (system-written only; no registry/Discord exposure). The
-                # goal_id (if any) is captured so the journal links the turn to
-                # the goal it was in service of. Best-effort: a journal write
-                # failure must never break the autonomous loop.
-                self._persist_autonomous_reflection(response_text, goal_dec)
-            elif scheduler:
-                logger.debug(f"Suppressed duplicate reflection: {response_text[:80]}...")
-
+            self._report_reflection(response_text, goal_dec)
             return True
         except asyncio.TimeoutError:
             logger.warning(f"Reflection timeout after {self.orchestrator_timeout_s}s")
         except Exception as e:
             logger.exception("Error in reflection task: %s", e)
         return False
+
+    def _autonomous_world_state(self) -> str:
+        # The raw screenshot goes only to the local vision model, which
+        # redacts sensitive content on the way out (see
+        # modules/perception/screen_watcher.py). What comes back here is
+        # already safe to hand to self.llm_client, cloud or not.
+        screen_text = self.screen_watcher.get_summary()
+        hive_summary = self.hive_core.get_hive_summary() if self.hive_core else None
+        body_state = self.observation_module._body_state(self.agent)
+        from modules.context import assemble_autonomous_context
+        return assemble_autonomous_context(
+            self.agent, screen_text=screen_text, hive_summary=hive_summary,
+            body_state=body_state,
+        )
+
+    def _goal_focus(self):
+        """Deterministic goal for this turn; selection never creates or governs goals."""
+        goal_dec = None
+        try:
+            from modules.soul.goals.goal_selection import select_goal
+            goal_dec = select_goal(
+                getattr(self.agent, "character_id", "sarah"),
+                drives=self.agent.soul.mental_state.drives,
+            )
+        except Exception:  # noqa: BLE001 - selection must never break the loop
+            goal_dec = None
+
+        selected = goal_dec["selected"] if goal_dec else None
+        if not selected:
+            return goal_dec, ""
+        return goal_dec, (
+            f"\n[SELECTED GOAL] (deterministic focus for this turn)\n"
+            f"{selected['title']} [{selected['status']}, priority "
+            f"{selected['priority']}]\n"
+            f"why: {goal_dec['reason']}"
+        )
+
+    def _autonomous_prompt(self, world_state: str, goal_focus: str) -> str:
+        return (
+            f"You are {self.agent.characterName} in your autonomous loop. "
+            f"Current context:\n{world_state}\n"
+            f"{goal_focus}\n\n"
+            f"You observe ONLY, in service of the selected goal above (if a "
+            f"goal is present). Look only for what might inform the next step "
+            f"for that goal and suggest concrete next steps for it. If no "
+            f"goal was selected, simply observe generally. If you spot "
+            f"something worth reporting to the operator, say so clearly. You "
+            f"do not take action on your own and you do not create, modify, "
+            f"or complete goals; you only notice and suggest.\n\n"
+            f"If the next step needs something done that you may not do "
+            f"yourself (running a command, changing a service or package, "
+            f"writing state, or creating/updating a goal), do not merely "
+            f"narrate it - file it with propose_action (the exact tool, its "
+            f"exact args, why, and what you inspected). Proposing is a "
+            f"request, not an action: it cannot execute anything, and filing "
+            f"one is how a suggestion actually reaches the operator instead "
+            f"of scrolling past in a journal. Check list_pending_actions "
+            f"first so you do not file the same proposal twice. What have "
+            f"you observed / what next step do you suggest for the goal?"
+        )
+
+    def _report_reflection(self, response_text: str, goal_dec) -> None:
+        scheduler = self.reflection_scheduler
+        if scheduler and not scheduler.is_duplicate_suggestion(response_text):
+            print(f"[S.A.R.A.H. Autonomous]: {redact(response_text)}")
+            scheduler.record_suggestion(response_text)
+            # Best-effort: a journal write failure must never break the loop.
+            self._persist_autonomous_reflection(response_text, goal_dec)
+        elif scheduler:
+            logger.debug(f"Suppressed duplicate reflection: {response_text[:80]}...")
 
     def _persist_autonomous_reflection(self, response_text: str, goal_dec) -> None:
         """Best-effort persistence of a successful autonomous reflection output.
