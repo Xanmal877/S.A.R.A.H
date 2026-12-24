@@ -27,6 +27,8 @@ from __future__ import annotations
 import asyncio
 import logging
 
+from modules import operator_stop
+
 from .config import load_robotics_config
 from .navigation import FakeWorld
 from .sim_body import SimRobotBody
@@ -73,6 +75,7 @@ class RoboticsRuntime:
         self._body: SimRobotBody | None = None
         self._controller = None  # RoboticsController, imported lazily
         self._closed = False
+        self._halted = False
 
     # ---- configuration ----------------------------------------------
 
@@ -129,9 +132,17 @@ class RoboticsRuntime:
         self._controller = RoboticsController(hardware)
 
     async def tick(self, delta: float = 1.0) -> None:
-        """Execute one body step from the current intent."""
+        """Execute one body step from the current intent. An operator stop idles the
+        body, safe-stops hardware once, and leaves it idle after resume."""
         if not self.enabled or self._closed:
             return
+        if operator_stop.is_stopped():
+            self.intent.desired_action, self.intent.target_position = "idle", None
+            self.intent.reason = "Stopped by operator."
+            if self._controller is not None and not self._halted:
+                self._halted = await asyncio.to_thread(self._controller.safe_stop)
+            return
+        self._halted = False
         if self._controller is not None:
             await asyncio.to_thread(self._tick_hardware, delta)
         elif self._body is not None:
