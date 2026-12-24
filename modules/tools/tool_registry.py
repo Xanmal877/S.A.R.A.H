@@ -126,7 +126,7 @@ class ToolRegistry:
         }
         if timeout_s is not None:
             self._tools[name]["timeout_s"] = timeout_s
-        logger.info(f"Registered tool: {name}")
+        logger.debug("Registered tool: %s", name)
 
     def get_tool(self, name):
         """Retrieves a tool by name."""
