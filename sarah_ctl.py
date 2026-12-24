@@ -18,6 +18,15 @@ running is a second, explicit act. One extra keystroke buys a second audit line
 and a real safety margin - and it means a proposal can never execute as a side
 effect of a decision that was made about something else.
 
+Stored memory, inspected and erased by the operator only:
+
+    sarah_ctl facts [--topic T] [--history]
+    sarah_ctl episodes [--query Q]
+    sarah_ctl forget-fact <id> --reason R [--whole-topic]
+    sarah_ctl forget-episode <id> --reason R
+
+Forgetting erases the text for good and keeps a tombstone with the reason.
+
 `run` uses the same store primitives the orchestrator's gate uses
 (ActionProposalStore.validate_and_consume -> executor.execute ->
 record_outcome -> interpret_outcome), so:
@@ -40,11 +49,17 @@ import argparse
 import asyncio
 import json
 import os
+import sqlite3
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from modules import operator_stop  # noqa: E402
+from modules.memory.episodic_memory import get_episodic_store  # noqa: E402
+from modules.memory.semantic_memory import (  # noqa: E402
+    _person_label,
+    get_semantic_store,
+)
 from modules.soul.action_proposals import (  # noqa: E402
     get_action_proposal_store,
     render_proposals,
@@ -175,6 +190,68 @@ def cmd_stop_status(args) -> int:
     return 0
 
 
+def _quoted(text: str) -> str:
+    return json.dumps(text, ensure_ascii=False)
+
+
+def cmd_facts(args) -> int:
+    try:
+        facts = get_semantic_store(args.character).retrieve(
+            topic=args.topic, active_only=not args.history, include_forgotten=args.history,
+            limit=args.limit, max_limit=args.limit, strict=True)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    if not facts:
+        print("No facts.")
+    for fact in facts:
+        person = fact["person_id"]
+        label = (_person_label(args.character, person) or person) if person else "general"
+        print(f"#{fact['fact_id']}  {fact['status']}  {fact['source_kind']}  "
+              f"{fact['confidence']:.2f}  {_quoted(fact['topic'])}  "
+              f"{_quoted(fact['value'])}  {label}")
+    return 0
+
+
+def cmd_episodes(args) -> int:
+    try:
+        episodes = get_episodic_store(args.character).retrieve(
+            args.query, limit=args.limit, max_limit=args.limit, rank="recency", strict=True)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    if not episodes:
+        print("No episodes.")
+    for ep in episodes:
+        print(f"#{ep['id']}  {ep['recorded_at']}  {ep['kind']}  {ep['source']}  "
+              f"{_quoted(ep['content'][:200])}")
+    return 0
+
+
+def _forget(what: str, item_id: int, forget) -> int:
+    try:
+        count = forget()
+    except (ValueError, OSError, sqlite3.Error) as e:
+        print(f"Nothing forgotten: {e}", file=sys.stderr)
+        return 1
+    if not count:
+        print(f"Nothing forgotten: no {what} #{item_id}, or it is already forgotten.",
+              file=sys.stderr)
+        return 1
+    print(f"Forgot {count} {what} row(s). The text is erased; a tombstone keeps the reason.")
+    return 0
+
+
+def cmd_forget_fact(args) -> int:
+    return _forget("fact", args.fact_id, lambda: get_semantic_store(args.character).forget_fact(
+        args.fact_id, args.reason, whole_topic=args.whole_topic))
+
+
+def cmd_forget_episode(args) -> int:
+    return _forget("episode", args.episode_id, lambda: get_episodic_store(
+        args.character).forget_episode(args.episode_id, args.reason))
+
+
 async def _run(args) -> int:
     store = _store(args.character)
     entry = store.get(args.proposal_id)
@@ -295,6 +372,30 @@ def main() -> int:
 
     sub.add_parser("resume", help="clear the operator stop").set_defaults(func=cmd_resume)
     sub.add_parser("stop-status", help="show the stop latch").set_defaults(func=cmd_stop_status)
+
+    p = sub.add_parser("facts", help="list stored facts")
+    p.add_argument("--topic")
+    p.add_argument("--history", action="store_true",
+                   help="include superseded, retracted and forgotten rows")
+    p.add_argument("--limit", type=int, default=50)
+    p.set_defaults(func=cmd_facts)
+
+    p = sub.add_parser("episodes", help="list stored episodes, newest first")
+    p.add_argument("--query")
+    p.add_argument("--limit", type=int, default=50)
+    p.set_defaults(func=cmd_episodes)
+
+    p = sub.add_parser("forget-fact", help="erase a stored fact (irreversible)")
+    p.add_argument("fact_id", type=int)
+    p.add_argument("--reason", required=True)
+    p.add_argument("--whole-topic", action="store_true",
+                   help="also erase every revision of this topic for the same person scope")
+    p.set_defaults(func=cmd_forget_fact)
+
+    p = sub.add_parser("forget-episode", help="erase a stored episode (irreversible)")
+    p.add_argument("episode_id", type=int)
+    p.add_argument("--reason", required=True)
+    p.set_defaults(func=cmd_forget_episode)
 
     add_archive_commands(sub)
     args = ap.parse_args()
