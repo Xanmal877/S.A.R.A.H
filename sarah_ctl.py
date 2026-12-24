@@ -481,22 +481,7 @@ def _interpret(recorded, character_id: str) -> None:
         print(f"Warning: outcome interpretation failed: {e}", file=sys.stderr)
 
 
-def main() -> int:
-    from modules.memory.claude_archive import add_archive_commands
-
-    ap = argparse.ArgumentParser(
-        prog="sarah_ctl",
-        description="Local operator controls for Sarah's proposals and archives.",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=__doc__,
-    )
-    ap.add_argument("-c", "--character", default="sarah",
-                    help="character whose proposals to operate on (default: sarah)")
-    sub = ap.add_subparsers(dest="command", required=True)
-
-    sub.add_parser("status", help="read-only overview of daemon, stop, model, proposals, memory"
-                   ).set_defaults(func=cmd_status)
-
+def _add_proposal_commands(sub):
     p = sub.add_parser("pending", help="list proposals awaiting a decision")
     p.add_argument("--limit", type=int, default=PROPOSAL_LIST_LIMIT)
     p.set_defaults(func=cmd_pending)
@@ -525,6 +510,8 @@ def main() -> int:
     p.add_argument("--note", default="", help="what you checked (audited)")
     p.set_defaults(func=cmd_resolve)
 
+
+def _add_stop_commands(sub):
     p = sub.add_parser("stop", help="halt tool and autonomous model activity on this node")
     p.add_argument("--reason", default="no reason given")
     p.set_defaults(func=cmd_stop)
@@ -532,6 +519,8 @@ def main() -> int:
     sub.add_parser("resume", help="clear the operator stop").set_defaults(func=cmd_resume)
     sub.add_parser("stop-status", help="show the stop latch").set_defaults(func=cmd_stop_status)
 
+
+def _add_memory_commands(sub):
     p = sub.add_parser("facts", help="list stored facts")
     p.add_argument("--topic")
     p.add_argument("--history", action="store_true",
@@ -560,6 +549,8 @@ def main() -> int:
     p.add_argument("--person", help="only this caller, e.g. local:operator (default: everyone)")
     p.set_defaults(func=cmd_forget_conversation)
 
+
+def _add_backup_commands(sub):
     p = sub.add_parser("backup", help="copy the state root, without secrets, to a private directory")
     p.add_argument("--to", metavar="DIR", help="new or empty directory (default: <root>/backups/<time>)")
     p.set_defaults(func=cmd_backup)
@@ -573,7 +564,26 @@ def main() -> int:
     p.add_argument("--yes", action="store_true", help="really do it")
     p.set_defaults(func=cmd_restore)
 
-    add_archive_commands(sub)
+
+def main() -> int:
+    from modules.memory.claude_archive import add_archive_commands
+
+    ap = argparse.ArgumentParser(
+        prog="sarah_ctl",
+        description="Local operator controls for Sarah's proposals and archives.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=__doc__,
+    )
+    ap.add_argument("-c", "--character", default="sarah",
+                    help="character whose proposals to operate on (default: sarah)")
+    sub = ap.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("status", help="read-only overview of daemon, stop, model, proposals, memory"
+                   ).set_defaults(func=cmd_status)
+
+    for add in (_add_proposal_commands, _add_stop_commands, _add_memory_commands,
+                _add_backup_commands, add_archive_commands):
+        add(sub)
     args = ap.parse_args()
     if args.func == "run":
         return asyncio.run(_run(args))
