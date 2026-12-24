@@ -98,6 +98,27 @@ def _apply_mood_nudge(success: bool, mental_state) -> None:
     setattr(needs, _MOOD_FIELD, _clamp(current + offset))
 
 
+def _apply_goal_transition(goal_store, goal: dict, goal_id: str, success: bool,
+                           reason: str, result: dict) -> None:
+    try:
+        if not success:
+            if goal["status"] in ("active", "proposed", "awaiting_approval"):
+                updated = goal_store.mark_blocked(goal_id, reason,
+                                                  audit_actor=SOURCE_OUTCOME_INTERPRETER)
+                if updated is not None:
+                    result["transitioned"] = "blocked"
+                    result["transitioned_from"] = goal["status"]
+        else:
+            if goal["status"] == "blocked":
+                updated = goal_store.activate_goal(goal_id,
+                                                   audit_actor=SOURCE_OUTCOME_INTERPRETER)
+                if updated is not None:
+                    result["transitioned"] = "active"
+                    result["transitioned_from"] = "blocked"
+    except Exception as e:  # noqa: BLE001 - never let goal handling break the call
+        logger.warning("Goal transition for outcome on %s failed: %s", goal_id, e)
+
+
 def _handle_goal(success: bool, proposal: dict, character_id: str) -> dict:
     """Apply the ONLY safe, deterministic goal transitions this phase permits:
 
@@ -133,23 +154,7 @@ def _handle_goal(success: bool, proposal: dict, character_id: str) -> dict:
     if goal["status"] in ("completed", "abandoned"):
         return result
 
-    try:
-        if not success:
-            if goal["status"] in ("active", "proposed", "awaiting_approval"):
-                updated = goal_store.mark_blocked(goal_id, reason,
-                                                  audit_actor=SOURCE_OUTCOME_INTERPRETER)
-                if updated is not None:
-                    result["transitioned"] = "blocked"
-                    result["transitioned_from"] = goal["status"]
-        else:
-            if goal["status"] == "blocked":
-                updated = goal_store.activate_goal(goal_id,
-                                                   audit_actor=SOURCE_OUTCOME_INTERPRETER)
-                if updated is not None:
-                    result["transitioned"] = "active"
-                    result["transitioned_from"] = "blocked"
-    except Exception as e:  # noqa: BLE001 - never let goal handling break the call
-        logger.warning("Goal transition for outcome on %s failed: %s", goal_id, e)
+    _apply_goal_transition(goal_store, goal, goal_id, success, reason, result)
     return result
 
 
