@@ -189,11 +189,11 @@ def _register_people_and_proposal_tools():
     # Deliberately NOT exposed to Discord (trusted local operator only) until
     # an authorization design exists for writing person profiles from an
     # untrusted-input surface - see discord/main.py DISCORD_ALLOWED_TOOLS.
-    registry.register("upsert_person_profile", upsert_person_profile, "Creates or updates the relationship profile for a specific person (stable person_id). Args: person_id (str), display_name (str, optional), source (str, optional), confidence (float, optional).")
+    registry.register("upsert_person_profile", upsert_person_profile, "Creates or updates the relationship profile for a specific person (stable person_id). Args: person_id (str), display_name (str, optional), source (str, optional), confidence (float, optional), source_kind (str, optional: user_stated|inferred|tool_evidence|generated).")
     registry.register("get_person_profile", current_person_profile, "Returns the current caller profile only. No arguments.")
-    registry.register("set_person_preference", set_person_preference, "Records/updates a specific person's preference (keyed). Args: person_id (str), pref_key (str), value (str), source (str, optional), confidence (float, optional).")
-    registry.register("set_person_consent_boundary", set_person_consent_boundary, "Records/updates a specific person's consent boundary. Args: person_id (str), boundary_key (str), value (str), source (str, optional), confidence (float, optional).")
-    registry.register("add_person_relationship_note", add_person_relationship_note, "Adds a sourced relationship note to a specific person's profile. Args: person_id (str), note (str), source (str, optional), confidence (float, optional).")
+    registry.register("set_person_preference", set_person_preference, "Records/updates a specific person's preference (keyed). Args: person_id (str), pref_key (str), value (str), source (str, optional), confidence (float, optional), source_kind (str, optional: user_stated|inferred|tool_evidence|generated).")
+    registry.register("set_person_consent_boundary", set_person_consent_boundary, "Records/updates a specific person's consent boundary. Args: person_id (str), boundary_key (str), value (str), source (str, optional), confidence (float, optional), source_kind (str, optional: user_stated|inferred|tool_evidence|generated).")
+    registry.register("add_person_relationship_note", add_person_relationship_note, "Adds a sourced relationship note to a specific person's profile. Args: person_id (str), note (str), source (str, optional), confidence (float, optional), source_kind (str, optional: user_stated|inferred|tool_evidence|generated).")
 
     # Persistent action proposals + operator approval (trusted-local only, NOT
     # exposed to Discord - see discord/main.py DISCORD_ALLOWED_TOOLS). The

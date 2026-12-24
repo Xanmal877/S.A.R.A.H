@@ -25,14 +25,16 @@ from modules.soul.person_profiles import _active_store
 
 
 def upsert_person_profile(person_id: str, display_name: str = "", source: str = "unknown",
-                          confidence: float = 0.5):
+                          confidence: float = 0.5, source_kind: str = "inferred"):
     """Create or update the profile for a specific person (stable person_id).
     Recorded under the current character only. Args: person_id (str, stable),
     display_name (str, optional), source (str, optional attribution),
-    confidence (float, optional 0.0-1.0)."""
+    confidence (float, optional 0.0-1.0), source_kind (str, optional:
+    user_stated, inferred (default), tool_evidence or generated)."""
     store = _active_store()
     profile = store.upsert_profile(
-        person_id, display_name=display_name or None, source=source, confidence=confidence
+        person_id, display_name=display_name or None, source=source, confidence=confidence,
+        source_kind=source_kind,
     )
     name = profile.get("display_name") or person_id
     return f"Profile for '{name}' (id: {person_id}) recorded."
@@ -67,28 +69,37 @@ def list_person_profiles():
 
 
 def set_person_preference(person_id: str, pref_key: str, value: str,
-                          source: str = "unknown", confidence: float = 0.5):
+                          source: str = "unknown", confidence: float = 0.5,
+                          source_kind: str = "inferred"):
     """Record/update a specific person's preference (keyed, auditable).
     Args: person_id (str), pref_key (str), value (str), source (str, optional),
-    confidence (float, optional)."""
-    _active_store().set_preference(person_id, pref_key, value, source=source, confidence=confidence)
+    confidence (float, optional), source_kind (str, optional: user_stated,
+    inferred (default), tool_evidence or generated)."""
+    _active_store().set_preference(person_id, pref_key, value, source=source,
+                                   confidence=confidence, source_kind=source_kind)
     return f"Recorded preference '{pref_key}' for person '{person_id}'."
 
 
 def set_person_consent_boundary(person_id: str, boundary_key: str, value: str,
-                                source: str = "unknown", confidence: float = 0.5):
+                                source: str = "unknown", confidence: float = 0.5,
+                                source_kind: str = "inferred"):
     """Record/update a specific person's consent boundary. Args: person_id (str),
-    boundary_key (str), value (str), source (str, optional), confidence (float, optional)."""
+    boundary_key (str), value (str), source (str, optional), confidence (float, optional),
+    source_kind (str, optional: user_stated, inferred (default), tool_evidence or generated)."""
     _active_store().set_consent_boundary(
-        person_id, boundary_key, value, source=source, confidence=confidence
+        person_id, boundary_key, value, source=source, confidence=confidence,
+        source_kind=source_kind,
     )
     return f"Recorded consent boundary '{boundary_key}' for person '{person_id}'."
 
 
 def add_person_relationship_note(person_id: str, note: str,
-                                 source: str = "unknown", confidence: float = 0.5):
+                                 source: str = "unknown", confidence: float = 0.5,
+                                 source_kind: str = "inferred"):
     """Add a sourced relationship note to a specific person's profile.
     Args: person_id (str, stable), note (str), source (str, optional),
-    confidence (float, optional)."""
-    _active_store().add_relationship_note(person_id, note, source=source, confidence=confidence)
+    confidence (float, optional), source_kind (str, optional: user_stated,
+    inferred (default), tool_evidence or generated)."""
+    _active_store().add_relationship_note(person_id, note, source=source,
+                                          confidence=confidence, source_kind=source_kind)
     return f"Relationship note added to person '{person_id}'."
