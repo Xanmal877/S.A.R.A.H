@@ -45,6 +45,80 @@ def _scheduler_heartbeat(machine):
         return {'scheduler_status': 'failed'}
 
 
+async def _tick_body(agent):
+    # Regeneration (equivalent to _physics_process)
+    agent.character.Regeneration(0.1)
+
+    # Needs/drives drift - keeps the chaos-mind explore/social/rest
+    # drives (modules/soul/mental_state/mental_state.py) alive so
+    # personality actually shifts internal state over time.
+    agent.soul.mental_state.tick(0.1)
+
+    # Robotics body step (no-op when robotics is disabled).
+    if getattr(agent, "robotics_runtime", None) is not None:
+        await agent.robotics_runtime.tick(0.1)
+
+
+async def _check_tool_dispatch(agent, health, tool_status, next_tool_check):
+    try:
+        now = time.clock_gettime(time.CLOCK_BOOTTIME)
+    except (OSError, OverflowError, ValueError):
+        tool_status = 'failed'
+    else:
+        if now >= next_tool_check:
+            tool_status = await probe_tool_dispatch()
+            health.poll(reasoning=_reasoning_enabled(agent.stateMachine))
+            next_tool_check = now + 60
+    return tool_status, next_tool_check
+
+
+def _watchdog_heartbeat(agent, health, tool_status):
+    stopped = operator_stop.current()
+    heartbeat = {
+        "operator_stop": stopped["reason"] if stopped else False,
+        "tool_dispatch_status": tool_status,
+        "character": agent.character_id,
+        "task": agent.currentTask,
+    }
+    heartbeat.update(_scheduler_heartbeat(agent.stateMachine))
+    heartbeat.update(health.status)
+    return heartbeat
+
+
+async def _tick_loop(agent, health):
+    seconds_since_save = 0.0
+    next_tool_check = 0.0
+    tool_status = 'unknown'
+    while True:
+        # 1s tick cycle: regeneration, mental state, robotics, and perception scheduling
+        # (perception capture, not reflection reasoning)
+        await _tick_body(agent)
+        tool_status, next_tool_check = await _check_tool_dispatch(agent, health, tool_status,
+                                                                  next_tool_check)
+
+        # State machine logic: handles perception and reflection scheduling
+        # Perception happens on 1s intervals (via scheduler gate)
+        # Reflection happens on 60s intervals in background (via scheduler gate)
+        # Do NOT call screen_watcher.maybe_capture directly - scheduler handles it
+        await agent.stateMachine.StateMachineLogic()
+
+        # Persist mood/needs/drives periodically, not every tick -
+        # this is state, not a hot loop write. See modules/soul/persistence.py.
+        seconds_since_save += 1.0
+        if seconds_since_save >= MENTAL_STATE_SAVE_INTERVAL_S:
+            save_mental_state(agent.soul.mental_state, agent.character_id)
+            seconds_since_save = 0.0
+
+        # Proof of life for the watchdog, plus the on-disk heartbeat an
+        # external monitor reads (~/.sarah/heartbeat.json). The write is
+        # rate-limited inside kick() (default every 15s) - this is not a
+        # filesystem write per second.
+        agent.watchdog.kick(_watchdog_heartbeat(agent, health, tool_status))
+
+        # Wait before next cycle
+        await asyncio.sleep(1.0)
+
+
 class BaseCharacter:
     def __init__(self, name: str = "Agent", character_id: str = None):
         self.characterName = name
@@ -224,67 +298,9 @@ class BaseCharacter:
             resources.callback(self.watchdog.disarm)
             self.watchdog.arm()
             started = True
-            seconds_since_save = 0.0
-            next_tool_check = 0.0
-            tool_status = 'unknown'
             health = RuntimeHealth(getattr(self.stateMachine, 'llm_client', None), self.character_id)
             resources.push_async_callback(health.stop)
-            while True:
-                # 1s tick cycle: regeneration, mental state, robotics, and perception scheduling
-                # (perception capture, not reflection reasoning)
-                
-                # Regeneration (equivalent to _physics_process)
-                self.character.Regeneration(0.1)
-
-                # Needs/drives drift - keeps the chaos-mind explore/social/rest
-                # drives (modules/soul/mental_state/mental_state.py) alive so
-                # personality actually shifts internal state over time.
-                self.soul.mental_state.tick(0.1)
-
-                # Robotics body step (no-op when robotics is disabled).
-                if getattr(self, "robotics_runtime", None) is not None:
-                    await self.robotics_runtime.tick(0.1)
-
-                try:
-                    now = time.clock_gettime(time.CLOCK_BOOTTIME)
-                except (OSError, OverflowError, ValueError):
-                    tool_status = 'failed'
-                else:
-                    if now >= next_tool_check:
-                        tool_status = await probe_tool_dispatch()
-                        health.poll(reasoning=_reasoning_enabled(self.stateMachine))
-                        next_tool_check = now + 60
-
-                # State machine logic: handles perception and reflection scheduling
-                # Perception happens on 1s intervals (via scheduler gate)
-                # Reflection happens on 60s intervals in background (via scheduler gate)
-                # Do NOT call screen_watcher.maybe_capture directly - scheduler handles it
-                await self.stateMachine.StateMachineLogic()
-
-                # Persist mood/needs/drives periodically, not every tick -
-                # this is state, not a hot loop write. See modules/soul/persistence.py.
-                seconds_since_save += 1.0
-                if seconds_since_save >= MENTAL_STATE_SAVE_INTERVAL_S:
-                    save_mental_state(self.soul.mental_state, self.character_id)
-                    seconds_since_save = 0.0
-
-                # Proof of life for the watchdog, plus the on-disk heartbeat an
-                # external monitor reads (~/.sarah/heartbeat.json). The write is
-                # rate-limited inside kick() (default every 15s) - this is not a
-                # filesystem write per second.
-                stopped = operator_stop.current()
-                heartbeat = {
-                    "operator_stop": stopped["reason"] if stopped else False,
-                    "tool_dispatch_status": tool_status,
-                    "character": self.character_id,
-                    "task": self.currentTask,
-                }
-                heartbeat.update(_scheduler_heartbeat(self.stateMachine))
-                heartbeat.update(health.status)
-                self.watchdog.kick(heartbeat)
-
-                # Wait before next cycle
-                await asyncio.sleep(1.0)
+            await _tick_loop(self, health)
 
 async def StateMachineLogic(self):
     """Override this in subclasses"""
