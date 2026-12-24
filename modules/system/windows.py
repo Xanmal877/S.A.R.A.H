@@ -13,12 +13,13 @@ logger = logging.getLogger("Windows")
 XWAYLAND_ONLY = ("Partial list: X11/XWayland windows only. Native Wayland windows "
                  "(most KDE Plasma apps) are not shown.")
 
-KWIN_HEADER = "Windows (KWin, native and XWayland):"
+KWIN_HEADER = ("Windows (KWin, native and XWayland; no titles, because KWin can only "
+               "hand them back through the system journal):")
 KWIN_WAIT_SECONDS = 2.0
 
 KWIN_SCRIPT = """for (const w of workspace.windowList()) {
     if (w.specialWindow || !w.normalWindow) continue;
-    print(MARKER + JSON.stringify({caption: w.caption, resourceClass: w.resourceClass, pid: w.pid,
+    print(MARKER + JSON.stringify({resourceClass: w.resourceClass, pid: w.pid,
         desktop: (w.desktops || []).map(d => d.name), active: w === workspace.activeWindow}));
 }
 print(MARKER + "END");
@@ -100,10 +101,8 @@ def _format_window(record):
     try:
         window = json.loads(record)
         desktops = ", ".join(window["desktop"]) or "all"
-        caption = " ".join(window["caption"].split())
         active = " [active]" if window["active"] else ""
-        return (f"{window['resourceClass']} pid={int(window['pid'])} "
-                f"desktop={desktops}{active} {caption}")
+        return f"{window['resourceClass']} pid={int(window['pid'])} desktop={desktops}{active}"
     except (ValueError, TypeError, KeyError, AttributeError):
         raise KWinUnavailable("malformed script output")
 
@@ -117,7 +116,8 @@ def _kwin_windows():
 
 def list_windows():
     """Lists open windows. On Wayland, asks KWin for native and XWayland windows
-    (class, PID, desktops, active, title); otherwise, or if that fails, falls back to
+    (class, PID, desktops, active; titles are left out so they never reach the system
+    journal); otherwise, or if that fails, falls back to
     wmctrl (id, desktop, PID, host, title), which only sees X11/XWayland windows."""
     if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("XDG_SESSION_TYPE") == "wayland"):
         return _wmctrl_windows()

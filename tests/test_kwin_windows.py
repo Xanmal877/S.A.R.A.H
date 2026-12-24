@@ -7,7 +7,7 @@ from unittest.mock import patch
 from modules.system import windows
 
 WMCTRL_LINE = "0x01 0 42 host firefox.Firefox Title"
-RECORD = {"caption": "Notes\nfake line", "resourceClass": "org.kde.kate", "pid": 77,
+RECORD = {"resourceClass": "org.kde.kate", "pid": 77,
           "desktop": ["Desktop 1", "Desktop 2"], "active": True}
 
 
@@ -86,7 +86,8 @@ class KWinWindowTests(unittest.TestCase):
             fake = Fake(prefix=prefix)
             out = self.run_list(fake)
             self.assertEqual(out, windows.KWIN_HEADER + "\norg.kde.kate pid=77 "
-                             "desktop=Desktop 1, Desktop 2 [active] Notes fake line")
+                             "desktop=Desktop 1, Desktop 2 [active]")
+            self.assertNotIn("caption", fake.script)
             self.assertEqual(fake.steps(), ["loadScript", "run", "journalctl", "stop", "unloadScript"])
             self.assert_cleaned(fake)
 
