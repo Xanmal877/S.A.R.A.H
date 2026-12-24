@@ -8,6 +8,7 @@ from modules import operator_stop
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
 from modules.context import character_scope
+from modules.memory.conversation import record_turn
 from modules.memory.json_file_store import state_dir
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.tools.executor import ToolTimeout, executor
@@ -167,7 +168,18 @@ class ToolOrchestrator:
         person_id = None if self.observe_only else active_person_id.get()
         with character_scope(self.character_id, person_id):
             messages = self._request_messages(user_request, system_context)
-            return await self._run_decisions(messages)
+            reply = await self._run_decisions(messages)
+            if person_id:
+                self._remember_turn(person_id, user_request, reply)
+            return reply
+
+    def _remember_turn(self, person_id, user_request, reply):
+        if reply.startswith(("Error:", operator_stop.PREFIX)):
+            return
+        try:
+            record_turn(self.character_id, person_id, user_request, reply)
+        except Exception as exc:  # noqa: BLE001 - memory must never change the reply
+            logger.warning("Could not record the conversation turn: %s", type(exc).__name__)
 
     def _request_messages(self, user_request, system_context):
         tool_defs = self._get_tool_definitions()

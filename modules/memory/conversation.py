@@ -1,0 +1,86 @@
+"""Bounded, short-lived transcript of each caller's recent conversation."""
+import logging
+import time
+from pathlib import Path
+
+from modules.memory.json_file_store import _read_json, edit_json, state_dir
+from modules.redaction import redact
+
+logger = logging.getLogger("Conversation")
+
+MAX_TURNS = 20
+MAX_AGE_S = 24 * 60 * 60
+MAX_TEXT_CHARS = 2000
+
+
+def _path(character_id):
+    return Path(state_dir(character_id)) / "conversations.json"
+
+
+def _empty():
+    return {"version": 1, "people": {}}
+
+
+def _is_turn(turn):
+    return (isinstance(turn, dict) and type(turn.get("at")) in (int, float)
+            and isinstance(turn.get("user"), str) and isinstance(turn.get("reply"), str))
+
+
+def _checked(data):
+    for turns in data["people"].values():
+        if not isinstance(turns, list) or not all(map(_is_turn, turns)):
+            raise ValueError("Unsupported or malformed state file")
+    return data
+
+
+def _fresh(turns, now):
+    return [turn for turn in turns if now - turn["at"] < MAX_AGE_S]
+
+
+def _prune(people, now):
+    for person_id in list(people):
+        people[person_id] = _fresh(people[person_id], now)[-MAX_TURNS:]
+        if not people[person_id]:
+            del people[person_id]
+
+
+def _stored_text(text):
+    return redact(text)[:MAX_TEXT_CHARS]
+
+
+def record_turn(character_id, person_id, user_text, reply):
+    with edit_json(_path(character_id), _empty()) as data:
+        people = _checked(data)["people"]
+        now = time.time()
+        people.setdefault(person_id, []).append(
+            {"at": now, "user": _stored_text(user_text), "reply": _stored_text(reply)})
+        _prune(people, now)
+
+
+def recent_turns(character_id, person_id, limit=8, max_chars=4000):
+    """Oldest first; the newest turns get the character budget."""
+    path = _path(character_id)
+    try:
+        people = _checked(_read_json(path, _empty()))["people"]
+    except (OSError, ValueError) as e:
+        logger.warning("Could not load %s: %s", path, e)
+        return []
+    picked = []
+    for turn in reversed(_fresh(people.get(person_id, []), time.time())):
+        max_chars -= len(turn["user"]) + len(turn["reply"])
+        if len(picked) >= limit or max_chars < 0:
+            break
+        picked.append(turn)
+    return picked[::-1]
+
+
+def forget_conversation(character_id, person_id=None):
+    """Erase one person's turns, or everyone's; returns how many were removed."""
+    path = _path(character_id)
+    if not path.exists():
+        return 0
+    with edit_json(path, _empty()) as data:
+        people = _checked(data)["people"]
+        doomed = list(people) if person_id is None else [person_id]
+        removed = sum(len(people.pop(person, [])) for person in doomed)
+    return removed
