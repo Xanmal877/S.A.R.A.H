@@ -224,7 +224,7 @@ def register_all_tools():
     registry.register("media_previous", media_previous, "Goes to the previous track. Args: player (str, optional).")
     registry.register("media_status", media_status, "Reports what's currently playing. Args: player (str, optional).")
     registry.register("get_recent_logs", get_recent_logs, "Reads recent systemd journal entries. Args: lines (int), unit (str, optional), priority (str, optional).")
-    registry.register("list_windows", list_windows, "Lists currently open windows (id, desktop, PID, host, title).")
+    registry.register("list_windows", list_windows, "Lists open windows. On Wayland through KWin: class, PID, desktops, active (no titles); otherwise or on failure via wmctrl: id, desktop, PID, host, title (XWayland windows only).")
 
     # File watching
     registry.register("diff_directory", diff_directory, "Compares a directory against its last recorded snapshot and reports new/removed/changed files, then updates the snapshot. Args: path (str, optional, defaults to ~/Downloads).")
