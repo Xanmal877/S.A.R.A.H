@@ -74,6 +74,24 @@ def recent_turns(character_id, person_id, limit=8, max_chars=4000):
     return picked[::-1]
 
 
+def erase_turns_where(character_id, doomed):
+    """Erase every turn `doomed(turn)` picks; returns how many were removed."""
+    path = _path(character_id)
+    if not path.exists():
+        return 0
+    removed = 0
+    with edit_json(path, _empty()) as data:
+        people = _checked(data)["people"]
+        for person_id, turns in list(people.items()):
+            kept = [turn for turn in turns if not doomed(turn)]
+            removed += len(turns) - len(kept)
+            if kept:
+                people[person_id] = kept
+            else:
+                del people[person_id]
+    return removed
+
+
 def forget_conversation(character_id, person_id=None):
     """Erase one person's turns, or everyone's; returns how many were removed."""
     path = _path(character_id)

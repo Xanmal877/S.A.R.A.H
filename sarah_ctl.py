@@ -67,6 +67,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from modules import backup, operator_stop, watchdog  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
+from modules.memory.forget_quotes import erase_quotes  # noqa: E402
 from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store  # noqa: E402
 from modules.memory.semantic_memory import (  # noqa: E402
     _person_label,
@@ -341,7 +342,7 @@ def cmd_episodes(args) -> int:
     return 0
 
 
-def _forget(what: str, item_id: int, forget) -> int:
+def _forget(what: str, item_id: int, forget, texts, character) -> int:
     try:
         count = forget()
     except (ValueError, OSError, sqlite3.Error) as e:
@@ -352,17 +353,40 @@ def _forget(what: str, item_id: int, forget) -> int:
               file=sys.stderr)
         return 1
     print(f"Forgot {count} {what} row(s). The text is erased; a tombstone keeps the reason.")
+    try:
+        copies = erase_quotes(character, texts)
+    except (ValueError, OSError) as e:
+        print(f"Copies elsewhere were NOT erased: {e}", file=sys.stderr)
+        return 1
+    print(f"Copies erased: {copies['journal']} journal entries, {copies['conversation']} conversation "
+          f"turns, {copies['proposals']} action proposals (pending ones are rejected). Backups keep theirs.")
     return 0
 
 
+def _fact_texts(store, fact_id, whole_topic) -> list:
+    fact = store.get_fact(fact_id)
+    if fact is None:
+        return []
+    if not whole_topic:
+        return [fact["value"]]
+    rows = store.retrieve(person_id=fact["person_id"], topic=fact["topic"], active_only=False,
+                          limit=50, max_limit=50)
+    return [fact["value"], *(row["value"] for row in rows if row.get("topic") == fact["topic"])]
+
+
 def cmd_forget_fact(args) -> int:
-    return _forget("fact", args.fact_id, lambda: get_semantic_store(args.character).forget_fact(
-        args.fact_id, args.reason, whole_topic=args.whole_topic))
+    store = get_semantic_store(args.character)
+    texts = _fact_texts(store, args.fact_id, args.whole_topic)
+    return _forget("fact", args.fact_id, lambda: store.forget_fact(
+        args.fact_id, args.reason, whole_topic=args.whole_topic), texts, args.character)
 
 
 def cmd_forget_episode(args) -> int:
-    return _forget("episode", args.episode_id, lambda: get_episodic_store(
-        args.character).forget_episode(args.episode_id, args.reason))
+    store = get_episodic_store(args.character)
+    episode = store.get_by_id(args.episode_id)
+    texts = [episode["content"]] if episode else []
+    return _forget("episode", args.episode_id, lambda: store.forget_episode(
+        args.episode_id, args.reason), texts, args.character)
 
 
 def cmd_forget_conversation(args) -> int:

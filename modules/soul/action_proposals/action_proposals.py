@@ -88,6 +88,7 @@ PROPOSALS_VERSION = 1
 PROPOSAL_STATUSES = ("proposed", "approved", "rejected", "expired", "executed", "failed")
 # Statuses that are still awaiting an operator decision.
 PENDING_STATUSES = ("proposed", "approved")
+FORGOTTEN = "[forgotten]"
 
 # Risk categories assigned by the tool classification table (see
 # get_risk_category below).
@@ -632,6 +633,36 @@ class ActionProposalStore:
                 "note": "proposal expired before approval/execution",
             })
             return True
+
+    def erase_quotes(self, quoted) -> int:
+        """Operator forgot a memory: blank every text that `quoted` picks, and
+        reject a pending proposal that carried it so it can never run. Returns
+        how many proposals changed."""
+        def scrub(value):
+            if isinstance(value, dict):
+                return {key: scrub(item) for key, item in value.items()}
+            if isinstance(value, list):
+                return [scrub(item) for item in value]
+            return FORGOTTEN if quoted(value) else value
+
+        changed = 0
+        with self._transaction():
+            for entry in self._proposals.values():
+                fields = ("args", "rationale", "evidence", "outcome", "decision", "history")
+                clean = {field: scrub(entry.get(field)) for field in fields}
+                if all(clean[field] == entry.get(field) for field in fields):
+                    continue
+                entry.update({field: clean[field] for field in fields if field in entry})
+                if entry["status"] in PENDING_STATUSES:
+                    entry["history"].append({
+                        "at": _now_iso(), "action": "status", "field": "status", "old": entry["status"],
+                        "new": "rejected", "note": "it quoted a memory the operator forgot", "actor": "operator",
+                    })
+                    entry["status"] = "rejected"
+                changed += 1
+            if changed:
+                self._save()
+        return changed
 
     def _link_outcome(self, proposal: dict):
         goal_id = proposal.get("goal_id")

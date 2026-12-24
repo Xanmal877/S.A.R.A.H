@@ -161,6 +161,16 @@ class ReflectionLogStore:
     def count(self) -> int:
         return len(self.to_dict()["entries"])
 
+    def erase_where(self, doomed) -> int:
+        """Erase every entry whose content `doomed(content)` picks; returns how many."""
+        if not os.path.exists(self.storage_path):
+            return 0
+        with edit_json(self.storage_path, _empty()) as state:
+            kept = [entry for entry in state["entries"] if not doomed(entry.get("content"))]
+            removed = len(state["entries"]) - len(kept)
+            state["entries"] = kept
+        return removed
+
 
 # ── per-character registry + contextvar resolution (same as goals/proposals) ──
 _reflection_stores: dict[str, "ReflectionLogStore"] = {}
