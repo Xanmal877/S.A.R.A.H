@@ -15,7 +15,9 @@ from unittest.mock import patch
 import requests
 
 from modules.health import RuntimeHealth
-from modules.llmClient import CODEX_SIGNED_OUT, CODEX_URL, USAGE_LIMIT, LLMClient
+import time
+
+from modules.llmClient import CODEX_SIGNED_OUT, CODEX_URL, USAGE_LIMIT, LLMClient, codex_sign_in
 from modules.tools.tool_orchestrator import ToolOrchestrator
 
 LUNA = "gpt-6-luna"
@@ -163,6 +165,26 @@ class Generate(_Fixture):
                                                  character_id="audit").process_request("hello"))
         self.assertNotIn(TOKEN, reply)
         self.assertNotIn(TOKEN, "\n".join(logs.output))
+
+
+class SignIn(_Fixture):
+    def test_the_status_says_how_long_the_sign_in_lasts(self):
+        self.assertEqual(codex_sign_in(), "missing (run `codex login`)")
+        self.sign_in(_jwt({"exp": time.time() + 30 * 3600}))
+        self.assertEqual(codex_sign_in(), "valid for 30 h")
+        self.sign_in(_jwt({"exp": time.time() - 60}))
+        self.assertEqual(codex_sign_in(), "expired (run `codex login`)")
+        self.sign_in(TOKEN)
+        self.assertEqual(codex_sign_in(), "present, expiry unknown")
+        self.assertEqual(self.calls, [])
+
+    def test_sarah_ctl_status_shows_it(self):
+        import sarah_ctl
+        self.sign_in(_jwt({"exp": time.time() + 5 * 3600}))
+        with patch.object(LLMClient, "from_node_config", return_value=LLMClient(model=LUNA, api_type="openai-codex")):
+            line = sarah_ctl._model_status()
+        self.assertIn("; Codex sign-in: valid for 5 h", line)
+        self.assertNotIn("eyJ", line)
 
 
 class Health(_Fixture):

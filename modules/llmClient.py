@@ -3,6 +3,7 @@ import base64
 import json
 import logging
 import os
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -55,14 +56,31 @@ def _codex_token() -> str | None:
     return token if isinstance(token, str) and token.count(".") == 2 else None
 
 
-def _codex_headers(token: str) -> dict:
-    headers = {"Authorization": f"Bearer {token}", "originator": "sarah", "User-Agent": "SARAH/1.0"}
+def _claims(token: str) -> dict:
     try:
         part = token.split(".")[1]
         claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
-        account = claims.get("https://api.openai.com/auth", {}).get("chatgpt_account_id")
     except (ValueError, AttributeError, IndexError):
-        account = None
+        return {}
+    return claims if isinstance(claims, dict) else {}
+
+
+def codex_sign_in() -> str:
+    """How long this machine's Codex sign-in lasts, read offline from the token."""
+    token = _codex_token()
+    if token is None:
+        return "missing (run `codex login`)"
+    expires = _claims(token).get("exp")
+    if type(expires) not in (int, float):
+        return "present, expiry unknown"
+    hours = (expires - time.time()) / 3600
+    return "expired (run `codex login`)" if hours <= 0 else f"valid for {hours:.0f} h"
+
+
+def _codex_headers(token: str) -> dict:
+    headers = {"Authorization": f"Bearer {token}", "originator": "sarah", "User-Agent": "SARAH/1.0"}
+    auth = _claims(token).get("https://api.openai.com/auth")
+    account = auth.get("chatgpt_account_id") if isinstance(auth, dict) else None
     if isinstance(account, str) and account:
         headers["ChatGPT-Account-ID"] = account
     return headers
@@ -260,7 +278,8 @@ class LLMClient:
 
     def probe(self) -> str:
         """Whether the configured model could answer, without running it: ok,
-        blocked (unsupported route), missing (not installed) or failed."""
+        blocked (unsupported route), missing (not installed), signed_out (an
+        Ollama cloud tag on an Ollama that is not signed in) or failed."""
         if self.api_type == "openai-codex" and self.route == "cloud":
             try:
                 rows = self._request_codex("GET", "/models?client_version=99.0.0", timeout=10)["models"]
@@ -279,7 +298,18 @@ class LLMClient:
         if self.api_type == "openai":  # llama-server serves its one loaded model under any name.
             return "ok" if names else "missing"
         model = self.model.strip()
-        return "ok" if (model if ":" in model else model + ":latest") in names else "missing"
+        if (model if ":" in model else model + ":latest") not in names:
+            return "missing"
+        return "signed_out" if self.route == "cloud" and self._ollama_signed_out(base) else "ok"
+
+    def _ollama_signed_out(self, base: str) -> bool:
+        try:
+            self._request_local("POST", base + "/api/me", timeout=3)
+        except requests.exceptions.HTTPError as error:
+            return getattr(error.response, "status_code", None) == 401
+        except (requests.exceptions.RequestException, ValueError):
+            return False
+        return False
 
     def _codex_generate(self, prompt: str, decision: bool) -> str:
         payload = {"model": self.model.strip(), "instructions": "Answer the request.", "store": False,

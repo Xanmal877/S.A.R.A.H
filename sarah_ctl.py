@@ -65,7 +65,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from modules import backup, operator_stop, watchdog  # noqa: E402
-from modules.llmClient import LLMClient  # noqa: E402
+from modules.llmClient import LLMClient, codex_sign_in  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store  # noqa: E402
 from modules.memory.semantic_memory import (  # noqa: E402
@@ -148,6 +148,8 @@ def _model_status() -> str:
     line = client.describe_runtime()
     if gaps := client.capability_gaps("decide"):
         line += f"; cannot make structured decisions: {', '.join(gaps)}"
+    if client.api_type == "openai-codex":
+        line += f"; Codex sign-in: {codex_sign_in()}"
     return f"{line} (configuration only; the route was not contacted)"
 
 

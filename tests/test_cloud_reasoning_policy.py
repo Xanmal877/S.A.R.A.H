@@ -96,7 +96,41 @@ class Health(unittest.IsolatedAsyncioTestCase):
             health.poll()
             await health._task
         self.assertEqual(health.status["model_status"], "ok")
-        self.assertEqual(request.call_args.args[:2], ("GET", "http://127.0.0.1:11434/api/tags"))
+        self.assertEqual(request.call_args_list[0].args[:2], ("GET", "http://127.0.0.1:11434/api/tags"))
+
+    async def status_with(self, model, *replies):
+        health = RuntimeHealth(LLMClient(model=model), "audit")
+        with patch("modules.health._storage_status", return_value="ok"), \
+                patch.object(LLMClient, "_request_local", side_effect=list(replies)) as request:
+            health.poll()
+            await health._task
+        return health.status["model_status"], [c.args[:2] for c in request.call_args_list]
+
+    @staticmethod
+    def refused(status):
+        response = requests.Response()
+        response.status_code = status
+        return requests.exceptions.HTTPError(f"{status} Client Error", response=response)
+
+    async def test_an_ollama_that_is_not_signed_in_is_named(self):
+        """#27 follow-up: KDXDesktop listed the cloud tag but refused every request with 401."""
+        status, calls = await self.status_with(CLOUD, {"models": [{"name": CLOUD}]}, self.refused(401))
+        self.assertEqual(status, "signed_out")
+        self.assertEqual(calls[1], ("POST", "http://127.0.0.1:11434/api/me"))
+
+    async def test_an_ollama_without_the_sign_in_check_stays_ok(self):
+        status, _ = await self.status_with(CLOUD, {"models": [{"name": CLOUD}]}, self.refused(404))
+        self.assertEqual(status, "ok")
+
+    async def test_a_local_model_never_asks_about_the_sign_in(self):
+        status, calls = await self.status_with("gemma4:e4b", {"models": [{"name": "gemma4:e4b"}]})
+        self.assertEqual((status, len(calls)), ("ok", 1))
+
+    def test_the_watchdog_counts_signed_out_as_broken(self):
+        from modules.watchdog import component_outcomes
+        degraded, line = component_outcomes({"model_status": "signed_out"})
+        self.assertTrue(degraded)
+        self.assertIn("model=signed_out", line)
 
 
 class LocalOnlyTools(unittest.TestCase):

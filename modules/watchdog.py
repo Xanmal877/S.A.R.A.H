@@ -165,7 +165,7 @@ def recent_core_tick(pid: int, path: str = DEFAULT_HEARTBEAT_PATH) -> bool:
     return _recent_heartbeat(pid, path) is not None
 
 
-_BROKEN = {'failed', 'blocked', 'missing', 'unsupported'}
+_BROKEN = {'failed', 'blocked', 'missing', 'unsupported', 'signed_out'}
 
 
 def component_outcomes(record: dict) -> tuple[bool, str]:
