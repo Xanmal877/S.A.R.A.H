@@ -164,6 +164,14 @@ Approval-required actions are stored with:
 
 Approved proposals are single-use and character-scoped. One approval cannot silently authorize a different action later.
 
+Every registered tool sits in exactly one table: read-only, ordinary or approval-required (`modules/soul/action_proposals/action_proposals.py`). A tool that is in none of them needs approval, so a new tool is gated until someone classifies it.
+
+Every tool call has a time limit (120 seconds unless the tool declares its own). A call that runs out of time is reported as "outcome unknown", never as success or failure, because a thread cannot be killed and the action may still finish. An approved action that times out is left interrupted, and the same action is refused until the operator records what really happened with `sarah_ctl.py resolve`.
+
+#### Operator stop
+
+`python3 sarah_ctl.py stop --reason "..."` halts autonomous perception and reflection, model calls, every tool call (the orchestrator, `sarah_ctl.py run` and Discord all go through the same executor) and the robot body (set to idle; hardware gets one safe stop). An approval is never used up by a refused run. The stop is a file under the state root (`operator_stop.json`), so it survives a restart, and an unreadable stop file also counts as stopped. The daemon keeps ticking and saving state, and its status line says `stopped by operator: <reason>`. `sarah_ctl.py resume` clears it; the body stays idle until something gives it a new intent. `sarah_ctl.py stop-status` shows the latch even when the daemon is down. A tool that is already running when the stop is set finishes or times out; it is not killed.
+
 #### `experience/` and `reflection_log/`
 
 Executed action outcomes can become persistent experience.
@@ -195,6 +203,10 @@ Stores character experiences/events.
 ### Semantic memory
 
 Stores structured facts with revision/supersession behavior and character/person scoping.
+
+Each fact records where it came from: `user_stated`, `inferred` (the default when nothing is declared), `tool_evidence` or `generated`. Facts written before December 24 read as `unknown`. Recall shows the source next to the confidence, for example `- [home] has a garden - user said - confidence 0.80`. Re-asserting an active fact with the same value and source adds nothing.
+
+The semantic and episodic databases are created owner-only (directory 0700, files 0600), and broader permissions on an existing database are tightened on its next write.
 
 ### Person profiles
 
@@ -289,7 +301,7 @@ The shared tool registry exposes capabilities including:
 - desktop notifications
 - media control
 - journal/log inspection
-- window enumeration
+- window enumeration (X11/XWayland windows only on KDE Plasma Wayland; the result says so)
 - Git
 - browser automation
 - remote hive operations
@@ -348,7 +360,7 @@ The Godot 4 desktop avatar is a body/presentation layer, not a second agent.
 
 Character-scoped ports allow independent avatar instances.
 
-Available actions include movement, speech, and animation commands.
+Available actions include movement, speech, and animation commands. A tool reports when no avatar is connected to receive the command instead of claiming it happened.
 
 Tama currently provides the primary implemented avatar skin.
 
@@ -361,6 +373,8 @@ The Discord bot is a communication surface controlled by S.A.R.A.H., not a separ
 Discord is treated as an untrusted external surface and receives restricted tools.
 
 Trusted caller identity is bound by the application boundary rather than accepted from model-generated text.
+
+Discord cannot reach the shared key/value memory (`store_memory` / `retrieve_memory`), because that store is keyed by character, not by caller. The bot never installs packages or downloads a model by itself: if something is missing it stops or warns with the exact command for the operator to run.
 
 ---
 
@@ -423,7 +437,10 @@ Important boundaries include:
 - person/caller isolation;
 - character isolation;
 - authenticated hive peers;
-- hardware disabled by default.
+- hardware disabled by default;
+- an operator stop that halts thinking, tools and the body;
+- owner-only memory databases;
+- no clipboard reading in the unattended loop.
 
 Prompt instructions are never treated as sufficient protection for privileged capabilities.
 
