@@ -55,6 +55,7 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 | #47 | An unreadable or non-object `mental_state.json` is renamed `mental_state.json.unreadable-<time>` before Sarah starts from defaults; if it can't be moved, nothing is saved over it. |
 | #48 | `forget-episode` also forgets the facts consolidated from that episode (`source_episode_id`) and their verbatim copies; rerunning it on an episode forgotten earlier cleans up its leftover facts. |
 | #49 | A restore that fails part-way undoes every rename (the previous state is live again) and removes its staging directory. |
+| #50 | `diff_directory` (a path the model picks) needs an approved proposal for that exact path; `check_new_downloads` (fixed to ~/Downloads) still runs on request. Luna's approval/hive review found no other bypass (`~/XT/notes/sarah-1224/audit-approval-hive.md`). |
 | #20 | `sarah_ctl.py status`: one read-only overview (daemon, outcomes, stop, model route, proposals, memory); writes nothing, contacts nothing. |
 | #17 (open) | `list_windows` asks KWin first on Wayland (temporary script over D-Bus, output read from the user journal, no titles) and falls back to wmctrl. Written and tested with fakes only; the live check is in `docs/desktop-integration.md`. |
 

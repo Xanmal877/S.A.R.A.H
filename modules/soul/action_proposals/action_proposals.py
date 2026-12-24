@@ -206,6 +206,8 @@ APPROVAL_REQUIRED_TOOLS = {
     "media_play_pause", "media_next", "media_previous",
     # clipboard write
     "set_clipboard",
+    # a recursive listing of a path the model chose, saved as a snapshot
+    "diff_directory",
     # identity / memory / profile / fact / goal writes
     "form_opinion", "add_interest", "add_dislike", "add_relationship_note",
     "add_goal", "complete_goal",
@@ -223,7 +225,7 @@ APPROVAL_REQUIRED_TOOLS = {
 # three tables needs approval, so a new registration is gated until classified.
 ORDINARY_TOOLS = {
     "send_notification", "speak", "avatar_move_to", "avatar_say", "avatar_play",
-    "check_new_downloads", "diff_directory", "propose_action", "list_pending_actions",
+    "check_new_downloads", "propose_action", "list_pending_actions",
     "tool_dispatch_check",
 }
 
