@@ -108,6 +108,29 @@ def local_only_refusal(tool_name):
             "machine, and the reasoning model is cloud-routed.")
 
 
+_OBSERVE_ALLOWLIST = {
+    "get_recent_logs", "get_recent_changes", "get_identity_summary",
+    "get_system_info", "service_status", "list_failed_services",
+    "list_containers", "list_images", "container_logs",
+    "list_media_players", "media_status",
+    "list_windows", "git_status", "git_log", "git_diff",
+    "retrieve_memory", "get_opinion",
+    # propose_action is a *suggestion*, not an action: it mints a
+    # pending proposal (status "proposed") and can never execute
+    # anything. Allowing it is exactly what "observe-and-suggest only"
+    # means - without it the autonomous loop can notice a problem but
+    # has no way to ask the operator for permission to fix it, which
+    # left the consent loop open at the top (measured: the loop's own
+    # propose_action attempt was refused with "Blocked disallowed tool
+    # call: propose_action (context=observe_only)"). list_pending_actions
+    # is its read-only companion so she can see what she already asked.
+    # NO executor tool is added here, and the approval gate in
+    # _execute_gated is untouched: an approved proposal is still
+    # consumed by a human-driven caller, never by this loop.
+    "propose_action", "list_pending_actions",
+}
+
+
 class ToolOrchestrator:
     """
     Handles the multi-turn reasoning loop:
@@ -145,27 +168,7 @@ class ToolOrchestrator:
         # clear "approval required" message. This is code-enforced, not
         # prompt-enforced: it cannot be disabled by anything the model says.
         self.observe_only = observe_only
-        self._OBSERVE_ALLOWLIST = {
-            "get_recent_logs", "get_recent_changes", "get_identity_summary",
-            "get_system_info", "service_status", "list_failed_services",
-            "list_containers", "list_images", "container_logs",
-            "list_media_players", "media_status",
-            "list_windows", "git_status", "git_log", "git_diff",
-            "retrieve_memory", "get_opinion",
-            # propose_action is a *suggestion*, not an action: it mints a
-            # pending proposal (status "proposed") and can never execute
-            # anything. Allowing it is exactly what "observe-and-suggest only"
-            # means - without it the autonomous loop can notice a problem but
-            # has no way to ask the operator for permission to fix it, which
-            # left the consent loop open at the top (measured: the loop's own
-            # propose_action attempt was refused with "Blocked disallowed tool
-            # call: propose_action (context=observe_only)"). list_pending_actions
-            # is its read-only companion so she can see what she already asked.
-            # NO executor tool is added here, and the approval gate in
-            # _execute_gated is untouched: an approved proposal is still
-            # consumed by a human-driven caller, never by this loop.
-            "propose_action", "list_pending_actions",
-        }
+        self._OBSERVE_ALLOWLIST = set(_OBSERVE_ALLOWLIST)
         # The effective allowlist actually used for dispatch (see below).
         self._effective_allowlist = self._compute_effective_allowlist()
         # Owner rulings 2026-12-24: screen (#15), clipboard and files (#26) and
@@ -385,36 +388,7 @@ class ToolOrchestrator:
         if risk == "approval_required":
             if not proposal_id:
                 return self._approval_required_message(tool_name)
-            store = _proposal_active_store()
-            consumed = store.validate_and_consume(proposal_id, tool_name, args)
-            if "error" in consumed:
-                return consumed["error"]
-            # Approved + exact match + atomically consumed: authorized to run
-            # exactly this one time. The proposal is already single-use; whether
-            # the run succeeds or fails it must NEVER run again from this id.
-            try:
-                result = await executor.execute(tool_name, **args)
-            except asyncio.CancelledError:
-                store.release(proposal_id)
-                raise
-            except ToolTimeout as e:
-                store.release(proposal_id)
-                return str(e)
-            except Exception as e:  # noqa: BLE001 - report any executor failure
-                logger.error("Executor raised for approved proposal %s", proposal_id)
-                err = f"Error executing {tool_name}: {e!s}"
-                # Bound the failure note to what we persist (never the raw
-                # arbitrary args), transition proposed->failed so the consumed
-                # single-use approval is not left dangling as 'executed'.
-                recorded = store.record_outcome(proposal_id, err[:4000], success=False)
-                self._interpret_outcome(recorded)
-                return err
-            success = not (isinstance(result, str) and result.startswith(("Error", operator_stop.PREFIX)))
-            recorded = store.record_outcome(proposal_id, result, success=success)
-            self._interpret_outcome(recorded)
-            if tool_name in COMMAND_TOOLS and not self.local_data_allowed:
-                return command_output_withheld(tool_name, proposal_id, success)
-            return result
+            return await self._consume_and_execute(tool_name, args, proposal_id)
 
         # read-only / ordinary interactive non-destructive tools:
         # no proposal required - preserve normal behavior.
@@ -422,6 +396,38 @@ class ToolOrchestrator:
             return await executor.execute(tool_name, **args)
         except ToolTimeout as e:
             return str(e)
+
+    async def _consume_and_execute(self, tool_name, args, proposal_id):
+        store = _proposal_active_store()
+        consumed = store.validate_and_consume(proposal_id, tool_name, args)
+        if "error" in consumed:
+            return consumed["error"]
+        # Approved + exact match + atomically consumed: authorized to run
+        # exactly this one time. The proposal is already single-use; whether
+        # the run succeeds or fails it must NEVER run again from this id.
+        try:
+            result = await executor.execute(tool_name, **args)
+        except asyncio.CancelledError:
+            store.release(proposal_id)
+            raise
+        except ToolTimeout as e:
+            store.release(proposal_id)
+            return str(e)
+        except Exception as e:  # noqa: BLE001 - report any executor failure
+            logger.error("Executor raised for approved proposal %s", proposal_id)
+            err = f"Error executing {tool_name}: {e!s}"
+            # Bound the failure note to what we persist (never the raw
+            # arbitrary args), transition proposed->failed so the consumed
+            # single-use approval is not left dangling as 'executed'.
+            recorded = store.record_outcome(proposal_id, err[:4000], success=False)
+            self._interpret_outcome(recorded)
+            return err
+        success = not (isinstance(result, str) and result.startswith(("Error", operator_stop.PREFIX)))
+        recorded = store.record_outcome(proposal_id, result, success=success)
+        self._interpret_outcome(recorded)
+        if tool_name in COMMAND_TOOLS and not self.local_data_allowed:
+            return command_output_withheld(tool_name, proposal_id, success)
+        return result
 
     def _interpret_outcome(self, recorded_proposal):
         """Best-effort deterministic interpretation of a recorded action outcome.

@@ -59,6 +59,28 @@ class _FromEpisode(str):
 _FROM_EPISODE = _FromEpisode()
 
 
+def _parse_metadata(metadata):
+    if not metadata:
+        return None
+    try:
+        return json.loads(metadata)
+    except (json.JSONDecodeError, TypeError):
+        return {"raw": metadata}
+
+
+def _fact_person(episode, bound_person):
+    # Person scope of the fact derives from the source episode. When a caller is
+    # bound we have already verified the episode is that caller's (or general),
+    # so this can never attach another person's identity to the fact.
+    fact_person = episode.get("person_id")
+    if bound_person is not None:
+        # Bound caller: scope the fact to the caller (normalizing a general
+        # episode into the caller's scope so we never write a general fact on a
+        # bound session's behalf without an explicit episode carrying it).
+        fact_person = bound_person
+    return fact_person
+
+
 def consolidate_episode(episode_id: int, topic: str, value: str, *,
                         confidence: float = 0.5, salience: float = 0.5,
                         source_note: str = None, metadata: str = None,
@@ -88,22 +110,9 @@ def consolidate_episode(episode_id: int, topic: str, value: str, *,
     if error:
         return error
 
-    meta = None
-    if metadata:
-        try:
-            meta = json.loads(metadata)
-        except (json.JSONDecodeError, TypeError):
-            meta = {"raw": metadata}
+    meta = _parse_metadata(metadata)
 
-    # Person scope of the fact derives from the source episode. When a caller is
-    # bound we have already verified the episode is that caller's (or general),
-    # so this can never attach another person's identity to the fact.
-    fact_person = episode.get("person_id")
-    if bound_person is not None:
-        # Bound caller: scope the fact to the caller (normalizing a general
-        # episode into the caller's scope so we never write a general fact on a
-        # bound session's behalf without an explicit episode carrying it).
-        fact_person = bound_person
+    fact_person = _fact_person(episode, bound_person)
 
     if source_kind is _FROM_EPISODE:
         source_kind = episode["source_kind"] if episode["source_kind"] in SOURCE_KINDS else "inferred"
