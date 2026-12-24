@@ -334,7 +334,7 @@ def cmd_episodes(args) -> int:
     if not episodes:
         print("No episodes.")
     for ep in episodes:
-        print(f"#{ep['id']}  {ep['recorded_at']}  {ep['kind']}  {ep['source']}  "
+        print(f"#{ep['id']}  {ep['recorded_at']}  {ep['kind']}  {ep['source']}  {ep['source_kind']}  "
               f"{_quoted(ep['content'][:200])}")
     return 0
 

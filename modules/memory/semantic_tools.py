@@ -24,6 +24,7 @@ import json
 from modules.memory.episodic_memory import _active_store as _active_episode_store
 from modules.memory.semantic_memory import (
     RELEVANT_FACT_LIMIT,
+    SOURCE_KINDS,
     _active_store,
     render_facts,
 )
@@ -51,10 +52,17 @@ def _check_episode_access(store, episode_id, bound_person) -> tuple:
     return episode, None
 
 
+class _FromEpisode(str):
+    """Default for an omitted source_kind; keeps the tool schema a plain string."""
+
+
+_FROM_EPISODE = _FromEpisode()
+
+
 def consolidate_episode(episode_id: int, topic: str, value: str, *,
                         confidence: float = 0.5, salience: float = 0.5,
                         source_note: str = None, metadata: str = None,
-                        source_kind: str = "inferred"):
+                        source_kind: str = _FROM_EPISODE):
     """Explicitly consolidate a durable semantic fact from a source episode.
 
     Provenance is recorded (the source episode id) and the resulting fact takes
@@ -70,7 +78,8 @@ def consolidate_episode(episode_id: int, topic: str, value: str, *,
     fact's key/subject), value (str, the asserted value), confidence (float
     0-1), salience (float 0-1), source_note (str, optional free-text
     provenance), metadata (str, optional JSON), source_kind (str, optional:
-    user_stated, inferred (default), tool_evidence or generated)."""
+    user_stated, inferred, tool_evidence or generated; defaults to the episode's
+    kind, or inferred when that is unknown)."""
     store = _active_store()
     episode_store = _active_episode_store()
     bound_person = _resolve_bound_person()
@@ -95,6 +104,9 @@ def consolidate_episode(episode_id: int, topic: str, value: str, *,
         # episode into the caller's scope so we never write a general fact on a
         # bound session's behalf without an explicit episode carrying it).
         fact_person = bound_person
+
+    if source_kind is _FROM_EPISODE:
+        source_kind = episode["source_kind"] if episode["source_kind"] in SOURCE_KINDS else "inferred"
 
     fact_id, known = store.assert_fact(
         topic, value, person_id=fact_person,

@@ -46,7 +46,7 @@ def recall(identity, arguments):
     try:
         identity.to_dict(require_persisted=True)
         episodes = select(get_episodic_store('sarah'),
-                          ('id', 'recorded_at', 'kind', 'content', 'source', 'confidence'))
+                          ('id', 'recorded_at', 'kind', 'content', 'source', 'source_kind', 'confidence'))
         facts = select(get_semantic_store('sarah'),
                        ('fact_id', 'created_at', 'topic', 'value', 'source_episode_id', 'source_kind', 'confidence'))
     except (OSError, ValueError):
