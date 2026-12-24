@@ -1,9 +1,21 @@
 import asyncio
 import logging
 
+from modules import operator_stop
 from modules.tools.tool_registry import registry, validate_arguments
 
 logger = logging.getLogger("ToolExecutor")
+
+DEFAULT_TIMEOUT_S = 120.0
+
+
+class ToolTimeout(TimeoutError):
+    """The tool's outcome is unknown: a sync tool's thread cannot be killed."""
+    def __init__(self, tool, seconds):
+        super().__init__(f"Error: {tool} did not finish within {seconds:g} s; "
+                         f"its outcome is unknown and it may still be running.")
+        self.tool = tool
+        self.seconds = seconds
 
 class ToolExecutor:
     """
@@ -13,7 +25,7 @@ class ToolExecutor:
     def __init__(self, agent=None):
         self.agent = agent
 
-    async def execute(self, _tool_name, **kwargs):
+    async def execute(self, _tool_name, *, timeout_s=None, **kwargs):
         """
         Executes a tool by name with the provided arguments.
         Returns the result of the execution.
@@ -28,20 +40,27 @@ class ToolExecutor:
         error instead of taking down the loop.
         """
         tool_name = _tool_name
+        if tool_name != 'tool_dispatch_check' and (refused := operator_stop.refusal()):
+            return refused
         tool_info = registry.get_tool(tool_name)
         if not tool_info:
             return f"Error: Tool '{tool_name}' not found in registry."
 
         func = tool_info["func"]
-        
+        if timeout_s is None:
+            timeout_s = tool_info.get("timeout_s", DEFAULT_TIMEOUT_S)
+        deadline = asyncio.timeout(timeout_s)
+
         try:
             logger.info("Executing tool: %s", tool_name)
-            if asyncio.iscoroutinefunction(func):
-                result = await func(**kwargs)
-            else:
-                result = func(**kwargs)
-            return result
+            async with deadline:
+                if asyncio.iscoroutinefunction(func):
+                    return await func(**kwargs)
+                return await asyncio.to_thread(func, **kwargs)
         except Exception as e:
+            if deadline.expired():
+                logger.error("Tool %s timed out", tool_name)
+                raise ToolTimeout(tool_name, timeout_s) from e
             logger.error("Tool %s raised %s", tool_name, type(e).__name__)
             return f"Error executing {tool_name}: {type(e).__name__}"
 

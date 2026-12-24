@@ -244,7 +244,7 @@ class SarahStateMachine:
             )
 
             if (not isinstance(response_text, str) or not response_text.strip()
-                    or response_text.lstrip().startswith('Error:')):
+                    or response_text.lstrip().startswith(('Error:', 'Stopped by operator: '))):
                 logger.warning('Autonomous reasoning returned no usable answer')
                 return False
 

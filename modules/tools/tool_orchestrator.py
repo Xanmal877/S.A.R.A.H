@@ -4,12 +4,13 @@ import logging
 import math
 import os
 
+from modules import operator_stop
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
 from modules.context import character_scope
 from modules.memory.json_file_store import state_dir
 from modules.soul.identity_state.identity_state import active_person_id
-from modules.tools.executor import executor
+from modules.tools.executor import ToolTimeout, executor
 from modules.tools.tool_registry import registry, validate_arguments
 
 logger = logging.getLogger("ToolOrchestrator")
@@ -237,6 +238,8 @@ class ToolOrchestrator:
 
     async def _run_decisions(self, messages):
         for i in range(self.max_iterations):
+            if refused := operator_stop.refusal():
+                return refused
             logger.info("Reasoning cycle %s/%s", i + 1, self.max_iterations)
             response = await self.llm_client.generate_decision(self._build_prompt(messages))
             if isinstance(response, str) and response.startswith("Error:"):
@@ -254,6 +257,8 @@ class ToolOrchestrator:
                 return "Error: Invalid structured model response."
             if "final_answer" in decision:
                 return decision["final_answer"]
+            if refused := operator_stop.refusal():
+                return refused
             tool_name = decision["tool"]
             args = decision["args"]
             if self._effective_allowlist is not None and tool_name not in self._effective_allowlist:
@@ -302,6 +307,8 @@ class ToolOrchestrator:
         a stricter policy handled separately above (blocked disallowed/observe
         tools are refused outright regardless of any proposal).
         """
+        if refused := operator_stop.refusal():
+            return refused
         risk = get_risk_category(tool_name)
         if risk == "approval_required":
             if not proposal_id:
@@ -318,6 +325,9 @@ class ToolOrchestrator:
             except asyncio.CancelledError:
                 store.release(proposal_id)
                 raise
+            except ToolTimeout as e:
+                store.release(proposal_id)
+                return str(e)
             except Exception as e:  # noqa: BLE001 - report any executor failure
                 logger.error("Executor raised for approved proposal %s", proposal_id)
                 err = f"Error executing {tool_name}: {e!s}"
@@ -327,14 +337,17 @@ class ToolOrchestrator:
                 recorded = store.record_outcome(proposal_id, err[:4000], success=False)
                 self._interpret_outcome(recorded)
                 return err
-            success = not (isinstance(result, str) and result.startswith("Error"))
+            success = not (isinstance(result, str) and result.startswith(("Error", operator_stop.PREFIX)))
             recorded = store.record_outcome(proposal_id, result, success=success)
             self._interpret_outcome(recorded)
             return result
 
         # read-only / ordinary interactive non-destructive tools:
         # no proposal required - preserve normal behavior.
-        return await executor.execute(tool_name, **args)
+        try:
+            return await executor.execute(tool_name, **args)
+        except ToolTimeout as e:
+            return str(e)
 
     def _interpret_outcome(self, recorded_proposal):
         """Best-effort deterministic interpretation of a recorded action outcome.
