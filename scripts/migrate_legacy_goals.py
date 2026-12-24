@@ -154,8 +154,7 @@ def _print_verify_hint(character_id):
           f"print(active_goals_summary('{character_id}'))\"")
 
 
-def cleanup(character_id: str, dry_run: bool) -> int:
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+def _announce_paths(character_id: str):
     identity_path = os.path.join(state_dir(character_id), "identity_state.json")
     goals_path = os.path.join(state_dir(character_id), "goals.json")
     archive_path = os.path.join(state_dir(character_id), "goals_legacy_archive.json")
@@ -163,6 +162,19 @@ def cleanup(character_id: str, dry_run: bool) -> int:
     print(f"character      : {character_id}")
     print(f"identity file  : {identity_path}")
     print(f"explicit goals : {goals_path}")
+    return identity_path, archive_path
+
+
+def _split_duplicate_goals(goals, duplicate_indices):
+    archive_indices = set(duplicate_indices[1:])
+    kept = [row for i, row in enumerate(goals) if i not in archive_indices]
+    archived = [row for i, row in enumerate(goals) if i in archive_indices]
+    return kept, archived
+
+
+def cleanup(character_id: str, dry_run: bool) -> int:
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    identity_path, archive_path = _announce_paths(character_id)
 
     if not os.path.exists(identity_path):
         print("No identity_state.json - nothing to clean.")
@@ -180,9 +192,7 @@ def cleanup(character_id: str, dry_run: bool) -> int:
     if not duplicate_indices:
         print(f"No active {CANONICAL_TITLE!r} legacy goal; no changes made.")
         return 0
-    archive_indices = set(duplicate_indices[1:])
-    kept = [row for i, row in enumerate(goals) if i not in archive_indices]
-    archived = [row for i, row in enumerate(goals) if i in archive_indices]
+    kept, archived = _split_duplicate_goals(goals, duplicate_indices)
     kept_notes, archived_notes = _dedupe_notes(notes)
 
     try:

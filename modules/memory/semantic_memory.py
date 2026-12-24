@@ -204,6 +204,20 @@ class SemanticMemoryStore:
     def add_fact(self, topic: str, value: str, **fields) -> int:
         return self.assert_fact(topic, value, **fields)[0]
 
+    def _write_revision(self, conn, person_id, topic, value, source_kind,
+                        created_at, params) -> tuple:
+        conn.execute("BEGIN IMMEDIATE")
+        known = conn.execute(
+            "SELECT fact_id FROM facts WHERE character_id=? AND person_id IS ? "
+            "AND topic=? AND value=? AND source_kind=? AND status='active'",
+            (self.character_id, person_id, topic, value, source_kind),
+        ).fetchone()
+        if known:
+            return known["fact_id"], True
+        self._supersede_scope(conn, person_id, topic, created_at)
+        cur = conn.execute(_INSERT, params)
+        return cur.lastrowid, False
+
     def assert_fact(self, topic: str, value: str, *, person_id: str = None,
                     source_episode_id=None, source_note: str = None,
                     confidence: float = 0.5, salience: float = 0.5,
@@ -239,17 +253,8 @@ class SemanticMemoryStore:
             conn = self._connect()
             try:
                 with conn:
-                    conn.execute("BEGIN IMMEDIATE")
-                    known = conn.execute(
-                        "SELECT fact_id FROM facts WHERE character_id=? AND person_id IS ? "
-                        "AND topic=? AND value=? AND source_kind=? AND status='active'",
-                        (self.character_id, person_id, topic, value, source_kind),
-                    ).fetchone()
-                    if known:
-                        return known["fact_id"], True
-                    self._supersede_scope(conn, person_id, topic, created_at)
-                    cur = conn.execute(_INSERT, params)
-                    return cur.lastrowid, False
+                    return self._write_revision(conn, person_id, topic, value,
+                                                source_kind, created_at, params)
             finally:
                 conn.close()
         except sqlite3.Error as e:
