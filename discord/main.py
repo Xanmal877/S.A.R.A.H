@@ -77,7 +77,10 @@ if not os.path.exists(ENV_PATH) and not os.getenv("BotToken"):
 # ── Third-party imports (safe now that deps are guaranteed) ──────────
 import asyncio
 import json
+import math
 import random
+import time
+from collections import deque
 
 import discord
 import ollama
@@ -243,6 +246,66 @@ PERSONALITIES = {
 }
 
 
+# ── Reply budget ─────────────────────────────────────────────────────
+class ReplyBudget:
+    WINDOW = 3600
+
+    def __init__(self, per_member, per_server, concurrent, clock=time.monotonic):
+        self.per_member, self.per_server, self.concurrent = per_member, per_server, concurrent
+        self.clock = clock
+        self.in_flight = 0
+        self.used, self.told = {}, {}
+
+    def admit(self, member, server):
+        """(True, None) takes a slot that release() returns; (False, notice or None) refuses."""
+        now = self.clock()
+        records, waits = [], []
+        for key, limit in ((("member", member), self.per_member), (("server", server), self.per_server)):
+            used = self.used.setdefault(key, deque())
+            while used and now - used[0] >= self.WINDOW:
+                used.popleft()
+            if len(used) >= limit:
+                waits.append(used[0] + self.WINDOW - now)
+            records.append(used)
+        if waits:
+            if now - self.told.get(member, float("-inf")) < self.WINDOW:
+                return False, None
+            self.told[member] = now
+            minutes = math.ceil(max(waits) / 60)
+            logger.info("Reply limit reached for member %s; about %d min left", member, minutes)
+            return False, f"I've reached my reply limit for now. I can answer again in about {minutes} min."
+        if self.in_flight >= self.concurrent:
+            return False, None
+        self.in_flight += 1
+        for used in records:
+            used.append(now)
+        return True, None
+
+    def release(self):
+        self.in_flight -= 1
+
+
+def _positive_env(name, default):
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value > 0:
+        return value
+    logger.warning("%s must be a positive whole number; using %d", name, default)
+    return default
+
+
+reply_budget = ReplyBudget(
+    _positive_env("SARAH_DISCORD_MEMBER_PER_HOUR", 20),
+    _positive_env("SARAH_DISCORD_SERVER_PER_HOUR", 100),
+    _positive_env("SARAH_DISCORD_CONCURRENT", 2),
+)
+
+
 # ── Utility: Generate AI response via the real S.A.R.A.H brain ────────
 async def GenerateResponse(message, personality_id: str, model_name: str):
     """
@@ -262,6 +325,12 @@ async def GenerateResponse(message, personality_id: str, model_name: str):
     person. Note: only the display name is read here - writing profiles is
     not exposed to Discord (see DISCORD_ALLOWED_TOOLS).
     """
+    author = getattr(message, "author", None)
+    author_id = getattr(author, "id", None)
+    guild = getattr(message, "guild", None)
+    admitted, notice = reply_budget.admit(author_id, guild.id if guild else author_id)
+    if not admitted:
+        return notice
     try:
         llm_client = reply_client(model_name)
         orchestrator = ToolOrchestrator(
@@ -270,8 +339,6 @@ async def GenerateResponse(message, personality_id: str, model_name: str):
             character_name=personality_id.capitalize(),
             allowed_tools=DISCORD_ALLOWED_TOOLS,
         )
-        author = getattr(message, "author", None)
-        author_id = getattr(author, "id", None)
         person_id = f"discord:{author_id}" if author_id is not None else None
         with character_scope(personality_id, person_id):
             if person_id:
@@ -288,6 +355,8 @@ async def GenerateResponse(message, personality_id: str, model_name: str):
     except Exception:
         logger.exception("Error in GenerateResponse")
         return None
+    finally:
+        reply_budget.release()
 
 
 # ── Utility: Build game list for Discord activity ─────────────────────
@@ -359,7 +428,7 @@ def reply_chunks(text: str, limit: int = DISCORD_LIMIT, most: int = MAX_REPLY_ME
 
 async def send_reply(channel, text: str):
     for chunk in reply_chunks(text):
-        await channel.send(chunk)
+        await channel.send(chunk, allowed_mentions=discord.AllowedMentions.none())
 
 
 # ── Unified bot class ────────────────────────────────────────────────────
