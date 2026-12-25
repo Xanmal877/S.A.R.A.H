@@ -337,6 +337,31 @@ async def SetActivity(client):
             await asyncio.sleep(300)  # Retry in 5 min on error
 
 
+DISCORD_LIMIT = 2000
+MAX_REPLY_MESSAGES = 4
+
+
+def reply_chunks(text: str, limit: int = DISCORD_LIMIT, most: int = MAX_REPLY_MESSAGES) -> list:
+    """Discord refuses messages over 2000 characters: split at the last line
+    break (or space) before the limit, and keep a long reply to a few messages."""
+    chunks = []
+    while text and len(chunks) < most:
+        cut = len(text)
+        if cut > limit:
+            window = text[:limit + 1]
+            cut = next((i for i in (window.rfind("\n", 1), window.rfind(" ", 1)) if i > 0), limit)
+        chunks.append(text[:cut])
+        text = text[cut:].lstrip()
+    if text:
+        chunks[-1] = chunks[-1][:limit - 20].rstrip() + "\n(reply shortened)"
+    return chunks
+
+
+async def send_reply(channel, text: str):
+    for chunk in reply_chunks(text):
+        await channel.send(chunk)
+
+
 # ── Unified bot class ────────────────────────────────────────────────────
 class EchoBot:
     def __init__(self, token, chatChannel, default_personality):
@@ -344,6 +369,7 @@ class EchoBot:
             command_prefix=["!"],
             case_insensitive=True,
             intents=discord.Intents.all(),
+            allowed_mentions=discord.AllowedMentions(everyone=False, roles=False),
         )
         self.token = token
         self.chatChannel = chatChannel
@@ -422,21 +448,21 @@ class EchoBot:
         if channel_name == self.chatChannel:
             response = await GenerateResponse(message, personality_id, model_name)
             if response:
-                await message.channel.send(response)
+                await send_reply(message.channel, response)
             return
 
         # 2. Mentioned by personality name in other channels
         if personality_id != self.current_personality:
             response = await GenerateResponse(message, personality_id, model_name)
             if response:
-                await message.channel.send(response)
+                await send_reply(message.channel, response)
             return
 
         # 3. Random 1-in-6 chance in other channels
         if channel_name != self.chatChannel and random.randrange(0, 6) == 0:
             response = await GenerateResponse(message, personality_id, model_name)
             if response:
-                await message.channel.send(response)
+                await send_reply(message.channel, response)
 
 
 # ── Cog manager ───────────────────────────────────────────────────────
