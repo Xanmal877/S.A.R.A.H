@@ -55,12 +55,13 @@ class LlamaServerManager:
         env = dict(os.environ)
         env["LD_LIBRARY_PATH"] = LLAMA_BIN_DIR + ":" + env.get("LD_LIBRARY_PATH", "")
 
-        log_file = open(LOG_PATH, "a")
-        self._proc = subprocess.Popen(
-            [LLAMA_SERVER_BIN, "-m", model_full_path, "--host", "127.0.0.1", "--port", str(port),
-             "-ngl", str(n_gpu_layers)],
-            env=env, stdout=log_file, stderr=subprocess.STDOUT,
-        )
+        # The server keeps its own copy of the log descriptor; ours closes here.
+        with open(LOG_PATH, "a") as log_file:
+            self._proc = subprocess.Popen(
+                [LLAMA_SERVER_BIN, "-m", model_full_path, "--host", "127.0.0.1", "--port", str(port),
+                 "-ngl", str(n_gpu_layers)],
+                env=env, stdout=log_file, stderr=subprocess.STDOUT,
+            )
         logger.info(f"Starting llama-server (pid {self._proc.pid}) on port {port} with {model_full_path}")
 
         if not self._registered_exit:
