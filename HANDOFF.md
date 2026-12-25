@@ -11,17 +11,18 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 
 ## Evening of December 24: where things stand (stopped at 8 pm, owner's word)
 
-**Landed on `dev` and unit-verified (full suite 731 OK at `7590dbb`; none run live):**
+**Landed on `dev` and unit-verified (full suite 736 OK at the final head; none run live):**
 
 | Issue | Change |
 |---|---|
 | #78 (`c7d53e6`) | Journal provenance. An operator rejection becomes a `decision` entry ("never ran", with his note). An autonomous entry lists `refused` tools (tried, not run) next to the tools that ran. The `[RECENT EXPERIENCES]` header says what each kind is worth: a reflection is her inference, one without a tools list predates tool tracking (unverified), and an outcome's "succeeded" only means no error. `sarah_ctl.py journal` lists entries; `sarah_ctl.py dispute ID --note` appends an operator `correction`. The original stays on disk unchanged, no longer reaches her prompt, and up to 3 corrections stay in view while in the journal. |
 | #79 (`9b2a26a`, `ebe8aad`) | Provenance assigned where model arguments enter, never taken from them (owner's ruling this evening), in `modules/memory/provenance.py`, applied at proposal filing and in the executor. She keeps `inferred`/`generated`. `user_stated` holds only when the caller's own words (this request or their stored turns) contain the text. `tool_evidence` and anything else become `inferred`, with a note. A free-text `source` naming the operator or the runtime is stored as hers. An autonomous round has no caller words. Her retractions and goal changes are recorded as `sarah (model)`, never as the operator. `retrieve_memory`/`get_recent_changes` say the text is her own earlier note. `tests/test_fact_retraction.py` (written today) had its two expected retraction actors updated to that rule. |
 | #76 (`cd6df6c`, merged `7590dbb`) | Discord quota. A `ReplyBudget` at `GenerateResponse`, the single model entry point: per member 20 replies an hour, per server 100, at most 2 in flight (`SARAH_DISCORD_MEMBER_PER_HOUR`, `_SERVER_PER_HOUR`, `_CONCURRENT`). An over-limit member gets one fixed notice per window and no model call. Replies are sent with `AllowedMentions.none()`, so model text cannot ping anyone. Reviewed by the lead. `tests/test_discord_quota.py` fails 13 ways on the old code (one member got 50 model calls where the limit is 20). Full suite 731 OK. The per-member tables keep a key for every member who ever wrote, which is bounded by the server's size. |
+| #77 (`decd70a`, merged `dd82e26`, timeout added by the lead) | `sarah_ctl.py verify-backup DIR --drill`: after the normal checks it restores the backup into a private scratch root (`<root>/backups/.drill-<time>`, always removed), loads every store with the real loaders in a child process (120 s limit), prints a count per store, and fails on a loader warning, an error or a file renamed `*.unreadable-*`. The live state is untouched. A failed `backup` now removes what it wrote. Strategy: `docs/backup-strategy.md` (a second copy on another disk with `--to`, a routine of backup + drill + prune, an example timer that is not installed). `tests/test_restore_drill.py` (5); on the old code they only fail because `scratch_restore` is missing, so the old-code proof is weak. Full suite 736 OK. Not run on his real state: he has no backup yet, and making one is his call. |
 | #82 (`282370f`) | `sarah_ctl.py run` binds the proposal's own caller. Before, a memory filed in his CLI chat (`local:operator`) was stored as general memory that Discord members' conversations can recall. Probe: `visible to another Discord member: True` before the fix. |
 
 **Built and pushed to their own branches, NOT reviewed or landed** (Atlas children, finished 19:25):
-- #77 Restore drill: `task/sarah-restore-drill-1224` at `decd70a`. `verify-backup DIR --drill` (scratch root under `backups/.drill-*`, real loaders in a subprocess, counts, always removed), failed backups clean up, `docs/backup-strategy.md`. Review, rerun the suite, then land.
+- (none left: #76 and #77 were reviewed and landed at the end of the evening)
 
 **Open, not built yet:**
 - #80 screen app exclusions. Design only: before each capture and again right after it, list windows through KWin. Skip the capture if an excluded app (password managers, private messengers; operator-editable `screen exclude|allow APP`) has a non-minimized window on the current desktop, or if the list cannot be read. The KWin script needs `minimized` and the current-desktop id (unverified KWin 6 property names; a failing script fails closed). The watcher gets a `privacy_check` like `consent`; perception reports `skipped`, not `failed` (a failure triggers backoff).
@@ -160,7 +161,7 @@ At `dfad668` no function is over 100 lines (a test enforces it, #58). 7 are betw
 
 ## Next safe actions
 
-0. Start with "Evening of December 24" above: review and land #77 from its branch, then #80, #81 and the old-code proof for `test_memory_source_trust`.
+0. Start with "Evening of December 24" above: #80, #81, and the old-code proofs for `test_memory_source_trust` and `test_restore_drill`.
 1. After his reboot the cron job reports #16. On PASS, record the result in `ROADMAP.md` "Before accepting Phase 1" and ask for Phase 1 acceptance; on FAIL, read `~/XT/notes/sarah-1224/reboot-test/report-post.txt`. Then remove the job (`baf99b5247e3`).
 2. Without him: an automatic retention schedule would need his word (the `expire` command exists, #57). Window titles through KWin would need a D-Bus callback into Sarah (a new dependency). A per-app capture deny list could use the KWin list's active window (#14 follow-up).
 3. Before resuming, check the remote heads and do not overwrite divergent work. His desktop checkout `~/Projects/repositories/S.A.R.A.H` is fast-forwarded to `dev` only when clean (`git merge --ff-only origin/dev`); never commit or reset there.
