@@ -102,6 +102,7 @@ def init_tls_cert(force: bool = False) -> None:
         ],
         check=True,
         capture_output=True,
+        timeout=60,
     )
     os.chmod(TLS_KEY_PATH, 0o600)
     os.chmod(TLS_CERT_PATH, 0o644)

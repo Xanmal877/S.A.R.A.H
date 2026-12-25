@@ -6,11 +6,21 @@ from modules.hive.peer_registry import peer_registry
 logger = logging.getLogger("RemoteShell")
 
 
+async def communicate_or_kill(proc, timeout: float):
+    """proc.communicate() within `timeout`; on timeout or cancellation the
+    process is killed and reaped, so it never outlives the call."""
+    try:
+        return await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+            await asyncio.shield(proc.wait())
+
+
 async def run_remote_command(host: str, command: str, use_sudo: bool = False) -> str:
     """
-    Runs `command` on a remote machine over SSH, autonomously (no
-    confirmation gate - matches Sarah's "investigate and act" identity for
-    hive peers, per the operator's explicit choice).
+    Runs `command` on a remote machine over SSH. It needs an operator-approved
+    proposal for these exact arguments (APPROVAL_REQUIRED_TOOLS).
 
     The only enforced restriction: `host` must currently be a discovered
     hive peer (modules/hive/peer_registry.py) - Sarah cannot SSH into an
@@ -31,7 +41,7 @@ async def run_remote_command(host: str, command: str, use_sudo: bool = False) ->
             "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host, remote_cmd,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=60)
+        stdout, stderr = await communicate_or_kill(proc, 60)
         output = (stdout.decode(errors="ignore") + stderr.decode(errors="ignore")).strip()
         return output or f"(no output, exit code {proc.returncode})"
     except asyncio.TimeoutError:

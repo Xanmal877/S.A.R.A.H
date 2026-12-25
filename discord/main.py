@@ -164,7 +164,7 @@ def _check_ollama():
 def _check_ffmpeg():
     """Check if ffmpeg is installed on the system."""
     try:
-        subprocess.run(["ffmpeg", "-version"], capture_output=True, check=True)
+        subprocess.run(["ffmpeg", "-version"], capture_output=True, check=True, timeout=10)
         return True
     except Exception:
         return False

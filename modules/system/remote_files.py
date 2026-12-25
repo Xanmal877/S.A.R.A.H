@@ -3,6 +3,7 @@ import logging
 import os
 
 from modules.hive.peer_registry import peer_registry
+from modules.system.remote_shell import communicate_or_kill
 
 logger = logging.getLogger("RemoteFiles")
 
@@ -13,7 +14,7 @@ async def _rsync(args: list, timeout: int = 120):
             "rsync", "-az", "-e", "ssh -o BatchMode=yes -o ConnectTimeout=8", *args,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        stdout, stderr = await communicate_or_kill(proc, timeout)
         output = (stdout.decode(errors="ignore") + stderr.decode(errors="ignore")).strip()
         if proc.returncode != 0:
             return f"Error (code {proc.returncode}): {output}"
