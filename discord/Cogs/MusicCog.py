@@ -1,9 +1,7 @@
 import asyncio
-import ipaddress
 import logging
 import os
 import random
-import urllib.parse
 from dataclasses import dataclass
 from enum import Enum
 
@@ -13,6 +11,7 @@ from discord.ext import commands
 from yt_dlp import YoutubeDL
 
 from Cogs import util
+from modules.browser.browser_controller import is_local_url
 
 logger = logging.getLogger(__name__)
 
@@ -23,18 +22,6 @@ QUEUE_DISPLAY_LIMIT = 10
 REPEAT_MAX_FAILURES = 3
 EXTRACT_TIMEOUT = 30
 DEFAULT_VOLUME = 0.5
-
-
-def is_blocked_url(url: str) -> bool:
-    parsed = urllib.parse.urlsplit(url)
-    host = parsed.hostname
-    if not host:
-        return True
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    return ip.is_private or ip.is_loopback or ip.is_reserved or ip.is_link_local or ip.is_multicast or ip.is_unspecified
 
 
 class RepeatMode(Enum):
@@ -301,8 +288,8 @@ class Music(commands.Cog):
         await self._play_next_locked(guild_id)
 
     async def _ytdl_extract(self, url: str, requester: discord.Member) -> list[Track] | None:
-        if url.startswith(("http://", "https://")) and is_blocked_url(url):
-            logger.warning("Rejected URL with private/reserved host: %s", url)
+        if url.startswith(("http://", "https://")) and await asyncio.to_thread(is_local_url, url):
+            logger.warning("Rejected a link to this machine or its network: %s", url)
             return None
 
         ytdl_opts = {
@@ -359,6 +346,9 @@ class Music(commands.Cog):
             return None
 
         track_url = data.get("url") or original_url
+        if await asyncio.to_thread(is_local_url, track_url):
+            logger.warning("Rejected a stream on this machine, its network or a non-web address")
+            return None
         return [
             Track(
                 source=track_url, title=data.get("title", "Unknown Track"), url=data.get("webpage_url", original_url), requester=requester
