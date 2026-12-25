@@ -70,9 +70,18 @@ class MemorySourceTrust(unittest.TestCase):
         for claimed in ("inferred", "generated"):
             self.assertEqual(self.propose("add_semantic_fact", {"topic": "t", "value": "v", "source_kind": claimed})[2]
                              ["source_kind"], claimed)
-        reply, _, stored = self.propose("consolidate_episode", {"episode_id": 1, "topic": "t", "value": "v"})
+        reply, _, stored = self.propose("add_semantic_fact", {"topic": "u", "value": "v"})
         self.assertEqual(stored["source_kind"], "inferred")
         self.assertNotIn("Filed with a change", reply)
+
+    def test_consolidation_keeps_the_kind_only_for_words_the_episode_holds(self):
+        for kind in ("tool_evidence", "user_stated"):
+            episode = get_episodic_store("sarah").record("note", "The disk has 40 GB free.", source_kind=kind)
+            for topic, value, expected in ((f"{kind}-quoted", "disk has 40 GB free", kind),
+                                           (f"{kind}-hers", "the disk will fail soon", "inferred")):
+                with self.subTest(topic=topic):
+                    asyncio.run(executor.execute("consolidate_episode", episode_id=episode, topic=topic, value=value))
+                    self.assertEqual(get_semantic_store("sarah").retrieve(topic=topic)[0]["source_kind"], expected)
 
     def test_user_words_hold_when_the_caller_said_them(self):
         active_person_id.set("local:operator")

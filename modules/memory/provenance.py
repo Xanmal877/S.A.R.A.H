@@ -11,6 +11,7 @@ import re
 from contextvars import ContextVar
 
 from modules.memory.conversation import MAX_TURNS, recent_turns
+from modules.memory.episodic_memory import get_episodic_store
 from modules.soul.identity_state.identity_state import active_character_id, active_person_id
 
 # The current request's own words, set by the orchestrator for a real caller.
@@ -47,6 +48,17 @@ def said_by_caller(text) -> bool:
     return any(f" {quote} " in f" {_words(words)} " for words in said)
 
 
+def _in_episode(episode_id, text) -> bool:
+    quote = _words(text)
+    if episode_id is None or not quote:
+        return False
+    try:
+        episode = get_episodic_store(active_character_id.get()).get_by_id(int(episode_id))
+    except (ValueError, TypeError):
+        return False
+    return episode is not None and f" {quote} " in f" {_words(episode['content'])} "
+
+
 def model_args(params, args: dict) -> tuple[dict, list]:
     """The arguments with the provenance she may hold, and a note for each change.
     `params` are the tool's parameter names."""
@@ -54,7 +66,11 @@ def model_args(params, args: dict) -> tuple[dict, list]:
     if "source_kind" in params:
         claimed = args.get("source_kind")
         quoted = next((args[field] for field in QUOTED_FIELDS if args.get(field)), "")
-        if claimed not in MODEL_KINDS and not (claimed == "user_stated" and said_by_caller(quoted)):
+        # An omitted kind stays omitted only when the source episode really holds the words: the fact
+        # then inherits its kind. Otherwise the wording is hers, whatever the episode was.
+        inherits = claimed is None and _in_episode(args.get("episode_id"), quoted)
+        if not inherits and claimed not in MODEL_KINDS \
+                and not (claimed == "user_stated" and said_by_caller(quoted)):
             args["source_kind"] = "inferred"
             if claimed is not None:
                 why = ("only the runtime records tool evidence" if claimed == "tool_evidence"
