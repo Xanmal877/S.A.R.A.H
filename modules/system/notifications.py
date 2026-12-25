@@ -1,3 +1,4 @@
+import html
 import logging
 import shutil
 import subprocess
@@ -14,7 +15,7 @@ def send_notification(title: str, message: str = "", urgency: str = "normal"):
         urgency = "normal"
     try:
         result = subprocess.run(
-            ["notify-send", "-u", urgency, "-a", "S.A.R.A.H.", title, message],
+            ["notify-send", "-u", urgency, "-a", "S.A.R.A.H.", "--", title, html.escape(message, quote=False)],
             capture_output=True, text=True, timeout=5
         )
         if result.returncode != 0:
