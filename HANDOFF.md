@@ -1,6 +1,6 @@
 # S.A.R.A.H. handoff | 2026-12-24 MST
 
-**Phase 1 is open. Phase 2 has not started.** The reboot test (#16) blocks the rest of Phase 1. The owner ruled on cloud reasoning on December 24 (#15): "Cloud is fine for chat and goals, screen stays local." Nothing was deployed: no service installed, no daemon started on KDXDesktop, no model loaded, no screen, clipboard, microphone or input touched.
+**Phase 1 is open. Phase 2 has not started.** Only the owner's next reboot is left for #16. On Dec 24, after his "fix the open ones too", a temporary user service `sarah-reboot-test.service` was installed on KDXDesktop: a pinned clone of `19bfa9e` in `~/.cache/sarah-reboot-test` with a disposable home, on Luna, with autonomous rounds off. Its pre-reboot check passed. An hourly no-model cron job (`baf99b5247e3`, script `~/.hermes/profiles/saki/scripts/sarah-reboot-poll.sh` → `~/XT/notes/sarah-1224/reboot-test/poll.sh`) waits for a new boot ID and a 5-minute-old graphical session. It then runs the post-boot checks, removes the unit and its files (rehearsed on a dummy unit), closes #16 on PASS, and reports once. The owner ruled on cloud reasoning on December 24 (#15): "Cloud is fine for chat and goals, screen stays local." His real `~/.sarah` and `sarah.service` are untouched; no local model was loaded.
 
 Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). The capability matrix is `docs/SARAH_Implementation_Matrix.csv`; the phase plan and the Dec 19/22 evidence are in `ROADMAP.md`; the desktop audit is `docs/desktop-integration.md`. The Dec 19 handoff is in git history (`git show 3fa2860:HANDOFF.md`).
 
@@ -116,15 +116,14 @@ At `dfad668` no function is over 100 lines (a test enforces it, #58). 7 are betw
 ## Owner decisions needed
 
 0. **Ollama sign-in on KDXDesktop (only for Ollama cloud tags):** `ollama signin` once. Luna does not need it.
-1. **#16 reboot test:** permission and a time for a temporary restricted user service on KDXDesktop with a disposable home, an owner-performed reboot, checks, then removal.
+1. **#16:** nothing to decide; the test runs by itself after his next reboot (see the top).
 2. **Existing test change (#10 follow-up):** allow `tests/test_llm_privacy.py` to send its image to `gemma4:e4b`, so unlisted models can be refused images too.
-3. **#14 screen consent:** four decisions in `docs/screen-consent-design.md` (grant required or not, grant length, portal capture with a new dependency, the default deny list). Only relevant while reasoning is local.
+3. **#14 screen consent:** built with the simplest choices (grant required, 1-24 h default 8, Spectacle, no deny list). He may still want the portal route or a deny list later.
 
 ## Live checks deferred (each needs the owner's permission; none is scheduled)
 
-- The reboot test (#16).
-- One spectacle capture plus a local `gemma4:e4b` description with a disposable home (loads his GPU).
-- The KWin window listing (#17); steps in `docs/desktop-integration.md`.
+- The reboot test (#16): set up and waiting for his reboot (see the top); pre-reboot check `~/XT/notes/sarah-1224/reboot-test/report-pre.txt` passed: service active and enabled, one process, a fresh tick, storage, tool dispatch and scheduler ok, model status `disabled` (no autonomous rounds), and a Luna reply "ready".
+- One spectacle capture under a screen grant plus a local `gemma4:e4b` description with a disposable home (loads his GPU).
 - A voice wake and stop check (opens the microphone).
 - A live daemon with `sarah_ctl.py stop` while a reflection is in flight.
 - **Live chat (owner-approved Dec 24, `gemma4:31b-cloud`) ran and was blocked:** KDXDesktop, a throwaway clone of `dev` at `9f9d923` and a throwaway home in `/tmp/sarah-live-1224`; every request got HTTP 401 from the desktop Ollama, which is not signed in to Ollama's cloud. The cloud tag's 312-byte manifest was pulled (`ollama pull gemma4:31b-cloud`). Rerun: `ssh desktop bash -s < live-chat.sh` (`~/XT/notes/sarah-1224/live-chat.sh`) after `ollama signin` on the desktop. Health shows a listed cloud tag as `ok` even when not signed in.
@@ -137,8 +136,8 @@ At `dfad668` no function is over 100 lines (a test enforces it, #58). 7 are betw
 
 ## Next safe actions
 
-1. After the owner answers #16, follow `ROADMAP.md` "Before accepting Phase 1".
-2. Without him: an automatic retention schedule would need his word (the `expire` command exists, #57). Window titles through KWin would need a D-Bus callback into Sarah (a new dependency): ask him first (#17). The consented-capture design (`docs/screen-consent-design.md`) waits on his four decisions (#14) and only matters with a local model.
+1. After his reboot the cron job reports #16. On PASS, record the result in `ROADMAP.md` "Before accepting Phase 1" and ask for Phase 1 acceptance; on FAIL, read `~/XT/notes/sarah-1224/reboot-test/report-post.txt`. Then remove the job (`baf99b5247e3`).
+2. Without him: an automatic retention schedule would need his word (the `expire` command exists, #57). Window titles through KWin would need a D-Bus callback into Sarah (a new dependency). A per-app capture deny list could use the KWin list's active window (#14 follow-up).
 3. Before resuming, check the remote heads and do not overwrite divergent work. His desktop checkout `~/Projects/repositories/S.A.R.A.H` is fast-forwarded to `dev` only when clean (`git merge --ff-only origin/dev`); never commit or reset there.
 
 ## How to test

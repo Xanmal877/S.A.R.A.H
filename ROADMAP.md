@@ -2,7 +2,7 @@
 
 **December 24, 2026 · Phase 1 is open. Phase 2 has not started.** The code passed 707 tests on December 24 (`dfad668`), but the service has not started after an operating-system reboot. A process restart is not a reboot. Owner ruling (#15): "Cloud is fine for chat and goals, screen stays local." The default cloud model may now reason, and so may OpenAI's Luna (`gpt-6-luna`, #28), which held a live chat on KDXDesktop on December 24; with a cloud model the screen is neither looked at nor sent, and clipboard, files, logs and command output stay local. Sarah on KDXDesktop is configured for Luna.
 
-**Next:** the owner's reboot test (#16). The Ollama cloud tags still need `ollama signin` on KDXDesktop (HTTP 401 on December 24); Luna does not.
+**Next:** the owner's next reboot; the reboot test (#16) then checks and reports by itself. The Ollama cloud tags still need `ollama signin` on KDXDesktop (HTTP 401 on December 24); Luna does not.
 
 This follows the December 19 master roadmap, §7. The [October roadmap](docs/roadmap-2026-10-05.md) is a historical snapshot with different phase numbers. For test conditions and deployment limits, see the [handoff](HANDOFF.md).
 
@@ -48,7 +48,7 @@ The December 19 build is on `dev` at `3fa2860`. The tested code is `519bc5e`; on
 
 ### Before accepting Phase 1
 
-- [ ] Confirm permission for a temporary service, a disposable state root and an owner-controlled reboot. Verify the unit points to the reviewed checkout and interpreter.
+- [x] Permission (owner, Dec 24: "fix the open ones too"). Temporary `sarah-reboot-test.service` installed on KDXDesktop: pinned clone of `19bfa9e`, his checkout's interpreter, disposable state root under `~/.cache/sarah-reboot-test`. Pre-reboot check passed. The post-boot check runs by itself after his next reboot (hourly cron `baf99b5247e3`) and then removes the unit.
 - [ ] Record the boot ID before and after. After login, verify one Sarah process, a fresh tick, a storage write/read, a registered read-only tool and an authorized local model response. Loading a model on KDXDesktop needs the owner's permission each time. Report disabled components separately from failures.
 - [x] Exercise a missing dependency and recovery, bounded crash retries and a manual stop that stays stopped. Remove the temporary service and verify no test instance remains. *(Mini, December 22, `e29456f`)*
 - [x] Owner decision (#15), December 24: cloud reasoning for chat and goals; the screen stays local. Built and regression tested; not yet run live.
