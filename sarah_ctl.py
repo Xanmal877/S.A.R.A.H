@@ -39,7 +39,7 @@ anything still pending, approved or interrupted stay. It never runs by itself.
 Backups of the state root (secrets and browser data are never included):
 
     sarah_ctl backup [--to DIR]
-    sarah_ctl verify-backup DIR
+    sarah_ctl verify-backup DIR [--drill]
     sarah_ctl restore DIR --yes      # daemon stopped; old state is moved aside
 
 `run` uses the same store primitives the orchestrator's gate uses
@@ -74,7 +74,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from modules import backup, operator_stop, watchdog  # noqa: E402
+from modules import backup, operator_stop, restore_drill, watchdog  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
@@ -586,7 +586,15 @@ def cmd_prune_backups(args) -> int:
 def cmd_verify_backup(args) -> int:
     problems = backup.verify_backup(args.dir)
     print("\n".join(problems) or "OK")
-    return 1 if problems else 0
+    if problems or not args.drill:
+        return 1 if problems else 0
+    try:
+        passed, report = restore_drill.run(args.dir)
+    except (ValueError, OSError) as e:
+        passed, report = False, str(e)
+    print(report)
+    print(f"Restore drill: {'PASS' if passed else 'FAIL'}")
+    return 0 if passed else 1
 
 
 def cmd_restore(args) -> int:
@@ -782,6 +790,8 @@ def _add_backup_commands(sub):
 
     p = sub.add_parser("verify-backup", help="check a backup against its manifest")
     p.add_argument("dir")
+    p.add_argument("--drill", action="store_true",
+                   help="also restore into a scratch copy, load every store and remove it")
     p.set_defaults(func=cmd_verify_backup)
 
     p = sub.add_parser("restore", help="replace the state with a backup (daemon must be stopped)")
