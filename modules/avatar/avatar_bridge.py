@@ -99,10 +99,13 @@ class AvatarBridge(StreamListener):
             logger.warning(f"Malformed message from avatar: {e}")
             return
 
-        if msg.get("type") != "event":
+        if not isinstance(msg, dict) or msg.get("type") != "event":
             return
         name = msg.get("name")
         args = msg.get("args", {})
+        if not isinstance(name, str) or not isinstance(args, dict):
+            logger.warning("Dropped an avatar event without a name and argument object")
+            return
         logger.info(f"Avatar event: {name} {args}")
         if self.on_event:
             self.on_event(name, args)
