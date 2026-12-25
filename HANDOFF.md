@@ -9,6 +9,29 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 - This is the owner's personal Python repo: work lands on `dev` (owner-confirmed), never `master`. Commits are authored and committed by `Saki <saki@worldofxanrea.com>` and name their issue.
 - December 24 batch: branch `task/sarah-batch-1224`, merging lanes `task/sarah-policy-1224`, `task/sarah-stop-timeouts-1224`, `task/sarah-memory-provenance-1224`, `task/sarah-capabilities-1224`, `task/sarah-retract-1224`, plus lead fixes. Later waves: `task/sarah-redaction-1224`, `task/sarah-forget-1224`, `task/sarah-kwin-windows-1224`, `task/sarah-status-1224`, `task/sarah-conversation-1224`, `task/sarah-backup-1224`, `task/sarah-long-functions-1224`, `task/sarah-episode-provenance-1224`, plus lead splits of three functions that had passed 100 lines or were close (tool registration, the autonomous turn, `sarah_ctl` main). Code tested at `dfad668` (later commits are documentation only).
 
+## Evening of December 24: where things stand (stopped at 8 pm, owner's word)
+
+**Landed on `dev` and unit-verified (full suite 722 OK at `ebe8aad`; none run live):**
+
+| Issue | Change |
+|---|---|
+| #78 (`c7d53e6`) | Journal provenance. An operator rejection becomes a `decision` entry ("never ran", with his note). An autonomous entry lists `refused` tools (tried, not run) next to the tools that ran. The `[RECENT EXPERIENCES]` header says what each kind is worth: a reflection is her inference, one without a tools list predates tool tracking (unverified), and an outcome's "succeeded" only means no error. `sarah_ctl.py journal` lists entries; `sarah_ctl.py dispute ID --note` appends an operator `correction`. The original stays on disk unchanged, no longer reaches her prompt, and up to 3 corrections stay in view while in the journal. |
+| #79 (`9b2a26a`, `ebe8aad`) | Provenance assigned where model arguments enter, never taken from them (owner's ruling this evening), in `modules/memory/provenance.py`, applied at proposal filing and in the executor. She keeps `inferred`/`generated`. `user_stated` holds only when the caller's own words (this request or their stored turns) contain the text. `tool_evidence` and anything else become `inferred`, with a note. A free-text `source` naming the operator or the runtime is stored as hers. An autonomous round has no caller words. Her retractions and goal changes are recorded as `sarah (model)`, never as the operator. `retrieve_memory`/`get_recent_changes` say the text is her own earlier note. `tests/test_fact_retraction.py` (written today) had its two expected retraction actors updated to that rule. |
+| #82 (`282370f`) | `sarah_ctl.py run` binds the proposal's own caller. Before, a memory filed in his CLI chat (`local:operator`) was stored as general memory that Discord members' conversations can recall. Probe: `visible to another Discord member: True` before the fix. |
+
+**Built and pushed to their own branches, NOT reviewed or landed** (Atlas children, finished 19:25):
+- #76 Discord quota: `task/sarah-discord-1224` at `cd6df6c`. A `ReplyBudget` at `GenerateResponse` (per member 20/h, per server 100/h, 2 in flight, env overrides, one notice per member per window), and replies sent with `AllowedMentions.none()`. Review the diff, rerun the unshare suite, then land.
+- #77 Restore drill: `task/sarah-restore-drill-1224` at `decd70a`. `verify-backup DIR --drill` (scratch root under `backups/.drill-*`, real loaders in a subprocess, counts, always removed), failed backups clean up, `docs/backup-strategy.md`. Review, rerun the suite, then land.
+
+**Open, not built yet:**
+- #80 screen app exclusions. Design only: before each capture and again right after it, list windows through KWin. Skip the capture if an excluded app (password managers, private messengers; operator-editable `screen exclude|allow APP`) has a non-minimized window on the current desktop, or if the list cannot be read. The KWin script needs `minimized` and the current-desktop id (unverified KWin 6 property names; a failing script fails closed). The watcher gets a `privacy_check` like `consent`; perception reports `skipped`, not `failed` (a failure triggers backoff).
+- #81 recall by the user's message, plus a character budget for recalled memories (MR-1/MR-2 in `~/XT/notes/sarah-1224/audit-memory-learning.md`).
+- Old-code proof for `tests/test_memory_source_trust.py`: on the old code it only errors at import (the module is new). Needs a run with a stand-in module so each assertion is shown failing.
+- Verified outcomes (owner's list: success, failure, attempted, rejected, *verified*): today "succeeded" means no error. Next: a small data table of read-only postcondition checks per tool (e.g. a service restart → `systemctl is-active`), whose result is journalled as verified or contradicted.
+- Beliefs: how confidence, conflicting evidence and later observations change facts without blocking personality. Proposed rule, not built: an `inferred` write must not silently supersede an active `user_stated` or runtime fact on the same topic (it is kept as a conflicting hypothesis); a newer observation supersedes with history; opinions and interests stay hers to revise, citing facts.
+- Long-run review (`~/XT/notes/sarah-1224/audit-longrun.md`): the proposal store keeps finished entries and scans them all on every access; `daemon.log` and watchdog dumps have no cap; the scheduler pauses across suspend. Memory review: personality traits are reset at every start and nothing develops them (PD-1); no verified learning loop (LR-1/LR-2).
+- Live checks for tonight's work: none run. Next (throwaway home on KDXDesktop, no model needed): `reject`, `journal` and `dispute`, and `sarah_ctl run` keeping the caller.
+
 ## What changed on December 24 (written, tested, landed on `dev`; not owner-verified)
 
 | Issue | Change |
@@ -119,6 +142,7 @@ At `dfad668` no function is over 100 lines (a test enforces it, #58). 7 are betw
 1. **#16:** nothing to decide; the test runs by itself after his next reboot (see the top).
 2. **Existing test change (#10 follow-up):** allow `tests/test_llm_privacy.py` to send its image to `gemma4:e4b`, so unlisted models can be refused images too.
 3. **#14 screen consent:** built with the simplest choices (grant required, 1-24 h default 8, Spectacle, no deny list). He may still want the portal route or a deny list later.
+4. **#80 exclusion defaults:** which apps block a capture by default (proposed: KeePassXC, Bitwarden, 1Password, KWallet, Seahorse, Signal, Telegram, Element, NeoChat). Browser tabs such as banking cannot be told apart without window titles.
 
 ## Live checks deferred (each needs the owner's permission; none is scheduled)
 
@@ -136,6 +160,7 @@ At `dfad668` no function is over 100 lines (a test enforces it, #58). 7 are betw
 
 ## Next safe actions
 
+0. Start with "Evening of December 24" above: review and land #76 and #77 from their branches, then #80, #81 and the old-code proof for `test_memory_source_trust`.
 1. After his reboot the cron job reports #16. On PASS, record the result in `ROADMAP.md` "Before accepting Phase 1" and ask for Phase 1 acceptance; on FAIL, read `~/XT/notes/sarah-1224/reboot-test/report-post.txt`. Then remove the job (`baf99b5247e3`).
 2. Without him: an automatic retention schedule would need his word (the `expire` command exists, #57). Window titles through KWin would need a D-Bus callback into Sarah (a new dependency). A per-app capture deny list could use the KWin list's active window (#14 follow-up).
 3. Before resuming, check the remote heads and do not overwrite divergent work. His desktop checkout `~/Projects/repositories/S.A.R.A.H` is fast-forwarded to `dev` only when clean (`git merge --ff-only origin/dev`); never commit or reset there.
