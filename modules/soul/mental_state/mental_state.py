@@ -1,13 +1,25 @@
 
 
+import math
+
+
+def _same_kind(default, value) -> bool:
+    """Numbers stay finite numbers; anything else keeps its type."""
+    if isinstance(default, (int, float)) and not isinstance(default, bool):
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    return isinstance(value, type(default))
+
+
 class DictAttrsMixin:
-    """Restores this instance's existing attributes from a saved dict,
-    skipping any key that isn't already an attribute."""
+    """Restores this instance's own fields from a saved dict. A key that is not
+    a field, or a value of the wrong kind (text for a number, NaN), keeps the
+    default, so a damaged save cannot stop the character starting."""
 
     def from_dict(self, saved: dict):
-        if not saved: return
+        if not isinstance(saved, dict):
+            return
         for key, value in saved.items():
-            if hasattr(self, key):
+            if key in vars(self) and _same_kind(getattr(self, key), value):
                 setattr(self, key, value)
 
 
@@ -212,9 +224,12 @@ class EnneagramModule:
         return {"type": self.type, "values": self.values}
 
     def from_dict(self, saved: dict):
-        if not saved: return
-        self.type = saved.get("type", "NONE")
-        self.values = saved.get("values", {})
+        if not isinstance(saved, dict):
+            return
+        if isinstance(saved.get("type"), str):
+            self.type = saved["type"]
+        if isinstance(saved.get("values"), dict):
+            self.values = saved["values"]
 
 class MentalState:
     def __init__(self):

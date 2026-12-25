@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import types
+from collections import deque
 from typing import Self
 
 from .state import ActionResult, BodyIntent, BodyState, turn_heading
@@ -25,6 +26,9 @@ logger = logging.getLogger("robotics.hardware")
 
 class HardwareError(Exception):
     """Base exception for hardware layer failures."""
+
+
+ACTION_HISTORY_LIMIT = 200
 
 
 class RoboticsHardware:
@@ -309,7 +313,7 @@ class BodyStateAdapter:
         self.body_state = BodyState()
         self.body_intent = BodyIntent()
         self.tick_count = 0
-        self.action_history: list[ActionResult] = []
+        self.action_history: deque[ActionResult] = deque(maxlen=ACTION_HISTORY_LIMIT)
         
         logger.info("Initialized BodyStateAdapter")
 
