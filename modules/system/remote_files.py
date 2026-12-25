@@ -11,7 +11,7 @@ logger = logging.getLogger("RemoteFiles")
 async def _rsync(args: list, timeout: int = 120):
     try:
         proc = await asyncio.create_subprocess_exec(
-            "rsync", "-az", "-e", "ssh -o BatchMode=yes -o ConnectTimeout=8", *args,
+            "rsync", "-az", "-e", "ssh -o BatchMode=yes -o ConnectTimeout=8", "--", *args,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
         stdout, stderr = await communicate_or_kill(proc, timeout)

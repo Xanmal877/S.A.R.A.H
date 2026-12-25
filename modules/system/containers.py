@@ -42,16 +42,16 @@ def list_images():
 
 
 def container_logs(name: str, lines: int = 50):
-    return _run(["logs", "--tail", str(int(lines)), name])
+    return _run(["logs", "--tail", str(int(lines)), "--", name])
 
 
 def start_container(name: str):
-    return _run(["start", name])
+    return _run(["start", "--", name])
 
 
 def stop_container(name: str):
-    return _run(["stop", name])
+    return _run(["stop", "--", name])
 
 
 def restart_container(name: str):
-    return _run(["restart", name])
+    return _run(["restart", "--", name])
