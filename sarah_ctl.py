@@ -99,6 +99,7 @@ from modules.soul.action_proposals.action_proposals import (  # noqa: E402
 )
 from modules.soul.identity_state.identity_state import active_character_id, get_identity_state  # noqa: E402
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store  # noqa: E402
+from modules.context import character_scope  # noqa: E402
 from modules.tools.executor import ToolTimeout, executor  # noqa: E402
 from modules.tools.init_tools import register_all_tools  # noqa: E402
 
@@ -672,7 +673,9 @@ async def _run(args) -> int:
 
     register_all_tools()
     try:
-        result = await executor.execute(tool, **entry["args"])
+        # The proposal's own caller, as when it was filed: their memory stays theirs (#82).
+        with character_scope(args.character, entry.get("person_id")):
+            result = await executor.execute(tool, **entry["args"])
     except ToolTimeout as e:
         store.release(args.proposal_id)
         print(e, file=sys.stderr, flush=True)
