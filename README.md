@@ -384,7 +384,7 @@ Discord is treated as an untrusted external surface and receives restricted tool
 
 Trusted caller identity is bound by the application boundary rather than accepted from model-generated text.
 
-Discord cannot reach the shared key/value memory (`store_memory` / `retrieve_memory`), because that store is keyed by character, not by caller. The bot never installs packages or downloads a model by itself: if something is missing it stops or warns with the exact command for the operator to run. It replies with this machine's configured model (`~/.sarah/hive_config.json`), the same as the CLI and the daemon; `OllamaModel` in `discord/.env` names a local Ollama model instead.
+Discord cannot reach the shared key/value memory (`store_memory` / `retrieve_memory`), because that store is keyed by character, not by caller. The bot never installs packages or downloads a model by itself: if something is missing it stops or warns with the exact command for the operator to run. It replies with this machine's configured model (`~/.sarah/hive_config.json`), the same as the CLI and the daemon; `OllamaModel` in `discord/.env` names a local Ollama model instead. The music player refuses links and streams on this machine or its network, and anything that isn't http(s), using the same rule as Sarah's browser (#62).
 
 ---
 
