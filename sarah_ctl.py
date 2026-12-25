@@ -24,6 +24,7 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl facts [--topic T] [--history]
     sarah_ctl episodes [--query Q]
     sarah_ctl profiles [--person ID]   # each note, preference and consent, with its source
+    sarah_ctl identity                 # her interests, dislikes, opinions and notes
     sarah_ctl forget-fact <id> --reason R [--whole-topic]
     sarah_ctl forget-episode <id> --reason R
     sarah_ctl forget-conversation [--person ID]
@@ -91,7 +92,7 @@ from modules.soul.action_proposals import (  # noqa: E402
 from modules.soul.action_proposals.action_proposals import (  # noqa: E402
     PROPOSAL_LIST_LIMIT,
 )
-from modules.soul.identity_state.identity_state import active_character_id  # noqa: E402
+from modules.soul.identity_state.identity_state import active_character_id, get_identity_state  # noqa: E402
 from modules.tools.executor import ToolTimeout, executor  # noqa: E402
 from modules.tools.init_tools import register_all_tools  # noqa: E402
 
@@ -460,6 +461,28 @@ def cmd_profiles(args) -> int:
     return 0
 
 
+def cmd_identity(args) -> int:
+    try:
+        state = get_identity_state(args.character).to_dict()
+    except (OSError, ValueError) as e:
+        print(f"Could not read the identity: {e}", file=sys.stderr)
+        return 1
+    print(f"identity: {args.character}, revision {state['revision']}")
+    for field in ("interests", "dislikes"):
+        print(f"{field}: {', '.join(state[field]) or 'none'}")
+    for topic, data in state["opinions"].items():
+        why = f"; why: {data['reasoning']}" if data.get("reasoning") else ""
+        print(f"opinion {topic}: {data.get('opinion')}  ({str(data.get('updated_at') or '?')[:19]}{why})")
+    for row in state["relationship_notes"]:
+        if isinstance(row, dict):
+            print(f"note: {row.get('note')}  ({str(row.get('timestamp') or '?')[:19]})")
+    goals = [row for row in state["goals"] if isinstance(row, dict)]
+    if goals:
+        active = sum(row.get("status") == "active" for row in goals)
+        print(f"legacy goals: {active} active, {len(goals) - active} other (goals now live in goals.json)")
+    return 0
+
+
 def cmd_expire(args) -> int:
     if args.older_than < 1:
         print("Nothing expired: --older-than must be 1 day or more.", file=sys.stderr)
@@ -682,6 +705,9 @@ def _add_memory_commands(sub):
     p.add_argument("episode_id", type=int)
     p.add_argument("--reason", required=True)
     p.set_defaults(func=cmd_forget_episode)
+
+    sub.add_parser("identity", help="her interests, dislikes, opinions and notes, read-only"
+                   ).set_defaults(func=cmd_identity)
 
     p = sub.add_parser("profiles", help="what Sarah holds about each person, with where it came from")
     p.add_argument("--person", help="only this person id, e.g. local:operator")
