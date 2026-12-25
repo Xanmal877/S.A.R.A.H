@@ -161,7 +161,7 @@ At `dfad668` no function is over 100 lines (a test enforces it, #58). 7 are betw
 
 ## Next safe actions
 
-0. Start with "Evening of December 24" above: #80, #81, and the old-code proofs for `test_memory_source_trust` and `test_restore_drill`.
+0. Start with "Evening of December 24" above: #80 and #81. Old-code proofs are done (on `f68a3a0`): `test_memory_source_trust` 19 failures, `test_ctl_run_scope` 1, `test_restore_drill` 17 (15 are only the missing drill; 2 are the partial-backup bug). Full suite at `3435901`: `Ran 736 tests` / `OK`. `journal`, `dispute`, `backup` and `verify-backup --drill` ran on KDXDesktop in a throwaway home (`~/XT/notes/sarah-1224/live-journal-drill.sh`): drill PASS, real `~/.sarah` unchanged. Long-run findings not yet filed: `~/XT/notes/sarah-1224/audit-longrun.md` (LR-01 to LR-05: proposal and database retention, log rotation, watchdog files, clocks across suspend).
 1. After his reboot the cron job reports #16. On PASS, record the result in `ROADMAP.md` "Before accepting Phase 1" and ask for Phase 1 acceptance; on FAIL, read `~/XT/notes/sarah-1224/reboot-test/report-post.txt`. Then remove the job (`baf99b5247e3`).
 2. Without him: an automatic retention schedule would need his word (the `expire` command exists, #57). Window titles through KWin would need a D-Bus callback into Sarah (a new dependency). A per-app capture deny list could use the KWin list's active window (#14 follow-up).
 3. Before resuming, check the remote heads and do not overwrite divergent work. His desktop checkout `~/Projects/repositories/S.A.R.A.H` is fast-forwarded to `dev` only when clean (`git merge --ff-only origin/dev`); never commit or reset there.
