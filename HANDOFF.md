@@ -11,16 +11,16 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 
 ## Evening of December 24: where things stand (stopped at 8 pm, owner's word)
 
-**Landed on `dev` and unit-verified (full suite 722 OK at `ebe8aad`; none run live):**
+**Landed on `dev` and unit-verified (full suite 731 OK at `7590dbb`; none run live):**
 
 | Issue | Change |
 |---|---|
 | #78 (`c7d53e6`) | Journal provenance. An operator rejection becomes a `decision` entry ("never ran", with his note). An autonomous entry lists `refused` tools (tried, not run) next to the tools that ran. The `[RECENT EXPERIENCES]` header says what each kind is worth: a reflection is her inference, one without a tools list predates tool tracking (unverified), and an outcome's "succeeded" only means no error. `sarah_ctl.py journal` lists entries; `sarah_ctl.py dispute ID --note` appends an operator `correction`. The original stays on disk unchanged, no longer reaches her prompt, and up to 3 corrections stay in view while in the journal. |
 | #79 (`9b2a26a`, `ebe8aad`) | Provenance assigned where model arguments enter, never taken from them (owner's ruling this evening), in `modules/memory/provenance.py`, applied at proposal filing and in the executor. She keeps `inferred`/`generated`. `user_stated` holds only when the caller's own words (this request or their stored turns) contain the text. `tool_evidence` and anything else become `inferred`, with a note. A free-text `source` naming the operator or the runtime is stored as hers. An autonomous round has no caller words. Her retractions and goal changes are recorded as `sarah (model)`, never as the operator. `retrieve_memory`/`get_recent_changes` say the text is her own earlier note. `tests/test_fact_retraction.py` (written today) had its two expected retraction actors updated to that rule. |
+| #76 (`cd6df6c`, merged `7590dbb`) | Discord quota. A `ReplyBudget` at `GenerateResponse`, the single model entry point: per member 20 replies an hour, per server 100, at most 2 in flight (`SARAH_DISCORD_MEMBER_PER_HOUR`, `_SERVER_PER_HOUR`, `_CONCURRENT`). An over-limit member gets one fixed notice per window and no model call. Replies are sent with `AllowedMentions.none()`, so model text cannot ping anyone. Reviewed by the lead. `tests/test_discord_quota.py` fails 13 ways on the old code (one member got 50 model calls where the limit is 20). Full suite 731 OK. The per-member tables keep a key for every member who ever wrote, which is bounded by the server's size. |
 | #82 (`282370f`) | `sarah_ctl.py run` binds the proposal's own caller. Before, a memory filed in his CLI chat (`local:operator`) was stored as general memory that Discord members' conversations can recall. Probe: `visible to another Discord member: True` before the fix. |
 
 **Built and pushed to their own branches, NOT reviewed or landed** (Atlas children, finished 19:25):
-- #76 Discord quota: `task/sarah-discord-1224` at `cd6df6c`. A `ReplyBudget` at `GenerateResponse` (per member 20/h, per server 100/h, 2 in flight, env overrides, one notice per member per window), and replies sent with `AllowedMentions.none()`. Review the diff, rerun the unshare suite, then land.
 - #77 Restore drill: `task/sarah-restore-drill-1224` at `decd70a`. `verify-backup DIR --drill` (scratch root under `backups/.drill-*`, real loaders in a subprocess, counts, always removed), failed backups clean up, `docs/backup-strategy.md`. Review, rerun the suite, then land.
 
 **Open, not built yet:**
@@ -160,7 +160,7 @@ At `dfad668` no function is over 100 lines (a test enforces it, #58). 7 are betw
 
 ## Next safe actions
 
-0. Start with "Evening of December 24" above: review and land #76 and #77 from their branches, then #80, #81 and the old-code proof for `test_memory_source_trust`.
+0. Start with "Evening of December 24" above: review and land #77 from its branch, then #80, #81 and the old-code proof for `test_memory_source_trust`.
 1. After his reboot the cron job reports #16. On PASS, record the result in `ROADMAP.md` "Before accepting Phase 1" and ask for Phase 1 acceptance; on FAIL, read `~/XT/notes/sarah-1224/reboot-test/report-post.txt`. Then remove the job (`baf99b5247e3`).
 2. Without him: an automatic retention schedule would need his word (the `expire` command exists, #57). Window titles through KWin would need a D-Bus callback into Sarah (a new dependency). A per-app capture deny list could use the KWin list's active window (#14 follow-up).
 3. Before resuming, check the remote heads and do not overwrite divergent work. His desktop checkout `~/Projects/repositories/S.A.R.A.H` is fast-forwarded to `dev` only when clean (`git merge --ff-only origin/dev`); never commit or reset there.
