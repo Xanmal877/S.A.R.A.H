@@ -1,6 +1,6 @@
 # Screen awareness with consent: design proposal (#14)
 
-**Status: proposal, December 24, 2026. Nothing here is built.** Owner ruling (#15): the screen stays local, so with a cloud reasoning model the screen is not captured at all; this design only matters while reasoning is local. The owner decides the open points below before any implementation or live test. Live tests need his permission each time (they capture his screen and load `gemma4:e4b` on his GPU).
+**Status: built on December 24, 2026 (#14), owner's word: "fix the open ones too". The lead decided the open points with the simplest version:** (1) a grant is required, off by default; (2) a grant lasts 1 to 24 hours, default 8; (3) Spectacle stays, behind the grant, so no new dependency; (4) no per-app deny list yet. The portal route and the deny list remain possible later steps. The proposal text below is kept as written. Owner ruling (#15): the screen stays local, so with a cloud reasoning model the screen is not captured at all; this design only matters while reasoning is local. The owner decides the open points below before any implementation or live test. Live tests need his permission each time (they capture his screen and load `gemma4:e4b` on his GPU).
 
 ## How it works today
 
