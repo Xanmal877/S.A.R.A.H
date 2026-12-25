@@ -106,13 +106,16 @@ class ScreenWatcher:
     FRAME_CHANGE_THRESHOLD = 0.02
     STALE_AFTER_S = 180.0
 
-    def __init__(self, vision_client, interval: float = 60.0, clock_fn: Optional[Callable[[], float]] = None):
+    def __init__(self, vision_client, interval: float = 60.0, clock_fn: Optional[Callable[[], float]] = None,
+                 consent: Callable[[], bool] = lambda: True):
         if not vision_client.is_local:
             raise ValueError(
                 "ScreenWatcher requires a local vision_client - raw screen "
                 "images must never be sent to a non-local reasoning engine."
             )
         self.vision_client = vision_client
+        # The daemon passes screen_grant.active (#14): asked before each capture and again before describing.
+        self.consent = consent
         self.interval = interval
         self.clock_fn = clock_fn or (lambda: time.clock_gettime(time.CLOCK_BOOTTIME))
         self.last_capture_time = -float('inf')
@@ -125,6 +128,7 @@ class ScreenWatcher:
         # but it is what makes a blind start *visible* instead of silent - the
         # failure mode that hid "spectacle SIGABRT" for weeks.
         self.last_backend = None
+        self.granted = False
         self._capture_failures_logged = False
         self._log_session_env()
 
@@ -196,6 +200,9 @@ class ScreenWatcher:
         now = self.clock_fn()
         if now - self.last_capture_time < self.interval:
             return False
+        self.granted = self.consent()
+        if not self.granted:
+            return False
         self.last_capture_time = now
         self.last_capture_ok = False
 
@@ -217,6 +224,9 @@ class ScreenWatcher:
             self.last_changed = False
             return False
 
+        if not self.consent():
+            self.granted = False
+            return False
         description = await self.vision_client.describe_image(image_b64, REDACTION_PROMPT)
         if self.clock_fn() - now >= self.STALE_AFTER_S:
             return False

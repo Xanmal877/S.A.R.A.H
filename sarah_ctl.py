@@ -25,6 +25,7 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl episodes [--query Q]
     sarah_ctl profiles [--person ID]   # each note, preference and consent, with its source
     sarah_ctl identity                 # her interests, dislikes, opinions and notes
+    sarah_ctl screen grant [--hours N] | revoke | status   # consent for screen capture
     sarah_ctl forget-fact <id> --reason R [--whole-topic]
     sarah_ctl forget-episode <id> --reason R
     sarah_ctl forget-conversation [--person ID]
@@ -85,6 +86,7 @@ from modules.memory.semantic_memory import (  # noqa: E402
     source_kind_label,
 )
 from modules.soul.person_profiles import get_person_profile_store  # noqa: E402
+from modules.perception import screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
 from modules.soul.action_proposals import (  # noqa: E402
     get_action_proposal_store,
@@ -230,6 +232,7 @@ def cmd_status(args) -> int:
     print(f"proposals: {_proposal_status(args.character)}")
     print(f"memory: {_memory_status(args.character)}")
     print(f"storage: {_storage_status()}")
+    print(f"screen: {_screen_status()}")
     return 3 if stopped and code == 0 else code
 
 
@@ -489,6 +492,39 @@ def cmd_identity(args) -> int:
     return 0
 
 
+def _screen_status() -> str:
+    until = screen_grant.expires_at()
+    if until is None:
+        line = "no grant, nothing is captured (grant: sarah_ctl.py screen grant --hours N)"
+    elif until <= datetime.now():
+        line = f"grant expired at {until:%Y-%m-%d %H:%M}, nothing is captured"
+    else:
+        line = f"granted until {until:%Y-%m-%d %H:%M}"
+    if LLMClient.from_node_config().route != "local":
+        line += "; the reasoning model is not local, so the screen is not captured anyway"
+    return line
+
+
+def cmd_screen(args) -> int:
+    if args.action == "grant":
+        try:
+            until = screen_grant.grant(args.hours)
+        except ValueError as e:
+            print(f"Not granted: {e}.", file=sys.stderr)
+            return 1
+        except OSError as e:
+            print(f"Not granted: could not save the grant ({e}).", file=sys.stderr)
+            return 1
+        print(f"Screen capture granted until {until:%Y-%m-%d %H:%M}, only for a local reasoning model. "
+              "Revoke with: sarah_ctl.py screen revoke")
+    elif args.action == "revoke":
+        print("Screen grant revoked." if screen_grant.end("revoked by the operator")
+              else "There was no screen grant.")
+    else:
+        print(f"screen: {_screen_status()}")
+    return 0
+
+
 def cmd_expire(args) -> int:
     if args.older_than < 1:
         print("Nothing expired: --older-than must be 1 day or more.", file=sys.stderr)
@@ -685,6 +721,12 @@ def _add_stop_commands(sub):
 
     sub.add_parser("resume", help="clear the operator stop").set_defaults(func=cmd_resume)
     sub.add_parser("stop-status", help="show the stop latch").set_defaults(func=cmd_stop_status)
+
+    p = sub.add_parser("screen", help="grant, revoke or show screen capture consent")
+    p.add_argument("action", choices=("grant", "revoke", "status"))
+    p.add_argument("--hours", type=int, default=screen_grant.DEFAULT_HOURS,
+                   help=f"grant length, 1 to {screen_grant.MAX_HOURS} (default {screen_grant.DEFAULT_HOURS})")
+    p.set_defaults(func=cmd_screen)
 
 
 def _add_memory_commands(sub):

@@ -203,7 +203,9 @@ class ReflectionScheduler:
     async def _run_perception(self) -> None:
         try:
             result = await self.perception_fn()
-            if result is not None:
+            if isinstance(result, str):
+                self._perception_status = result
+            elif result is not None:
                 self._perception_status = 'ok' if result else 'failed'
         except asyncio.CancelledError:
             self._perception_status = self._cancel_status()
