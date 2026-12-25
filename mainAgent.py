@@ -189,6 +189,8 @@ class SarahStateMachine:
                     or response_text.lstrip().startswith(('Error:', 'Stopped by operator: '))):
                 logger.warning('Autonomous reasoning returned no usable answer')
                 return False
+            ran = getattr(orchestrator, "tools_run", None)
+            self._tools_run = list(ran) if isinstance(ran, list) else []
             self._report_reflection(response_text, goal_dec)
             return True
         except asyncio.TimeoutError:
@@ -265,7 +267,8 @@ class SarahStateMachine:
     def _report_reflection(self, response_text: str, goal_dec) -> None:
         scheduler = self.reflection_scheduler
         if scheduler and not scheduler.is_duplicate_suggestion(response_text):
-            print(f"[S.A.R.A.H. Autonomous]: {redact(response_text)}")
+            ran = ", ".join(sorted(set(getattr(self, "_tools_run", [])))) or "none"
+            print(f"[S.A.R.A.H. Autonomous] (tools that ran: {ran}): {redact(response_text)}")
             scheduler.record_suggestion(response_text)
             # Best-effort: a journal write failure must never break the loop.
             self._persist_autonomous_reflection(response_text, goal_dec)
@@ -297,6 +300,7 @@ class SarahStateMachine:
                 goal_id=goal_id,
                 source=SOURCE_AUTONOMOUS_LOOP,
                 local=self.screen_allowed,
+                tools=getattr(self, "_tools_run", None),
             )
         except Exception as e:  # noqa: BLE001 - journal write must never break the loop
             logger.warning("Could not persist autonomous reflection: %s", e)

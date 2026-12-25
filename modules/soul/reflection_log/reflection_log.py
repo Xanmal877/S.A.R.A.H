@@ -115,7 +115,7 @@ class ReflectionLogStore:
     # ── append ───────────────────────────────────────────────────────
     def append(self, *, kind: str, content: str, goal_id: str = None,
                proposal_id: str = None, outcome: str = None,
-               source: str = None, local: bool = None) -> int:
+               source: str = None, local: bool = None, tools=None) -> int:
         """Append one journal entry (system-written only). Returns the new
         total entry count, or -1 on invalid input/storage failure.
 
@@ -143,6 +143,9 @@ class ReflectionLogStore:
             "source": source,
             "local": local if isinstance(local, bool) else None,
         }
+        if tools is not None:
+            # What really ran, so a reflection cannot claim checks it never made.
+            entry["tools"] = sorted({str(name)[:64] for name in tools})[:20]
         try:
             with edit_json(self.storage_path, _empty()) as state:
                 state["entries"].append(entry)
@@ -245,5 +248,8 @@ def recent_experiences_summary(character_id: str = None, *,
         # Autonomous text can echo a selected-goal/proposal handle from its
         # prompt. Keep those internal IDs out of subsequent model context.
         content = _INTERNAL_REFERENCE_PATTERN.sub("[internal reference]", content)
+        if isinstance(e.get("tools"), list):
+            ran = ", ".join(e["tools"]) or "none"
+            content += f" (tools that actually ran: {ran})"
         lines.append(f"- [{label}] {content}")
     return "\n".join(lines)

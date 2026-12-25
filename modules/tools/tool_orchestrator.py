@@ -172,6 +172,7 @@ class ToolOrchestrator:
         # clear "approval required" message. This is code-enforced, not
         # prompt-enforced: it cannot be disabled by anything the model says.
         self.observe_only = observe_only
+        self.tools_run = []  # what this request really handed to the executor
         self._OBSERVE_ALLOWLIST = set(_OBSERVE_ALLOWLIST)
         # The effective allowlist actually used for dispatch (see below).
         self._effective_allowlist = self._compute_effective_allowlist()
@@ -213,6 +214,7 @@ class ToolOrchestrator:
         return '\n'.join(lines)
 
     async def process_request(self, user_request, system_context=""):
+        self.tools_run = []
         person_id = None if self.observe_only else active_person_id.get()
         with character_scope(self.character_id, person_id):
             messages = self._request_messages(user_request, system_context)
@@ -398,6 +400,7 @@ class ToolOrchestrator:
 
         # read-only / ordinary interactive non-destructive tools:
         # no proposal required - preserve normal behavior.
+        self.tools_run.append(tool_name)
         try:
             return await executor.execute(tool_name, **args)
         except ToolTimeout as e:
@@ -411,6 +414,7 @@ class ToolOrchestrator:
         # Approved + exact match + atomically consumed: authorized to run
         # exactly this one time. The proposal is already single-use; whether
         # the run succeeds or fails it must NEVER run again from this id.
+        self.tools_run.append(tool_name)
         try:
             result = await executor.execute(tool_name, **args)
         except asyncio.CancelledError:
