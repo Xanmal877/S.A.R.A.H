@@ -23,6 +23,7 @@ Stored memory, inspected and erased by the operator only:
 
     sarah_ctl facts [--topic T] [--history]
     sarah_ctl episodes [--query Q]
+    sarah_ctl profiles [--person ID]   # each note, preference and consent, with its source
     sarah_ctl forget-fact <id> --reason R [--whole-topic]
     sarah_ctl forget-episode <id> --reason R
     sarah_ctl forget-conversation [--person ID]
@@ -79,7 +80,9 @@ from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store  #
 from modules.memory.semantic_memory import (  # noqa: E402
     _person_label,
     get_semantic_store,
+    source_kind_label,
 )
+from modules.soul.person_profiles import get_person_profile_store  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
 from modules.soul.action_proposals import (  # noqa: E402
     get_action_proposal_store,
@@ -430,6 +433,33 @@ def cmd_forget_episode(args) -> int:
         args.episode_id, args.reason), texts + derived, args.character, derived)
 
 
+def _profile_line(label: str, value, entry: dict) -> str:
+    return (f"  {label}: {value}  ({str(entry.get('recorded_at') or '?')[:19]}, from "
+            f"{entry.get('source') or 'unknown'}, {source_kind_label(entry.get('source_kind'))}, "
+            f"confidence {entry.get('confidence', '?')})")
+
+
+def cmd_profiles(args) -> int:
+    try:
+        people = get_person_profile_store(args.character).to_dict()["people"]
+    except (OSError, ValueError, KeyError) as e:
+        print(f"Could not read the person profiles: {e}", file=sys.stderr)
+        return 1
+    if args.person:
+        people = {pid: p for pid, p in people.items() if pid == args.person}
+    if not people:
+        print(f"No profile for {args.person}." if args.person else "No person profiles stored.")
+        return 1 if args.person else 0
+    for pid, profile in sorted(people.items()):
+        print(f"{profile.get('display_name') or '(no display name)'}  [{pid}]")
+        for note in profile.get("relationship_notes", []):
+            print(_profile_line("note", note.get("note"), note))
+        for section, label in (("preferences", "preference"), ("consent_boundaries", "consent")):
+            for key, entry in sorted(profile.get(section, {}).items()):
+                print(_profile_line(f"{label} {key}", entry.get("value"), entry))
+    return 0
+
+
 def cmd_expire(args) -> int:
     if args.older_than < 1:
         print("Nothing expired: --older-than must be 1 day or more.", file=sys.stderr)
@@ -652,6 +682,10 @@ def _add_memory_commands(sub):
     p.add_argument("episode_id", type=int)
     p.add_argument("--reason", required=True)
     p.set_defaults(func=cmd_forget_episode)
+
+    p = sub.add_parser("profiles", help="what Sarah holds about each person, with where it came from")
+    p.add_argument("--person", help="only this person id, e.g. local:operator")
+    p.set_defaults(func=cmd_profiles)
 
     p = sub.add_parser("expire", help="forget memories and finished proposals older than N days")
     p.add_argument("--older-than", type=int, required=True, metavar="DAYS")
