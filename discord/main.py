@@ -376,6 +376,7 @@ class EchoBot:
         self.default_personality = default_personality
         self.current_personality = default_personality
         self._activity_task = None
+        self._answering = set()
         self.cog_manager = CogManager(self.client)
 
         self.client.event(self.on_ready)
@@ -444,25 +445,25 @@ class EchoBot:
         personality_id = self._detect_personality(content_lower)
         model_name = PERSONALITIES[personality_id]["model"]
 
-        # 1. Dedicated chat channel — always respond
-        if channel_name == self.chatChannel:
-            response = await GenerateResponse(message, personality_id, model_name)
-            if response:
-                await send_reply(message.channel, response)
-            return
+        # The chat channel always gets an answer, a named personality anywhere,
+        # and other channels one message in six.
+        if (channel_name == self.chatChannel or personality_id != self.current_personality
+                or random.randrange(0, 6) == 0):
+            await self._answer(message, personality_id, model_name)
 
-        # 2. Mentioned by personality name in other channels
-        if personality_id != self.current_personality:
-            response = await GenerateResponse(message, personality_id, model_name)
-            if response:
-                await send_reply(message.channel, response)
+    async def _answer(self, message, personality_id, model_name):
+        """One reply at a time per person: what they send while theirs is still
+        being written is skipped, so one member cannot queue up model calls."""
+        author = message.author.id
+        if author in self._answering:
             return
-
-        # 3. Random 1-in-6 chance in other channels
-        if channel_name != self.chatChannel and random.randrange(0, 6) == 0:
+        self._answering.add(author)
+        try:
             response = await GenerateResponse(message, personality_id, model_name)
             if response:
                 await send_reply(message.channel, response)
+        finally:
+            self._answering.discard(author)
 
 
 # ── Cog manager ───────────────────────────────────────────────────────

@@ -86,7 +86,8 @@ class YTSearchView(discord.ui.View):
                         voice_client = await self.cog._get_voice_client(self.guild_id)
                         if voice_client and not voice_client.is_playing():
                             await self.cog._play_next_locked(self.guild_id)
-                    await interaction.followup.send(f"🎵 Added **{actual_track.title}** to queue")
+                    await interaction.followup.send(f"🎵 Added **{actual_track.title}** to queue",
+                                                    allowed_mentions=discord.AllowedMentions.none())
 
                     if self in self.cog.active_views:
                         self.cog.active_views.remove(self)
@@ -257,7 +258,7 @@ class Music(commands.Cog):
         if not channel:
             return
         try:
-            await channel.send(message)
+            await channel.send(message, allowed_mentions=discord.AllowedMentions.none())
         except Exception:
             logger.exception("Failed to send message to channel for guild %s", guild_id)
 
@@ -449,7 +450,8 @@ class Music(commands.Cog):
                     voice_client = await self._get_voice_client(guild_id)
                     if voice_client and not voice_client.is_playing():
                         await self._play_next_locked(guild_id)
-                await interaction.followup.send(f"🎵 Added **{tracks[0].title}** to queue")
+                await interaction.followup.send(f"🎵 Added **{tracks[0].title}** to queue",
+                                                allowed_mentions=discord.AllowedMentions.none())
                 return
 
             view = YTSearchView(tracks, self, guild_id)
