@@ -61,10 +61,11 @@ import argparse
 import asyncio
 import json
 import os
+import shutil
 import sqlite3
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -73,7 +74,7 @@ from modules import backup, operator_stop, watchdog  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
-from modules.memory.json_file_store import StateBusy, daemon_lock  # noqa: E402
+from modules.memory.json_file_store import StateBusy, daemon_lock, state_root  # noqa: E402
 from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store  # noqa: E402
 from modules.memory.semantic_memory import (  # noqa: E402
     _person_label,
@@ -173,6 +174,32 @@ def _proposal_status(character: str) -> str:
     return line
 
 
+def _age(seconds: float) -> str:
+    if seconds < 3600:
+        return f"{max(0, int(seconds // 60))} min"
+    if seconds < 2 * 86400:
+        return f"{int(seconds // 3600)} h"
+    return f"{int(seconds // 86400)} days"
+
+
+def _storage_status() -> str:
+    """Free space where the state lives and the newest default backup; reads only."""
+    root = state_root()
+    probe = root
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    try:
+        free = f"{shutil.disk_usage(probe).free / 2 ** 30:.1f} GB free at {root}"
+    except OSError as e:
+        return f"unreadable ({e})"
+    folder = root / "backups"
+    stamps = sorted(p.name for p in folder.iterdir() if backup.is_stamped(p.name)) if folder.is_dir() else []
+    if not stamps:
+        return f"{free}; no backups in {folder}"
+    made = datetime.strptime(stamps[-1], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+    return f"{free}; newest backup {_age((datetime.now(timezone.utc) - made).total_seconds())} old"
+
+
 def _memory_status(character: str) -> str:
     try:
         facts, episodes = (
@@ -197,6 +224,7 @@ def cmd_status(args) -> int:
     print(f"model route: {_model_status()}")
     print(f"proposals: {_proposal_status(args.character)}")
     print(f"memory: {_memory_status(args.character)}")
+    print(f"storage: {_storage_status()}")
     return 3 if stopped and code == 0 else code
 
 

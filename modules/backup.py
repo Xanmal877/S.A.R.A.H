@@ -96,6 +96,10 @@ def _swap_in(root, staging, moves):
 _STAMPED = re.compile(r"\d{8}T\d{6}Z")
 
 
+def is_stamped(name: str) -> bool:
+    return bool(_STAMPED.fullmatch(name))
+
+
 def prune_backups(keep: int) -> list[Path]:
     """Delete all but the newest `keep` default backups (<root>/backups/<time>); returns what went."""
     if type(keep) is not int or keep < 1:
