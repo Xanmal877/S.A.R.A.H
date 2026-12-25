@@ -33,7 +33,9 @@ than success == True/False - and the resulting value is clamped to the module's
 import logging
 
 from modules.soul.reflection_log.reflection_log import (
+    ENTRY_DECISION,
     ENTRY_OUTCOME,
+    SOURCE_OPERATOR,
     SOURCE_OUTCOME_INTERPRETER,
     get_reflection_log_store,
 )
@@ -158,6 +160,21 @@ def _handle_goal(success: bool, proposal: dict, character_id: str) -> dict:
     return result
 
 
+def _journal_rejection(proposal: dict, character_id: str) -> bool:
+    """An operator rejection becomes a decision entry, so later rounds know the
+    proposal never ran and why. No mood or goal change."""
+    text = f"Proposed action '{proposal.get('tool', '')}' was rejected by the operator and never ran."
+    if proposal.get("decision"):
+        text += f" Operator's note: {proposal['decision']}"
+    try:
+        return get_reflection_log_store(character_id).append(
+            kind=ENTRY_DECISION, content=text[:OUTCOME_REASON_LIMIT], goal_id=proposal.get("goal_id"),
+            proposal_id=proposal.get("id"), source=SOURCE_OPERATOR, local=False) != -1
+    except Exception as e:  # noqa: BLE001 - journaling is best-effort
+        logger.warning("Could not journal a rejection: %s", e)
+        return False
+
+
 def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = None) -> dict:
     """Interpret one recorded action outcome and persist its experience.
 
@@ -178,11 +195,15 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
         "journaled": False,
         "goal": {"goal_id": None, "transitioned": None, "transitioned_from": None},
     }
-    if (not isinstance(proposal, dict) or not proposal.get("outcome_recorded_at")
-            or proposal.get("status") not in ("executed", "failed")):
+    if not isinstance(proposal, dict):
         return summary
     cid = proposal.get("character_id")
     if not cid or (character_id is not None and cid != character_id):
+        return summary
+    if proposal.get("status") == "rejected":
+        summary["journaled"] = _journal_rejection(proposal, cid)
+        return summary
+    if not proposal.get("outcome_recorded_at") or proposal.get("status") not in ("executed", "failed"):
         return summary
 
     success = (proposal.get("status") == "executed")

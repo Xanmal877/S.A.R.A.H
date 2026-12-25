@@ -173,6 +173,7 @@ class ToolOrchestrator:
         # prompt-enforced: it cannot be disabled by anything the model says.
         self.observe_only = observe_only
         self.tools_run = []  # what this request really handed to the executor
+        self.tools_refused = []  # registered tools it asked for that did not run
         self._OBSERVE_ALLOWLIST = set(_OBSERVE_ALLOWLIST)
         # The effective allowlist actually used for dispatch (see below).
         self._effective_allowlist = self._compute_effective_allowlist()
@@ -214,7 +215,7 @@ class ToolOrchestrator:
         return '\n'.join(lines)
 
     async def process_request(self, user_request, system_context=""):
-        self.tools_run = []
+        self.tools_run, self.tools_refused = [], []
         person_id = None if self.observe_only else active_person_id.get()
         with character_scope(self.character_id, person_id):
             messages = self._request_messages(user_request, system_context)
@@ -347,6 +348,7 @@ class ToolOrchestrator:
                 return refused
             tool_name = decision["tool"]
             args = decision["args"]
+            ran_before = len(self.tools_run)
             result = self._refusal(tool_name, args)
             if result is None:
                 info = registry.get_tool(tool_name)
@@ -362,6 +364,8 @@ class ToolOrchestrator:
                 except Exception as exc:
                     logger.error("Tool dispatch failed: %s", type(exc).__name__)
                     return "Error: Tool outcome unknown. Check the action record before retrying."
+            if len(self.tools_run) == ran_before and registry.get_tool(tool_name):
+                self.tools_refused.append(tool_name)
             messages.append({"role": "assistant", "content": response})
             evidence = json.dumps({"tool": tool_name, "result": str(result)})
             messages.append({"role": "tool", "content": evidence})

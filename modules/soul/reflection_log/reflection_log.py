@@ -25,12 +25,15 @@ Journal layout (a sibling of goals.json / action_proposals.json):
       {
         "id": "reflection-...",        # stable, per-character store (ids needn't be global)
         "recorded_at": str,            # ISO-8601
-        "kind": autonomous | outcome,  # what produced the entry
+        "kind": autonomous | outcome | decision | correction,
         "content": str,                # bounded deterministic text (see below)
         "goal_id": str|None,           # linked goal, when this turn concerned one
         "proposal_id": str|None,       # linked action proposal, for outcome entries
         "outcome": success|failure|None,  # for outcome entries; else None
-        "source": str,                 # provenance: "autonomous_loop" | "outcome_interpreter"
+        "source": str,                 # provenance: "autonomous_loop" | "outcome_interpreter" | "operator"
+        "tools": [str],                # autonomous only: tools that really ran (#74)
+        "refused": [str],              # autonomous only: tools she tried that were refused (#78)
+        "corrects": str,               # correction only: the id of the entry it marks inaccurate
       }
     ]
   }
@@ -63,14 +66,19 @@ REFLECTION_LOG_VERSION = 1
 # exceeds this, the OLDEST entries are dropped (newest kept).
 REFLECTION_LOG_CAP = 200
 
-# Journal entry kinds.
+# Journal entry kinds: her own inference, an action the runtime ran, an
+# operator decision on a proposal (it never ran), an operator correction.
 ENTRY_AUTONOMOUS = "autonomous"
 ENTRY_OUTCOME = "outcome"
-ENTRY_KINDS = (ENTRY_AUTONOMOUS, ENTRY_OUTCOME)
+ENTRY_DECISION = "decision"
+ENTRY_CORRECTION = "correction"
+ENTRY_KINDS = (ENTRY_AUTONOMOUS, ENTRY_OUTCOME, ENTRY_DECISION, ENTRY_CORRECTION)
 
 # Provenance markers for the entry `source` field.
 SOURCE_AUTONOMOUS_LOOP = "autonomous_loop"
 SOURCE_OUTCOME_INTERPRETER = "outcome_interpreter"
+SOURCE_OPERATOR = "operator"
+CORRECTION_NOTE_LIMIT = 300
 
 
 def _now_iso() -> str:
@@ -88,6 +96,10 @@ def _empty() -> dict:
 def _trim(entries: list) -> None:
     """Drop the oldest entries beyond the cap (newest kept)."""
     del entries[:-REFLECTION_LOG_CAP]
+
+
+def _names(tools) -> list:
+    return sorted({str(name)[:64] for name in tools})[:20]
 
 
 class ReflectionLogStore:
@@ -115,7 +127,7 @@ class ReflectionLogStore:
     # ── append ───────────────────────────────────────────────────────
     def append(self, *, kind: str, content: str, goal_id: str = None,
                proposal_id: str = None, outcome: str = None,
-               source: str = None, local: bool = None, tools=None) -> int:
+               source: str = None, local: bool = None, tools=None, refused=None) -> int:
         """Append one journal entry (system-written only). Returns the new
         total entry count, or -1 on invalid input/storage failure.
 
@@ -145,7 +157,9 @@ class ReflectionLogStore:
         }
         if tools is not None:
             # What really ran, so a reflection cannot claim checks it never made.
-            entry["tools"] = sorted({str(name)[:64] for name in tools})[:20]
+            entry["tools"] = _names(tools)
+        if refused:
+            entry["refused"] = _names(refused)
         try:
             with edit_json(self.storage_path, _empty()) as state:
                 state["entries"].append(entry)
@@ -164,6 +178,26 @@ class ReflectionLogStore:
 
     def count(self) -> int:
         return len(self.to_dict()["entries"])
+
+    def dispute(self, entry_id: str, note: str):
+        """Append an operator correction marking entry_id inaccurate. The entry
+        itself stays exactly as written; it just stops reaching her prompt.
+        Returns the correction, or None when there is no such entry."""
+        note = redact(" ".join(str(note or "").split()))[:CORRECTION_NOTE_LIMIT]
+        if not note:
+            raise ValueError("a correction needs a note saying what was wrong")
+        with edit_json(self.storage_path, _empty()) as state:
+            target = next((e for e in state["entries"] if e.get("id") == entry_id), None)
+            if target is None:
+                return None
+            if target.get("kind") == ENTRY_CORRECTION:
+                raise ValueError("that entry is itself a correction")
+            correction = {"id": _new_entry_id(), "recorded_at": _now_iso(), "kind": ENTRY_CORRECTION,
+                          "content": note, "goal_id": None, "proposal_id": None, "outcome": None,
+                          "source": SOURCE_OPERATOR, "local": False, "corrects": entry_id}
+            state["entries"].append(correction)
+            _trim(state["entries"])
+        return correction
 
     def erase_where(self, doomed) -> int:
         """Erase every entry whose content `doomed(content)` picks; returns how many."""
@@ -234,22 +268,34 @@ def recent_experiences_summary(character_id: str = None, *,
         entries = get_reflection_log_store(cid).list()
     except Exception:  # noqa: BLE001 - recall must never break context assembly
         return ""
+    disputed = {e.get("corrects") for e in entries if e.get("kind") == ENTRY_CORRECTION}
+    entries = [e for e in entries if e.get("id") not in disputed]
     if local_model is False:
         # A local model's reflections may describe the screen; they never reach a cloud one.
         entries = [entry for entry in entries if entry.get("local") is False]
-    entries = entries[:limit]
-    lines = []
-    for e in entries:
-        kind = e.get("kind")
-        label = "Action outcome" if kind == ENTRY_OUTCOME else "Autonomous reflection"
-        content = (e.get("content") or "").strip()
-        if not content:
-            continue
-        # Autonomous text can echo a selected-goal/proposal handle from its
-        # prompt. Keep those internal IDs out of subsequent model context.
-        content = _INTERNAL_REFERENCE_PATTERN.sub("[internal reference]", content)
-        if isinstance(e.get("tools"), list):
-            ran = ", ".join(e["tools"]) or "none"
-            content += f" (tools that actually ran: {ran})"
-        lines.append(f"- [{label}] {content}")
-    return "\n".join(lines)
+    # Corrections stay in view while they are in the journal, or a restated claim could return.
+    shown = entries[:limit]
+    shown += [e for e in entries[limit:] if e.get("kind") == ENTRY_CORRECTION][:CORRECTIONS_SHOWN]
+    return "\n".join(line for e in shown if (line := _experience_line(e)))
+
+
+CORRECTIONS_SHOWN = 3
+_LABELS = {ENTRY_OUTCOME: "Action outcome", ENTRY_DECISION: "Operator decision",
+           ENTRY_CORRECTION: "Operator correction"}
+
+
+def _experience_line(e) -> str:
+    content = (e.get("content") or "").strip()
+    if not content:
+        return ""
+    # Autonomous text can echo a selected-goal/proposal handle from its
+    # prompt. Keep those internal IDs out of subsequent model context.
+    content = _INTERNAL_REFERENCE_PATTERN.sub("[internal reference]", content)
+    if e.get("kind") == ENTRY_CORRECTION:
+        content = f"An earlier entry was inaccurate and has been withdrawn: {content}"
+    if isinstance(e.get("tools"), list):
+        ran = ", ".join(e["tools"]) or "none"
+        content += f" (tools that actually ran: {ran})"
+    if e.get("refused"):
+        content += f" (tried but not run: {', '.join(e['refused'])})"
+    return f"- [{_LABELS.get(e.get('kind'), 'Autonomous reflection')}] {content}"

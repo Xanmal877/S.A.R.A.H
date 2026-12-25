@@ -25,6 +25,8 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl episodes [--query Q]
     sarah_ctl profiles [--person ID]   # each note, preference and consent, with its source
     sarah_ctl identity                 # her interests, dislikes, opinions and notes
+    sarah_ctl journal [--limit N]      # her reflection journal, with what ran and what was refused
+    sarah_ctl dispute <entry-id> --note "what was wrong"   # withdraw an inaccurate entry (kept on disk)
     sarah_ctl screen grant [--hours N] | revoke | status   # consent for screen capture
     sarah_ctl forget-fact <id> --reason R [--whole-topic]
     sarah_ctl forget-episode <id> --reason R
@@ -96,6 +98,7 @@ from modules.soul.action_proposals.action_proposals import (  # noqa: E402
     PROPOSAL_LIST_LIMIT,
 )
 from modules.soul.identity_state.identity_state import active_character_id, get_identity_state  # noqa: E402
+from modules.soul.reflection_log.reflection_log import get_reflection_log_store  # noqa: E402
 from modules.tools.executor import ToolTimeout, executor  # noqa: E402
 from modules.tools.init_tools import register_all_tools  # noqa: E402
 
@@ -321,6 +324,7 @@ def cmd_reject(args) -> int:
         print(f"Proposal '{args.proposal_id}' could not be rejected.", file=sys.stderr)
         return 1
     print(f"Rejected {updated['id']} ({updated['tool']}). It cannot be executed.")
+    _interpret(updated, args.character)
     return 0
 
 
@@ -386,6 +390,35 @@ def cmd_episodes(args) -> int:
     for ep in episodes:
         print(f"#{ep['id']}  {ep['recorded_at']}  {ep['kind']}  {ep['source']}  {ep['source_kind']}  "
               f"{_quoted(ep['content'][:200])}")
+    return 0
+
+
+def cmd_journal(args) -> int:
+    entries = get_reflection_log_store(args.character).list(limit=args.limit)
+    disputed = {e.get("corrects") for e in get_reflection_log_store(args.character).list()}
+    if not entries:
+        print("The journal is empty.")
+    for e in entries:
+        marks = [f"ran: {', '.join(e['tools']) or 'none'}" if isinstance(e.get("tools"), list) else "",
+                 f"tried, not run: {', '.join(e['refused'])}" if e.get("refused") else "",
+                 f"corrects {e['corrects']}" if e.get("corrects") else "",
+                 "DISPUTED (no longer in her prompt)" if e.get("id") in disputed else ""]
+        print(f"{e.get('id')}  {str(e.get('recorded_at'))[:19]}  {e.get('kind')}  "
+              + "".join(f"[{m}]  " for m in marks if m) + _quoted(str(e.get("content"))[:300]))
+    return 0
+
+
+def cmd_dispute(args) -> int:
+    try:
+        correction = get_reflection_log_store(args.character).dispute(args.entry_id, args.note)
+    except (ValueError, OSError) as e:
+        print(f"Nothing changed: {e}", file=sys.stderr)
+        return 1
+    if correction is None:
+        print(f"Nothing changed: no journal entry '{args.entry_id}'.", file=sys.stderr)
+        return 1
+    print(f"Marked {args.entry_id} inaccurate ({correction['id']}). The entry stays in the journal "
+          "but no longer reaches her prompt; the correction does.")
     return 0
 
 
@@ -679,7 +712,8 @@ def _interpret(recorded, character_id: str) -> None:
         summary = interpret_outcome(recorded, mental_state=None,
                                    character_id=character_id)
         if summary.get("journaled"):
-            print("Outcome recorded in the reflection journal.")
+            what = "Rejection" if recorded.get("status") == "rejected" else "Outcome"
+            print(f"{what} recorded in the reflection journal.")
     except Exception as e:  # noqa: BLE001 - interpretation must never break the CLI
         print(f"Warning: outcome interpretation failed: {e}", file=sys.stderr)
 
@@ -736,6 +770,15 @@ def _add_memory_commands(sub):
                    help="include superseded, retracted and forgotten rows")
     p.add_argument("--limit", type=int, default=50)
     p.set_defaults(func=cmd_facts)
+
+    p = sub.add_parser("journal", help="list her reflection journal, newest first")
+    p.add_argument("--limit", type=int, default=50)
+    p.set_defaults(func=cmd_journal)
+
+    p = sub.add_parser("dispute", help="mark a journal entry inaccurate (it is kept, not erased)")
+    p.add_argument("entry_id")
+    p.add_argument("--note", required=True, help="what was wrong")
+    p.set_defaults(func=cmd_dispute)
 
     p = sub.add_parser("episodes", help="list stored episodes, newest first")
     p.add_argument("--query")

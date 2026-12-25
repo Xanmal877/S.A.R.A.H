@@ -193,6 +193,8 @@ class SarahStateMachine:
                 return False
             ran = getattr(orchestrator, "tools_run", None)
             self._tools_run = list(ran) if isinstance(ran, list) else []
+            refused = getattr(orchestrator, "tools_refused", None)
+            self._tools_refused = list(refused) if isinstance(refused, list) else []
             self._report_reflection(response_text, goal_dec)
             return True
         except asyncio.TimeoutError:
@@ -303,6 +305,7 @@ class SarahStateMachine:
                 source=SOURCE_AUTONOMOUS_LOOP,
                 local=self.screen_allowed,
                 tools=getattr(self, "_tools_run", None),
+                refused=getattr(self, "_tools_refused", None),
             )
         except Exception as e:  # noqa: BLE001 - journal write must never break the loop
             logger.warning("Could not persist autonomous reflection: %s", e)

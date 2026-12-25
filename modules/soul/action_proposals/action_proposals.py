@@ -450,6 +450,7 @@ class ActionProposalStore:
                 return None
             old = entry["status"]
             now = _now_iso()
+            entry["character_id"] = self.character_id
             entry["status"] = "rejected"
             entry["decision"] = redact(decision) if decision else None
             entry["actor"] = actor or "operator"

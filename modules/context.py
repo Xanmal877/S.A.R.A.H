@@ -210,6 +210,16 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
     return "\n".join(lines)
 
 
+# Says what each kind of journal entry is worth, so an old claim is not read as an observation (#78).
+EXPERIENCE_HEADER = (
+    "[RECENT EXPERIENCES] (your own system-written journal, newest first. An autonomous reflection is "
+    "what you concluded earlier, not an observation: only the tools it lists as actually run were used, "
+    "and a reflection without that list predates tool tracking, so treat any check it mentions as "
+    "unverified. An action outcome 'succeeded' when the tool ran without an error; its real effect was "
+    "not checked. Operator decisions and corrections come from the operator and override what they name.)"
+)
+
+
 def assemble_autonomous_context(agent, screen_text: str = None, hive_summary: str = None,
                                 body_state: str = None, local_model: bool = None) -> str:
     """Context for the autonomous observe-and-suggest loop: the character's
@@ -239,11 +249,7 @@ def assemble_autonomous_context(agent, screen_text: str = None, hive_summary: st
         from modules.soul.reflection_log.reflection_log import recent_experiences_summary
         experiences = recent_experiences_summary(cid, local_model=local_model)
         if experiences:
-            base += (
-                "\n[RECENT EXPERIENCES] (bounded, system-written reflection "
-                "journal; prior autonomous reflection or action outcomes)\n"
-                + experiences
-            )
+            base += "\n" + EXPERIENCE_HEADER + "\n" + experiences
     except Exception:  # noqa: BLE001 - recall must never break context assembly
         pass
     return base
