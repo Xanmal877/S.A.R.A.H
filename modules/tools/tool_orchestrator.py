@@ -3,6 +3,7 @@ import json
 import logging
 import math
 import os
+import re
 
 from modules import operator_stop
 from modules.soul.action_proposals.action_proposals import get_risk_category
@@ -96,6 +97,9 @@ def opens_local_page(tool_name, args) -> bool:
     if tool_name == "browser_navigate":
         return is_local_url(str(args.get("url", "")))
     return tool_name in BROWSER_PAGE_TOOLS and is_local_url(browser.current_url)
+
+
+_ROLE_LINE = re.compile(r"^(?=[ \t]*(?:system|user|assistant|tool)[ \t]*:)", re.IGNORECASE | re.MULTILINE)
 
 
 def command_output_withheld(tool_name, proposal_id, success):
@@ -362,10 +366,12 @@ class ToolOrchestrator:
         return "Error: Maximum reasoning iterations reached without a final answer."
 
     def _build_prompt(self, messages):
-        prompt = ""
-        for msg in messages:
-            prompt += f"{msg['role'].upper()}: {msg['content']}\n\n"
-        return prompt
+        """Only the real role headers start a line with a role name: a line inside
+        a message that looks like one is indented, so a page, a Discord user or a
+        memory cannot forge a SYSTEM or TOOL line."""
+        return "".join(f"{msg['role'].upper()}: "
+                       + _ROLE_LINE.sub("  ", "\n".join(str(msg["content"]).splitlines())) + "\n\n"
+                       for msg in messages)
 
     async def _execute_gated(self, tool_name, args, proposal_id):
         """Execution path honoring the code-enforced approval policy.
