@@ -16,7 +16,9 @@ from modules.soul.action_proposals.action_proposals import (
     _sanitize_args,
     get_risk_category,
 )
+from modules.memory import provenance
 from modules.soul.identity_state.identity_state import active_person_id
+from modules.tools.tool_registry import registry
 
 
 def _person_access_error(store, proposal_id: str):
@@ -48,11 +50,11 @@ def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
     if tool == "propose_action":
         return "Refused: propose the tool you want to run, not propose_action."
     store = _active_store()
-    args = _sanitize_args(args or "{}")
-    # Only the runtime's own records are observations; what she draws from a tool's output is inferred (#79).
-    relabeled = isinstance(args, dict) and args.get("source_kind") == "tool_evidence"
-    if relabeled:
-        args["source_kind"] = "inferred"
+    args, notes = _sanitize_args(args or "{}"), []
+    info = registry.get_tool(tool)
+    if info and isinstance(args, dict):
+        # The operator approves the provenance that will be stored, not the one she claimed (#79).
+        args, notes = provenance.model_args(info["args_schema"]["properties"], args)
     wanted = (tool, args, active_person_id.get() or person_id or None)
     for row in store.list_pending(limit=None):
         if (row["tool"], row["args"], row["person_id"]) == wanted:
@@ -66,8 +68,7 @@ def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
     if pid is None:
         return "Failed to create action proposal (empty tool or storage error)."
     risk = get_risk_category(tool)
-    note = (" Its source_kind was filed as 'inferred': only the runtime records tool evidence."
-            if relabeled else "")
+    note = "".join(f" Filed with a change: {n}" for n in notes)
     return (f"Proposed action id={pid} tool='{tool}' (risk: {risk}). It has not run.{note} The operator "
             "decides later, so do not run or propose it now. Finish anything else, then give final_answer.")
 

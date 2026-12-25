@@ -113,12 +113,13 @@ class ToolRetractionTests(_StateCase):
         self.assertEqual(self.store.get_fact(theirs)["status"], "active")
         for fact_id in (own, general):
             self.assertEqual(retract_semantic_fact(fact_id, "wrong"), f"Retracted fact #{fact_id}.")
-            self.assertEqual(self.store.get_fact(fact_id)["metadata"]["retraction"]["by"], "alice")
+            self.assertEqual(self.store.get_fact(fact_id)["metadata"]["retraction"]["by"], "sarah (model) for alice")
 
-    def test_unbound_retraction_is_by_the_operator(self):
+    def test_unbound_retraction_is_hers_not_the_operators(self):
+        # Owner, Dec 24: she must not manufacture operator corrections; the tool is her retraction (#79).
         fact_id = self.store.add_fact("pet", "has a dog", person_id="bob")
         retract_semantic_fact(fact_id, "wrong")
-        self.assertEqual(self.store.get_fact(fact_id)["metadata"]["retraction"]["by"], "operator")
+        self.assertEqual(self.store.get_fact(fact_id)["metadata"]["retraction"]["by"], "sarah (model)")
 
     def test_call_without_a_proposal_does_not_retract(self):
         fact_id = self.store.add_fact("pet", "has a dog")

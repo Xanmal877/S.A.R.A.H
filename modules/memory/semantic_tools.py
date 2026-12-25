@@ -21,6 +21,8 @@ store: a caller never sees another person's private facts.
 
 import json
 
+from modules.memory import provenance
+
 from modules.memory.episodic_memory import _active_store as _active_episode_store
 from modules.memory.semantic_memory import (
     RELEVANT_FACT_LIMIT,
@@ -194,7 +196,9 @@ def retract_semantic_fact(fact_id: int, reason: str):
         return "Refused: cannot retract another person's fact."
     if not reason.strip():
         return "Refused: a retraction needs a reason."
-    if store.retract_fact(fact_id, reason, bound_person or "operator") is None:
+    # Her own retraction, approved or not; never recorded as the operator's (#79).
+    by = provenance.model_actor() + (f" for {bound_person}" if bound_person else "")
+    if store.retract_fact(fact_id, reason, by) is None:
         return missing
     return f"Retracted fact #{fact_id}."
 

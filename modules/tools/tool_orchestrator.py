@@ -10,6 +10,7 @@ from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
 from modules.context import character_scope
 from modules.llmClient import NAMED_ERRORS
+from modules.memory import provenance
 from modules.memory.conversation import record_turn
 from modules.memory.json_file_store import state_dir
 from modules.soul.identity_state.identity_state import active_person_id
@@ -217,6 +218,14 @@ class ToolOrchestrator:
     async def process_request(self, user_request, system_context=""):
         self.tools_run, self.tools_refused = [], []
         person_id = None if self.observe_only else active_person_id.get()
+        # An autonomous round has no caller, so nothing she files there can count as said by one.
+        words = provenance.caller_words.set(() if self.observe_only else (str(user_request),))
+        try:
+            return await self._process_in_scope(user_request, system_context, person_id)
+        finally:
+            provenance.caller_words.reset(words)
+
+    async def _process_in_scope(self, user_request, system_context, person_id):
         with character_scope(self.character_id, person_id):
             messages = self._request_messages(user_request, system_context)
             reply = await self._run_decisions(messages)

@@ -2,6 +2,7 @@ import asyncio
 import logging
 
 from modules import operator_stop
+from modules.memory import provenance
 from modules.tools.tool_registry import registry, validate_arguments
 
 logger = logging.getLogger("ToolExecutor")
@@ -47,6 +48,8 @@ class ToolExecutor:
             return f"Error: Tool '{tool_name}' not found in registry."
 
         func = tool_info["func"]
+        # Every call here carries model-chosen arguments: provenance is assigned, not taken from them (#79).
+        kwargs, notes = provenance.model_args(tool_info["args_schema"]["properties"], kwargs)
         if timeout_s is None:
             timeout_s = tool_info.get("timeout_s", DEFAULT_TIMEOUT_S)
         deadline = asyncio.timeout(timeout_s)
@@ -55,14 +58,18 @@ class ToolExecutor:
             logger.info("Executing tool: %s", tool_name)
             async with deadline:
                 if asyncio.iscoroutinefunction(func):
-                    return await func(**kwargs)
-                return await asyncio.to_thread(func, **kwargs)
+                    result = await func(**kwargs)
+                else:
+                    result = await asyncio.to_thread(func, **kwargs)
         except Exception as e:
             if deadline.expired():
                 logger.error("Tool %s timed out", tool_name)
                 raise ToolTimeout(tool_name, timeout_s) from e
             logger.error("Tool %s raised %s", tool_name, type(e).__name__)
             return f"Error executing {tool_name}: {type(e).__name__}"
+        if notes and isinstance(result, str):
+            result += " (" + " ".join(notes) + ")"
+        return provenance.label_result(tool_name, result)
 
 def tool_dispatch_check() -> bool:
     """Check core registrations without reading data or invoking an actuator."""

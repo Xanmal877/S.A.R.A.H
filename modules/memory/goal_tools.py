@@ -24,6 +24,7 @@ caller binding (a trusted autonomous system), the model may optionally supply a
 person_id for a new goal.
 """
 
+from modules.memory.provenance import model_actor
 from modules.soul.goals import _active_store
 from modules.soul.goals.goals import (
     ACTIVE_GOALS_LIMIT,
@@ -90,7 +91,7 @@ def add_active_goal(goal: str):
 def complete_goal_titled(goal: str):
     """Marks an active goal as done. Args: goal (str, must match an existing active goal)."""
     store = _active_store()
-    done = [store.complete_goal(row["goal_id"])
+    done = [store.complete_goal(row["goal_id"], audit_actor=model_actor())
             for row in store.list_active(person_id=active_person_id.get(), limit=None) if row["title"] == goal.strip()]
     # Rows written before the goal store existed.
     if any(done) or get_identity_state(store.character_id).complete_goal(goal):
@@ -145,7 +146,7 @@ def update_goal(goal_id: str, title: str = None, rationale: str = None,
             return err
     updated = store.update_goal(
         goal_id, title=title, rationale=rationale, priority=priority,
-        next_action=next_action, person_id=person_id,
+        next_action=next_action, person_id=person_id, audit_actor=model_actor(),
     )
     if updated is None:
         return f"Goal '{goal_id}' could not be updated."
@@ -159,7 +160,7 @@ def mark_goal_active(goal_id: str):
     _, err = _check_goal_access(store, goal_id)
     if err:
         return err
-    updated = store.activate_goal(goal_id)
+    updated = store.activate_goal(goal_id, audit_actor=model_actor())
     return _transition_result(store, goal_id, updated, "activated")
 
 
@@ -170,7 +171,7 @@ def mark_goal_blocked(goal_id: str, reason: str = "blocked"):
     _, err = _check_goal_access(store, goal_id)
     if err:
         return err
-    updated = store.mark_blocked(goal_id, reason)
+    updated = store.mark_blocked(goal_id, reason, audit_actor=model_actor())
     return _transition_result(store, goal_id, updated, "marked blocked")
 
 
@@ -181,7 +182,7 @@ def request_goal_approval(goal_id: str):
     _, err = _check_goal_access(store, goal_id)
     if err:
         return err
-    updated = store.request_approval(goal_id)
+    updated = store.request_approval(goal_id, audit_actor=model_actor())
     return _transition_result(store, goal_id, updated, "set to awaiting_approval")
 
 
@@ -192,7 +193,7 @@ def complete_goal(goal_id: str, outcome: str = ""):
     _, err = _check_goal_access(store, goal_id)
     if err:
         return err
-    updated = store.complete_goal(goal_id, outcome)
+    updated = store.complete_goal(goal_id, outcome, audit_actor=model_actor())
     return _transition_result(store, goal_id, updated, "completed")
 
 
@@ -203,7 +204,7 @@ def abandon_goal(goal_id: str, reason: str = ""):
     _, err = _check_goal_access(store, goal_id)
     if err:
         return err
-    updated = store.abandon_goal(goal_id, reason)
+    updated = store.abandon_goal(goal_id, reason, audit_actor=model_actor())
     return _transition_result(store, goal_id, updated, "abandoned")
 
 
