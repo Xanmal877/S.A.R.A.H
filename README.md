@@ -479,6 +479,8 @@ systemctl --user status sarah.service
 
 If the project interpreter is missing or required imports fail, systemd skips startup. Restore the project environment and start the unit again. Clean exits stay stopped. Failures retry after 10 seconds, limited to three starts in 120 seconds. After fixing a rate-limited failure, use `systemctl --user reset-failed sarah.service` before starting again. The unit being active does not prove perception or reasoning works.
 
+`sarah_ctl.py status` also prints a `storage:` line: free space where the state lives and the age of the newest backup in `<root>/backups` (#59).
+
 For manual background runs, `./sarah_daemon.sh start|status|stop|restart` uses the project environment and Linux `waitpid` (util-linux) for shutdown. It does not manage the systemd service. Only one daemon runs per state root: a second one exits with `Not starting: a Sarah daemon or a restore is using …`, and `sarah_ctl.py restore` is refused while a daemon holds the state. If every reflection keeps failing, she slows down after 10 in a row, up to one try an hour, until one succeeds.
 
 Run `python3 -I modules/watchdog.py <pid>` for a health line; `./sarah_daemon.sh status` prints it for manual runs. `storage` is a real write and read. `model` is `ok`, `blocked` (remote endpoint), `unsupported` (cannot make structured decisions), `missing` (not installed), `signed_out` (an Ollama cloud tag on an Ollama that is not signed in: `ollama signin`) or `failed` (unreachable, or for Luna, no valid Codex sign-in); the check lists installed models, cloud tags included, and never loads one. For Luna, `sarah_ctl.py status` also shows how long the Codex sign-in lasts (`codex login` renews it).
