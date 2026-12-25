@@ -22,15 +22,19 @@ from modules.soul.persistence import load_mental_state
 from modules.soul.reflection_log.reflection_log import ReflectionLogStore
 
 _ALL = sys.maxsize
+DRILL_TIMEOUT_S = 120
 
 
 def run(path) -> tuple[bool, str]:
     """Drill a verified backup in a child process; (passed, its report)."""
     with backup.scratch_restore(path) as scratch:
-        child = subprocess.run(
-            [sys.executable, "-m", __spec__.name], cwd=Path(__file__).resolve().parents[1],
-            env={**os.environ, "SARAH_STATE_DIR": str(scratch), "HOME": str(scratch)},
-            capture_output=True, text=True, errors="replace")
+        try:
+            child = subprocess.run(
+                [sys.executable, "-m", __spec__.name], cwd=Path(__file__).resolve().parents[1],
+                env={**os.environ, "SARAH_STATE_DIR": str(scratch), "HOME": str(scratch)},
+                capture_output=True, text=True, errors="replace", timeout=DRILL_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            return False, f"FAILED: the drill did not finish within {DRILL_TIMEOUT_S} s"
     report = child.stdout.rstrip()
     if child.returncode and child.stderr.strip():
         report = "\n".join(filter(None, [report, *child.stderr.strip().splitlines()[-5:]]))
