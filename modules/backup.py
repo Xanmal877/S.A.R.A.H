@@ -1,5 +1,5 @@
 """Private backup, verify and restore of the state root. Secrets and bulky data never go in."""
-from contextlib import closing, nullcontext
+from contextlib import closing, contextmanager, nullcontext, suppress
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -23,7 +23,16 @@ def create_backup(dest=None) -> Path:
     root = state_root()
     created = datetime.now(timezone.utc)
     dest = Path(dest).expanduser().resolve() if dest else root / "backups" / _stamp(created)
-    _claim_destination(dest, root)
+    made = _claim_destination(dest, root)
+    try:
+        _write_backup(root, dest, created)
+    except BaseException:
+        _discard(dest, made)
+        raise
+    return dest
+
+
+def _write_backup(root, dest, created):
     sources, links = _sources(root)
     files = [_back_up(root, dest, relative) for relative in sources]
     excluded = [name for name in EXCLUDED if os.path.lexists(root / name)]
@@ -31,7 +40,40 @@ def create_backup(dest=None) -> Path:
                 "root": str(root), "files": files, "excluded": excluded + links}
     with _create_private(dest / MANIFEST) as stream:
         stream.write(json.dumps(manifest, indent=2).encode())
-    return dest
+
+
+def _discard(dest, made):
+    """Remove a failed backup: the directory it made, or what it put into an empty one."""
+    if made:
+        shutil.rmtree(dest, ignore_errors=True)
+        return
+    for child in dest.iterdir():
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child, ignore_errors=True)
+        else:
+            child.unlink(missing_ok=True)
+
+
+@contextmanager
+def scratch_restore(path, *, now=None):
+    """A private throwaway state root holding a verified backup's files, removed on exit."""
+    backup = Path(path).expanduser().resolve()
+    names = [entry["path"] for entry in _manifest(backup)["files"]]
+    root = state_root()
+    folder = root / "backups"
+    missing = [p for p in (folder, root) if not p.exists()]
+    scratch = folder.resolve() / f".drill-{_stamp(now or datetime.now(timezone.utc))}"
+    try:
+        _claim_destination(scratch, root)
+        try:
+            _stage(backup, scratch, names)
+            yield scratch
+        finally:
+            shutil.rmtree(scratch)
+    finally:
+        for made in missing:
+            with suppress(OSError):
+                made.rmdir()
 
 
 def verify_backup(path) -> list[str]:
@@ -120,7 +162,8 @@ def _stamp(moment) -> str:
     return moment.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
-def _claim_destination(dest, root):
+def _claim_destination(dest, root) -> bool:
+    """Take a new or empty private directory; True when this call made it."""
     if dest.is_relative_to(root / "state"):
         raise ValueError("A backup cannot be written inside the state it copies")
     private_dirs(dest.parent)
@@ -130,6 +173,8 @@ def _claim_destination(dest, root):
         if any(dest.iterdir()):
             raise FileExistsError(f"Backup destination is not empty: {dest}") from None
         dest.chmod(0o700)
+        return False
+    return True
 
 
 def _walk(base) -> tuple[list[str], list[str]]:
