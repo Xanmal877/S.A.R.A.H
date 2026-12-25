@@ -80,6 +80,7 @@ Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). Th
 | #72 | Music messages with a track title never ping (D-04). |
 | #73 | The avatar bridge drops lines that are not proper events (`null`, `[]`, a non-string name) instead of crashing the client handler (Luna review AAR-02). |
 | #74 | Autonomous journal entries record the tools that really ran; the daemon line and the next round show `tools that actually ran: ...` (live, Luna, 150 s: entries listed get_system_info/list_failed_services/list_pending_actions, one round `none`). |
+| #17 | Native Wayland window list through a temporary KWin script, run live on his desktop (Dec 24, `live-kwin.sh`): 5 windows via KWin, the active one marked, 0.03 s, nothing left behind. Titles stay out. |
 | #20 | `sarah_ctl.py status`: one read-only overview (daemon, outcomes, stop, model route, proposals, memory); writes nothing, contacts nothing. |
 | #17 (open) | `list_windows` asks KWin first on Wayland (temporary script over D-Bus, output read from the user journal, no titles) and falls back to wmctrl. Written and tested with fakes only; the live check is in `docs/desktop-integration.md`. |
 

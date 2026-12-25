@@ -11,7 +11,7 @@ KDE Plasma 6.8.4 (KWin 6.8.4) on Wayland, CachyOS, Python 3.14. `xdg-desktop-por
 | Area | Module | Method | Works on Plasma Wayland? | Gate |
 |---|---|---|---|---|
 | Screen awareness | `modules/perception/screen_watcher.py` | `spectacle -b`, then `grim`; image goes only to a local vision model | Spectacle yes. `grim` is for wlroots compositors, not KWin. No portal grant. | Runs on the autonomous timer. No visible consent state (#14). |
-| Window list | `modules/system/windows.py` | On Wayland: a temporary KWin script over D-Bus (`gdbus`), output read back from the user journal; otherwise or on any failure `wmctrl` | KWin path written and unit-tested with fakes, **not yet run on KDXDesktop** (#17). It returns class, PID, desktops and active, no titles, so titles never land in the journal. The wmctrl fallback is XWayland-only and says so (#13). | readonly |
+| Window list | `modules/system/windows.py` | On Wayland: a temporary KWin script over D-Bus (`gdbus`), output read back from the user journal; otherwise or on any failure `wmctrl` | KWin path run live on KDXDesktop on December 24 (#17, `~/XT/notes/sarah-1224/live-kwin.sh`): 5 windows through KWin, the active one marked, 0.03 s, no temp script left and none still loaded in KWin. It returns class, PID, desktops and active, no titles, so titles never land in the journal. The wmctrl fallback is XWayland-only and says so (#13). | readonly |
 | Clipboard | `modules/system/clipboard.py` | `wl-paste` / `wl-copy` | Yes | Read is readonly for interactive requests and no longer allowed in the unattended loop (#5). Write needs approval. |
 | Media | `modules/system/media.py` | `playerctl` (MPRIS over D-Bus) | Yes | Status readonly; control needs approval. |
 | Notifications | `modules/system/notifications.py` | `notify-send` | Yes | ordinary |
@@ -25,7 +25,7 @@ Since #6, any tool that is not in one of the three risk tables needs approval.
 
 ## Supported methods for the next steps (not built, need owner approval to test live)
 
-- **All windows, native Wayland included:** built (#17): a KWin script loaded over D-Bus (`org.kde.KWin /Scripting`) enumerates windows and prints marker lines that are read back from `journalctl --user`; `kdotool` uses the same mechanism but is not installed. Unverified points for the live check: that KWin 6.8 prints script output to the user journal at the default log level, and its `js: ` prefix. Titles would need a D-Bus callback into Sarah (a new dependency), not the journal.
+- **All windows, native Wayland included:** built (#17): a KWin script loaded over D-Bus (`org.kde.KWin /Scripting`) enumerates windows and prints marker lines that are read back from `journalctl --user`; `kdotool` uses the same mechanism but is not installed. Checked live on KWin 6.8.4: script output reaches the user journal at the default log level. Titles would need a D-Bus callback into Sarah (a new dependency), not the journal.
 - **Screen capture with consent (#14):** the `org.freedesktop.portal.Screenshot` / `ScreenCast` portal (installed) asks the user and shows that capture is active. Design: capture only under an explicit, revocable grant that the operator can see, and fail closed without one.
 - **Desktop input:** the `RemoteDesktop` portal is the supported route on Plasma Wayland. Nothing should be built here before the stop latch (#1), the approval surface and an owner decision.
 
