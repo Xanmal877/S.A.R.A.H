@@ -63,6 +63,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -261,18 +262,23 @@ def cmd_show(args) -> int:
     order = ("id", "status", "tool", "risk_category", "person_id", "goal_id",
              "created_at", "expires_at", "actor", "decision")
     for key in order:
-        print(f"{key:14}: {entry.get(key)}")
-    print(f"{'rationale':14}: {entry.get('rationale') or '-'}")
-    print(f"{'evidence':14}: {entry.get('evidence') or '-'}")
+        print(f"{key:14}: {_indented(entry.get(key))}")
+    print(f"{'rationale':14}: {_indented(entry.get('rationale') or '-')}")
+    print(f"{'evidence':14}: {_indented(entry.get('evidence') or '-')}")
     print(f"{'args':14}: {json.dumps(entry.get('args', {}), indent=2, sort_keys=True)}")
     if entry.get("outcome"):
-        print(f"{'outcome':14}: {entry['outcome']}")
+        print(f"{'outcome':14}: {_indented(entry['outcome'])}")
     print("history:")
     for h in entry.get("history", []):
-        print(f"  {h.get('at')}  {h.get('action')}  "
-              f"{h.get('old', '') or ''}->{h.get('new', '') or ''}  "
-              f"{h.get('note') or ''}")
+        print(_indented(f"  {h.get('at')}  {h.get('action')}  "
+                        f"{h.get('old', '') or ''}->{h.get('new', '') or ''}  {h.get('note') or ''}"))
     return 0
+
+
+def _indented(value) -> str:
+    """Later lines of a model-written value sit under the value column, so only
+    real field names start a line."""
+    return ("\n" + " " * 16).join(str(value).splitlines() or [""])
 
 
 def cmd_approve(args) -> int:
@@ -742,7 +748,32 @@ def _add_backup_commands(sub):
     p.set_defaults(func=cmd_restore)
 
 
+_NOT_FOR_TERMINALS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]")
+
+
+class _TerminalSafe:
+    """Shows control and text-direction characters as \\uXXXX, so text a model
+    wrote cannot recolour, hide or rewrite what the operator reads."""
+    def __init__(self, stream):
+        self._stream = stream
+
+    def write(self, text):
+        return self._stream.write(_NOT_FOR_TERMINALS.sub(lambda m: f"\\u{ord(m.group()):04x}", text))
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
 def main() -> int:
+    streams = sys.stdout, sys.stderr
+    sys.stdout, sys.stderr = _TerminalSafe(sys.stdout), _TerminalSafe(sys.stderr)
+    try:
+        return _main()
+    finally:
+        sys.stdout, sys.stderr = streams
+
+
+def _main() -> int:
     from modules.memory.claude_archive import add_archive_commands
 
     ap = argparse.ArgumentParser(

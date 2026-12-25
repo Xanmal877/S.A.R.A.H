@@ -792,7 +792,7 @@ def _render_proposal(proposal: dict) -> str:
         parts.append(f"- {proposal['rationale']}")
     if proposal.get("decision"):
         parts.append(f"decision: {proposal['decision']}")
-    return "- " + " · ".join(parts)
+    return "- " + " ".join(" · ".join(map(str, parts)).split())
 
 
 def render_proposals(proposals: list) -> str:
