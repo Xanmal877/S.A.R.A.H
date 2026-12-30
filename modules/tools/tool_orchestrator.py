@@ -13,6 +13,7 @@ from modules.llmClient import NAMED_ERRORS
 from modules.memory import provenance
 from modules.memory.conversation import record_turn
 from modules.memory.json_file_store import state_dir
+from modules.soul.experience import postconditions
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.tools.executor import ToolTimeout, executor
 from modules.tools.tool_registry import registry, validate_arguments
@@ -446,8 +447,8 @@ class ToolOrchestrator:
             self._interpret_outcome(recorded)
             return err
         success = not (isinstance(result, str) and result.startswith(("Error", operator_stop.PREFIX)))
-        recorded = store.record_outcome(proposal_id, result, success=success)
-        self._interpret_outcome(recorded)
+        await postconditions.record_verified(
+            store, proposal_id, tool_name, args, result, success, self._interpret_outcome)
         if tool_name in COMMAND_TOOLS and not self.local_data_allowed:
             return command_output_withheld(tool_name, proposal_id, success)
         return result

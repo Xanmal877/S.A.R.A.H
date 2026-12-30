@@ -90,6 +90,7 @@ from modules.memory.semantic_memory import (  # noqa: E402
 from modules.soul.person_profiles import get_person_profile_store  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
+from modules.soul.experience import postconditions  # noqa: E402
 from modules.soul.action_proposals import (  # noqa: E402
     get_action_proposal_store,
     render_proposals,
@@ -275,6 +276,8 @@ def cmd_show(args) -> int:
     print(f"{'args':14}: {json.dumps(entry.get('args', {}), indent=2, sort_keys=True)}")
     if entry.get("outcome"):
         print(f"{'outcome':14}: {_indented(entry['outcome'])}")
+    if entry.get("outcome_recorded_at"):
+        print(f"{'effect':14}: {postconditions.verdict_line(entry.get('verification'))}")
     print("history:")
     for h in entry.get("history", []):
         print(_indented(f"  {h.get('at')}  {h.get('action')}  "
@@ -729,12 +732,14 @@ async def _run(args) -> int:
 
     result_text = result if isinstance(result, str) else str(result)
     success = not result_text.startswith(("Error", operator_stop.PREFIX))
-    recorded = store.record_outcome(args.proposal_id, result_text, success=success)
-    _interpret(recorded, args.character)
+    recorded = await postconditions.record_verified(
+        store, args.proposal_id, tool, entry["args"], result_text, success,
+        lambda done: _interpret(done, args.character))
 
     print(f"Executed {args.proposal_id} ({tool}) - "
           f"{'success' if success else 'FAILED'}.")
     print(result_text)
+    print(postconditions.verdict_line((recorded or {}).get("verification")))
     return 0 if success else 2
 
 

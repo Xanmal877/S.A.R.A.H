@@ -19,6 +19,8 @@ TRIES = 3
 SETTLE_SECONDS = 1.0
 CHECK_TIMEOUT_S = 5.0
 _MAX_NAMES = 10
+_LINES = {CONFIRMED: "effect confirmed", CONTRADICTED: "the check shows it did NOT take effect",
+          None: "effect not checked"}
 
 
 class Postcondition(NamedTuple):
@@ -141,3 +143,19 @@ async def check(tool, args, run=None, sleep=None):
         return verdict
     except Exception:  # noqa: BLE001 - an unanswered check is neither success nor failure
         return None
+
+
+def verdict_line(verdict):
+    return _LINES.get(verdict, _LINES[None])
+
+
+async def record_verified(store, proposal_id, tool, args, result, success, interpret):
+    """Record a run's outcome with what the check found. A cancelled check still records it."""
+    verdict = None
+    try:
+        if success:
+            verdict = await check(tool, args)
+    finally:
+        recorded = store.record_outcome(proposal_id, result, success=success, verification=verdict)
+        interpret(recorded)
+    return recorded

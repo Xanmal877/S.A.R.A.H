@@ -623,11 +623,13 @@ class ActionProposalStore:
         verdict = "succeeded" if success else "failed"
         return self.record_outcome(proposal_id, f"Interrupted; {actor} confirmed it {verdict}. {note}".strip(), success)
 
-    def record_outcome(self, proposal_id: str, result: str, success: bool) -> "Optional[dict]":
+    def record_outcome(self, proposal_id: str, result: str, success: bool,
+                       verification: str = None) -> "Optional[dict]":
         """Record the outcome of a consumed/executed proposal. On failure (the
         tool errored), the proposal transitions to 'failed'; on success it stays
         'executed' with the outcome string attached. Links outcome to the
-        proposal's goal and an episodic event without embedding raw args."""
+        proposal's goal and an episodic event without embedding raw args.
+        `verification` is what a check of the effect found, if it could tell."""
         with self._transaction():
             entry = self._proposals.get(proposal_id)
             if (not entry or entry.get("status") != "executed"
@@ -638,6 +640,8 @@ class ActionProposalStore:
             entry["character_id"] = self.character_id
             entry["outcome_recorded_at"] = now
             entry["outcome"] = redact(str(result or ""))[:4000]
+            if success and verification in ("confirmed", "contradicted"):
+                entry["verification"] = verification
             if not success:
                 old = entry["status"]
                 entry["status"] = "failed"
@@ -734,7 +738,8 @@ class ActionProposalStore:
                 "action",
                 (f"Proposed action '{proposal['tool']}' -> {proposal['status']} "
                  f"({proposal.get('risk_category') or 'unknown'}). Link: goal {goal_id}. "
-                 "Outcome recorded."),
+                 "Outcome recorded."
+                 + (" A check showed no effect." if proposal.get("verification") == "contradicted" else "")),
                 source="action_proposals", person_id=person, confidence=1.0, salience=0.5,
                 goal_id=goal_id, metadata={"proposal_id": proposal["id"]},
                 source_kind="tool_evidence",
