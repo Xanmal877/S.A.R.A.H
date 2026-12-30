@@ -149,6 +149,16 @@ def verdict_line(verdict):
     return _LINES.get(verdict, _LINES[None])
 
 
+_HEARD = {CONFIRMED: " A check confirmed the effect.",
+          CONTRADICTED: " A check showed the action did NOT take effect, although the tool reported no error."}
+
+
+def heard(result, recorded):
+    """The result as the model hears it: the verdict is not command output."""
+    note = _HEARD.get((recorded or {}).get("verification"))
+    return f"{result}{note}" if note else result
+
+
 async def record_verified(store, proposal_id, tool, args, result, success, interpret):
     """Record a run's outcome with what the check found. A cancelled check still records it."""
     verdict = None

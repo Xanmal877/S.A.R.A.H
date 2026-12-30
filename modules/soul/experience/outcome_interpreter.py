@@ -3,7 +3,8 @@ Deterministic action-outcome-to-experience interpreter.
 
 The tool orchestrator and operator CLI invoke this interpreter after
 store.record_outcome() records the executor result of a consumed action
-proposal. It turns that single deterministic success/failure boolean into:
+proposal. It turns that deterministic success/failure boolean (a run that
+reported no error but whose effect check contradicted it is a failure) into:
 
   - a bounded outcome interpretation (experience) written to the per-character
     reflection journal (modules/soul/reflection_log);
@@ -32,6 +33,7 @@ than success == True/False - and the resulting value is clamped to the module's
 
 import logging
 
+from modules.soul.experience.postconditions import CONFIRMED, CONTRADICTED
 from modules.soul.reflection_log.reflection_log import (
     ENTRY_DECISION,
     ENTRY_OUTCOME,
@@ -64,15 +66,21 @@ def _clamp(value, lo=0.0, hi=1.0):
     return max(lo, min(hi, v))
 
 
-def _bounded_reason(success: bool, tool: str, status: str) -> str:
-    """A deterministic, bounded outcome reason built ONLY from the executor
-    success flag + tool/status. Never embeds raw args or outcome content.
-
-    Example: "Tool 'run_command' failed (status: failed)." or
-              "Tool 'run_command' succeeded (status: executed)."
+def _bounded_reason(success: bool, tool: str, status: str, verification: str = None) -> str:
+    """A deterministic, bounded outcome reason built ONLY from the success
+    flag, the check's verdict and tool/status. Never embeds raw args or outcome
+    content.
     """
     verb = "failed" if not success else "succeeded"
     text = f"Proposed action '{tool}' {verb} (proposal status: {status})."
+    if status == "executed":
+        if verification == CONTRADICTED:
+            text = (f"Proposed action '{tool}' reported no error (proposal status: {status}), "
+                    "but a check showed no effect.")
+        elif verification == CONFIRMED:
+            text += " A check confirmed its effect."
+        else:
+            text += " Its effect was not checked."
     if not success:
         text += " Linked goal marked blocked."
     elif status == "executed":
@@ -142,7 +150,8 @@ def _handle_goal(success: bool, proposal: dict, character_id: str) -> dict:
         logger.warning("Could not resolve goal store for outcome on %s: %s", goal_id, e)
         return result
 
-    reason = _bounded_reason(success, proposal.get("tool", ""), proposal.get("status", ""))
+    reason = _bounded_reason(success, proposal.get("tool", ""), proposal.get("status", ""),
+                             proposal.get("verification"))
     try:
         goal = goal_store.get_goal(goal_id)
     except Exception as e:  # noqa: BLE001
@@ -206,10 +215,11 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
     if not proposal.get("outcome_recorded_at") or proposal.get("status") not in ("executed", "failed"):
         return summary
 
-    success = (proposal.get("status") == "executed")
+    verification = proposal.get("verification")
+    success = proposal.get("status") == "executed" and verification != CONTRADICTED
     tool = proposal.get("tool", "")
     outcome = "success" if success else "failure"
-    reason = _bounded_reason(success, tool, proposal.get("status", ""))
+    reason = _bounded_reason(success, tool, proposal.get("status", ""), verification)
     summary["goal"] = _handle_goal(success, proposal, cid)
     try:
         store = get_reflection_log_store(cid)
@@ -221,6 +231,7 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
             outcome=outcome,
             source=SOURCE_OUTCOME_INTERPRETER,
             local=False,
+            verification=verification,
         )
         summary["journaled"] = entries != -1
     except Exception as e:  # noqa: BLE001 - journaling is best-effort

@@ -447,11 +447,11 @@ class ToolOrchestrator:
             self._interpret_outcome(recorded)
             return err
         success = not (isinstance(result, str) and result.startswith(("Error", operator_stop.PREFIX)))
-        await postconditions.record_verified(
+        recorded = await postconditions.record_verified(
             store, proposal_id, tool_name, args, result, success, self._interpret_outcome)
         if tool_name in COMMAND_TOOLS and not self.local_data_allowed:
-            return command_output_withheld(tool_name, proposal_id, success)
-        return result
+            result = command_output_withheld(tool_name, proposal_id, success)
+        return postconditions.heard(result, recorded)
 
     def _interpret_outcome(self, recorded_proposal):
         """Best-effort deterministic interpretation of a recorded action outcome.

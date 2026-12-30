@@ -127,7 +127,8 @@ class ReflectionLogStore:
     # ── append ───────────────────────────────────────────────────────
     def append(self, *, kind: str, content: str, goal_id: str = None,
                proposal_id: str = None, outcome: str = None,
-               source: str = None, local: bool = None, tools=None, refused=None) -> int:
+               source: str = None, local: bool = None, tools=None, refused=None,
+               verification: str = None) -> int:
         """Append one journal entry (system-written only). Returns the new
         total entry count, or -1 on invalid input/storage failure.
 
@@ -160,6 +161,8 @@ class ReflectionLogStore:
             entry["tools"] = _names(tools)
         if refused:
             entry["refused"] = _names(refused)
+        if verification in ("confirmed", "contradicted"):
+            entry["verification"] = verification
         try:
             with edit_json(self.storage_path, _empty()) as state:
                 state["entries"].append(entry)
