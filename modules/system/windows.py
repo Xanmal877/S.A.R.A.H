@@ -25,6 +25,15 @@ KWIN_SCRIPT = """for (const w of workspace.windowList()) {
 print(MARKER + "END");
 """
 
+# Only the verdict is printed: KWin's print() lands in the user's journal, so no window or term may.
+EXCLUDED_SCRIPT = """const terms = EXCLUDED_TERMS;
+const excluded = workspace.windowList().some(w => !w.desktopWindow && !w.dock && w.minimized !== true &&
+    [w.resourceClass, w.resourceName].some(name =>
+        terms.some(term => String(name).toLowerCase().includes(term))));
+print(MARKER + JSON.stringify({excluded: excluded}));
+print(MARKER + "END");
+"""
+
 
 class KWinUnavailable(Exception):
     pass
@@ -73,13 +82,13 @@ def _unload_script(plugin, script_path):
             logger.warning(f"KWin script cleanup failed: {e}")
 
 
-def _run_kwin_script():
+def _run_kwin_script(source=KWIN_SCRIPT):
     token = secrets.token_hex(8)
     marker, plugin = f"SARAHWIN-{token} ", f"sarah-windows-{token}"
     descriptor, path = tempfile.mkstemp(prefix="sarah-kwin-", suffix=".js")
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as script:
-            script.write(KWIN_SCRIPT.replace("MARKER", json.dumps(marker)))
+            script.write(source.replace("MARKER", json.dumps(marker)))
         since = f"@{int(time.time())}"
         script_path = None
         try:
@@ -112,6 +121,27 @@ def _kwin_windows():
         raise KWinUnavailable("gdbus is not installed")
     lines = [_format_window(record) for record in _run_kwin_script()]
     return "\n".join([KWIN_HEADER, *(lines or ["none"])])
+
+
+def excluded_window_open(terms) -> bool:
+    """Whether a window that is not minimized, on any desktop, has a class or name
+    containing one of `terms`. Raises KWinUnavailable when KWin cannot say."""
+    if not shutil.which("gdbus"):
+        raise KWinUnavailable("gdbus is not installed")
+    # Lower-cased terms cannot contain MARKER, which is substituted afterwards.
+    source = EXCLUDED_SCRIPT.replace("EXCLUDED_TERMS", json.dumps([t.lower() for t in terms]))
+    try:
+        records = _run_kwin_script(source)
+    except OSError:
+        raise KWinUnavailable("the KWin script could not be written")
+    try:
+        (record,) = records
+        verdict = json.loads(record)
+        if set(verdict) != {"excluded"} or not isinstance(verdict["excluded"], bool):
+            raise ValueError
+    except (ValueError, TypeError, RecursionError):
+        raise KWinUnavailable("malformed script output")
+    return verdict["excluded"]
 
 
 def list_windows():
