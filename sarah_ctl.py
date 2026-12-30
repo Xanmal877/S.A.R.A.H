@@ -88,7 +88,7 @@ from modules.memory.semantic_memory import (  # noqa: E402
     source_kind_label,
 )
 from modules.soul.person_profiles import get_person_profile_store  # noqa: E402
-from modules.perception import screen_grant  # noqa: E402
+from modules.perception import screen_exclusions, screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
 from modules.soul.action_proposals import (  # noqa: E402
     get_action_proposal_store,
@@ -539,7 +539,37 @@ def _screen_status() -> str:
     return line
 
 
+SKIP_NOTE = ("Captures are skipped while an excluded application has a window that is not minimized, "
+             "or when that cannot be checked (list: sarah_ctl.py screen exclusions).")
+
+
+def _screen_exclusions(args) -> int:
+    try:
+        if args.action == "exclude":
+            print(f"Excluded: {screen_exclusions.exclude(args.app)}")
+        elif args.action == "allow":
+            print(f"Allowed: {screen_exclusions.allow(args.app)}")
+        else:
+            added, allowed = screen_exclusions.operator_lists()
+            print("Excluded (matched anywhere in a window's class or name, any case):")
+            for term in screen_exclusions.effective_terms():
+                print(f"  {term}{' (default)' if term in screen_exclusions.DEFAULT_EXCLUDED else ''}")
+            for term in allowed:
+                default = "default, " if term in screen_exclusions.DEFAULT_EXCLUDED else ""
+                print(f"  {term} ({default}allowed: not excluded)")
+    except (OSError, ValueError) as e:
+        print(f"Exclusion list not {'read' if args.action == 'exclusions' else 'changed'}: {e}.",
+              file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_screen(args) -> int:
+    if (args.action in ("exclude", "allow")) != (args.app is not None):
+        print("exclude and allow take one application name; the other actions take none.", file=sys.stderr)
+        return 1
+    if args.action in ("exclude", "allow", "exclusions"):
+        return _screen_exclusions(args)
     if args.action == "grant":
         try:
             until = screen_grant.grant(args.hours)
@@ -551,11 +581,13 @@ def cmd_screen(args) -> int:
             return 1
         print(f"Screen capture granted until {until:%Y-%m-%d %H:%M}, only for a local reasoning model. "
               "Revoke with: sarah_ctl.py screen revoke")
+        print(SKIP_NOTE)
     elif args.action == "revoke":
         print("Screen grant revoked." if screen_grant.end("revoked by the operator")
               else "There was no screen grant.")
     else:
         print(f"screen: {_screen_status()}")
+        print(SKIP_NOTE)
     return 0
 
 
@@ -767,8 +799,9 @@ def _add_stop_commands(sub):
     sub.add_parser("resume", help="clear the operator stop").set_defaults(func=cmd_resume)
     sub.add_parser("stop-status", help="show the stop latch").set_defaults(func=cmd_stop_status)
 
-    p = sub.add_parser("screen", help="grant, revoke or show screen capture consent")
-    p.add_argument("action", choices=("grant", "revoke", "status"))
+    p = sub.add_parser("screen", help="grant, revoke or show screen capture consent and exclusions")
+    p.add_argument("action", choices=("grant", "revoke", "status", "exclude", "allow", "exclusions"))
+    p.add_argument("app", nargs="?", help="application name, for exclude and allow")
     p.add_argument("--hours", type=int, default=screen_grant.DEFAULT_HOURS,
                    help=f"grant length, 1 to {screen_grant.MAX_HOURS} (default {screen_grant.DEFAULT_HOURS})")
     p.set_defaults(func=cmd_screen)
