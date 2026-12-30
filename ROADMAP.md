@@ -1,8 +1,8 @@
 # S.A.R.A.H. development roadmap
 
-**December 24, 2026 · Phase 1 is open. Phase 2 has not started.** The code passed 707 tests on December 24 (`dfad668`), but the service has not started after an operating-system reboot. A process restart is not a reboot. Owner ruling (#15): "Cloud is fine for chat and goals, screen stays local." The default cloud model may now reason, and so may OpenAI's Luna (`gpt-6-luna`, #28), which held a live chat on KDXDesktop on December 24; with a cloud model the screen is neither looked at nor sent, and clipboard, files, logs and command output stay local. Sarah on KDXDesktop is configured for Luna.
+**December 30, 2026 · Phase 1 is accepted by the owner. Phase 2 may start; it has not started.** Sarah's service came back by itself after a real reboot of KDXDesktop on December 25 (#16), and the owner accepted Phase 1 on December 30 with the gaps listed under "Known gaps" below. Owner ruling (#15): "Cloud is fine for chat and goals, screen stays local." Sarah on KDXDesktop is configured for OpenAI's Luna (`gpt-6-luna`, #28); with a cloud model the screen is neither looked at nor sent, and clipboard, files, logs and command output stay local. `sarah.service` is not installed there.
 
-**Next:** the owner's next reboot; the reboot test (#16) then checks and reports by itself. The Ollama cloud tags still need `ollama signin` on KDXDesktop (HTTP 401 on December 24); Luna does not.
+**Next:** the first Phase 2 demonstration (last section). The Ollama cloud tags still need `ollama signin` on KDXDesktop (HTTP 401 on December 24); Luna does not.
 
 This follows the December 19 master roadmap, §7. The [October roadmap](docs/roadmap-2026-10-05.md) is a historical snapshot with different phase numbers. For test conditions and deployment limits, see the [handoff](HANDOFF.md).
 
@@ -11,8 +11,8 @@ This follows the December 19 master roadmap, §7. The [October roadmap](docs/roa
 | Phase | Status | Goal / key dependencies | Exit evidence |
 |---|---|---|---|
 | **0 — Reality inventory** | Inventory delivered | Read existing repo, architecture contracts, current goals/state stores, actual services, profiles, test suite, known failures, hardware and grants. Map backlog IDs to implemented/partially implemented/missing/unknown. | Saved implementation matrix, immutable baseline commit, runnable smoke commands, actual baseline PASS/FAIL log, no speculative code changes. |
-| **1 — One Sarah and one reliable runtime** | Open — runtime acceptance pending | SOUL-01–05, MEM-01–03, AUTO-01–03, BRAIN-01/02/04, OPS-01–06, QA-01–05, SEC core. Repair first, do not create parallel state systems. | Hermes connected to canonical storage; two providers + two interfaces observe same Sarah; Saki/Tama independent; clean reboot, malformed tool handling, no duplicate goals, full single-use approval loop. |
-| **2 — Self-directed digital life** | Not started | AUTO-04–14, SOUL-06–10, MEM-04/08/12, virtual body in simulator. | Sarah chooses and executes simulated affordance due to drive without prompt; personality affects decision; actual outcome changes world and knowledge; pause/reboot/resume retains state. |
+| **1 — One Sarah and one reliable runtime** | Accepted December 30, with known gaps | SOUL-01–05, MEM-01–03, AUTO-01–03, BRAIN-01/02/04, OPS-01–06, QA-01–05, SEC core. Repair first, do not create parallel state systems. | Hermes connected to canonical storage; two providers + two interfaces observe same Sarah; Saki/Tama independent; clean reboot, malformed tool handling, no duplicate goals, full single-use approval loop. |
+| **2 — Self-directed digital life** | Open, not started | AUTO-04–14, SOUL-06–10, MEM-04/08/12, virtual body in simulator. | Sarah chooses and executes simulated affordance due to drive without prompt; personality affects decision; actual outcome changes world and knowledge; pause/reboot/resume retains state. |
 | **3 — Valuable local assistant** | Planned | BRAIN-05–14, MEM essential, HIVE role/status, private tools, task UI and read-only workflows. | Offline routine conversation plus real authorized file/project search and task report; verified archival restore; model swap and resource cap; real worker receipt. |
 | **4 — Eyes and controlled hands** | Planned | Follow prior Skydive audit P0–P4: inventory, consented screen, input canvas, MCP contracts, local reasoning. | Real CachyOS/KDE observation/control test, scale/monitor/focus/stop/grant tests, actual postconditions; no X11 workaround masquerading as native. |
 | **5 — Ears and live learning** | Planned | Source-separated media; local speech; timed tutorial and verified recipe; optional Gemini/OpenAI live only after local/permission baseline. | Three tutorial fixture types, wake/interrupt/echo/consent tests, explicit cloud scope, measured latency/comprehension. |
@@ -46,13 +46,15 @@ The December 19 build is on `dev` at `3fa2860`. The tested code is `519bc5e`; on
 | SEC-02, SEC-09, SEC-10, MEM-03 | **Regression tested (Dec 24):** unclassified tools need approval; memory databases are owner-only; the unattended loop cannot read the clipboard; secret-looking text is redacted from logs, the journal and stored outcomes; Discord cannot reach shared memory and the bot no longer installs or downloads anything itself. | No named-resource grants; capture masks unverified; redaction is pattern-based. |
 | QA-01 through QA-05 | **Evidence recorded:** the merged suite caught a first-tick timing failure. The fix and regression passed with the full suite: 355 tests in 11.082 seconds. | No live screen capture or general hardware certification. |
 
-### Before accepting Phase 1
+### Phase 1 acceptance (owner, December 30)
 
-- [x] Permission (owner, Dec 24: "fix the open ones too"). Temporary `sarah-reboot-test.service` installed on KDXDesktop: pinned clone of `19bfa9e`, his checkout's interpreter, disposable state root under `~/.cache/sarah-reboot-test`. Pre-reboot check passed. The post-boot check runs by itself after his next reboot (hourly cron `baf99b5247e3`) and then removes the unit.
-- [ ] Record the boot ID before and after. After login, verify one Sarah process, a fresh tick, a storage write/read, a registered read-only tool and an authorized local model response. Loading a model on KDXDesktop needs the owner's permission each time. Report disabled components separately from failures.
+- [x] Permission (owner, Dec 24: "fix the open ones too"). Temporary `sarah-reboot-test.service` installed on KDXDesktop: pinned clone of `19bfa9e`, his checkout's interpreter, disposable state root under `~/.cache/sarah-reboot-test`. Pre-reboot check passed. The post-boot check ran by itself on December 25 and removed the unit; the cron job is gone too.
+- [x] Reboot (#16, December 25, 10:03 MST): boot ID `f5b87c3b…` → `c2e6e8c9…`, service active with 0 restarts, one process, a 5 s old tick, storage, tool dispatch and scheduler ok, and a live reply. The reply came from Luna, not from a local model. Perception and reflection were disabled on purpose. Report: `~/XT/notes/sarah-1224/reboot-test/report-post.txt`.
 - [x] Exercise a missing dependency and recovery, bounded crash retries and a manual stop that stays stopped. Remove the temporary service and verify no test instance remains. *(Mini, December 22, `e29456f`)*
 - [x] Owner decision (#15), December 24: cloud reasoning for chat and goals; the screen stays local. Built and regression tested; not yet run live.
-- [ ] Resolve or explicitly record the outstanding migration, profile, network and permission checks above. Attach results and obtain owner acceptance before Phase 2.
+- [x] Owner acceptance, December 30 ("Yes"), with the open checks recorded as gaps.
+
+**Known gaps carried out of Phase 1:** no migration of real old data (a sanitized upgrade, a repeat run and a rollback come first); no complete profile, network-listener and permission audit at service level (OPS-03, OPS-05, OPS-06); no clean-boot run with a local model; the operator stop, voice and a full screen capture have not been tried on a live daemon.
 
 ### First Phase 2 demonstration — not started
 
