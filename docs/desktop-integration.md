@@ -21,6 +21,8 @@ KDE Plasma 6.8.4 (KWin 6.8.4) on Wayland, CachyOS, Python 3.14. `xdg-desktop-por
 | Avatar | `modules/avatar/*` | loopback TCP to the Godot avatar | n/a | ordinary; now reports when nothing was delivered (#12). |
 | Desktop input (keyboard/mouse) | none | none | — | Not implemented. No tool can type or click on the desktop. |
 
+Screen exclusions (#80): captures are skipped while an excluded application's window is open (second KWin script, verdict only); tested with fakes, live KWin check pending.
+
 Since #6, any tool that is not in one of the three risk tables needs approval.
 
 ## Supported methods for the next steps (not built, need owner approval to test live)
