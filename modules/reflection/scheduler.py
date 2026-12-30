@@ -29,6 +29,10 @@ BACKOFF_AFTER = 10
 BACKOFF_CAP_S = 3600.0
 
 
+def _clock_with_suspend() -> float:
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
 class ReflectionScheduler:
     """Coordinates perception and reflection intervals with injectible clock and
     background task management.
@@ -64,14 +68,14 @@ class ReflectionScheduler:
             perception_interval_s: interval between perception calls (default 1s)
             reflection_interval_s: interval between reflection calls (default 60s)
             suggestion_cache_size: max size of exact-text suggestion dedup (default 50)
-            clock_fn: optional monotonic time function (defaults to time.monotonic)
+            clock_fn: optional time function (defaults to CLOCK_BOOTTIME, which keeps counting in suspend)
         """
         self.perception_fn = perception_fn
         self.reflection_fn = reflection_fn
         self.perception_interval_s = perception_interval_s
         self.reflection_interval_s = reflection_interval_s
         self.suggestion_cache_size = suggestion_cache_size
-        self.clock_fn = clock_fn or time.monotonic
+        self.clock_fn = clock_fn or _clock_with_suspend
         
         # Timing state
         self._perception_last_s = -float('inf')

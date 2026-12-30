@@ -78,6 +78,7 @@ _FALSEY = frozenset({"0", "false", "no", "off"})
 
 DEFAULT_DUMP_PATH = "~/.sarah/watchdog.dump"
 DEFAULT_INCIDENT_PATH = "~/.sarah/watchdog.log"
+MAX_DIAGNOSTIC_BYTES = 1024 * 1024
 DEFAULT_HEARTBEAT_PATH = "~/.sarah/heartbeat.json"
 
 
@@ -206,6 +207,16 @@ def _private_log(path: str, flags: int) -> int:
     except Exception:
         os.close(fd)
         raise
+
+
+def _set_aside_when_big(path: str) -> None:
+    """Keep one older diagnostic file, so repeated stalls cannot fill the disk."""
+    try:
+        info = os.lstat(path)
+        if stat.S_ISREG(info.st_mode) and info.st_size > MAX_DIAGNOSTIC_BYTES:
+            os.replace(path, path + ".1")
+    except OSError:
+        pass
 
 
 class Watchdog:
@@ -379,6 +390,7 @@ class Watchdog:
         """Append a stack dump for every thread. Failure is not fatal."""
         try:
             os.makedirs(os.path.dirname(self.dump_path) or ".", mode=0o700, exist_ok=True)
+            _set_aside_when_big(self.dump_path)
             with open(self.dump_path, "a", encoding="utf-8", opener=_private_log) as fh:
                 fh.write(
                     f"\n===== watchdog fire {_utc_now_iso()} "
@@ -403,6 +415,7 @@ class Watchdog:
                 "dump": self.dump_path,
             }
             os.makedirs(os.path.dirname(self.incident_path) or ".", mode=0o700, exist_ok=True)
+            _set_aside_when_big(self.incident_path)
             with open(self.incident_path, "a", encoding="utf-8", opener=_private_log) as fh:
                 fh.write(json.dumps(record, default=str) + "\n")
         except Exception:

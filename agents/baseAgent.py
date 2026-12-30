@@ -7,6 +7,7 @@ import time
 from contextlib import AsyncExitStack
 
 from modules import operator_stop
+from modules.daemon_log import cap_daemon_log
 from modules.health import RuntimeHealth
 from modules.tools.executor import probe_tool_dispatch
 
@@ -107,6 +108,7 @@ async def _tick_loop(agent, health):
         seconds_since_save += 1.0
         if seconds_since_save >= MENTAL_STATE_SAVE_INTERVAL_S:
             save_mental_state(agent.soul.mental_state, agent.character_id)
+            cap_daemon_log()
             seconds_since_save = 0.0
 
         # Proof of life for the watchdog, plus the on-disk heartbeat an
