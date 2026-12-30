@@ -24,7 +24,7 @@ from typing import Optional
 
 from modules.llmClient import LLMClient
 from modules.observationModule import ObservationModule
-from modules.perception import ScreenWatcher, screen_grant
+from modules.perception import ScreenWatcher, screen_exclusions, screen_grant
 from modules.personaMapper import PersonaMapper
 from modules.redaction import redact
 from modules.reflection import ReflectionScheduler
@@ -87,7 +87,8 @@ class SarahStateMachine:
             model="gemma4:e4b", api_type="ollama", keep_alive=0,
         )
         self.screen_watcher = ScreenWatcher(vision_client=self.vision_client, interval=60.0,
-                                            consent=screen_grant.active)
+                                            consent=screen_grant.active,
+                                            privacy_check=screen_exclusions.blocked)
 
         # Set by BaseCharacter._start_hive() only on role="core" nodes.
         self.hive_core = None
@@ -106,7 +107,12 @@ class SarahStateMachine:
         async def perception_fn():
             await self.screen_watcher.maybe_capture()
             # Without the operator's screen grant (#14) nothing is captured: disabled, not failed.
-            return self.screen_watcher.last_capture_ok if self.screen_watcher.granted else 'disabled'
+            if not self.screen_watcher.granted:
+                return 'disabled'
+            # An excluded application is open, or that cannot be checked (#80): skipped, not failed.
+            if isinstance(getattr(self.screen_watcher, 'skipped', None), str):
+                return 'skipped'
+            return self.screen_watcher.last_capture_ok
 
         async def reflection_fn():
             return await self._do_reflection()
