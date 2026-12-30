@@ -12,11 +12,15 @@ character's real digital state (needs/drives/mood).
 
 from contextlib import contextmanager
 
+from modules.memory import recall
 from modules.soul.identity_state.identity_state import (
     active_character_id,
     active_person_id,
     get_identity_state,
 )
+
+GENERAL_LIMIT = 2
+GENERAL_HEADING = "(general, not matched to this message:)"
 
 
 @contextmanager
@@ -66,28 +70,40 @@ def _active_goals_context(person_id=None, character_id=None) -> str:
         return ""
 
 
-def _memory_reminder_summary(goal: str, character_id: str) -> str:
-    try:
-        from modules.memory.episodic_memory import RELEVANT_MEMORY_LIMIT, get_episodic_store
+def _recall_section(store, entries_for, goal: str, request: str, limit: int) -> str:
+    """What the message asks about first; without a message, what fits the goal."""
+    person_id = active_person_id.get()
+    if request is None:
+        rows = (store.retrieve(person_id=person_id, query=goal or None, limit=limit)
+                or store.retrieve(person_id=person_id, limit=limit))
+        return recall.bounded(entries_for(store.character_id, rows))
+    matched = store.retrieve(person_id=person_id, terms=recall.terms(request), limit=limit)
+    top = store.retrieve(person_id=person_id, limit=len(matched) + GENERAL_LIMIT)
+    general = [row for row in top if row not in matched][:GENERAL_LIMIT]
+    entries = entries_for(store.character_id, matched)
+    if general:
+        entries += [GENERAL_HEADING, *entries_for(store.character_id, general)]
+    return recall.bounded(entries)
 
-        store = get_episodic_store(character_id)
-        person_id = active_person_id.get()
-        return store.summary(person_id=person_id, query=goal or None, limit=RELEVANT_MEMORY_LIMIT) or (
-            store.summary(person_id=person_id, limit=RELEVANT_MEMORY_LIMIT)
-        )
+
+def _memory_reminder_summary(goal: str, character_id: str, request: str = None) -> str:
+    try:
+        from modules.memory.episodic_memory import (
+            RELEVANT_MEMORY_LIMIT, episode_entries, get_episodic_store)
+
+        return _recall_section(get_episodic_store(character_id), episode_entries,
+                               goal, request, RELEVANT_MEMORY_LIMIT)
     except Exception:  # noqa: BLE001 - optional memory recall must not break context
         return ""
 
 
-def _semantic_fact_summary(goal: str, character_id: str) -> str:
+def _semantic_fact_summary(goal: str, character_id: str, request: str = None) -> str:
     try:
-        from modules.memory.semantic_memory import RELEVANT_FACT_LIMIT, get_semantic_store
+        from modules.memory.semantic_memory import (
+            RELEVANT_FACT_LIMIT, fact_entries, get_semantic_store)
 
-        store = get_semantic_store(character_id)
-        person_id = active_person_id.get()
-        return store.summary(person_id=person_id, query=goal or None, limit=RELEVANT_FACT_LIMIT) or (
-            store.summary(person_id=person_id, limit=RELEVANT_FACT_LIMIT)
-        )
+        return _recall_section(get_semantic_store(character_id), fact_entries,
+                               goal, request, RELEVANT_FACT_LIMIT)
     except Exception:  # noqa: BLE001 - optional fact recall must not break context
         return ""
 
@@ -132,14 +148,14 @@ def _add_active_person(lines: list, character_id: str) -> None:
             lines.append(f"\n[ACTIVE PERSON] (the caller's known profile)\n{summary}")
 
 
-def _add_recalled_memory(lines: list, goal: str, character_id: str) -> None:
+def _add_recalled_memory(lines: list, goal: str, character_id: str, request: str) -> None:
     # Relevant episodic memories: bounded, derived from the current caller
-    # (active_person_id / active_character_id) and the current goal/task. Raw
+    # (active_person_id / active_character_id) and the message or goal/task. Raw
     # stable person ids are omitted by the renderer. When nothing matches, the
     # section is omitted so we don't pad context with an empty block. Capture
     # stays explicit - memory appears here only from deliberate record_episode
     # calls, never from auto-capturing every message.
-    memories = _memory_reminder_summary(goal, character_id)
+    memories = _memory_reminder_summary(goal, character_id, request)
     if memories:
         lines.append(f"\n[RELEVANT MEMORIES] (recalled by the model, bounded)\n{memories}")
 
@@ -149,7 +165,7 @@ def _add_recalled_memory(lines: list, goal: str, character_id: str) -> None:
     # only when present, so the section is omitted when nothing is stored.
     # Nothing here triggers an LLM call or auto-consolidates episodes - facts
     # appear only from explicit consolidate_episode / add_semantic_fact calls.
-    semantic_summary = _semantic_fact_summary(goal, character_id)
+    semantic_summary = _semantic_fact_summary(goal, character_id, request)
     if semantic_summary:
         lines.append(f"\n[RELEVANT FACTS] (consolidated semantic facts, bounded)\n{semantic_summary}")
 
@@ -176,7 +192,7 @@ def _add_perception(lines: list, screen_text: str, hive_summary: str, body_state
 
 def assemble_character_context(agent=None, *, goal: str = None, screen_text: str = None,
                                hive_summary: str = None, body_state: str = None,
-                               local_model: bool = None) -> str:
+                               local_model: bool = None, request: str = None) -> str:
     """Assemble the character's full context into a single string.
 
     `agent` is the live BaseCharacter whose soul/state we read. When agent is
@@ -187,6 +203,8 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
     Sections:
       [AGENT]        identity summary + current goal/task
       [MENTAL STATE] needs/drives/personality (the real digital state)
+      [RELEVANT MEMORIES] / [RELEVANT FACTS] bounded; chosen by `request` (the
+                     user's message or selected goal) when given
       [RECENT CONVERSATION] the bound caller's own recent turns
       [PERCEPTION]   screen + hive + body, as provided
     """
@@ -203,7 +221,7 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
     lines.append(f"\n[MENTAL STATE] (needs/drives/personality; 0.0-1.0 unless noted)\n{mental_state_summary}")
 
     _add_active_person(lines, character_id)
-    _add_recalled_memory(lines, goal, character_id)
+    _add_recalled_memory(lines, goal, character_id, request)
     _add_recent_conversation(lines, agent, character_id, local_model)
     _add_perception(lines, screen_text, hive_summary, body_state)
 
@@ -221,7 +239,8 @@ EXPERIENCE_HEADER = (
 
 
 def assemble_autonomous_context(agent, screen_text: str = None, hive_summary: str = None,
-                                body_state: str = None, local_model: bool = None) -> str:
+                                body_state: str = None, local_model: bool = None,
+                                request: str = None) -> str:
     """Context for the autonomous observe-and-suggest loop: the character's
     identity, mental state, current goal, and available perception. This is
     what the state machine folds into the system context for its request.
@@ -238,7 +257,7 @@ def assemble_autonomous_context(agent, screen_text: str = None, hive_summary: st
     with character_scope(cid, None):
         base = assemble_character_context(
             agent, screen_text=screen_text, hive_summary=hive_summary, body_state=body_state,
-            local_model=local_model,
+            local_model=local_model, request=request,
         )
 
     # Bounded recent-experience recall: the newest journal entries (prior

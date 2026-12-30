@@ -170,8 +170,9 @@ class SarahStateMachine:
     async def _do_reflection(self) -> bool:
         """Report a usable reasoning result, independent of journal persistence."""
         try:
-            world_state = self._autonomous_world_state()
             goal_dec, goal_focus = self._goal_focus()
+            selected = goal_dec.get("selected") if goal_dec else None
+            world_state = self._autonomous_world_state(selected["title"] if selected else None)
 
             # observe_only=True restricts her to a read-only observe
             # allowlist (policy, see ToolOrchestrator) - she may never act.
@@ -207,7 +208,7 @@ class SarahStateMachine:
     def screen_allowed(self) -> bool:
         return getattr(getattr(self, "llm_client", None), "is_local", False) is True
 
-    def _autonomous_world_state(self) -> str:
+    def _autonomous_world_state(self, request: str = None) -> str:
         # The raw screenshot goes only to the local vision model, which
         # redacts sensitive content on the way out (see
         # modules/perception/screen_watcher.py). Its description, and peers'
@@ -217,9 +218,10 @@ class SarahStateMachine:
         hive_summary = self.hive_core.get_hive_summary(include_screens=local) if self.hive_core else None
         body_state = self.observation_module._body_state(self.agent)
         from modules.context import assemble_autonomous_context
+        recalled_by = {} if request is None else {"request": request}
         return assemble_autonomous_context(
             self.agent, screen_text=screen_text, hive_summary=hive_summary,
-            body_state=body_state, local_model=local,
+            body_state=body_state, local_model=local, **recalled_by,
         )
 
     def _goal_focus(self):
