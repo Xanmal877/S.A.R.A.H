@@ -146,12 +146,12 @@ def _clamp(value, lo=0.0, hi=1.0) -> float:
     return max(lo, min(hi, v))
 
 
-def _erase_facts(conn, where, params, reason, at) -> int:
+def _erase_facts(conn, where, params, reason, at, by="operator") -> int:
     return conn.execute(
         "UPDATE facts SET status='forgotten', topic='', value='', "
         "source_note=NULL, metadata_json=?, superseded_at=? "
         f"WHERE {where} AND status!='forgotten'",
-        (forgotten_tombstone(reason, at), at, *params),
+        (forgotten_tombstone(reason, at, by), at, *params),
     ).rowcount
 
 
@@ -328,8 +328,9 @@ class SemanticMemoryStore:
             conn.close()
         return count
 
-    def forget_old_revisions(self, cutoff: str, reason: str, *, apply: bool = True) -> int:
-        """Operator only: erase superseded and retracted revisions that ended
+    def forget_old_revisions(self, cutoff: str, reason: str, *, apply: bool = True,
+                             by: str = "operator") -> int:
+        """Operator and the daemon's retention only (no model tool): erase superseded and retracted revisions that ended
         before `cutoff` (local ISO time); active facts stay. With apply=False
         only count them."""
         reason = (reason or "").strip()
@@ -346,7 +347,7 @@ class SemanticMemoryStore:
             conn.execute("PRAGMA secure_delete=ON")
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
-                count = _erase_facts(conn, where, params, reason, _now_iso())
+                count = _erase_facts(conn, where, params, reason, _now_iso(), by)
             if count:
                 compact_after_erase(conn)
         finally:

@@ -672,7 +672,7 @@ class ActionProposalStore:
             return True
 
     def remove_finished(self, cutoff: str, *, apply: bool = True) -> int:
-        """Operator only: drop finished proposals last changed before `cutoff`.
+        """Operator and the daemon's retention only: drop finished proposals last changed before `cutoff`.
         Pending, approved, running and interrupted ones always stay. With
         apply=False only count them, without locking or saving."""
         if not apply:

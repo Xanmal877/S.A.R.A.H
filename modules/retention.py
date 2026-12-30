@@ -1,0 +1,53 @@
+"""Automatic retention (#87). Owner, 2026-12-30: finished proposals and outdated
+facts may go after 90 days. Active facts, goals, open or interrupted proposals,
+episodes and backups are never touched here; `sarah_ctl.py expire` is the
+operator's own, wider command."""
+import asyncio
+import logging
+import time
+from datetime import datetime, timedelta
+
+from modules import operator_stop
+from modules.memory.semantic_memory import get_semantic_store
+from modules.soul.action_proposals.action_proposals import get_action_proposal_store
+
+logger = logging.getLogger("Retention")
+
+KEEP_DAYS = 90
+SWEEP_INTERVAL_S = 24 * 3600
+
+
+def sweep(character_id, now=None) -> tuple[int, int]:
+    """Drop what ended more than KEEP_DAYS ago; returns (proposals, fact revisions)."""
+    cutoff = ((now or datetime.now()) - timedelta(days=KEEP_DAYS)).isoformat(timespec="microseconds")
+    proposals = get_action_proposal_store(character_id).remove_finished(cutoff)
+    facts = get_semantic_store(character_id).forget_old_revisions(
+        cutoff, f"older than {KEEP_DAYS} days", by="automatic retention")
+    if proposals or facts:
+        logger.info("Retention: dropped %s finished proposal(s) and %s outdated fact revision(s) "
+                    "older than %s days", proposals, facts, KEEP_DAYS)
+    return proposals, facts
+
+
+class Retention:
+    """Sweeps at start and then daily, off the event loop; paused by an operator stop."""
+
+    def __init__(self, character_id, clock_fn=lambda: time.clock_gettime(time.CLOCK_BOOTTIME)):
+        self.character_id = character_id
+        self.clock_fn = clock_fn
+        self._next = -float("inf")
+        self._task = None
+
+    def poll(self) -> None:
+        if self._task is not None and not self._task.done():
+            return
+        if self.clock_fn() < self._next or operator_stop.is_stopped():
+            return
+        self._next = self.clock_fn() + SWEEP_INTERVAL_S
+        self._task = asyncio.create_task(self._run())
+
+    async def _run(self) -> None:
+        try:
+            await asyncio.to_thread(sweep, self.character_id)
+        except Exception as e:  # noqa: BLE001 - housekeeping must never break the loop
+            logger.warning("Retention sweep failed: %s", type(e).__name__)

@@ -9,6 +9,7 @@ from contextlib import AsyncExitStack
 from modules import operator_stop
 from modules.daemon_log import cap_daemon_log
 from modules.health import RuntimeHealth
+from modules.retention import Retention
 from modules.tools.executor import probe_tool_dispatch
 
 from mainAgent import SarahStateMachine
@@ -90,6 +91,7 @@ async def _tick_loop(agent, health):
     seconds_since_save = 0.0
     next_tool_check = 0.0
     tool_status = 'unknown'
+    retention = Retention(agent.character_id)
     while True:
         # 1s tick cycle: regeneration, mental state, robotics, and perception scheduling
         # (perception capture, not reflection reasoning)
@@ -109,6 +111,7 @@ async def _tick_loop(agent, health):
         if seconds_since_save >= MENTAL_STATE_SAVE_INTERVAL_S:
             save_mental_state(agent.soul.mental_state, agent.character_id)
             cap_daemon_log()
+            retention.poll()
             seconds_since_save = 0.0
 
         # Proof of life for the watchdog, plus the on-disk heartbeat an

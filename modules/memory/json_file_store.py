@@ -68,8 +68,8 @@ def open_private_sqlite(path) -> sqlite3.Connection:
     return sqlite3.connect(path)
 
 
-def forgotten_tombstone(reason, at) -> str:
-    return json.dumps({"forgotten": {"at": at, "reason": reason, "by": "operator"}})
+def forgotten_tombstone(reason, at, by="operator") -> str:
+    return json.dumps({"forgotten": {"at": at, "reason": reason, "by": by}})
 
 
 def compact_after_erase(conn):
