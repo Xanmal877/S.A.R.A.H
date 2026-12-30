@@ -107,7 +107,8 @@ class ScreenWatcher:
     STALE_AFTER_S = 180.0
 
     def __init__(self, vision_client, interval: float = 60.0, clock_fn: Optional[Callable[[], float]] = None,
-                 consent: Callable[[], bool] = lambda: True):
+                 consent: Callable[[], bool] = lambda: True,
+                 privacy_check: Callable[[], Optional[str]] = lambda: None):
         if not vision_client.is_local:
             raise ValueError(
                 "ScreenWatcher requires a local vision_client - raw screen "
@@ -116,6 +117,10 @@ class ScreenWatcher:
         self.vision_client = vision_client
         # The daemon passes screen_grant.active (#14): asked before each capture and again before describing.
         self.consent = consent
+        # The daemon passes screen_exclusions.blocked (#80): why this frame must not be taken or used.
+        self.privacy_check = privacy_check
+        self.skipped: Optional[str] = None
+        self._in_skip_run = False
         self.interval = interval
         self.clock_fn = clock_fn or (lambda: time.clock_gettime(time.CLOCK_BOOTTIME))
         self.last_capture_time = -float('inf')
@@ -194,6 +199,17 @@ class ScreenWatcher:
                 self._capture_failures_logged = True
             return ""
 
+    async def _privacy_blocks(self) -> bool:
+        try:
+            reason = await asyncio.to_thread(self.privacy_check)
+        except Exception as e:
+            reason = f"the privacy check failed ({type(e).__name__})"
+        self.skipped = reason
+        if reason is not None and not self._in_skip_run:
+            self._in_skip_run = True
+            logger.info("Screen capture skipped: %s", reason)
+        return reason is not None
+
     async def maybe_capture(self) -> bool:
         """Capture + describe on the configured interval. Returns True if
         a new description was obtained this call."""
@@ -205,10 +221,18 @@ class ScreenWatcher:
             return False
         self.last_capture_time = now
         self.last_capture_ok = False
+        if await self._privacy_blocks():
+            return False
+        # The check takes a while: a grant revoked meanwhile takes no picture.
+        self.granted = self.consent()
+        if not self.granted:
+            return False
 
         image_b64 = await asyncio.to_thread(self._capture_and_encode_sync)
-        if not image_b64:
+        # Asked again: an excluded window may have opened while the picture was taken.
+        if not image_b64 or await self._privacy_blocks():
             return False
+        self._in_skip_run = False
 
         # Nothing new on screen: keep the description she already has and skip
         # the vision round trip, so the model is free to leave VRAM instead of
@@ -285,7 +309,7 @@ class ScreenWatcher:
         return (1.0 - ratio) >= threshold
 
     def get_summary(self) -> str:
-        if self.last_capture_ok is False or (
+        if self.skipped is not None or self.last_capture_ok is False or (
                 self.last_text and self.clock_fn() - self._last_describe_time >= self.STALE_AFTER_S):
             return "Current screen description unavailable."
         if not self.last_text:
