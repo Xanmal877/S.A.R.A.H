@@ -7,12 +7,14 @@ import io
 import json
 import os
 import tempfile
+from types import SimpleNamespace
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 import sarah_ctl
 from modules import backup, operator_stop, upgrade
+from modules.doctor import files as doctor_files
 from modules.files import shared
 from modules.snapshot import parts
 from modules.tools import tool_counts
@@ -172,6 +174,12 @@ class ToolCounts(Case):
             tool_counts.flush()
             self.assertEqual((self.state / "tool_counts.json").read_text(), broken)
             self.assertIn("too few", self.ctl("skills", "list_active_goals")[1])
+
+    def test_doctor_names_a_broken_count_file(self):
+        env = SimpleNamespace(root=self.state)
+        self.assertEqual(doctor_files.tool_count_file(env), [])
+        (self.state / "tool_counts.json").write_text("{not json")
+        self.assertEqual(len(doctor_files.tool_count_file(env)), 1)
 
     def test_snapshot_upgrade_and_backup_know_the_file(self):
         self.assertIn("tool_counts.json", parts.OUT)

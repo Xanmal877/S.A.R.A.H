@@ -80,7 +80,7 @@ def _write(root, new: dict) -> None:
     if not root.is_dir():  # nothing is created for a state that is gone
         return
     with locked_json(root / FILE) as path:
-        days = _load(path)
+        days = load(path)
         for day, rows in new.items():
             for tool, (runs, errors) in rows.items():
                 _add(days, day, tool, runs, errors)
@@ -89,7 +89,7 @@ def _write(root, new: dict) -> None:
         write_json_atomic(path, {"version": VERSION, "days": kept}, compact=True)
 
 
-def _load(path) -> dict:
+def load(path) -> dict:
     """The saved days, {} when there is no file. A broken or newer one raises and stays as it is."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -109,7 +109,7 @@ def totals() -> dict:
     """{tool: (runs, errors, first day)} over the kept days, what is not yet written included."""
     root = state_root()
     try:
-        days = _load(root / FILE)
+        days = load(root / FILE)
     except Exception as e:  # noqa: BLE001 - a broken file means nothing is known
         logger.warning("Tool counts not read: %s", type(e).__name__)
         days = {}
