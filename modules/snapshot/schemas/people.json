@@ -33,6 +33,7 @@
      "items": {
       "properties": {
        "note": {},
+       "id": {},
        "source": {},
        "source_kind": {},
        "confidence": {},

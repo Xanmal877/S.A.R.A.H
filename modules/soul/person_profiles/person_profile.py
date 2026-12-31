@@ -28,7 +28,7 @@ from typing import Optional
 from modules.memory import local_mark
 from modules.memory.json_file_store import edit_json, load_json, state_dir
 from modules.memory.semantic_memory import require_source_kind, source_kind_label
-from modules.soul.person_profiles import waiting
+from modules.soul.person_profiles import notes, waiting
 
 # Schema version for a person profile file. Bump and add a migration path
 # (don't silently rewrite) if the on-disk shape ever changes.
@@ -176,11 +176,17 @@ class PersonProfileStore:
             "source_kind": source_kind,
             "confidence": self._clamp_confidence(confidence),
             "recorded_at": datetime.now().isoformat(),
+            "id": notes.new_id(),
         }
         with self._edit(person_id) as profile:
             profile["relationship_notes"].append(local_mark.mark(record))
             self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
+
+    def change_note(self, number: str, text: str = None) -> bool:
+        """The operator corrects one note, or removes it when `text` is None."""
+        with edit_json(self.storage_path, _empty()) as state:
+            return notes.change(state["people"], number, text)
 
     # ── preferences / consent boundaries ─────────────────────────────
     def set_preference(
@@ -299,10 +305,10 @@ class PersonProfileStore:
             lines = [f"Profile for {named}{local_mark.label({local_mark.FIELD: profile.get('name_local_only')})}"]
         else:
             lines = [f"Profile (no display name set)"]
-        notes = local_mark.visible(profile.get("relationship_notes", []))
-        if notes:
-            lines.append(_note_line(notes[-1]))
-        kept = notes.kept
+        shown = local_mark.visible(profile.get("relationship_notes", []))
+        if shown:
+            lines.append(_note_line(shown[-1]))
+        kept = shown.kept
         for field, heading in (("preferences", "Preferences"), ("consent_boundaries", "Consent boundaries")):
             held = {k: v if isinstance(v, dict) and "value" in v else {"value": "no (the record is not readable)"}
                     for k, v in profile.get(field, {}).items()}

@@ -136,6 +136,7 @@ from modules.soul import personality_growth  # noqa: E402
 from modules.soul.goals import controls as goal_controls  # noqa: E402
 from modules.soul.goals import step_edits  # noqa: E402
 from modules.soul.person_profiles import get_person_profile_store, relationship  # noqa: E402
+from modules.soul.person_profiles import notes as profile_notes  # noqa: E402
 from modules.soul.person_profiles import waiting as profile_waiting  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
@@ -894,6 +895,25 @@ def cmd_profile_change(args) -> int:
     return 0
 
 
+def cmd_profile_note(args) -> int:
+    text = None if args.remove else args.text.strip()
+    if text == "":
+        print("Nothing changed: the new text is empty. To take the note away use --remove.", file=sys.stderr)
+        return 1
+    try:
+        found = get_person_profile_store(args.character).change_note(args.name, text)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"Could not change the profile: {e}", file=sys.stderr)
+        return 1
+    if not found:
+        print(f"No note '{args.name}'.", file=sys.stderr)
+        return 1
+    done = "removed" if text is None else "corrected"
+    audit_log.note("profile.changed", "relationship note", done, "operator")
+    print(f"The note was {done}.")
+    return 0
+
+
 def cmd_profiles(args) -> int:
     if getattr(args, "forget", False):
         return _forget_person(args.character, args.person)
@@ -911,8 +931,8 @@ def cmd_profiles(args) -> int:
         print(f"{profile.get('display_name') or '(no display name)'}  [{pid}]")
         for line in relationship.described(profile):
             print(f"  {line}")
-        for note in profile.get("relationship_notes", []):
-            print(_profile_line("note", note.get("note"), note))
+        for note in profile_notes.with_ids(pid, profile.get("relationship_notes", [])):
+            print(f"{_profile_line('note', note.get('note'), note)}  [note {note['id']}]")
         for section, label in (("preferences", "preference"), ("consent_boundaries", "consent")):
             for key, entry in sorted(profile.get(section, {}).items()):
                 print(_profile_line(f"{label} {key}", entry.get("value"), entry))
@@ -1502,6 +1522,12 @@ def _add_memory_commands(sub):
         change = changes.add_parser(name, help=text)
         change.add_argument("name", help="waiting change id")
         change.set_defaults(func=cmd_profile_change)
+    note = changes.add_parser("note", help="correct or remove one relationship note")
+    note.add_argument("name", help="note id, as `profiles` lists it")
+    how = note.add_mutually_exclusive_group(required=True)
+    how.add_argument("--text", help="what the note should say instead")
+    how.add_argument("--remove", action="store_true", help="take the note away")
+    note.set_defaults(func=cmd_profile_note)
 
     p = sub.add_parser("expire", help="forget memories and finished proposals older than N days")
     p.add_argument("--older-than", type=int, required=True, metavar="DAYS")
