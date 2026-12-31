@@ -8,6 +8,7 @@ import asyncio
 import json
 import socket
 import sys
+import types
 from unittest import mock
 
 WHO, PERSON, ALL = "sarah", "local:operator", 10 ** 6
@@ -252,7 +253,10 @@ async def _run_daemon(ticks=2):
             raise asyncio.CancelledError
 
     agent.stateMachine.StateMachineLogic = tick
-    with mock.patch.object(baseAgent, "MENTAL_STATE_SAVE_INTERVAL_S", 1):
+    # The loop counts ticks, not time: the second between two of them tests nothing.
+    quick = types.SimpleNamespace(**{**vars(asyncio), "sleep": lambda _seconds: asyncio.sleep(0.05)})
+    with mock.patch.object(baseAgent, "asyncio", quick), \
+            mock.patch.object(baseAgent, "MENTAL_STATE_SAVE_INTERVAL_S", 1):
         try:
             await agent.Run()
         except asyncio.CancelledError:

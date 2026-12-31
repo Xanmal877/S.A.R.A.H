@@ -1,5 +1,6 @@
 import ast
 from contextlib import redirect_stderr, redirect_stdout
+import functools
 import io
 import json
 import os
@@ -147,6 +148,8 @@ class Living(Case):
         self.assertNotIn("stargaze", state["last_done"])
 
     def test_two_weeks_stay_varied_in_range_and_partly_idle(self):
+        # The walls never move; remembering the paths keeps two simulated weeks quick.
+        self.home["world"].path_to = functools.cache(self.home["world"].path_to)
         state_of_mind, life = mind(), InnerLife(self.home, store.initial_state(self.home))
         done, idle, seen = [], 0, 0.0
         ticks = 14 * 8640
