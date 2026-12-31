@@ -16,4 +16,8 @@ def search_files(text: str):
 
 
 def read_shared_file(path: str, start_line: int = 1, lines: int = search.MAX_LINES):
-    return search.read(path, start_line, lines, local=local_caller.get())
+    from modules.memory import episode_source  # it reaches this module through the episode tools
+
+    result = search.read(path, start_line, lines, local=local_caller.get())
+    episode_source.note_file(path, start_line, lines, local_caller.get())
+    return result

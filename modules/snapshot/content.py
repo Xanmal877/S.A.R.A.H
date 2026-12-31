@@ -32,6 +32,8 @@ def _build(conn, name):
     conn.executescript(module._SCHEMA)
     semantic_memory.add_source_kind_column(conn, table)
     semantic_memory.add_local_only_column(conn, table)
+    if module is episodic_memory:
+        episodic_memory.add_link_columns(conn)
 
 
 def _expected(name) -> tuple:

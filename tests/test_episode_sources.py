@@ -1,0 +1,125 @@
+"""Episodes by project and their original passage (#134)."""
+import asyncio
+import contextlib
+import io
+import os
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import sarah_ctl
+from modules.context import character_scope
+from modules.files import shared
+from modules.files.tools import local_caller
+from modules.memory import conversation, episode_source, provenance
+from modules.memory.episodic_memory import _clear_episodic_store_cache, get_episodic_store
+from modules.memory.episodic_tools import record_episode
+from modules.memory.semantic_memory import _clear_semantic_store_cache
+from modules.soul.identity_state.identity_state import _clear_identity_state_cache
+from modules.tools.executor import executor
+from modules.tools.init_tools import register_all_tools
+
+ME = "local:operator"
+SAID = "Remember that we fixed the Lighthouse pump today"
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(os.path.realpath(temp.name))
+        env = patch.dict(os.environ, {"SARAH_STATE_DIR": str(self.root / "state-root"),
+                                      "HOME": str(self.root)})
+        env.start()
+        self.addCleanup(env.stop)
+        for clear in (_clear_identity_state_cache, _clear_semantic_store_cache, _clear_episodic_store_cache):
+            clear()
+            self.addCleanup(clear)
+        register_all_tools()
+        self.episodes = get_episodic_store("sarah")
+
+    def ctl(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with patch("sys.argv", ["sarah_ctl.py", *argv]), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            code = sarah_ctl.main()
+        return code, out.getvalue() + err.getvalue()
+
+    @contextlib.contextmanager
+    def request(self, words=SAID):
+        """One request of the operator to a local model."""
+        caller = provenance.caller_words.set((words,) if words else ())
+        local = local_caller.set(True)
+        try:
+            with episode_source.request(), character_scope("sarah", ME):
+                yield
+        finally:
+            local_caller.reset(local)
+            provenance.caller_words.reset(caller)
+
+    def call(self, tool, **args):
+        return asyncio.run(executor.execute(tool, **args))
+
+    def row(self, episode_id=1):
+        return self.episodes.get_by_id(episode_id)
+
+    def share_notes(self, text="alpha\nthe pump seal was worn\nomega\n"):
+        folder = self.root / "work" / "notes"
+        folder.mkdir(parents=True)
+        (folder / "pump.md").write_text(text)
+        shared.share(str(folder))
+        return folder
+
+
+class Recording(Case):
+    def test_the_runtime_links_what_the_caller_said_and_keeps_no_copy(self):
+        with self.request():
+            self.call("record_episode", kind="task", content="Pump repaired", project="Lighthouse")
+        row = self.row()
+        self.assertEqual((row["project"], row["origin_kind"], row["origin_ref"]), ("lighthouse", "talk", ME))
+        self.assertEqual(row["origin_sha256"], episode_source.digest(SAID))
+        self.assertNotIn(SAID.encode(), Path(self.episodes.storage_path).read_bytes())
+
+    def test_a_shared_file_read_in_the_request_is_the_source(self):
+        folder = self.share_notes()
+        with self.request():
+            self.call("read_shared_file", path=str(folder / "pump.md"), start_line=2, lines=1)
+            self.call("record_episode", kind="task", content="Seal was worn")
+        row = self.row()
+        self.assertEqual(row["origin_kind"], "file")
+        self.assertEqual(row["origin_sha256"], episode_source.digest("the pump seal was worn"))
+
+    def test_a_model_cannot_name_a_source_or_invent_a_project(self):
+        with self.request(words=""):
+            self.assertIn("Error", self.call("record_episode", kind="task", content="x",
+                                             origin_ref="/etc/passwd"))
+            said = self.call("record_episode", kind="task", content="y", project="nowhere")
+        self.assertIn("No project was saved", said)
+        self.assertEqual((self.row()["project"], self.row()["origin_kind"]), (None, None))
+
+    def test_a_project_in_a_shared_folder_needs_no_words(self):
+        folder = self.root / "work" / "code"
+        (folder / "heron" / ".git").mkdir(parents=True)
+        shared.share(str(folder))
+        with self.request(words=""):
+            record_episode("task", "z", project="Heron")
+        self.assertEqual(self.row()["project"], "heron")
+
+    def test_an_old_database_loads_and_gets_the_columns(self):
+        self.episodes.record("note", "old one")
+        conn = sqlite3.connect(self.episodes.storage_path)
+        conn.execute("DROP INDEX idx_episodes_char_project")
+        for column in ("project", "origin_kind", "origin_ref", "origin_sha256"):
+            conn.execute(f"ALTER TABLE episodes DROP COLUMN {column}")
+        conn.commit()
+        conn.close()
+        self.assertIsNone(self.row()["project"])
+        self.episodes.record("note", "new one", project="Heron")
+        self.assertEqual(self.row(2)["project"], "heron")
+        self.assertEqual(self.row()["content"], "old one")
+
+
+if __name__ == "__main__":
+    unittest.main()

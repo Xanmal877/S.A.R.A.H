@@ -778,6 +778,7 @@ class ActionProposalStore:
         if not goal_id:
             return
         try:
+            from modules.memory import episode_source
             from modules.memory.episodic_memory import get_episodic_store
             from modules.soul.goals import get_goal_store
             goals = get_goal_store(self.character_id)
@@ -793,7 +794,7 @@ class ActionProposalStore:
                  + (" A check showed no effect." if proposal.get("verification") == "contradicted" else "")),
                 source="action_proposals", person_id=person, confidence=1.0, salience=0.5,
                 goal_id=goal_id, metadata={"proposal_id": proposal["id"]},
-                source_kind="tool_evidence",
+                source_kind="tool_evidence", origin=episode_source.action(proposal),
             )
             if episode_id is not None:
                 goals.update_goal(

@@ -37,6 +37,7 @@ from datetime import date, datetime, timedelta
 
 from modules.memory import local_mark, recall
 from modules.memory.semantic_memory import (
+    add_column,
     add_local_only_column,
     add_source_kind_column,
     require_source_kind,
@@ -92,6 +93,23 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 _NOT_FORGOTTEN = (
     """NOT (content = '' AND COALESCE(metadata_json, '') LIKE '{"forgotten": %')"""
 )
+
+
+_LINK_COLUMNS = ("project", "origin_kind", "origin_ref", "origin_sha256")
+_PROJECT_INDEX = ("CREATE INDEX IF NOT EXISTS idx_episodes_char_project "
+                  "ON episodes (character_id, project, recorded_at)")
+
+
+def add_link_columns(conn) -> None:
+    """The project, and where the episode came from (#134). Old rows keep NULL."""
+    for column in _LINK_COLUMNS:
+        add_column(conn, "episodes", column, "TEXT")
+    with conn:
+        conn.execute(_PROJECT_INDEX)
+
+
+def project_name(text) -> str:
+    return " ".join(str(text or "").split()).casefold()
 
 
 def _now_iso() -> str:
@@ -156,6 +174,7 @@ class EpisodicMemoryStore:
             conn.executescript(_SCHEMA)
         add_source_kind_column(conn, "episodes")
         add_local_only_column(conn, "episodes")
+        add_link_columns(conn)
         return conn
 
     # ── write ─────────────────────────────────────────────────────────
@@ -163,8 +182,10 @@ class EpisodicMemoryStore:
                *, person_id: str = None, confidence: float = 0.5,
                salience: float = 0.5, goal_id: str = None,
                metadata: dict = None, recorded_at: str = None,
-               source_kind: str = "inferred") -> int:
-        """Append one episode and return its new row id (or None on failure)."""
+               source_kind: str = "inferred", project: str = None,
+               origin: tuple = None) -> int:
+        """Append one episode and return its new row id (or None on failure).
+        `origin` is (kind, reference, sha256 of the passage), set by the runtime only."""
         require_source_kind(source_kind)
         recorded_at = recorded_at or _now_iso()
         metadata_json = json.dumps(metadata) if metadata is not None else None
@@ -190,6 +211,10 @@ class EpisodicMemoryStore:
                     # Only the runtime records tool evidence, in its own fixed words.
                     if source_kind != "tool_evidence" and local_mark.stamp():
                         conn.execute("UPDATE episodes SET local_only=1 WHERE id=?", (row_id,))
+                    if project or origin:
+                        conn.execute("UPDATE episodes SET project=?, origin_kind=?, origin_ref=?, "
+                                     "origin_sha256=? WHERE id=?",
+                                     (project_name(project) or None, *(origin or (None,) * 3), row_id))
             finally:
                 conn.close()
             return row_id
@@ -386,6 +411,8 @@ class EpisodicMemoryStore:
             ep["metadata"] = None
         ep.pop("metadata_json", None)
         ep["source_kind"] = ep.get("source_kind") or "unknown"
+        for column in _LINK_COLUMNS:
+            ep.setdefault(column, None)
         return ep
 
 
@@ -440,6 +467,8 @@ def episode_entries(character_id: str, episodes: list) -> list:
         parts.append(source_kind_label(ep.get("source_kind")))
         parts.append(f"confidence {ep['confidence']:.2f}")
         tail = " - ".join(parts) + local_mark.label(ep)
+        if ep.get("project"):
+            tail += f" [project: {ep['project'][:60]}]"
         if ep.get("goal_id"):
             tail += f" [goal: {ep['goal_id']}]"
         entries.append((f"- [{ep['kind']}] {ep['content']}", tail))
