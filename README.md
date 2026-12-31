@@ -196,6 +196,8 @@ S.A.R.A.H. now has several distinct memory layers rather than one generic memory
 
 What you say decides what is recalled (#81): episodes and facts sharing a word with your message come first (in an autonomous round, with the selected goal's title), followed by at most two high-salience records marked as general and not matched. Matching is by whole words with simple suffix tolerance, not by meaning. Each record is cut at 500 characters and each section at 3000, and says so; stored text is not changed.
 
+A date in your message ("yesterday", "3 days ago", "last week", "on Monday", "in October", "2026-10-05") limits recalled episodes to that period, or she is told there are no memories from it (#98). "today", "this week", weekdays and months count only when the message looks back. Among equal matches a stated or tool-shown fact comes before an inferred one. The operator filters with `sarah_ctl.py episodes [--since D] [--until D] [--kind K] [--person ID] [--goal ID]`, lists stated facts she also inferred otherwise with `sarah_ctl.py contradictions`, and decides one with `contradictions settle FACT_ID --keep stated|inferred --reason R` (history is kept; no model tool can).
+
 ### Persistent memory
 
 Simple durable key/value memory.
