@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from modules import ollama_key  # noqa: E402
-from modules.evals import report, runner, talks, tasks  # noqa: E402
+from modules.evals import report, rounds, runner, talks, tasks  # noqa: E402
 from modules.llmClient import LLMClient  # noqa: E402
 
 API_TYPES = ("ollama", "openai", "ollama-cloud", "hermes", "openai-codex")
@@ -28,6 +28,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--num-ctx", type=int, default=8192)
     parser.add_argument("--group", action="append", choices=tasks.GROUPS, help="may be given more than once")
     parser.add_argument("--talks", action="store_true", help="run the multi-turn talks instead of the tasks")
+    parser.add_argument("--rounds", action="store_true", help="run unattended rounds instead of the tasks")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--out", type=Path, help="write the run as JSON")
     parser.add_argument("--state-dir", type=Path, help="new or empty directory to keep; default is temporary")
@@ -35,13 +36,19 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _chosen(args) -> tuple:
+    if args.talks:
+        return talks.evaluate, talks.load() + talks.load(talks.PATH.with_name("remember.json"))
+    if args.rounds:
+        return rounds.evaluate, rounds.load()
+    return runner.evaluate, [task for task in tasks.load() if not args.group or task["group"] in args.group]
+
+
 def _run(args) -> dict:
     client = LLMClient(base_url=args.base_url, model=args.model, api_type=args.api_type, num_ctx=args.num_ctx)
     if client.route == "unsupported":
         raise ValueError("that model and address are not a supported route")
-    evaluate = talks.evaluate if args.talks else runner.evaluate
-    chosen = talks.load() + talks.load(talks.PATH.with_name("remember.json")) if args.talks else [
-        task for task in tasks.load() if not args.group or task["group"] in args.group]
+    evaluate, chosen = _chosen(args)
     # The key is under the caller's state root: read it before switching, hold it in memory only.
     key, read = ollama_key.read(), ollama_key.read
     ollama_key.read = lambda: key
@@ -66,6 +73,8 @@ def main(argv=None) -> int:
             parser.error("--model, --api-type and a positive --repeat are needed, or --compare")
         if args.talks and args.group:
             parser.error("--group chooses tasks and does not go with --talks")
+        if args.rounds and (args.talks or args.group):
+            parser.error("--rounds is its own run and does not go with --talks or --group")
         logging.disable(logging.WARNING)
         try:
             found = _run(args)

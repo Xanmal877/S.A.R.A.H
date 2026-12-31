@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from mainAgent import SarahStateMachine
 from modules import digest, operator_stop, watchdog
 from modules.context import assemble_autonomous_context
+from modules.evals import rounds as eval_rounds
 from modules.evals.voice import voice_misses
 from modules.inbox import store as inbox
 from modules.memory import conversation
@@ -190,6 +191,27 @@ class VoiceTests(Rounds):
         said = "Since this is a purely cognitive simulation, my internal state is stable."
         self.assertEqual(len(voice_misses({"own_words": True}, said)), 4)
         self.assertEqual(voice_misses({"own_words": True}, "I watched the stars from the window."), [])
+
+
+class ScriptedModel:
+    """Stands in for a model in the evaluation: reads a service first, then answers."""
+    is_local = False
+
+    async def generate_decision(self, prompt):
+        if "quillsync" in prompt and "\nTOOL: " not in prompt:
+            return json.dumps({"tool": "service_status", "args": {"service": "quillsync"}})
+        if "quillsync" in prompt:
+            return final("I read quillsync: its config file is missing. Restoring that file comes next.")
+        return final("I looked at your list: the signed lease is overdue.")
+
+
+class EvaluationTests(Case):
+    async def test_the_four_cases_run_through_the_real_round(self):
+        with tempfile.TemporaryDirectory() as root:
+            found = await eval_rounds.evaluate(eval_rounds.load(), ScriptedModel(), root)
+        self.assertEqual({row["id"]: row["misses"] for row in found["results"]},
+                         {case["id"]: [] for case in eval_rounds.load()})
+        self.assertEqual(found["total"], 4)
 
 
 class HeldBackTests(Rounds):
