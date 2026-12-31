@@ -95,6 +95,7 @@ from modules.soul.person_profiles import get_person_profile_store  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
 from modules.soul.experience import postconditions  # noqa: E402
+from modules.soul.experience import lessons  # noqa: E402
 from modules.soul.action_proposals import (  # noqa: E402
     get_action_proposal_store,
     render_proposals,
@@ -259,12 +260,12 @@ def cmd_pending(args) -> int:
     pending = store.list_pending(limit=args.limit)
     interrupted = store.list_interrupted()
     if interrupted:
-        print(render_proposals(interrupted))
+        print(render_proposals(interrupted, expected=True))
         print("\nCheck what these really did, then use: sarah_ctl resolve <id> succeeded|failed\n")
     if not pending:
         print("No action proposals awaiting approval.")
         return 0
-    print(render_proposals(pending))
+    print(render_proposals(pending, expected=True))
     print(f"\n{len(pending)} proposal(s) awaiting a decision. "
           f"Use: sarah_ctl show <id>")
     return 0
@@ -291,6 +292,9 @@ def cmd_show(args) -> int:
         print(f"{'outcome':14}: {_indented(entry['outcome'])}")
     if entry.get("outcome_recorded_at"):
         print(f"{'effect':14}: {postconditions.verdict_line(entry.get('verification'))}")
+    if "expectation" in entry:
+        found = entry["expectation"]
+        print(lessons.describe(found) + (f"; {lessons.FAILING_NOTE}" if found and found.get("failing") else ""))
     print("history:")
     for h in entry.get("history", []):
         print(_indented(f"  {h.get('at')}  {h.get('action')}  "
@@ -1033,6 +1037,31 @@ def _add_memory_commands(sub):
     p.set_defaults(func=cmd_forget_conversation)
 
 
+def cmd_lessons(args) -> int:
+    try:
+        if args.action:
+            if not args.tool:
+                print("Usage: sarah_ctl lessons forget TOOL [SUBJECT]", file=sys.stderr)
+                return 2
+            removed = lessons.forget(args.character, args.tool, args.subject)
+            print(f"Forgot {removed} subject(s).")
+            return 0 if removed else 1
+        lines = lessons.listing(args.character)
+    except (OSError, ValueError) as e:
+        print(f"Could not use the lessons: {e}", file=sys.stderr)
+        return 1
+    print("\\n".join(lines) or "No checked experience yet.")
+    return 0
+
+
+def _add_lesson_commands(sub):
+    p = sub.add_parser("lessons", help="what checked actions taught her; forget TOOL [SUBJECT]")
+    p.add_argument("action", nargs="?", choices=("forget",))
+    p.add_argument("tool", nargs="?")
+    p.add_argument("subject", nargs="?")
+    p.set_defaults(func=cmd_lessons)
+
+
 def _add_backup_commands(sub):
     p = sub.add_parser("backup", help="copy the state root, without secrets, to a private directory")
     p.add_argument("--to", metavar="DIR", help="new or empty directory (default: <root>/backups/<time>)")
@@ -1141,6 +1170,7 @@ def _main() -> int:
         add(sub)
     add_files_commands(sub)
     add_inbox_commands(sub)
+    _add_lesson_commands(sub)
     args = ap.parse_args()
     if args.func == "run":
         return asyncio.run(_run(args))

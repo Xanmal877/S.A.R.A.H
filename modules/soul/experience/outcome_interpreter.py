@@ -34,6 +34,7 @@ than success == True/False - and the resulting value is clamped to the module's
 import logging
 
 from modules.soul import personality_growth
+from modules.soul.experience import lessons
 from modules.soul.experience.postconditions import CONFIRMED, CONTRADICTED
 from modules.soul.reflection_log.reflection_log import (
     ENTRY_DECISION,
@@ -50,6 +51,8 @@ logger = logging.getLogger("OutcomeInterpreter")
 # module's 0..1 range on the way in.
 SUCCESS_MOOD_OFFSET = 0.02
 FAILURE_MOOD_OFFSET = -0.03
+# A checked result that was unlikely counts this much more.
+SURPRISE_MOOD_FACTOR = 1.5
 
 # Upper bound for the bounded outcome reason stored in goal blockers / journal.
 OUTCOME_REASON_LIMIT = 400
@@ -89,7 +92,7 @@ def _bounded_reason(success: bool, tool: str, status: str, verification: str = N
     return text[:OUTCOME_REASON_LIMIT]
 
 
-def _apply_mood_nudge(success: bool, mental_state) -> None:
+def _apply_mood_nudge(success: bool, mental_state, surprised: bool = False) -> None:
     """Apply the fixed, clamped mood nudge. No-op when mental_state is None or
     lacks a NeedsModule with the morale field. Only ever reads/writes the fixed
     constant offsets, never the outcome content."""
@@ -106,7 +109,18 @@ def _apply_mood_nudge(success: bool, mental_state) -> None:
     except (TypeError, ValueError):
         current = 0.5
     offset = SUCCESS_MOOD_OFFSET if success else FAILURE_MOOD_OFFSET
+    if surprised:
+        offset *= SURPRISE_MOOD_FACTOR
     setattr(needs, _MOOD_FIELD, _clamp(current + offset))
+
+
+def _learn(proposal: dict, character_id: str):
+    """Count the run; its difference from the expectation, or None."""
+    try:
+        return lessons.record(proposal, character_id)
+    except Exception as e:  # noqa: BLE001 - learning is best-effort
+        logger.warning("Could not record a lesson: %s", e)
+        return None
 
 
 def _apply_goal_transition(goal_store, goal: dict, goal_id: str, success: bool,
@@ -218,7 +232,9 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
       - journal: append an `outcome` entry with the bounded reason, linked
         goal/proposal ids and the success/failure marker;
       - goals:   the safe transitions described in _handle_goal;
-      - mood:    the fixed clamped nudge (unless agent-less).
+      - mood:    the fixed clamped nudge (unless agent-less), a little larger
+                 after a surprise;
+      - lessons: the verdict counted per tool and subject (lessons.py).
     """
     summary = {
         "journaled": False,
@@ -241,6 +257,9 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
     outcome = "success" if success else "failure"
     reason = _bounded_reason(success, tool, proposal.get("status", ""), verification)
     summary["goal"] = _handle_goal(success, proposal, cid)
+    surprised = lessons.is_surprise(_learn(proposal, cid))
+    if surprised:
+        reason += f" This was a surprise: it had been expected to {'fail' if success else 'work'}."
     try:
         store = get_reflection_log_store(cid)
         entries = store.append(
@@ -257,7 +276,7 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
     except Exception as e:  # noqa: BLE001 - journaling is best-effort
         logger.warning("Could not journal outcome: %s", e)
 
-    _apply_mood_nudge(success, mental_state)
+    _apply_mood_nudge(success, mental_state, surprised)
     _shape_personality(proposal, cid)
 
     return summary
