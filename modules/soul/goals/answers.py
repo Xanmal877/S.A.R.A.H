@@ -20,6 +20,11 @@ def _mark(things) -> list:
     return sorted({hashlib.sha256(str(t).encode()).hexdigest()[:12] for t in things})[:40]
 
 
+def only_names(mark: list, names: list) -> bool:
+    """Whether what was marked holds none but these names."""
+    return bool(mark) and set(mark) <= set(_mark(names))
+
+
 def _text(result) -> str:
     """The tool's own words, without the label the executor puts first; an error says nothing."""
     text = result if isinstance(result, str) else ""

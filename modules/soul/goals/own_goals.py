@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from modules import operator_stop
 from modules.soul.experience import lessons, sureness
 from modules.soul.goals import answers, records, worth
+from modules.soul.goals.commitment import read_state
 from modules.soul.goals.goal_selection import ACTIONABLE_STATUSES, _drive_value
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
 from modules.soul.mental_state.mental_state import drive_event, noting
@@ -308,6 +309,19 @@ def _wonder(mental_state, answer: str, bits: float) -> None:
     drive_event(mental_state, "news" if answer in NEWS or bits >= NEWS_BITS else "nothing new")
 
 
+def _counted(character_id: str, goal: dict, found: dict) -> bool:
+    """The answer only repeats trouble that already counted when the runtime first saw it (#169)."""
+    template = goal.get("template")
+    if (goal.get("cause") or {}).get("kind") != "drive":
+        return template in IN_ORDER and found["answer"] not in IN_ORDER[template]
+    if template != "failed-services" or found["answer"] != "new ones":
+        return False
+    saved = read_state(character_id).get("events")
+    seen = [key.split("|", 1)[1] for key in (saved if isinstance(saved, dict) else {})
+            if key.startswith("service-failed|")]
+    return answers.only_names(found["mark"], seen)
+
+
 def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_state=None,
            now: datetime = None) -> None:
     """After a round the runtime, never the model, finishes or gives up her own goal. It ends on an
@@ -334,10 +348,12 @@ def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_s
         _complete(store, goal, used, mental_state)
         if found:
             drive_event(mental_state, "answered")
-            _wonder(mental_state, found["answer"], found["bits"])
+            counted = _counted(character_id, goal, found)
+            if not counted:
+                _wonder(mental_state, found["answer"], found["bits"])
             if goal.get("template") in IN_ORDER:
                 well = found["answer"] in IN_ORDER[goal["template"]]
-                if well or (goal.get("cause") or {}).get("kind") == "drive":  # an event counted when seen
+                if well or not counted:
                     drive_event(mental_state, "in order" if well else "trouble")
         return
     why = _spent_out(store, question, spent, rounds, day)
