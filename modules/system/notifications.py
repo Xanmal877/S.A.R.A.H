@@ -72,12 +72,14 @@ def _load_held(path):
 
 def _passes(urgency) -> bool:
     caller = _caller.get()
-    return caller == _OPERATOR or (caller == _RUNTIME and urgency == "critical")
+    return caller == _OPERATOR or (caller == _RUNTIME and quiet_hours.passes(urgency))
 
 
 def _hold(title, message):
     entry = {"at": datetime.now().isoformat(timespec="minutes"),
              "title": redact(str(title))[:100], "message": redact(str(message))[:300]}
+    if mode := quiet_hours.mode():
+        entry["mode"] = mode
     with locked_json(_held_path()) as path:
         saved = _load_held(path)
         held = saved["held"] + [entry]
@@ -98,8 +100,9 @@ def erase_held(quoted) -> int:
 
 def _deliver(title, message, urgency):
     try:
+        silent = [] if quiet_hours.sound_allowed() else ["-h", "boolean:suppress-sound:true"]
         result = subprocess.run(
-            ["notify-send", "-u", urgency, "-a", "S.A.R.A.H.", "--", title, html.escape(message, quote=False)],
+            ["notify-send", "-u", urgency, "-a", "S.A.R.A.H.", *silent, "--", title, html.escape(message, quote=False)],
             capture_output=True, text=True, timeout=5
         )
         if result.returncode != 0:
@@ -134,7 +137,9 @@ def _summary(saved):
     lines = [f"{entry['at'][11:]} {entry['title']}: {entry['message']}" for entry in held]
     if dropped:
         lines.append(f"{dropped} older one(s) were not kept.")
-    return f"S.A.R.A.H.: {len(held)} notice(s) held during quiet time", "\n".join(lines)
+    last = next((e["mode"] for e in reversed(held) if e.get("mode") in tuple(quiet_hours.MODES)), "focus")
+    wording = quiet_hours.MODES[last]["summary"]
+    return f"S.A.R.A.H.: {len(held)} notice(s) held {wording}", "\n".join(lines)
 
 
 def deliver_held() -> bool:

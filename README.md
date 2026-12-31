@@ -361,10 +361,13 @@ Only the operator sets these; there are no quiet hours by default and nothing is
 python sarah_ctl.py quiet add mon-fri 22:00 07:00   # local time, may cross midnight
 python sarah_ctl.py quiet list                      # also: quiet remove N, quiet clear
 python sarah_ctl.py focus on --hours 2              # 1 to 12; focus off ends it
+python sarah_ctl.py focus on --mode meeting         # or game; focus off ends it
 python sarah_ctl.py digest [--day YYYY-MM-DD] [--days N]
 ```
 
 While it is quiet no autonomous round and no screen capture starts; chat, operator commands, needs, the simulated home and health checks go on. Her notifications are held (the newest 20) and arrive as one summary afterwards. `critical` passes only when the runtime raises it, never when a model asks. A quiet hours file that cannot be read counts as quiet; `quiet clear` removes it.
+
+The focus modes are data in `modules/focus_modes.json`: `focus` (up to 12 hours), `game` (up to 8; automatic backups and cleanup also wait, so the computer stays free) and `meeting` (up to 4; she never speaks aloud and a `critical` notice comes without sound). The panel has a button for each, and `status` and `digest` name the running one. Only you set one.
 
 The digest is built from existing records, without a model. It includes model requests and tokens by purpose (tokens as the server reported them, no money) and the blocked goals and steps with what they wait for.
 

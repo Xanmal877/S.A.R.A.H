@@ -1795,8 +1795,9 @@ def _print_quiet() -> None:
 def cmd_focus(args) -> int:
     try:
         if args.action == "on":
-            until = quiet_hours.focus_on(args.hours)
-            print(f"Focus on until {until:%Y-%m-%d %H:%M}. To end it: sarah_ctl.py focus off")
+            until = quiet_hours.focus_on(args.hours, mode=args.mode)
+            label = quiet_hours.MODES[args.mode]["label"].capitalize()
+            print(f"{label} on until {until:%Y-%m-%d %H:%M}. To end it: sarah_ctl.py focus off")
         else:
             print("Focus is off." if quiet_hours.focus_off() else "Focus was not on.")
     except (OSError, ValueError) as e:
@@ -1834,7 +1835,8 @@ def _add_quiet_commands(sub):
     p = sub.add_parser("focus", help="be quiet for the next hours, or end that")
     p.add_argument("action", choices=("on", "off"))
     p.add_argument("--hours", type=int, default=1,
-                   help=f"1 to {quiet_hours.MAX_FOCUS_HOURS} (default 1)")
+                   help=f"1 to {quiet_hours.MAX_FOCUS_HOURS} (default 1); game and meeting are shorter")
+    p.add_argument("--mode", choices=tuple(quiet_hours.MODES), default="focus")
     p.set_defaults(func=cmd_focus)
 
     p = sub.add_parser("digest", help="summary of a day from existing records, without a model")

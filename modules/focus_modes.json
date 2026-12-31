@@ -1,0 +1,11 @@
+{
+  "focus": {"label": "focus", "max_hours": 12, "button_hours": 1, "passes": ["critical"],
+            "speaks": "when spoken to", "sound": true, "frees_computer": false,
+            "summary": "during quiet time"},
+  "game": {"label": "game mode", "max_hours": 8, "button_hours": 2, "passes": ["critical"],
+           "speaks": "when spoken to", "sound": true, "frees_computer": true,
+           "summary": "while you were gaming"},
+  "meeting": {"label": "meeting mode", "max_hours": 4, "button_hours": 1, "passes": ["critical"],
+              "speaks": "never", "sound": false, "frees_computer": false,
+              "summary": "during your meeting"}
+}
