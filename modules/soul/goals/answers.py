@@ -130,14 +130,15 @@ def acted_on(result, before, cause):
 
 
 def project(result, before, cause):
-    rows = dict(line.strip().lstrip("- ").split(":", 1) for line in _text(result).splitlines() if ":" in line)
+    lines = (line.split(":", 1) for line in _text(result).splitlines() if ":" in line)
+    rows = {key.strip(): value.strip() for key, value in lines}
     if "files" not in rows or "in progress" not in rows:
         return None
-    if rows["in progress"].strip() != "nothing":
+    if rows["in progress"] != "nothing":
         said = "half done"
     else:
-        ahead = re.match(r"\s*[1-9]\d* ahead", rows.get("upstream", ""))
-        said = "open work" if rows["files"].strip() != "clean" or ahead else "nothing open"
+        ahead = re.match(r"[1-9]\d* ahead", rows.get("upstream", ""))
+        said = "open work" if rows["files"] != "clean" or ahead else "nothing open"
     return said, _mark([said])
 
 
