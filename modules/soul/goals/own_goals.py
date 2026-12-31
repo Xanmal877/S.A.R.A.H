@@ -173,9 +173,6 @@ def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_s
         return
     store = get_goal_store(character_id)
     used = _answers(goal, succeeded)
-    if goal.get("steps"):
-        from modules.soul.goals.steps import all_finished  # steps reaches the tool layer
-        used = ["its checked steps"] if all_finished(goal["steps"]) else []
     question = goal.get("question") or {"requests": MAX_REQUESTS}
     spent = question.get("used", 0) + getattr(succeeded, "requests", 1)
     if goal.get("question"):

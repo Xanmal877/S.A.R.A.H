@@ -4,6 +4,7 @@ import json
 
 from modules import operator_stop
 from modules.context import character_scope
+from modules.memory import local_mark
 from modules.soul.action_proposals.action_proposals import READONLY_TOOLS
 from modules.tools.executor import ToolTimeout, executor
 
@@ -124,10 +125,11 @@ def judge(check: dict, result) -> tuple:
     return passed, "" if passed else f"{check['tool']}: {where} did not meet \"{want} {target}\""
 
 
-async def run_check(character_id: str, check: dict):
-    """(passed, why not), or None when the check could not be asked at all."""
+async def run_check(character_id: str, check: dict, local_model: bool):
+    """(passed, why not), or None when the check could not be asked at all. It sees what the round's
+    model may see: otherwise a cloud model could ask whether something kept here matches."""
     try:
-        with character_scope(character_id, None):
+        with character_scope(character_id, None), local_mark.scope(local_model):
             result = await executor.execute(check["tool"], **check["args"])
     except ToolTimeout:
         return False, f"{check['tool']} did not answer in time"

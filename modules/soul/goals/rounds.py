@@ -79,7 +79,7 @@ def finish_round(character_id: str, decision: dict, *, response: str, ran: list,
         goal = store.get_goal(decision["selected"]["goal_id"])
         if _interrupted(goal, decision, state["focus"]):
             return
-        checkpoint = _checkpoint(goal.get("checkpoint") or {}, ran, response, local)
+        checkpoint = _checkpoint(goal.get("checkpoint") or {}, ran, step_edits.without_proposal(response), local)
         if store.set_fields(goal["goal_id"], checkpoint=checkpoint) is None:
             return
         if decision.get("step") is None:

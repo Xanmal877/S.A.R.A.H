@@ -41,7 +41,7 @@ def lines(goal: dict) -> list:
     return said
 
 
-async def check(character_id: str, decision: dict):
+async def check(character_id: str, decision: dict, local_model: bool):
     """(check asked, passed, why not) for the round's step, or None."""
     number = decision.get("step")
     if number is None:
@@ -49,7 +49,7 @@ async def check(character_id: str, decision: dict):
     step = _find(get_goal_store(character_id).get_goal(decision["selected"]["goal_id"]), number)
     if step is None or step["check"] == steps.OWNER or step["state"] in steps.FINISHED:
         return None
-    verdict = await steps.run_check(character_id, step["check"])
+    verdict = await steps.run_check(character_id, step["check"], local_model)
     return None if verdict is None else (step["check"], *verdict)
 
 

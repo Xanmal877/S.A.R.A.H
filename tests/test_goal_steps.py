@@ -175,6 +175,30 @@ class Rounds(Base):
         self.assertEqual(self.saved()["steps"][0]["state"], "done")
 
 
+    async def test_a_cloud_models_check_does_not_see_what_is_kept_here(self):
+        from modules.memory import local_mark
+        seen = []
+        tool = registry.get_tool("retrieve_facts")
+        with patch.dict(tool, {"func": lambda **kwargs: seen.append(local_mark.cloud()) or "none"}):
+            step_edits.apply("sarah", "remove", self.goal, number=1)
+            step_edits.apply("sarah", "add", self.goal, text="look", check={
+                "tool": "retrieve_facts", "want": "contains", "value": "x"})
+            for local in (True, False):
+                model = FakeModel()
+                model.is_local = local
+                await machine(model)._do_reflection()
+        self.assertEqual(seen, [False, True])
+
+    async def test_the_line_with_her_steps_is_not_part_of_her_thought(self):
+        step_edits.apply("sarah", "remove", self.goal, number=1)
+        made, told = machine(FakeModel({"final_answer": 'I will look first.\nSTEPS: [{"text": "look"}]'})), []
+        made._report_reflection = lambda text, decision: told.append(text)
+        await made._do_reflection()
+        self.assertEqual(told, ["I will look first."])
+        self.assertEqual(self.saved()["checkpoint"]["inference"], "I will look first.")
+        self.assertEqual(self.saved()["steps"][0]["text"], "look")
+
+
 class Cancelling(Base):
     """A slow fake model and a slow fake tool: nothing is written after the cancel."""
 

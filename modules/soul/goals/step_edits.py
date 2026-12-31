@@ -152,6 +152,12 @@ def _proposal_in(response: str) -> list:
     return rows
 
 
+def without_proposal(response: str) -> str:
+    """Her answer as she would say it: the line with the steps is for the runtime."""
+    said = "\n".join(x for x in response.splitlines() if not x.startswith(PROPOSAL)).strip()
+    return said or "I wrote down steps for this goal."
+
+
 def _proposed_steps(rows: list, hers: bool, local_model: bool) -> list:
     from modules.tools.tool_orchestrator import LOCAL_ONLY_TOOLS
     built = [steps.new_step(number, row.get("text", ""), row.get("after") or (), row.get("check"),

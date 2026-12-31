@@ -30,7 +30,7 @@ from modules.perception import ScreenWatcher, screen_exclusions, screen_grant
 from modules.personaMapper import PersonaMapper
 from modules.redaction import redact
 from modules.reflection import ReflectionScheduler
-from modules.soul.goals import cancel, events, roots, step_rounds
+from modules.soul.goals import cancel, events, roots, step_edits, step_rounds
 from modules.memory import local_mark
 from modules.soul.goals.commitment import carried, shown_decision, choose_goal
 from modules.soul.goals.rounds import cancel_round, finish_round, focus_lines, late_tool, watch_results
@@ -216,7 +216,7 @@ class SarahStateMachine:
             refused = getattr(orchestrator, "tools_refused", None)
             self._tools_refused = list(refused) if isinstance(refused, list) else []
             with local_mark.after(orchestrator):
-                self._report_reflection(response_text, goal_dec)
+                self._report_reflection(step_edits.without_proposal(response_text), goal_dec)
                 self._finish_goal_round(goal_dec, response_text, succeeded)
             return True
         except asyncio.TimeoutError:
@@ -234,7 +234,7 @@ class SarahStateMachine:
 
     async def _check_step(self, goal_dec):
         try:
-            return await step_rounds.check(getattr(self.agent, "character_id", "sarah"), goal_dec)
+            return await step_rounds.check(getattr(self.agent, "character_id", "sarah"), goal_dec, self.screen_allowed)
         except Exception as e:  # noqa: BLE001
             logger.warning("Could not check the goal step: %s", e)
             return None
