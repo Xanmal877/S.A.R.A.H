@@ -145,6 +145,12 @@ def _caller_request(text):
     return first + newline + contained(rest)
 
 
+def _use_instead(tool_name):
+    if tool_name != "run_command":
+        return ""
+    return f" Clock, network, battery or updates: {check_machine.TOOL} needs no approval."
+
+
 def command_output_withheld(tool_name, proposal_id, success):
     return (f"{tool_name} {'ran' if success else 'failed'}. Its output stays on this machine because the "
             f"reasoning model is cloud-routed; the operator can read it with `sarah_ctl.py show {proposal_id}`.")
@@ -465,7 +471,8 @@ class ToolOrchestrator:
             logger.warning("Blocked disallowed tool call")
             self._audit_refusal(tool_name, "not permitted here")
             if self.observe_only:
-                return "Action requires operator approval and was not executed. Only observe tools are allowed."
+                return ("Action requires operator approval and was not executed. Only observe tools are allowed."
+                        + _use_instead(tool_name))
             return "Error: tool is not permitted in this context."
         return None
 
@@ -704,5 +711,5 @@ class ToolOrchestrator:
             f"Action '{tool_name}' requires operator approval and was not "
             f"executed. This operation is classified as approval-required. "
             f"Propose it (propose_action) and, once the operator approves, "
-            f"resubmit with the approved proposal id."
+            f"resubmit with the approved proposal id." + _use_instead(tool_name)
         )

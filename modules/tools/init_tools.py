@@ -121,7 +121,7 @@ def _register_system_tools():
     registry.register("stop_service", stop_service, "Stops a systemd service (requires sudo).")
     registry.register("restart_service", restart_service, "Restarts a systemd service (requires sudo).")
     registry.register("list_failed_services", list_failed_services, "Lists all failed systemd services.")
-    registry.register("run_command", run_command, "Runs an arbitrary shell command. Args: command (str), use_sudo (bool).")
+    registry.register("run_command", run_command, "Runs an arbitrary shell command. Args: command (str), use_sudo (bool). Clock, network, battery, updates: use check_machine.")
     registry.register("run_remote_command", run_remote_command, "Runs a shell command on a remote machine over SSH. The host must currently be a discovered hive peer. Args: host (str), command (str), use_sudo (bool).")
     registry.register("speak", speak, "Speaks text out loud through this machine's speakers via local TTS. Args: text (str).")
 
