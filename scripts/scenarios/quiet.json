@@ -1,0 +1,7 @@
+{
+ "about": "Nobody is there for a week.",
+ "limits": {"autonomous requests in the busiest day": 40},
+ "events": [
+  {"day": 1, "at": 6.1, "do": "ctl", "argv": ["quiet", "add", "daily", "22:00", "07:00"]}
+ ]
+}
