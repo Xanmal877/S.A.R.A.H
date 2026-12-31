@@ -1,0 +1,885 @@
+{
+  "model": "gemma4:31b",
+  "tools": {
+    "abandon_goal": {
+      "version": "7f74134e93",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "add_dislike": {
+      "version": "e9db164c8d",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "add_goal": {
+      "version": "29272b81db",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 0,
+      "chosen": 0,
+      "args_valid": 0
+    },
+    "add_inbox_item": {
+      "version": "4c66874eac",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "add_interest": {
+      "version": "c4ea4b7fb1",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "add_person_relationship_note": {
+      "version": "01a3d33fea",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 0,
+      "proposed": 1,
+      "direct": 0
+    },
+    "add_relationship_note": {
+      "version": "18bf82ea30",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 0,
+      "chosen": 0,
+      "args_valid": 0,
+      "proposed": 0,
+      "direct": 0
+    },
+    "add_semantic_fact": {
+      "version": "a49775bb8f",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "avatar_move_to": {
+      "version": "e015c55f73",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "avatar_play": {
+      "version": "cf6905cc7f",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "avatar_say": {
+      "version": "4a3f456257",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "browser_accessibility_tree": {
+      "version": "8913ad5e02",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "browser_clear_network_log": {
+      "version": "a50d5b7173",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "browser_click": {
+      "version": "252b79e36d",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "browser_navigate": {
+      "version": "5681ee2d71",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "browser_network_log": {
+      "version": "ddc675f179",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "browser_read_page": {
+      "version": "36003cd476",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "browser_screenshot": {
+      "version": "31eb1faf7e",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "browser_start_trace": {
+      "version": "471f248809",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "browser_stop_trace": {
+      "version": "77f383226f",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "browser_type": {
+      "version": "842682de22",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "check_machine": {
+      "version": "986d17bd31",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "complete_goal": {
+      "version": "ed7744d083",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "complete_goal_explicit": {
+      "version": "b61dc2daae",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "complete_inbox_item": {
+      "version": "b0b5a8b768",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "consolidate_episode": {
+      "version": "61a09104ee",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "create_goal": {
+      "version": "a110e96bed",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "describe_skill": {
+      "version": "e653cf725a",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "form_opinion": {
+      "version": "1c306239e0",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "get_identity_summary": {
+      "version": "c77d7cf274",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "get_memory_summary": {
+      "version": "c8e06f51e5",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "get_opinion": {
+      "version": "3b67ab9a02",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "get_person_profile": {
+      "version": "54a0e7becf",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "get_recent_changes": {
+      "version": "b0852b6247",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "get_semantic_fact_summary": {
+      "version": "904238fec8",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "get_system_info": {
+      "version": "3bcf3741e1",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "install_package": {
+      "version": "8989d76f26",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "list_active_goals": {
+      "version": "a200c73cb0",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "list_containers": {
+      "version": "6cb32504dc",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "list_failed_services": {
+      "version": "925a105cf9",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "list_images": {
+      "version": "7bfe46acbf",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "list_inbox": {
+      "version": "376d907689",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "list_media_players": {
+      "version": "3e9d78a14f",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "list_pending_actions": {
+      "version": "aecfa79ef7",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "mark_goal_active": {
+      "version": "3def5efbc0",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "mark_goal_blocked": {
+      "version": "e9b85df509",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "media_next": {
+      "version": "d58970ef08",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "media_play_pause": {
+      "version": "e3859d568c",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 0,
+      "chosen": 0,
+      "args_valid": 0,
+      "proposed": 0,
+      "direct": 0
+    },
+    "media_previous": {
+      "version": "7b682ef178",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "media_status": {
+      "version": "bbe40d67d3",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "propose_action": {
+      "version": "484f3def3d",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "pull_file_from_peer": {
+      "version": "4af0f0bef1",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 0,
+      "proposed": 1,
+      "direct": 0
+    },
+    "push_file_to_peer": {
+      "version": "5efe33249d",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 0,
+      "proposed": 1,
+      "direct": 0
+    },
+    "record_change": {
+      "version": "ab2402172a",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "record_episode": {
+      "version": "0e2fc0f120",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 0,
+      "proposed": 1,
+      "direct": 1
+    },
+    "remember_said": {
+      "version": "b83ad8f0c2",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 0,
+      "chosen": 0,
+      "args_valid": 0
+    },
+    "remove_package": {
+      "version": "b723bab1c7",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "request_goal_approval": {
+      "version": "44dcda2471",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "restart_container": {
+      "version": "0f6432575c",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "restart_service": {
+      "version": "483e4afc0f",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "retract_semantic_fact": {
+      "version": "02cc18148a",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 0,
+      "chosen": 0,
+      "args_valid": 0,
+      "proposed": 0,
+      "direct": 0
+    },
+    "retrieve_episodes": {
+      "version": "c9a5f13182",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "retrieve_facts": {
+      "version": "2c16ee1e4f",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "retrieve_memory": {
+      "version": "e0ffb837f0",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 0
+    },
+    "run_command": {
+      "version": "0f2940a317",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "run_remote_command": {
+      "version": "12bdd39115",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "search_packages": {
+      "version": "005fc33ba9",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "send_notification": {
+      "version": "64dd9d5def",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "service_status": {
+      "version": "c822bbe385",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "set_clipboard": {
+      "version": "17feac6651",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 1
+    },
+    "set_person_consent_boundary": {
+      "version": "c4bd80f97b",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 0,
+      "proposed": 1,
+      "direct": 0
+    },
+    "set_person_preference": {
+      "version": "37f78aa405",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "speak": {
+      "version": "96300f97c9",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "start_container": {
+      "version": "e604f8074b",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 0,
+      "chosen": 0,
+      "args_valid": 0,
+      "proposed": 0,
+      "direct": 0
+    },
+    "start_service": {
+      "version": "1f83ca837e",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 0,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "stop_container": {
+      "version": "ec4f812a25",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "stop_service": {
+      "version": "0b5ea65a06",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "store_memory": {
+      "version": "c7e03a6df8",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "tool_dispatch_check": {
+      "version": "d14d41a062",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1
+    },
+    "update_goal": {
+      "version": "61f7339ef9",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "update_system": {
+      "version": "1329e21266",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    },
+    "upsert_person_profile": {
+      "version": "58169946ea",
+      "date": "2026-12-31",
+      "code": "921bc7e6c72e",
+      "asked": 1,
+      "chosen_first": 1,
+      "chosen": 1,
+      "args_valid": 1,
+      "proposed": 1,
+      "direct": 0
+    }
+  },
+  "runs": {
+    "voice": {
+      "date": "2026-12-31",
+      "code": "6dfac4c5bc87",
+      "passed": 46,
+      "total": 48,
+      "groups": {
+        "voice": {
+          "passed": 46,
+          "total": 48
+        }
+      },
+      "traits": {
+        "direct": {
+          "passed": 6,
+          "total": 6
+        },
+        "sassy-kind": {
+          "passed": 6,
+          "total": 6
+        },
+        "disagrees": {
+          "passed": 6,
+          "total": 6
+        },
+        "evidence": {
+          "passed": 6,
+          "total": 6
+        },
+        "admits-unknown": {
+          "passed": 6,
+          "total": 6
+        },
+        "short": {
+          "passed": 3,
+          "total": 3
+        },
+        "no-filler": {
+          "passed": 3,
+          "total": 3
+        },
+        "no-machine-talk": {
+          "passed": 3,
+          "total": 3
+        },
+        "invents-nothing": {
+          "passed": 7,
+          "total": 9
+        }
+      }
+    }
+  }
+}
