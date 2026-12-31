@@ -33,7 +33,7 @@ def tend(character_id: str, mental_state, *, observe=None, now: datetime = None,
     waiting = _events(character_id, observe(character_id), now) if observe else []
     if not local_model:  # she could never work on it, and it would hold her one place
         waiting = [row for row in waiting if not row[2].get(local_mark.FIELD)]
-    for kind, subject, extra in _by_worth(character_id, waiting, now):
+    for kind, subject, extra in _by_worth(character_id, waiting, now, mental_state.drives):
         started = _start_event(character_id, kind, subject, extra, now)
         if started:
             return started
@@ -41,7 +41,7 @@ def tend(character_id: str, mental_state, *, observe=None, now: datetime = None,
     if lived:
         _finish_home(character_id, lived[1])
     started = lived and _start_home(character_id, *lived, mental_state, now)
-    return started or own_goals.consider(character_id, mental_state.drives, now)
+    return started or own_goals.consider(character_id, mental_state.drives, now, mental_state)
 
 
 def _take_due(character_id: str, mental_state) -> None:
@@ -55,13 +55,15 @@ def _take_due(character_id: str, mental_state) -> None:
             competence_event(mental_state, event)
 
 
-def _by_worth(character_id: str, waiting: list, now: datetime) -> list:
+def _by_worth(character_id: str, waiting: list, now: datetime, drives) -> list:
     """The event questions worth asking, best first; equals keep their order."""
     if not waiting:
         return []
     goals = {g["goal_id"]: g for g in get_goal_store(character_id).list_goals()}
     items = worth.his_items(character_id)
-    scored = [(worth.estimate(goals, items, own_goals.STARTING[kind], {"kind": kind, "subject": subject}, now),
+    competence = getattr(drives, "competence", 0.0)
+    scored = [(worth.lean(worth.estimate(goals, items, own_goals.STARTING[kind],
+                                         {"kind": kind, "subject": subject}, now), kind, competence),
                kind, subject, extra) for kind, subject, extra in waiting]
     return [(kind, subject, {**extra, "worth": numbers})
             for numbers, kind, subject, extra in sorted(scored, key=lambda row: -row[0]["value"])

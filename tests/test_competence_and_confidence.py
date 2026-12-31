@@ -6,7 +6,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 from modules.soul.experience import lessons, outcome_interpreter
-from modules.soul.goals import roots
+from modules.soul.goals import get_goal_store, goal_selection, own_goals, roots
 from modules.soul.mental_state.mental_state import MentalState
 
 NOW = datetime(2027, 1, 4, 9, 0)
@@ -57,7 +57,41 @@ class DriveTests(Case):
         self.run_action(2, "contradicted", mind=False)
         for _ in range(2):
             roots.tend("sarah", self.mind, now=NOW)
-        self.assertAlmostEqual(self.competence(), 0.6)
+        self.assertAlmostEqual(self.competence(), 0.58)  # two checks failed, one question answered
+
+
+class ChoiceTests(Case):
+    def chosen_after(self, verdict):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"SARAH_STATE_DIR": root}):
+            mind = MentalState()
+            mind.drives.purpose, mind.drives.explore = 0.75, 0.0
+            for number in range(3):
+                outcome_interpreter.interpret_outcome(action(number, verdict), mind)
+            goal = get_goal_store("sarah").get_goal(own_goals.consider("sarah", mind.drives, NOW, mind))
+            picked = goal_selection.select_goal("sarah", drives=mind.drives)["selected"]
+            return goal, picked, mind
+
+    def test_the_same_state_with_other_events_leads_to_another_choice(self):
+        good, waiting, _ = self.chosen_after("confirmed")
+        bad, nothing, mind = self.chosen_after("contradicted")
+        self.assertEqual((good["template"], bad["template"]), ("failed-services", "own-record"))
+        self.assertIsNotNone(waiting)
+        self.assertIsNone(nothing, "no model round for a question the program answered")
+        self.assertEqual(bad["status"], "completed")
+        self.assertIn("restart_service failed most: 3 of 3", bad["question"]["end"])
+        self.assertAlmostEqual(mind.drives.competence, 0.78)
+
+    def test_what_went_wrong_weighs_more_while_the_drive_is_high(self):
+        def first(competence):
+            with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"SARAH_STATE_DIR": root}):
+                self.mind.drives.competence = competence
+                store = get_goal_store("sarah")
+                store.mark_blocked(store.create_goal("Ship the game"), "waiting")
+                seen = {"deadline-near": {"game": {}}, "service-failed": {"web.service": {}}}
+                gid = roots.tend("sarah", self.mind, observe=lambda _: seen, now=NOW)
+                return get_goal_store("sarah").get_goal(gid)["cause"]["kind"]
+
+        self.assertEqual((first(0.5), first(0.9)), ("deadline-near", "service-failed"))
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 
 from modules import operator_stop
-from modules.soul.goals import answers, worth
+from modules.soul.goals import answers, records, worth
 from modules.soul.goals.goal_selection import ACTIONABLE_STATUSES, _drive_value
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
 from modules.soul.mental_state.mental_state import competence_event, noting
@@ -75,6 +75,12 @@ PROJECT_TEMPLATES = {row[0]: dict(zip(("id", "title", "rationale", "desired_outc
      "A release or deadline of his is near and work there is not committed or not pushed.",
      "I know what is still open there.", "Read its status.", ("project_status",)),
 )}
+# Answered by the program from her own records, so no round and no model (#165).
+RECORD_TEMPLATE = {
+    "id": "own-record", "drive": "competence", "minimum": 0.6, "title": "Check which of my tools fails most",
+    "rationale": "I want to do things well, so I look at where I fail.",
+    "desired_outcome": "I know which of my tools fails most.", "next_action": "Count my own records.",
+    "tools": (), "cooldown_days": 2, "answers": ("none", "the same as before", "another one")}
 STARTING = {**EVENT_TEMPLATES, **PROJECT_TEMPLATES}
 # The closed list of answers to each question (#159); modules/soul/goals/answers.py reads them.
 ANSWERS = {
@@ -96,6 +102,7 @@ ANSWERS = {
 _BY_ID = {**{t["id"]: t for t in TEMPLATES}, **STARTING}
 for _id, _template in _BY_ID.items():
     _template["answers"] = ANSWERS[_id]
+_BY_ID[RECORD_TEMPLATE["id"]] = RECORD_TEMPLATE
 # The one goal that lives in her simulated home: no real tool can satisfy or serve it.
 HOME_TEMPLATE = {"id": "home-novelty", "title": "(Simulated) Try to {subject} in my home",
                  "rationale": "Something in my simulated home is new or has changed.",
@@ -127,13 +134,15 @@ def _qualifying(goals: dict, mine: list, drives, items: list, now: datetime):
     """(worth, template) of the question worth most among those a drive asks for and off cooldown;
     ties go to the stronger drive, then by id."""
     found = []
-    for template in TEMPLATES:
+    competence = _drive_value(drives, "competence")
+    for template in (*TEMPLATES, RECORD_TEMPLATE):
         value = _drive_value(drives, template["drive"])
         since = (now - timedelta(days=template["cooldown_days"])).isoformat()
         cooling = any(g.get("template") == template["id"] and g["created_at"] > since for g in mine)
         if value < template["minimum"] or cooling:
             continue
-        numbers = worth.estimate(goals, items, template, {"kind": "drive", "subject": template["drive"]}, now)
+        cause = {"kind": "drive", "subject": template["drive"]}
+        numbers = worth.lean(worth.estimate(goals, items, template, cause, now), template["id"], competence)
         if numbers["value"] >= worth.MIN_WORTH:
             found.append((-numbers["value"], -value, template["id"], numbers, template))
     return min(found)[3:] if found else None
@@ -172,7 +181,7 @@ def may_start(goals: dict, mine: list, now: datetime) -> bool:
             and not any(_is_open(g) and _user_work_waits(g) for g in goals.values()))
 
 
-def consider(character_id: str, drives, now: datetime = None):
+def consider(character_id: str, drives, now: datetime = None, mental_state=None):
     """Create at most one goal of her own; returns its id or None."""
     if operator_stop.is_stopped():
         return None
@@ -189,7 +198,25 @@ def consider(character_id: str, drives, now: datetime = None):
         numbers, template = best
         return {**new_fields(template, now, {"kind": "drive", "subject": template["drive"]}), "worth": numbers}
 
-    return get_goal_store(character_id).create_chosen(choose)
+    store = get_goal_store(character_id)
+    started = store.create_chosen(choose)
+    if started and store.get_goal(started).get("template") == RECORD_TEMPLATE["id"]:
+        _answer_from_records(store, character_id, started, now, mental_state)
+    return started
+
+
+def _answer_from_records(store, character_id: str, goal_id: str, now: datetime, mental_state) -> None:
+    goals = {g["goal_id"]: g for g in store.list_goals()}
+    goal, cause = goals[goal_id], {"kind": "drive", "subject": RECORD_TEMPLATE["drive"]}
+    before = worth.mark_of_last(goals, RECORD_TEMPLATE, cause)
+    answer, mark, counted = records.fails_most(character_id, before)
+    bits = worth.bits_of(goals, RECORD_TEMPLATE, cause, answer, now)
+    store.set_fields(goal_id, question={
+        "unknown": goal["desired_outcome"], "rounds": 0, "requests": 0, "used": 0,
+        "evidence": ["my own records"], "answer": answer, "mark": mark, "bits": bits,
+        "at": now.isoformat(timespec="microseconds"), "end": f"answered: {answer}; {counted}"})
+    if store.complete_goal(goal_id, f"Counted from my own records: {counted}.", audit_actor=SELF):
+        competence_event(mental_state, "answered")
 
 
 def expire(character_id: str, now: datetime = None) -> None:

@@ -28,6 +28,11 @@ from modules.inbox import store as inbox
 from modules.soul.goals.goals import UNATTENDED
 
 MIN_WORTH = 0.1
+# While she wants to do better, questions about something that went wrong weigh more (#165).
+WENT_WRONG = ("failed-services", "own-record", "service-failed", "disk-low", "backup-failed",
+              "action-contradicted", "project-problem")
+HIGH_COMPETENCE = 0.6
+WRONG_WEIGHT = 1.5
 PRIOR = 0.5
 HALF_LIFE_DAYS = 30
 CHANGE_DAYS = 7
@@ -132,6 +137,13 @@ def estimate(goals: dict, items: list, template: dict, cause: dict, now: datetim
     numbers["usual"], numbers["times"] = usual[0] if usual else ("", 0)
     numbers["total"] = len(past)
     return {key: round(n, 4) if isinstance(n, float) else n for key, n in numbers.items()}
+
+
+def lean(numbers: dict, template_id: str, competence: float) -> dict:
+    """The same numbers with the value leaned by how she is."""
+    if template_id in WENT_WRONG and competence >= HIGH_COMPETENCE:
+        return {**numbers, "value": round(numbers["value"] * WRONG_WEIGHT, 4)}
+    return numbers
 
 
 def _tools_of(goal: dict) -> tuple:
