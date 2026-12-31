@@ -1,9 +1,13 @@
 """#95: things to do that come back, getting used to them, curiosity and expectation."""
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 
-from modules.inner_world import experience, store
+from modules.inner_world import experience, report, store
 from modules.inner_world.choice import chosen, rank_actions
 from modules.inner_world.home import load_home
 from modules.inner_world.life import InnerLife
@@ -215,6 +219,29 @@ class Expectation(unittest.TestCase):
         state = store.clean({"tries": {"nap": [True, 1, "x"], "gone": [True], "make_tea": 3},
                              "familiar": {"nap": {"level": 9, "at": 0}, "make_tea": 2}}, self.home)
         self.assertEqual((state["tries"], state["familiar"]), ({"nap": [True]}, {}))
+
+
+class Reports(unittest.TestCase):
+    def test_the_section_and_the_operator_see_the_expectation(self):
+        home = load_home()
+        state = store.initial_state(home)
+        InnerLife(home, state).tick(0.5, mind(boredom=0.9))
+        section = report.render_section(home, state)
+        self.assertIn("she gives it 50% to work", section)
+        self.assertIn("simulated", section.splitlines()[0])
+        self.assertLessEqual(len(section), report.CONTEXT_LIMIT)
+        view = "\n".join(report.operator_view(home, state))
+        self.assertIn("expectation: 50% that it works", view)
+        self.assertNotIn("familiarity", view)
+
+    def test_the_demo_meets_the_renewal_criteria(self):
+        demo = Path(__file__).resolve().parents[1] / "scripts" / "inner_world_demo.py"
+        with tempfile.TemporaryDirectory() as home:
+            done = subprocess.run([sys.executable, "-B", str(demo)], capture_output=True, text=True,
+                                  env={**os.environ, "HOME": home, "SARAH_STATE_DIR": f"{home}/.sarah"},
+                                  timeout=20)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(done.stdout.count("  MET  "), 2)
 
 
 if __name__ == "__main__":
