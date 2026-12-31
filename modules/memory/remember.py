@@ -221,7 +221,7 @@ def _last_forgotten(rows: list) -> float:
 
 def _check_limits(rows: list, saved: list) -> None:
     today = datetime.now().date().isoformat()
-    if sum(not str(entry).startswith("goal-") for entry in saved) >= PER_REQUEST:
+    if sum(not isinstance(entry, str) for entry in saved) >= PER_REQUEST:
         raise _Refused(f"{PER_REQUEST} were already saved in this request, which is the limit; tell them")
     if sum(row["source_note"] == MARK and row["created_at"].startswith(today) for row in rows) >= PER_DAY:
         raise _Refused(f"{PER_DAY} were already saved today, which is the limit; tell them")
@@ -277,12 +277,18 @@ def saved_unasked(fact: dict) -> bool:
             and fact.get("status") == "active")
 
 
-def lines(character_id: str, fact_ids: list) -> list:
-    """What the CLI prints, read from the store and not from the model."""
-    from modules.soul.goals.goals import get_goal_store  # it reads memory
+def lines(character_id: str, entries: list) -> list:
+    """What the CLI prints of a request, read from the stores and not from the model."""
+    from modules.soul.goals.goals import get_goal_store  # both read memory
+    from modules.soul.action_proposals import get_action_proposal_store
+    from modules.panel.words import sentence
 
-    numbers = [number for number in fact_ids if str(number).startswith("goal-")]
-    goals = map(get_goal_store(character_id).get_goal, numbers)
-    facts = map(get_semantic_store(character_id).get_fact, (n for n in fact_ids if n not in numbers))
-    return [f"new goal: \"{goal['title']}\" (goals drop {goal['goal_id']})" for goal in goals if goal] + [
-        f"saved: \"{fact['value']}\" (forget-fact {fact['fact_id']})" for fact in facts if fact]
+    def of(prefix, read):
+        return filter(None, map(read, (n for n in entries if str(n).startswith(prefix))))
+
+    goals = of("goal-", get_goal_store(character_id).get_goal)
+    waiting = of("proposal-", get_action_proposal_store(character_id).get)
+    facts = filter(None, map(get_semantic_store(character_id).get_fact, (n for n in entries if not isinstance(n, str))))
+    return ([f"new goal: \"{goal['title']}\" (goals drop {goal['goal_id']})" for goal in goals]
+            + [f"saved: \"{fact['value']}\" (forget-fact {fact['fact_id']})" for fact in facts]
+            + [f"waiting for you: {sentence(row['tool'], row['args'])} (approve {row['id']})" for row in waiting])

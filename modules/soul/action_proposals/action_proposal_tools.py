@@ -37,6 +37,13 @@ def _about(tool, args):
     return tool, subject_of(tool, args).removesuffix(".service") or args
 
 
+def _show(proposal_id):
+    """He sees under the reply what really waits for him."""
+    asking = remember.request.get()
+    if asking is not None and proposal_id not in asking.saved:
+        asking.saved.append(proposal_id)
+
+
 def _said_no(store, tool, args):
     """The day he last rejected this same action, while that still counts for an unattended round."""
     same = [row for row in store._read().values() if _about(row["tool"], row["args"]) == _about(tool, args)]
@@ -89,6 +96,7 @@ def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
     wanted = (tool, args, active_person_id.get() or person_id or None)
     for row in store.list_pending(limit=None):
         if (row["tool"], row["args"], row["person_id"]) == wanted:
+            _show(row["id"])
             return (f"Already {row['status']} as id={row['id']} and waiting for the operator. "
                     "Do not propose it again.")
     if audit_log.acting.get() == "autonomous" and (day := _said_no(store, tool, args)):
@@ -112,6 +120,7 @@ def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
     )
     if pid is None:
         return "Failed to create action proposal (empty tool or storage error)."
+    _show(pid)
     note = "".join(f" Filed with a change: {n}" for n in notes)
     if tried := rehearsal.line(store.get(pid)):
         note += f" Looked first, nothing was run: {tried}."

@@ -6,6 +6,7 @@ import os
 import re
 
 from modules import audit_log, observation, operator_stop
+from modules.soul.action_proposals import claims
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
 from modules.context import UNSEEN, bounded_text, character_scope, contained
@@ -488,6 +489,7 @@ class ToolOrchestrator:
 
     async def _run_decisions(self, messages):
         shown = self._get_tool_definitions()
+        told = False  # that nothing was filed, once
         corrected = False  # one mistake per request is explained to her, the next one ends it
         for i in range(self.max_iterations):
             may_correct = not corrected and i + 1 < self.max_iterations
@@ -517,7 +519,15 @@ class ToolOrchestrator:
                     continue
                 return "Error: Invalid structured model response."
             if "final_answer" in decision:
-                return decision["final_answer"]
+                reply = decision["final_answer"]
+                if self.observe_only or not claims.untrue(reply, self.tools_run, _proposal_active_store()):
+                    return reply
+                if told or i + 1 >= self.max_iterations:
+                    return f"{reply}\n{claims.CORRECTION}"
+                told = True
+                messages += [{"role": "assistant", "content": bounded_text(response, RESULT_CHARS)},
+                             {"role": "system", "content": claims.AGAIN}]
+                continue
             if self.guard:
                 self.guard.check()
             if refused := operator_stop.refusal():

@@ -47,6 +47,7 @@ The owner asked for a sprint until about 3 am. Everything below is built, review
 | #148 | `check_machine`: clock, network, battery, temperatures, updates, uptime, folders; read only, no approval, usable as a step's check | `modules/system/check_machine.py` |
 | #149 | After forgetting: what still holds the words and the command for each; `--everywhere`; `goals erase`, `inbox erase`, `snapshot kept` | `modules/memory/forget_left.py` |
 | #150 | `goals done ID` and Done in the panel; the list, digest and briefing say when only that is left | `modules/soul/goals/controls.py` |
+| #153 | A reply that says it proposed something when nothing was filed is sent back once, then corrected in the open; the CLI shows what really waits | `modules/soul/action_proposals/claims.py` |
 | #127 | Opinions with a kind and source; he corrects them; a different one waits | `modules/soul/identity_state/` |
 
 **Owner's rulings that evening:** she may save what he tells her himself without asking, only his own words, visible and deletable; two pinned backup tests may include the audit log; one correction of a tool mistake per request (five older test files changed: nested contract, registration drift, argument types, transport contract, model decisions).
