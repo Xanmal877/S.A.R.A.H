@@ -13,14 +13,14 @@
  "objects": [
   {"id": "bookshelf", "name": "bookshelf", "cell": [0,0], "state": {"read": 0}, "actions": [
    {"id": "read_book", "label": "read the next book", "drive": "explore", "eases": {"boredom": 0.65}, "costs": {"fatigue": 0.04},
-    "suits": {"mind": 0.5, "energy": -0.4}, "seconds": 900, "futile_while": {"shelf": "finished"}, "outcomes": [
+    "suits": {"mind": 0.5, "energy": -0.4}, "shapes": {"mind": 1}, "seconds": 900, "futile_while": {"shelf": "finished"}, "outcomes": [
     {"if": {"bookshelf.read": {"below": 12}}, "succeeded": true, "changes": {"bookshelf.read": {"add": 1}}, "notices": "She read book {bookshelf.read} of 12."},
     {"if": {}, "succeeded": false, "notices": "Every book on the shelf has been read.", "learns": {"shelf": "finished"}}
    ]}
   ]},
   {"id": "telescope", "name": "telescope", "cell": [8,0], "state": {"nights": 0}, "actions": [
    {"id": "stargaze", "label": "look at the stars", "drive": "explore", "eases": {"boredom": 0.55}, "costs": {"fatigue": 0.05},
-    "suits": {"mind": 0.8}, "seconds": 900, "when": {"night": true}, "futile_while": {"sky": "covered"}, "outcomes": [
+    "suits": {"mind": 0.8}, "shapes": {"mind": 1}, "seconds": 900, "when": {"night": true}, "futile_while": {"sky": "covered"}, "outcomes": [
     {"if": {"weather": "clear"}, "succeeded": true, "changes": {"telescope.nights": {"add": 1}}, "notices": "The sky was clear and the stars were sharp.", "learns": {"sky": "clear"}},
     {"if": {}, "succeeded": false, "notices": "It was {weather}, so the telescope showed nothing.", "learns": {"sky": "covered"}}
    ]}
@@ -34,18 +34,18 @@
   ]},
   {"id": "garden", "name": "garden bed", "cell": [8,6], "state": {"planted_at": null}, "actions": [
    {"id": "plant_seeds", "label": "plant seeds in the garden bed", "drive": "focus", "eases": {"boredom": 1.1, "loneliness": 0.1}, "costs": {"fatigue": 0.08},
-    "suits": {"tactics": -0.3, "nature": 0.3}, "seconds": 600, "when": {"garden.planted_at": null}, "outcomes": [
+    "suits": {"tactics": -0.3, "nature": 0.3}, "shapes": {"nature": 1}, "seconds": 600, "when": {"garden.planted_at": null}, "outcomes": [
     {"if": {}, "succeeded": true, "changes": {"garden.planted_at": "now"}, "notices": "She pressed a row of seeds into the soil."}
    ]},
    {"id": "visit_garden", "label": "go and see how the garden is doing", "drive": "rest", "eases": {"boredom": 0.3, "loneliness": 0.25},
-    "suits": {"nature": 0.4}, "seconds": 300, "when": {"garden.planted_at": {"older": 0}}, "futile_while": {"flowers": "not open yet"}, "outcomes": [
+    "suits": {"nature": 0.4}, "shapes": {"nature": 1}, "seconds": 300, "when": {"garden.planted_at": {"older": 0}}, "futile_while": {"flowers": "not open yet"}, "outcomes": [
     {"if": {"garden.planted_at": {"older": 14400}}, "succeeded": true, "notices": "The flowers were open.", "learns": {"flowers": "open"}},
     {"if": {}, "succeeded": false, "notices": "Only green shoots so far.", "learns": {"flowers": "not open yet"}}
    ]}
   ]},
   {"id": "workbench", "name": "workbench", "cell": [6,6], "state": {"steps": 0}, "actions": [
    {"id": "build_clock", "label": "fit the next part of the clock", "drive": "focus", "eases": {"boredom": 1.3}, "costs": {"fatigue": 0.07},
-    "suits": {"tactics": -0.8, "mind": -0.3}, "seconds": 1200, "futile_while": {"clock": "finished"}, "outcomes": [
+    "suits": {"tactics": -0.8, "mind": -0.3}, "shapes": {"tactics": -1}, "seconds": 1200, "futile_while": {"clock": "finished"}, "outcomes": [
     {"if": {"workbench.steps": {"below": 5}}, "succeeded": true, "changes": {"workbench.steps": {"add": 1}}, "notices": "She fitted part {workbench.steps} of 5 to the clock."},
     {"if": {}, "succeeded": false, "notices": "The clock is finished and ticking.", "learns": {"clock": "finished"}}
    ]}
@@ -64,13 +64,13 @@
   ]},
   {"id": "music_box", "name": "music box", "cell": [2,6], "state": {"winds": 0}, "actions": [
    {"id": "play_music", "label": "wind the music box and listen", "drive": "social", "eases": {"loneliness": 0.95, "boredom": 0.15},
-    "suits": {"energy": 0.4, "nature": 0.3}, "seconds": 420, "outcomes": [
+    "suits": {"energy": 0.4, "nature": 0.3}, "shapes": {"energy": 1}, "seconds": 420, "outcomes": [
     {"if": {}, "succeeded": true, "changes": {"music_box.winds": {"add": 1}}, "notices": "The little tune played through."}
    ]}
   ]},
   {"id": "desk", "name": "writing desk", "cell": [2,0], "state": {"letters": 0}, "actions": [
    {"id": "write_letter", "label": "write a letter to keep in the desk", "drive": "social", "eases": {"loneliness": 0.9, "boredom": 0.1}, "costs": {"fatigue": 0.03},
-    "suits": {"energy": 0.7, "identity": 0.3}, "seconds": 900, "outcomes": [
+    "suits": {"energy": 0.7, "identity": 0.3}, "shapes": {"energy": 1}, "seconds": 900, "outcomes": [
     {"if": {}, "succeeded": true, "changes": {"desk.letters": {"add": 1}}, "notices": "Letter {desk.letters} is in the drawer; nothing is ever sent."}
    ]}
   ]}

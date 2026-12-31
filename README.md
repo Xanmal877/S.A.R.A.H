@@ -441,6 +441,17 @@ python scripts/inner_world_demo.py   # accelerated demonstration on a throwaway 
 
 Objects and actions are data in `modules/inner_world/home.json`. Her state is `inner_world.json` in the character's state directory, included in backups.
 
+## Personality growth
+
+What Sarah lives through shifts her five traits a little: things she manages in her simulated home, and approved actions that a check confirmed (identity up) or that failed or had no effect (identity down). One experience moves a trait at most 0.05 of 100 points, a day at most 0.5, and no shift ever exceeds 5 points from her baseline. Nothing a model writes or says can move a trait. Changes are kept in `personality_growth.json` in the character's state directory.
+
+```
+python sarah_ctl.py personality               # baseline, shift, current value and the last changes
+python sarah_ctl.py personality undo ID       # reverse one change
+python sarah_ctl.py personality freeze        # and: unfreeze
+python sarah_ctl.py personality reset --yes   # every shift back to 0; history is kept
+```
+
 ## Game-System Heritage
 
 Parts of `modules/soul/` descend from the NPC Soul/stat architecture in **Autumn's Dungeoneering**.

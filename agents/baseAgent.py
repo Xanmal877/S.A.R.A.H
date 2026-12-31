@@ -3,6 +3,7 @@
 # ===============================
 
 import asyncio
+import functools
 import time
 from contextlib import AsyncExitStack
 
@@ -19,6 +20,7 @@ from modules.avatar import AVATAR_PORTS, DEFAULT_PORT, AvatarBridge, register_br
 from modules.characterManager import CharacterManager
 from modules.personalityModule import PersonalityModule
 from modules.soul import Soul
+from modules.soul import personality_growth
 from modules.soul.persistence import save_mental_state
 
 MENTAL_STATE_SAVE_INTERVAL_S = 30
@@ -27,6 +29,15 @@ MENTAL_STATE_SAVE_INTERVAL_S = 30
 def _reasoning_enabled(machine):
     scheduler = machine.reflection_scheduler
     return scheduler is None or scheduler.reflection_interval_s != float('inf')
+
+
+def _home_outcome(agent, action, outcome):
+    """What she managed to do in her simulated home shapes her; a failed try does not."""
+    if outcome["succeeded"] and action.get("shapes"):
+        personality_growth.experience(
+            agent.character_id, action["shapes"], f"Simulated home: {action['label']}.",
+            f"home:{action['id']}")
+        personality_growth.apply(agent)
 
 
 def _scheduler_heartbeat(machine):
@@ -114,6 +125,7 @@ async def _tick_loop(agent, health):
         # this is state, not a hot loop write. See modules/soul/persistence.py.
         seconds_since_save += 1.0
         if seconds_since_save >= MENTAL_STATE_SAVE_INTERVAL_S:
+            personality_growth.apply(agent)
             save_mental_state(agent.soul.mental_state, agent.character_id)
             if getattr(agent, "inner_world", None) is not None:
                 agent.inner_world.save()
@@ -159,6 +171,10 @@ class BaseCharacter:
         # Initialize
         self.SetupCharacter()
         self.SetupPersonality()
+        self.personality_baseline = {trait: getattr(self.personalityModule, trait)
+                                     for trait in personality_growth.TRAITS}
+        self.personality_shifts = {}
+        personality_growth.apply(self)
 
     def SetupCharacter(self):
         self.character.charName = self.characterName
@@ -308,7 +324,8 @@ class BaseCharacter:
             resources.push_async_callback(stop_scheduler)
             resources.push_async_callback(self._stop_robotics)
             await self._start_robotics()
-            self.inner_world = inner_world.start(self.character_id)
+            self.inner_world = inner_world.start(
+                self.character_id, on_outcome=functools.partial(_home_outcome, self))
             self.stateMachine._setup_scheduler()
             resources.callback(self.watchdog.disarm)
             self.watchdog.arm()
