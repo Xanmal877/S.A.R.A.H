@@ -1,8 +1,11 @@
 from modules.memory import local_mark
 from modules.soul.identity_state.identity_state import (
     active_character_id,
+    active_person_id,
     get_identity_state,
+    of_someone_else,
 )
+from modules.soul.person_profiles import get_person_profile_store
 
 
 def _identity():
@@ -46,6 +49,13 @@ def add_dislike(dislike: str):
 def add_relationship_note(note: str):
     """Records a note about the relationship with the operator - an inside joke, a
     preference they mentioned, an ongoing thread worth remembering. Args: note (str)."""
+    person = active_person_id.get()
+    if of_someone_else(person):
+        if not person:
+            return "Refused: nobody is talking."
+        get_person_profile_store(active_character_id.get()).add_relationship_note(
+            person, note, source="conversation")
+        return "Noted for the person you are talking with."
     _identity().add_relationship_note(note)
     return "Relationship note recorded."
 

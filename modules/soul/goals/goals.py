@@ -448,7 +448,8 @@ class GoalStore:
                 "source": audit_actor or g["source"],
             })
             self._save(goals)
-            return dict(g)
+        _note_end(self.character_id, g, audit_actor)
+        return dict(g)
 
     def activate_goal(self, goal_id: str, audit_actor: str = None) -> Optional[dict]:
         """Move a proposed/blocked/awaiting_approval goal to active."""
@@ -556,6 +557,18 @@ def _clear_goal_store_cache():
 
 
 # ── model-visible rendering ─────────────────────────────────────────────
+def _note_end(character_id: str, goal: dict, actor: str) -> None:
+    """A goal of a person's that ends is part of the history with them. One the operator
+    dropped himself is no broken promise of hers."""
+    from modules.soul.person_profiles import relationship
+
+    if goal["status"] == "completed":
+        together = ["goal_together"] if goal.get("steps") else []
+        relationship.record(character_id, goal.get("person_id"), "promise_kept", *together)
+    elif goal["status"] == "abandoned" and actor != "operator":
+        relationship.record(character_id, goal.get("person_id"), "promise_broken")
+
+
 def _person_label(character_id: str, person_id: str) -> str:
     """Human/presentation label for a person, omitting the raw stable id (same
     rule as episodic/semantic/person renders). Uses the display name when a

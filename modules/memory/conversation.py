@@ -115,6 +115,10 @@ def shortened(text, limit):
     return text[:head] + CUT_MARK + text[head + len(CUT_MARK) - limit:]
 
 
+def corrects(text) -> bool:
+    return bool(_CORRECTION.search(text))
+
+
 def indented(text):
     """As a prompt shows it: continuation lines cannot pose as another section or speaker."""
     return "\n  ".join(text.splitlines())

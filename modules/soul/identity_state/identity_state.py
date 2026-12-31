@@ -158,7 +158,8 @@ class IdentityState:
                 for topic, data in recent))
             if any(_tag(data) == "view" for _, data in recent):
                 parts.append("A view is your own opinion, not an established fact.")
-        notes = local_mark.visible(state["relationship_notes"])
+        notes = local_mark.visible([] if of_someone_else(active_person_id.get())
+                                   else state["relationship_notes"])
         shown = notes[-max_notes:] if max_notes > 0 else []
         if shown:
             parts.append("Relationship notes: " + "; ".join(row["note"] + local_mark.label(row) for row in shown))
@@ -183,6 +184,14 @@ _identity_states: dict[str, IdentityState] = {}
 active_character_id: contextvars.ContextVar[str] = contextvars.ContextVar("active_character_id", default="sarah")
 # Set by trusted local/Discord frontends, never by model-supplied arguments.
 active_person_id: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("active_person_id", default=None)
+
+
+OWNER_PERSON_ID = "local:operator"
+
+
+def of_someone_else(person_id) -> bool:
+    """A record the owner's own views and other callers must not show: it is a third person's."""
+    return person_id not in (None, OWNER_PERSON_ID)
 
 
 def get_identity_state(character_id: str = "sarah") -> IdentityState:

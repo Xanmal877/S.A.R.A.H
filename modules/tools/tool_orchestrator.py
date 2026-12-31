@@ -15,10 +15,13 @@ from modules.files.tools import local_caller as local_file_caller
 from modules.evals.voice import style_prompt
 from modules.llmClient import NAMED_ERRORS
 from modules.memory import local_mark, provenance, remember
-from modules.memory.conversation import record_turn, restore_checkpoint, save_checkpoint, take_checkpoint
+from modules.memory.conversation import (
+    corrects, record_turn, restore_checkpoint, save_checkpoint, take_checkpoint,
+)
 from modules.memory.json_file_store import state_dir
 from modules.soul.experience import postconditions
 from modules.soul.identity_state.identity_state import active_person_id
+from modules.soul.person_profiles import relationship
 from modules.tools.executor import ToolTimeout, executor
 from modules.tools import skill_catalogue
 from modules.tools.tool_groups import SHOW_TOOLS, ToolView
@@ -345,6 +348,10 @@ class ToolOrchestrator:
             record_turn(self.character_id, person_id, user_request, reply, local=self.local_data_allowed)
         except Exception as exc:  # noqa: BLE001 - memory must never change the reply
             logger.warning("Could not record the conversation turn: %s", type(exc).__name__)
+        try:
+            relationship.talked(self.character_id, person_id, corrects(str(user_request)))
+        except Exception as exc:  # noqa: BLE001 - memory must never change the reply
+            logger.warning("Could not record the contact: %s", type(exc).__name__)
 
     def _request_messages(self, user_request, system_context):
         tool_defs = self._get_tool_definitions()

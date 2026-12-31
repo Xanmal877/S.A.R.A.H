@@ -16,6 +16,7 @@ from modules.memory.sqlite_reader import read_rows
 from modules.reflection import reasons
 from modules.soul.action_proposals.action_proposals import ActionProposalStore, _interrupted
 from modules.soul.goals.goals import GoalStore
+from modules.soul.identity_state.identity_state import of_someone_else
 from modules.soul.reflection_log import reflection_log
 
 MAX_LINES = 5
@@ -125,7 +126,7 @@ def _new_rows(store, table, stamp, wanted, character, window):
     rows = read_rows(store.storage_path,
                      f"SELECT * FROM {table} WHERE character_id = ? AND {wanted} ORDER BY {stamp} DESC",
                      [character], strict=True)
-    return [dict(row) for row in rows if row[stamp] in window]
+    return [dict(row) for row in rows if row[stamp] in window and not of_someone_else(row["person_id"])]
 
 
 def _by_source(rows) -> str:
@@ -157,7 +158,7 @@ def _episodes(character, window):
 
 
 def _goals(character, window):
-    goals = GoalStore(character)._load().values()
+    goals = [g for g in GoalStore(character)._load().values() if not of_someone_else(g.get("person_id"))]
     opened = [f"opened: {g['title']}{local_mark.label(g)}" for g in goals if g.get("created_at") in window]
     closed = [f"{row['new']}: {g['title']}{local_mark.label(g)}" for g in goals for row in g.get("history") or []
               if row.get("field") == "status" and row.get("new") in ("completed", "abandoned")

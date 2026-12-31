@@ -47,7 +47,9 @@ def _ring_note(item, at, person) -> str:
 
 
 def list_inbox(project: str = "", limit: int = LIST_LIMIT):
-    person = active_person_id.get() or store.OPERATOR
+    person = active_person_id.get()
+    if person is None:
+        person = store.OPERATOR
     try:
         rows = store.items(active_character_id.get(), person)
     except (OSError, ValueError) as e:

@@ -24,7 +24,8 @@ Stored memory, inspected and erased by the operator only:
 
     sarah_ctl facts [--topic T] [--history]
     sarah_ctl episodes [--query Q]
-    sarah_ctl profiles [--person ID]   # each note, preference and consent, with its source
+    sarah_ctl profiles [--person ID]   # familiarity, events, notes, preferences and consent
+    sarah_ctl profiles --person ID --forget   # erase that profile and conversation
     sarah_ctl world [pause|resume]     # her simulated home, when enabled
     sarah_ctl world ask ACTION         # ask her to do something there
     sarah_ctl identity                 # her interests, dislikes, opinions and notes
@@ -131,7 +132,7 @@ from modules.memory.semantic_memory import (  # noqa: E402
 from modules.soul import personality_growth  # noqa: E402
 from modules.soul.goals import controls as goal_controls  # noqa: E402
 from modules.soul.goals import step_edits  # noqa: E402
-from modules.soul.person_profiles import get_person_profile_store  # noqa: E402
+from modules.soul.person_profiles import get_person_profile_store, relationship  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
 from modules.soul.experience import postconditions  # noqa: E402
@@ -519,6 +520,9 @@ def _indented(value) -> str:
     return ("\n" + " " * 16).join(str(value).splitlines() or [""])
 
 
+_OPERATOR = "local:operator"
+
+
 def _say(text, error=False) -> None:
     """Where the commands the panel shares put their answer; the panel passes its own."""
     print(text, file=sys.stderr if error else sys.stdout, flush=error)
@@ -539,6 +543,7 @@ def cmd_approve(args, say=_say) -> int:
     if updated is None:
         say(f"Proposal '{args.proposal_id}' could not be approved.", error=True)
         return 1
+    relationship.record(args.character, _OPERATOR, "proposal_approved", create=True)
     say(f"Approved {updated['id']} ({updated['tool']}). "
         f"It has NOT run. To execute it exactly once: "
         f"sarah_ctl run {updated['id']}")
@@ -560,6 +565,7 @@ def cmd_reject(args, say=_say) -> int:
     if updated is None:
         say(f"Proposal '{args.proposal_id}' could not be rejected.", error=True)
         return 1
+    relationship.record(args.character, _OPERATOR, "proposal_rejected", create=True)
     say(f"Rejected {updated['id']} ({updated['tool']}). It cannot be executed.")
     _interpret(updated, args.character, say)
     return 0
@@ -725,6 +731,7 @@ def cmd_dispute(args) -> int:
     if correction is None:
         print(f"Nothing changed: no journal entry '{args.entry_id}'.", file=sys.stderr)
         return 1
+    relationship.record(args.character, _OPERATOR, "correction", create=True)
     print(f"Marked {args.entry_id} inaccurate ({correction['id']}). The entry stays in the journal "
           "but no longer reaches her prompt; the correction does.")
     return 0
@@ -804,7 +811,28 @@ def _profile_line(label: str, value, entry: dict) -> str:
             f"confidence {entry.get('confidence', '?')})")
 
 
+def _forget_person(character: str, person_id: str) -> int:
+    if not person_id:
+        print("Nothing forgotten: --forget needs --person ID.", file=sys.stderr)
+        return 1
+    try:
+        turns = forget_conversation(character, person_id)
+        found = get_person_profile_store(character).forget_person(person_id)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"Nothing forgotten: {e}", file=sys.stderr)
+        return 1
+    if not (found or turns):
+        print(f"No profile for {person_id}.", file=sys.stderr)
+        return 1
+    audit_log.note("memory.forgotten", "person profile", f"rows={int(found)} turns={turns}", "operator")
+    print(f"Forgot the profile of {person_id}, its events and familiarity, and {turns} conversation turn(s). "
+          "Facts, episodes, goals and inbox items are separate; backups keep theirs.")
+    return 0
+
+
 def cmd_profiles(args) -> int:
+    if getattr(args, "forget", False):
+        return _forget_person(args.character, args.person)
     try:
         people = get_person_profile_store(args.character).to_dict()["people"]
     except (OSError, ValueError, KeyError) as e:
@@ -817,6 +845,8 @@ def cmd_profiles(args) -> int:
         return 1 if args.person else 0
     for pid, profile in sorted(people.items()):
         print(f"{profile.get('display_name') or '(no display name)'}  [{pid}]")
+        for line in relationship.described(profile):
+            print(f"  {line}")
         for note in profile.get("relationship_notes", []):
             print(_profile_line("note", note.get("note"), note))
         for section, label in (("preferences", "preference"), ("consent_boundaries", "consent")):
@@ -1376,6 +1406,8 @@ def _add_memory_commands(sub):
 
     p = sub.add_parser("profiles", help="what Sarah holds about each person, with where it came from")
     p.add_argument("--person", help="only this person id, e.g. local:operator")
+    p.add_argument("--forget", action="store_true",
+                   help="erase that person's profile, events, familiarity and conversation (irreversible)")
     p.set_defaults(func=cmd_profiles)
 
     p = sub.add_parser("expire", help="forget memories and finished proposals older than N days")

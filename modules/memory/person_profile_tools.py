@@ -25,6 +25,15 @@ from modules.soul.identity_state import active_person_id
 from modules.soul.person_profiles import _active_store
 
 
+OTHERS = "Refused: the current caller identity cannot be overridden."
+
+
+def _not_the_caller(person_id) -> bool:
+    """A bound caller reads and writes only their own profile; unbound is the trusted runtime."""
+    person = active_person_id.get()
+    return person is not None and person_id != person
+
+
 def upsert_person_profile(person_id: str, display_name: str = "", source: str = "unknown",
                           confidence: float = 0.5, source_kind: str = "inferred"):
     """Create or update the profile for a specific person (stable person_id).
@@ -32,6 +41,8 @@ def upsert_person_profile(person_id: str, display_name: str = "", source: str = 
     display_name (str, optional), source (str, optional attribution),
     confidence (float, optional 0.0-1.0), source_kind (str, optional:
     user_stated, inferred (default), tool_evidence or generated)."""
+    if _not_the_caller(person_id):
+        return OTHERS
     store = _active_store()
     profile = store.upsert_profile(
         person_id, display_name=display_name or None, source=source, confidence=confidence,
@@ -53,6 +64,8 @@ def current_person_profile(person_id: str = None):
 def get_person_profile(person_id: str):
     """Return the structured profile for a person (display name, notes,
     preferences, consent boundaries, provenance). Args: person_id (str, stable)."""
+    if _not_the_caller(person_id):
+        return OTHERS
     store = _active_store()
     profile = store.get_profile(person_id)
     if profile is None:
@@ -63,7 +76,8 @@ def get_person_profile(person_id: str):
 def list_person_profiles():
     """List known people (stable ids + display names) for the current character."""
     store = _active_store()
-    people = local_mark.visible(store.to_dict()["people"].values())
+    people = local_mark.visible(row for key, row in store.to_dict()["people"].items()
+                                if not _not_the_caller(key))
     if not people and people.kept:
         return local_mark.note(people.kept, "person", "people")
     if not people:
@@ -80,6 +94,8 @@ def set_person_preference(person_id: str, pref_key: str, value: str,
     Args: person_id (str), pref_key (str), value (str), source (str, optional),
     confidence (float, optional), source_kind (str, optional: user_stated,
     inferred (default), tool_evidence or generated)."""
+    if _not_the_caller(person_id):
+        return OTHERS
     _active_store().set_preference(person_id, pref_key, value, source=source,
                                    confidence=confidence, source_kind=source_kind)
     return f"Recorded preference '{pref_key}' for person '{person_id}'."
@@ -91,6 +107,8 @@ def set_person_consent_boundary(person_id: str, boundary_key: str, value: str,
     """Record/update a specific person's consent boundary. Args: person_id (str),
     boundary_key (str), value (str), source (str, optional), confidence (float, optional),
     source_kind (str, optional: user_stated, inferred (default), tool_evidence or generated)."""
+    if _not_the_caller(person_id):
+        return OTHERS
     _active_store().set_consent_boundary(
         person_id, boundary_key, value, source=source, confidence=confidence,
         source_kind=source_kind,
@@ -105,6 +123,8 @@ def add_person_relationship_note(person_id: str, note: str,
     Args: person_id (str, stable), note (str), source (str, optional),
     confidence (float, optional), source_kind (str, optional: user_stated,
     inferred (default), tool_evidence or generated)."""
+    if _not_the_caller(person_id):
+        return OTHERS
     _active_store().add_relationship_note(person_id, note, source=source,
                                           confidence=confidence, source_kind=source_kind)
     return f"Relationship note added to person '{person_id}'."
