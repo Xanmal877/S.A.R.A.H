@@ -59,7 +59,7 @@
                                "an icicle on the fence, tasted", "a robin following her for worms"
                               ]
                        },
-                  "days": 3
+                  "days": 4
                  },
        "pond_find": {
                  "by": "day",
@@ -200,7 +200,7 @@
                                   "the pond creaking as it froze", "nothing at all, very clearly"
                                  ]
                           },
-                     "days": 3
+                     "days": 4
                     },
        "box_bird": {
                 "by": "day",
@@ -420,14 +420,14 @@
                  ]
            },
        "build": {
-             "by": "workbench.made",
+             "by": "workbench.built",
              "items": [
                    "clock", "bird house", "lens holder", "raft", "kite", "small boat", "weathervane",
                    "rain gauge", "sledge", "stool", "frog ladder", "seed drawer", "wind chime", "book stand"
                   ]
             },
        "stands": {
-              "by": "workbench.made",
+              "by": "workbench.built",
               "items": [
                     "ticks on the mantel, four minutes fast", "hangs beside the bird table",
                     "is screwed to the telescope, holding a better lens",
@@ -455,7 +455,7 @@
        "apples": {"says": "the apple tree was {value}", "holds": 14400},
        "clock": {"says": "the work on the workbench is {value}", "holds": null},
        "flowers": {"says": "the flowers were {value}", "holds": 3600},
-       "reading": {"says": "the last book is {value}", "holds": 129600},
+       "reading": {"says": "the last book is {value}", "holds": 151200},
        "glue": {"says": "the glue on the workbench is {value}", "holds": 216000},
        "kettle": {"says": "the kettle was {value}", "holds": 7200}
       },
@@ -553,7 +553,7 @@
                              "learns": {"sky": "clear"}
                             },
                             {
-                             "if": {"workbench.made": {"at_least": 3}, "weather": "clear"},
+                             "if": {"workbench.built": {"at_least": 3}, "weather": "clear"},
                              "succeeded": true,
                              "notices": "Through the new lens: {lens_sight}.",
                              "changes": {"telescope.nights": {"add": 1}},
@@ -592,13 +592,13 @@
                    "seconds": 300,
                    "outcomes": [
                             {
-                             "if": {"workbench.made": {"at_least": 8}, "wet": true},
+                             "if": {"workbench.built": {"at_least": 8}, "wet": true},
                              "succeeded": true,
                              "notices": "It was raining, and the gauge was filling nicely.",
                              "learns": {"sky": "covered"}
                             },
                             {
-                             "if": {"workbench.made": {"at_least": 7}, "weather": "overcast"},
+                             "if": {"workbench.built": {"at_least": 7}, "weather": "overcast"},
                              "succeeded": true,
                              "notices": "Overcast, and the weathervane put the wind {wind}.",
                              "learns": {"sky": "covered"}
@@ -707,7 +707,7 @@
           "id": "workbench",
           "name": "workbench",
           "cell": [6, 6],
-          "state": {"steps": 0, "made": 0, "done_at": null},
+          "state": {"steps": 0, "made": 0, "done_at": null, "built": 0},
           "renews": [
                  {
                   "when": {"workbench.steps": {"at_least": 5}, "workbench.done_at": null},
@@ -715,7 +715,12 @@
                  },
                  {
                   "when": {"workbench.done_at": {"older": 172800}},
-                  "changes": {"workbench.steps": 0, "workbench.made": {"add": 1}, "workbench.done_at": null},
+                  "changes": {
+                          "workbench.steps": 0,
+                          "workbench.made": {"add": 1},
+                          "workbench.done_at": null,
+                          "workbench.built": {"add": 1}
+                         },
                   "learns": {"clock": "waiting with a new piece to build"}
                  }
                 ],
@@ -919,7 +924,7 @@
                    "shapes": {"nature": 1},
                    "seconds": 900,
                    "when": {
-                        "workbench.made": {"at_least": 4},
+                        "workbench.built": {"at_least": 4},
                         "night": false,
                         "wet": false,
                         "season": ["spring", "summer", "autumn"]
@@ -956,7 +961,7 @@
                    "futile_while": {"hill": "explored for now"},
                    "outcomes": [
                             {
-                             "if": {"workbench.made": {"at_least": 9}, "season": "winter"},
+                             "if": {"workbench.built": {"at_least": 9}, "season": "winter"},
                              "succeeded": true,
                              "notices": "She took the sledge up and came down much faster.",
                              "learns": {"hill": "explored for now"}
@@ -1002,7 +1007,7 @@
                              "learns": {"birds": "fed for now"}
                             },
                             {
-                             "if": {"workbench.made": {"at_least": 2}},
+                             "if": {"workbench.built": {"at_least": 2}},
                              "succeeded": true,
                              "notices": "Her crumbs brought {bird}. At the bird house, {box_bird}.",
                              "learns": {"birds": "fed for now"}
@@ -1091,7 +1096,7 @@
           "on": ["lantern_watch"],
           "keeps": "The fox slept under the porch in winter.",
           "stages": [
-                 {"after": 9, "says": "Two green eyes stayed just past the light, then went."},
+                 {"after": 13, "says": "Two green eyes stayed just past the light, then went."},
                  {"after": 10, "says": "The fox came as far as the path and sat down facing the other way."},
                  {"after": 14, "says": "He lay at the edge of the lantern light and yawned, very thoroughly."},
                  {
@@ -1120,7 +1125,7 @@
           "on": ["write_letter"],
           "keeps": "She wrote to her later self four times, and answered.",
           "stages": [
-                 {"after": 5, "says": "She sealed a letter to open in a season. It mostly asks about the fox."},
+                 {"after": 9, "says": "She sealed a letter to open in a season. It mostly asks about the fox."},
                  {"after": 28, "says": "She opened the first letter. It was very sure about several things."},
                  {"after": 3, "says": "She sealed a second one: fewer questions, one drawing of a frog."},
                  {
@@ -1159,7 +1164,7 @@
           "keeps": "She watched the apple tree through a whole year.",
           "stages": [
                  {
-                  "after": 0,
+                  "after": 7,
                   "says": "She tied a blue thread to one branch, to watch that one.",
                   "if": {"season": "spring"},
                   "passes": "She tied a blue thread to one branch, late in the day of the year.",
@@ -1215,7 +1220,7 @@
           "on": ["search_pond"],
           "keeps": "Five ducklings grew up on the pond and flew.",
           "stages": [
-                 {"after": 7, "says": "A brown duck was pushing reeds into a heap and looking private."},
+                 {"after": 10, "says": "A brown duck was pushing reeds into a heap and looking private."},
                  {"after": 8, "says": "Seven eggs, glimpsed once. She did not go back for a second look."},
                  {"after": 10, "says": "Five ducklings, following in a line that would not stay a line."},
                  {"after": 12, "says": "One duckling tried to stand on a lily pad. The pad disagreed."},
@@ -1293,7 +1298,7 @@
                  {
                   "after": 10,
                   "says": "With a finished clock behind her, small pins seem possible. She bent it back.",
-                  "if": {"workbench.made": {"at_least": 1}},
+                  "if": {"workbench.built": {"at_least": 1}},
                   "waits": "Not yet. She wants steadier hands for that pin."
                  },
                  {"after": 3, "says": "The whole tune, every note. She played it again to be sure."},
@@ -1336,7 +1341,7 @@
           "on": ["walk_path"],
           "keeps": "She made a map of the home, snail included.",
           "stages": [
-                 {"after": 8, "says": "She paced out the path for a map: forty-one steps."},
+                 {"after": 15, "says": "She paced out the path for a map: forty-one steps."},
                  {"after": 14, "says": "The map gained the pond, drawn too round."},
                  {"after": 18, "says": "She marked where the frost lies longest."},
                  {"after": 18, "says": "The hill is on the map now, with a small flag."},
