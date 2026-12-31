@@ -190,10 +190,10 @@ class PersonProfileStore:
             self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
 
-    def change_note(self, number: str, text: str = None) -> bool:
+    def change_note(self, number: str, text: str = None, expect: int = None) -> bool:
         """The operator corrects one note, or removes it when `text` is None."""
         with edit_json(self.storage_path, _empty()) as state:
-            return notes.change(state["people"], number, text)
+            return notes.change(state["people"], number, text, expect)
 
     # ── preferences / consent boundaries ─────────────────────────────
     def set_preference(

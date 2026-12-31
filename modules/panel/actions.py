@@ -52,9 +52,16 @@ def _resume(ctl, character, body) -> tuple:
     return True, "Resumed."
 
 
+def _seen_revision(body):
+    """The revision a button was drawn from; None for a request that names none."""
+    number = body.get("revision", "")
+    return int(number) if number.isascii() and number.isdigit() and len(number) < 12 else None
+
+
 def _goal(action, ctl, character, body) -> tuple:
     try:
-        return True, goal_controls.apply(character, action, body.get("id", ""), body.get("reason", ""))
+        return True, goal_controls.apply(character, action, body.get("id", ""), body.get("reason", ""),
+                                         _seen_revision(body))
     except (OSError, ValueError) as e:
         return False, str(e)
 
@@ -146,7 +153,7 @@ def _inbox_done(ctl, character, body) -> tuple:
         return False, "There is no item with that id."
     try:
         inbox_store.change(character, inbox_store.OPERATOR, int(number), {"state": "done"},
-                           by="operator", only_from=("open",))
+                           by="operator", only_from=("open",), revision=_seen_revision(body))
     except (OSError, ValueError) as e:
         return False, str(e)
     return True, "Done."

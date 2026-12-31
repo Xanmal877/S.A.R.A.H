@@ -244,12 +244,32 @@ def rewrite(character, person, item_id, change) -> None:
         change(_find(box["items"], item_id))
 
 
-def change(character, person, item_id, changes: dict, *, by, only_from=None, now=None) -> dict:
+def _check_seen(item, fields, expect):
+    """Refused when a field this edit sets was changed after revision `expect`; other fields do not matter."""
+    now = item.get("revision", 0)
+    if expect is None or expect == now:
+        return
+    since = [row for row in item["history"] if row.get("rev", 0) > expect]
+    lost = expect > now or len(since) < now - expect
+    seen = {}
+    for row in since:
+        for name, (old, _) in row.get("changes", {}).items():
+            if name in fields and fields[name] != item.get(name, ""):
+                seen.setdefault(name, old)
+    if seen or lost:
+        values = "; ".join(f"{name} was '{old}' when you saw it, is now '{item.get(name, '')}', yours is "
+                           f"'{fields[name]}'" for name, old in seen.items())
+        raise InboxError(f"item #{item['id']} changed since you saw it (revision {expect}, now {now})"
+                         f"{': ' + values if values else ''}. Nothing was changed.")
+
+
+def change(character, person, item_id, changes: dict, *, by, only_from=None, now=None, revision=None) -> dict:
     """Set the named fields and record what they were. `only_from`: states this is allowed in."""
     now = now or datetime.now()
     fields = {name: _clean(name, value, now.date()) for name, value in changes.items()}
     with _editing(character, person) as box:
         item = _find(box["items"], item_id)
+        _check_seen(item, fields, revision)
         if only_from and item["state"] not in only_from:
             raise InboxError(f"item #{item_id} is {item['state']}")
         _tie_time(fields, item, now.date())
@@ -260,8 +280,10 @@ def change(character, person, item_id, changes: dict, *, by, only_from=None, now
         if fields.get("state") == "open" and item["state"] != "open":
             _check_room(box["items"])
         stamp = now.isoformat(timespec="seconds")
-        item.update({name: new for name, (_, new) in differs.items()}, changed=stamp)
-        item["history"] = [*item["history"], {"at": stamp, "by": by, "changes": differs}][-HISTORY_LIMIT:]
+        number = item.get("revision", 0) + 1
+        item.update({name: new for name, (_, new) in differs.items()}, changed=stamp, revision=number)
+        row = {"at": stamp, "by": by, "changes": differs, "rev": number}
+        item["history"] = [*item["history"], row][-HISTORY_LIMIT:]
         if differs.keys() & LIMITS.keys():
             if by == "operator":  # restated by the operator
                 item.pop(local_mark.FIELD, None)

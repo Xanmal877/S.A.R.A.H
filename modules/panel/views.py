@@ -27,6 +27,7 @@ from modules.memory import local_mark
 from modules.soul.action_proposals import rehearsal
 from modules.soul.action_proposals.action_proposals import PENDING_STATUSES
 from modules.soul.experience import postconditions
+from modules.soul.goals import seen as goal_seen
 from modules.soul.goals.commitment import is_overdue, read_state
 from modules.soul.goals import family
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
@@ -146,18 +147,18 @@ def _now(ctl, character) -> dict:
 
 
 def _goal_actions(goal, focus) -> list:
-    goal_id, actions = goal["goal_id"], []
+    goal_id, actions, known = goal["goal_id"], [], {"revision": str(goal_seen.revision(goal))}
     if goal_id == focus:
-        actions.append(_action("Stop focusing", "goal.unfocus", id=goal_id))
+        actions.append(_action("Stop focusing", "goal.unfocus", id=goal_id, **known))
     elif goal.get("person_id") in UNATTENDED and not goal.get("parts"):
-        actions.append(_action("Focus", "goal.focus", id=goal_id))
+        actions.append(_action("Focus", "goal.focus", id=goal_id, **known))
     if goal.get("paused"):
-        actions.append(_action("Resume", "goal.resume", id=goal_id))
+        actions.append(_action("Resume", "goal.resume", id=goal_id, **known))
     else:
-        actions.append(_action("Pause", "goal.pause", id=goal_id))
+        actions.append(_action("Pause", "goal.pause", id=goal_id, **known))
     if goal.get("origin") != "self" and not (goal.get("parts") or {}).get("open"):
-        actions.append(_action("Done", "goal.done", id=goal_id))
-    actions.append(_action("Drop", "goal.drop", ask="Why drop it?", danger=True, id=goal_id))
+        actions.append(_action("Done", "goal.done", id=goal_id, **known))
+    actions.append(_action("Drop", "goal.drop", ask="Why drop it?", danger=True, id=goal_id, **known))
     return actions
 
 

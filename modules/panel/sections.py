@@ -32,7 +32,7 @@ def _inbox_item(row, today) -> dict:
                 facts=[("Kind", row["kind"]), ("Due", due and date_word(due)),
                        ("Priority", row["priority"] if row["priority"] != "normal" else ""),
                        ("Project", row["project"])],
-                actions=[action("Done", "inbox.done", id=str(row["id"]))])
+                actions=[action("Done", "inbox.done", id=str(row["id"]), revision=str(row.get("revision", 0)))])
 
 
 def bodies(ctl, character) -> dict:

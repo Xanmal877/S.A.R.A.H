@@ -49,11 +49,13 @@
       "properties": {
        "at": {},
        "by": {},
-       "changes": {}
+       "changes": {},
+       "rev": {}
       },
       "additionalProperties": false
      }
-    }
+    },
+    "revision": {}
    },
    "additionalProperties": false
   }
