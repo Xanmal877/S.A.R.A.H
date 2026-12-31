@@ -521,11 +521,22 @@ def cmd_show(args) -> int:
     if "expectation" in entry:
         found = entry["expectation"]
         print(lessons.describe(found) + (f"; {lessons.FAILING_NOTE}" if found and found.get("failing") else ""))
+    _show_rehearsal(entry)
     print("history:")
     for h in entry.get("history", []):
         print(_indented(f"  {h.get('at')}  {h.get('action')}  "
                         f"{h.get('old', '') or ''}->{h.get('new', '') or ''}  {h.get('note') or ''}"))
     return 0
+
+
+def _show_rehearsal(entry) -> None:
+    from modules.soul.action_proposals import rehearsal
+
+    if tried := rehearsal.line(entry):
+        print(f"{'tried out':14}: {tried}{local_mark.label(entry)}")
+        if entry["status"] in ("proposed", "approved") and rehearsal.stale(entry["rehearsal"]):
+            again = rehearsal.line(entry, rehearsal.look(entry["tool"], entry["args"]))
+            print(f"{'looked again':14}: {again}{local_mark.label(entry)}")
 
 
 def _indented(value) -> str:

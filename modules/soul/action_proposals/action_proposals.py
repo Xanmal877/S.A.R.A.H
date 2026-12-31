@@ -872,6 +872,7 @@ def _render_proposal(proposal: dict, expected: bool = False) -> str:
         else f"[{proposal.get('risk_category')}] {proposal.get('tool')}"
     parts = [head, proposal.get("status", "")]
     parts += _experience_notes(proposal, expected)
+    parts += _rehearsed_notes(proposal)
     if proposal.get("goal_id"):
         parts.append(f"goal {proposal['goal_id']}")
     if proposal.get("rationale"):
@@ -890,6 +891,14 @@ def _experience_notes(proposal: dict, expected: bool) -> list:
     if isinstance(found, dict) and found.get("failing"):
         notes.append(lessons.FAILING_NOTE)
     return notes
+
+
+def _rehearsed_notes(proposal: dict) -> list:
+    if proposal.get("status") not in PENDING_STATUSES or not proposal.get("rehearsal"):
+        return []
+    from modules.soul.action_proposals import rehearsal
+
+    return [rehearsal.line(proposal)]
 
 
 def render_proposals(proposals: list, expected: bool = False) -> str:

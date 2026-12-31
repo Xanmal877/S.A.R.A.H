@@ -1,20 +1,26 @@
 """#144: what a proposed action would meet is read, never run, and shown with the proposal."""
 import asyncio
+import contextlib
 from datetime import datetime, timedelta
+import io
+import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from modules import audit_log
 from modules.context import character_scope
-from modules.soul.action_proposals import get_action_proposal_store
+from modules.panel import views
+from modules.soul.action_proposals import get_action_proposal_store, rehearsal, render_proposals
 from modules.soul.action_proposals import action_proposal_tools as tools
 from modules.soul.action_proposals.action_proposals import APPROVAL_REQUIRED_TOOLS
 from modules.tools import skill_catalogue
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_registry import registry
+import sarah_ctl
 
 OWNER = "local:operator"
 ACTIVE = "LoadState=loaded\nActiveState=active\nType=simple\n"
@@ -97,10 +103,57 @@ class Rehearsed(Base):
         async def hang(*argv, **options):
             await asyncio.sleep(30)
 
-        from modules.soul.action_proposals import rehearsal
         with patch.object(asyncio, "create_subprocess_exec", hang), patch.object(rehearsal, "LOOK_SECONDS", 0.05):
             self.ask()
         self.assertEqual(self.only()["rehearsal"]["states"], [None])
+
+
+class Shown(Base):
+    LINE = "bluetooth is running now; afterwards it should be running again"
+
+    def test_the_proposer_the_list_the_operator_and_the_panel_read_one_line(self):
+        said = self.ask()
+        self.assertIn(self.LINE, said)
+        with character_scope("sarah", OWNER):
+            self.assertIn(self.LINE, tools.list_pending_actions())
+        shown = self.shown()
+        self.assertIn(f"tried out     : {self.LINE}", shown)
+        self.assertNotIn("looked again", shown)
+        panel = views._proposal("sarah", self.only(), "tag")
+        self.assertIn(self.LINE, json.dumps(panel))
+
+    def test_an_old_look_says_so_and_show_looks_again(self):
+        self.ask()
+        self.out = INACTIVE
+        later = datetime.now() + timedelta(minutes=11)
+        with patch.object(rehearsal, "_now", lambda: later):
+            shown = self.shown()
+        self.assertIn("may be out of date", shown)
+        self.assertIn("looked again  : bluetooth is not running now; afterwards it should be running", shown)
+        self.assertEqual(self.only()["rehearsal"]["states"], [True])
+
+    def test_an_action_without_a_check_and_an_old_proposal(self):
+        self.assertIn("cannot be tried out beforehand", self.ask("run_command", command="true"))
+        entry = dict(self.only())
+        del entry["rehearsal"]
+        self.assertEqual(rehearsal.line(entry), "")
+        self.assertNotIn("tried", render_proposals([entry]))
+
+    def test_it_changes_neither_the_need_for_approval_nor_what_was_approved(self):
+        self.ask()
+        pid = self.only()["id"]
+        refused = self.store.validate_and_consume(pid, "restart_service", {"service": "bluetooth"})
+        self.assertIn("has not been approved", refused["error"])
+        self.store.approve(pid)
+        self.assertIn("error", self.store.validate_and_consume(pid, "restart_service", {"service": "cups"}))
+        self.assertEqual(self.store.validate_and_consume(pid, "restart_service", {"service": "bluetooth"})["id"], pid)
+        self.assertIn("error", self.store.validate_and_consume(pid, "restart_service", {"service": "bluetooth"}))
+
+    def shown(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            with patch.object(sys, "argv", ["sarah_ctl", "show", self.only()["id"]]):
+                sarah_ctl.main()
+        return out.getvalue()
 
 
 if __name__ == "__main__":
