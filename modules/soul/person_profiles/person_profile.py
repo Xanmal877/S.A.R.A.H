@@ -222,6 +222,7 @@ class PersonProfileStore:
             if previous and str(previous.get("value")) != str(value):
                 waiting.replace(profile, "preferences", pref_key, record)
             else:
+                waiting.doubt(previous, record)
                 profile["preferences"][pref_key] = record
             self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)

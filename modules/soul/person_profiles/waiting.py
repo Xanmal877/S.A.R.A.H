@@ -123,7 +123,7 @@ def set_name(profile, record):
     if not present or rules.words(present["value"]) != rules.words(record["value"]):
         replace(profile, *NAME, record)
     elif _protected(record) or not _protected(present):
-        _doubt(present, record)
+        doubt(present, record)
         profile[NAME[0]][NAME[1]] = record
     show_name(profile)
 
@@ -131,7 +131,7 @@ def set_name(profile, record):
 MAX_RIVALS = 5
 
 
-def _doubt(present, record):
+def doubt(present, record):
     """One guess that contradicts another: the newer is used, both stay visible until he says."""
     if present is None or _protected(present) or _protected(record):
         return
@@ -155,7 +155,7 @@ def replace(profile, section, key, record):
         past.extend(dict(row, ended_at=datetime.now().isoformat()) for row in ended)
         del past[:-rules.MAX_HISTORY]
     if section != "consent_boundaries":
-        _doubt(present, record)
+        doubt(present, record)
     profile[section][key] = record
 
 
@@ -174,7 +174,7 @@ def write(profile, section, key, record, said) -> str:
         if said or not _protected(present):
             record = local_mark.mark(record, present)
             if section != "consent_boundaries":
-                _doubt(present, record)
+                doubt(present, record)
             profile[section][key] = record
     elif _may_replace(section, present, record["value"], said):
         replace(profile, section, key, local_mark.mark(record, present))
@@ -214,7 +214,8 @@ def decide(profile, action, number) -> bool:
     profile["waiting"] = [w for w in profile["waiting"] if w["id"] != number]
     if action == "accept":
         record = {k: v for k, v in row.items() if k not in ("section", "key", "id")}
-        record.update(by=rules.OWNER, recorded_at=datetime.now().isoformat())
+        hers = f"; her reason: {record['why']}" if record.get("why") else ""
+        record.update(by=rules.OWNER, recorded_at=datetime.now().isoformat(), why=f"you accepted it{hers}")
         replace(profile, row["section"], row["key"], record)
         if row["section"] == NAME[0]:
             show_name(profile)
