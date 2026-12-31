@@ -77,7 +77,7 @@ _failed = ContextVar("failed_model_reply", default=None)
 
 def say(kind: str, step: bool = True) -> str:
     row = ROWS[kind]
-    command = f"Next: `{row.step}`." if step and row.step else ""
+    command = f'Next: "{row.step}".' if step and row.step else ""
     return " ".join(filter(None, (row.sentence, command, row.again)))
 
 
