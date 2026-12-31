@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from modules.soul.experience import lessons, outcome_interpreter
 from modules.soul.goals import get_goal_store, goal_selection, own_goals, roots
+from modules.soul.mental_state import owner as mood_owner
 from modules.soul.mental_state.mental_state import MentalState
 
 NOW = datetime(2027, 1, 4, 9, 0)
@@ -58,6 +59,13 @@ class DriveTests(Case):
         for _ in range(2):
             roots.tend("sarah", self.mind, now=NOW)
         self.assertAlmostEqual(self.competence(), 0.58)  # two checks failed, one question answered
+
+
+class MoodTests(Case):
+    def test_mood_names_the_three_motives(self):
+        said = "\n".join(mood_owner.view("sarah"))
+        for motive, name in (("curiosity", "explore"), ("maintenance", "purpose"), ("competence", "competence")):
+            self.assertIn(f"{motive} is her {name} drive", said)
 
 
 class ChoiceTests(Case):
