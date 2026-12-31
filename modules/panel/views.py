@@ -1,7 +1,8 @@
 """What the panel shows, read through the same stores and functions the command line uses.
 
 A later feature is one reader and one row in SECTIONS; the page draws any section from this shape:
-items of {key, title, hers, tag, fields: [(label, text, hers)], code, details, ref, actions}."""
+items of {key, title, hers, tag, fields: [(label, text, hers)], facts: [(label, short text)],
+bars: [(name, value, baseline)], code, details, ref, actions, tool, look: "" | plain | compact}."""
 import hashlib
 import json
 import re
@@ -30,11 +31,12 @@ _HER_KINDS = ("inferred", "generated")
 
 
 def _item(key, title, *, hers=False, tag="", fields=(), code="", details=(), ref="", actions=(),
-          tool="") -> dict:
+          tool="", facts=(), bars=(), look="") -> dict:
     return {"key": str(key), "title": str(title), "hers": hers, "tag": tag,
             "fields": [[label, str(text), who] for label, text, who in fields if text not in (None, "")],
             "code": code, "details": [str(line) for line in details], "ref": str(ref),
-            "actions": list(actions), "tool": tool}
+            "actions": list(actions), "tool": tool, "bars": [list(bar) for bar in bars], "look": look,
+            "facts": [[label, str(text)] for label, text in facts if text not in (None, "")]}
 
 
 def _action(label, do, *, confirm="", ask="", danger=False, **args) -> dict:
@@ -70,10 +72,10 @@ def _proposal(character, entry, tag, actions=()) -> dict:
     return _item(entry["id"], title, tag=tag, ref=entry["id"], tool=entry["tool"],
                  code=_args(entry), actions=actions, fields=[
                      ("Her reason", entry.get("rationale"), True),
-                     ("Her evidence", entry.get("evidence"), True),
-                     ("For", person(character, entry.get("person_id")), False),
-                     ("Risk", str(entry.get("risk_category") or "").replace("_", " "), False),
-                     ("Expires", time_left(entry.get("expires_at")), False)])
+                     ("Her evidence", entry.get("evidence"), True)], facts=[
+                     ("For", person(character, entry.get("person_id"))),
+                     ("Risk", str(entry.get("risk_category") or "").replace("_", " ")),
+                     ("Expires", time_left(entry.get("expires_at")))])
 
 
 def _waiting(ctl, character) -> dict:
@@ -92,10 +94,12 @@ def _waiting(ctl, character) -> dict:
 def _past(entry) -> dict:
     fields = [("Your note", entry.get("decision"), False),
               ("Result, from the tool", entry.get("outcome"), False)]
+    facts = [("Asked", when(entry.get("created_at")))]
     if entry.get("outcome_recorded_at"):
-        fields.append(("Effect", postconditions.verdict_line(entry.get("verification")), False))
+        facts.append(("Effect", postconditions.verdict_line(entry.get("verification"))))
     return _item(entry["id"], sentence(entry["tool"], entry.get("args")), tool=entry["tool"],
-                 tag=entry["status"].capitalize(), ref=entry["id"], code=_args(entry), fields=[("Asked", when(entry.get("created_at")), False), *fields])
+                 tag=entry["status"].capitalize(), ref=entry["id"], code=_args(entry), fields=fields,
+                 facts=facts)
 
 
 def _decided(ctl, character) -> dict:
@@ -118,7 +122,7 @@ def _doing(ctl, character, code) -> list:
 def _model() -> dict:
     client = LLMClient.from_node_config()
     raw = re.sub(r"(://)[^/\s@]+@", r"\1", client.describe_runtime())
-    return _item("model", "Model", fields=[("", model_line(client, shared.any_cloud_folder()), False)],
+    return _item("model", "Model", look="plain", fields=[("", model_line(client, shared.any_cloud_folder()), False)],
                  details=[raw, "From the configuration. The model was not contacted."])
 
 
@@ -128,7 +132,7 @@ def _screen(ctl) -> dict:
             if until and until > datetime.now() else "Nothing is captured: you have not allowed it.")
     if LLMClient.from_node_config().route != "local":
         line = "Nothing is captured: the model is not on this computer."
-    return _item("screen", "Screen", fields=[("", line, False)], details=[ctl._screen_status()])
+    return _item("screen", "Screen", look="plain", fields=[("", line, False)], details=[ctl._screen_status()])
 
 
 def _now(ctl, character) -> dict:
@@ -162,10 +166,10 @@ def _goal(character, goal, focus) -> dict:
                      ("Why", goal.get("rationale"), not own),
                      ("Next step", goal.get("next_action"), not own),
                      ("Blocked by", "; ".join(goal.get("blockers") or []), True),
-                     ("Her inference", checkpoint.get("inference"), True),
-                     ("Deadline", goal.get("deadline") and date_word(goal["deadline"]), False),
-                     ("Priority", f"{goal.get('priority', 3)} of 5", False),
-                     ("For", "her own idea" if own else person(character, goal.get("person_id")), False)])
+                     ("Her inference", checkpoint.get("inference"), True)], facts=[
+                     ("Deadline", goal.get("deadline") and date_word(goal["deadline"])),
+                     ("Priority", f"{goal.get('priority', 3)} of 5"),
+                     ("For", "her own idea" if own else person(character, goal.get("person_id")))])
 
 
 def _goals(ctl, character) -> dict:
@@ -202,21 +206,20 @@ def _home(ctl, character) -> dict:
 
 
 def _change(row) -> dict:
-    what = f"{row['trait']} {row['delta']:+.3f}" if row["trait"] else "all traits"
+    what = f"{row['trait'].capitalize()} {row['delta']:+.3f}" if row["trait"] else "All traits"
     actions = []
     if row["trait"] and not row["undone"]:
         actions.append(_action("Undo", "personality.undo", id=str(row["id"]),
                                confirm=f"Undo the change to {row['trait']}?"))
-    return _item(f"change-{row['id']}", f"Changed {what}", tag="Undone" if row["undone"] else "",
-                 ref=row["id"], actions=actions,
-                 fields=[("Why", row["why"], False), ("When", when(row["at"]), False)])
+    return _item(f"change-{row['id']}", f"{what}, {when(row['at'])}", look="compact",
+                 tag="Undone" if row["undone"] else "", actions=actions,
+                 details=[f"Why: {row['why']}", f"Change {row['id']}"])
 
 
 def _personality(ctl, character) -> dict:
     data, rows = ctl._personality(character)
-    traits = [f"{trait}: {current:.2f} of 100 (baseline {base}, shift {shift:+.2f})"
-              for trait, base, shift, current in rows]
-    items = [_item("traits", "Traits", fields=[("", line, False) for line in traits])]
+    bars = [(trait.capitalize(), round(current, 2), base) for trait, base, _, current in rows]
+    items = [_item("traits", "Traits now", bars=bars)]
     items += [_change(row) for row in reversed(data["history"][-10:])]
     if data["frozen"]:
         return {"items": items, "note": "Frozen. To unfreeze: sarah_ctl.py personality unfreeze"}
@@ -236,10 +239,10 @@ def _fact(character, fact) -> dict:
         source += f": {fact['source_note']}"
     return _item(f"fact-{fact['fact_id']}", fact["topic"], hers=hers, tag=tag, ref=fact["fact_id"], fields=[
         ("Remembered", fact["value"], hers),
-        ("She also inferred", contradiction, True),
-        ("Source", source, False),
-        ("About", person(character, about), False),
-        ("Confidence", f"{fact['confidence']:.2f}", False)])
+        ("She also inferred", contradiction, True)], facts=[
+        ("Source", source),
+        ("About", person(character, about)),
+        ("Confidence", f"{fact['confidence']:.0%}")])
 
 
 def _memory(ctl, character) -> dict:
@@ -257,10 +260,10 @@ def _entry(entry, disputed) -> dict:
     tools = entry.get("tools")
     return _item(entry["id"], _KINDS.get(entry.get("kind"), "Entry"), hers=entry.get("kind") == "autonomous",
                  tag="Disputed" if entry["id"] in disputed else "", ref=entry["id"], fields=[
-                     ("", entry.get("content"), entry.get("kind") == "autonomous"),
-                     ("Tools that ran", (", ".join(tools) or "none") if isinstance(tools, list) else None, False),
-                     ("Tried, not run", ", ".join(entry.get("refused") or []), False),
-                     ("When", when(entry.get("recorded_at")), False)])
+                     ("", entry.get("content"), entry.get("kind") == "autonomous")], facts=[
+                     ("When", when(entry.get("recorded_at"))),
+                     ("Tools that ran", (", ".join(tools) or "none") if isinstance(tools, list) else None),
+                     ("Tried, not run", ", ".join(entry.get("refused") or []))])
 
 
 def _journal(ctl, character) -> dict:
