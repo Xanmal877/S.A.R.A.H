@@ -1,0 +1,144 @@
+"""Kept talk passages, moments of decided actions, and both in a snapshot (#157)."""
+import asyncio
+import contextlib
+import io
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import sarah_ctl
+from modules.context import character_scope
+from modules.memory import conversation
+from modules.memory.episodic_memory import _clear_episodic_store_cache, get_episodic_store
+from modules.memory.semantic_memory import _clear_semantic_store_cache
+from modules.soul.identity_state.identity_state import _clear_identity_state_cache
+from modules.tools.executor import executor
+from modules.tools.init_tools import register_all_tools
+from modules.tools.tool_orchestrator import ToolOrchestrator
+
+ME = "local:operator"
+CANARY = "quokkaflute"
+SAID = f"Remember that the {CANARY} pump was fixed today"
+
+
+class Model(ToolOrchestrator):
+    """One real request whose stand-in model records some memories."""
+
+    def __init__(self, episodes):
+        self.character_id, self.observe_only, self.local_data_allowed = "sarah", False, True
+        self.agent, self.episodes = None, episodes
+
+    async def _process_in_scope(self, request, context, person_id):
+        with character_scope("sarah", person_id):
+            for number in range(self.episodes):
+                await executor.execute("record_episode", kind="task", content=f"Pump work {number}")
+        return "Noted."
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(os.path.realpath(temp.name))
+        env = patch.dict(os.environ, {"SARAH_STATE_DIR": str(self.root / "state-root"),
+                                      "HOME": str(self.root)})
+        env.start()
+        self.addCleanup(env.stop)
+        for clear in (_clear_identity_state_cache, _clear_semantic_store_cache, _clear_episodic_store_cache):
+            clear()
+            self.addCleanup(clear)
+        register_all_tools()
+        self.episodes = get_episodic_store("sarah")
+
+    def ctl(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with patch("sys.argv", ["sarah_ctl.py", *argv]), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            code = sarah_ctl.main()
+        return code, out.getvalue() + err.getvalue()
+
+    def turn(self, words=SAID, episodes=1):
+        async def run():
+            with character_scope("sarah", ME):
+                return await Model(episodes).process_request(words)
+
+        return asyncio.run(run())
+
+    def on_disk(self) -> bytes:
+        folder = Path(self.episodes.storage_path).parent
+        return b"".join(path.read_bytes() for path in folder.glob("episodes.sqlite*"))
+
+    def source(self, number=1):
+        return self.ctl("episodes", "source", str(number))
+
+
+class Kept(Case):
+    def test_the_passage_outlives_the_talk_and_is_kept_once(self):
+        self.turn(episodes=2)
+        later = conversation.time.time() + 10 ** 7
+        with patch.object(conversation, "now", return_value=later):
+            for number in (1, 2):
+                code, out = self.source(number)
+                self.assertEqual(code, 0, out)
+                self.assertIn(SAID, out)
+        with contextlib.closing(self.episodes._connect()) as conn:
+            self.assertEqual(tuple(conn.execute("SELECT COUNT(*), MAX(person_id) FROM passages").fetchone()),
+                             (1, ME))
+
+    def test_nothing_is_kept_without_an_episode_and_it_is_never_searched(self):
+        self.turn(episodes=0)
+        self.assertNotIn(CANARY.encode(), self.on_disk())
+        self.turn()
+        self.assertEqual(list(self.episodes.retrieve(CANARY)), [])
+        self.assertNotIn(CANARY, self.ctl("episodes")[1])
+
+    def test_it_is_redacted_and_bounded(self):
+        self.turn(SAID + " password=hunter2hunter2 " + "x" * 5000)
+        out = self.source()[1]
+        self.assertNotIn("hunter2", out)
+        self.assertIn("[cut]", out)
+
+
+class Forgotten(Case):
+    def setUp(self):
+        super().setUp()
+        self.turn()
+        self.assertIn(CANARY.encode(), self.on_disk())
+
+    def assert_gone(self):
+        self.assertNotIn(CANARY.encode(), self.on_disk())
+        code, out = self.source()
+        self.assertEqual(code, 1, out)
+        self.assertNotIn(CANARY, out)
+
+    def test_forgetting_the_episode(self):
+        self.assertEqual(self.ctl("forget-episode", "1", "--reason", "private")[0], 0)
+        self.assert_gone()
+
+    def test_forgetting_words_it_holds(self):
+        from modules.memory.forget_quotes import erase_quotes
+
+        erase_quotes("sarah", [f"the {CANARY} pump"])
+        self.assert_gone()
+
+    def test_expiry(self):
+        with contextlib.closing(self.episodes._connect()) as conn, conn:
+            conn.execute("UPDATE episodes SET recorded_at='2020-01-01T00:00:00'")
+        self.assertEqual(self.ctl("expire", "--older-than", "30", "--yes")[0], 0)
+        self.assert_gone()
+
+    def test_forget_person(self):
+        code, out = self.ctl("profiles", "--person", ME, "--forget")
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 kept passage", out)
+        self.assert_gone()
+
+    def test_forget_conversation(self):
+        self.assertEqual(self.ctl("forget-conversation")[0], 0)
+        self.assert_gone()
+
+
+if __name__ == "__main__":
+    unittest.main()
