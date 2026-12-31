@@ -2,7 +2,8 @@
 in its own process, so HOME, the state root and module constants are all the throwaway ones.
 
     probe_state.py load EXPECTED [--ran]   every store loads and holds what EXPECTED lists
-    probe_state.py start           the daemon's start sequence, fake model, a few ticks"""
+    probe_state.py start           the daemon's start sequence, fake model, a few ticks
+    probe_state.py use             add a fact and a goal, as use after an upgrade would"""
 import asyncio
 import json
 import socket
@@ -269,9 +270,22 @@ def start():
     return [] if ticks == 2 else [f"the daemon ticked {ticks} times"]
 
 
+def use():
+    """Something new that only the upgraded Sarah knows."""
+    from modules.memory.semantic_memory import SemanticMemoryStore
+    from modules.soul.goals.goals import GoalStore
+    SemanticMemoryStore(WHO).add_fact("after_upgrade", "a made-up new thing", source_kind="user_stated")
+    GoalStore(WHO).create_goal("Made after the upgrade", rationale="made up")
+    return []
+
+
 def main_probe():
     socket.socket.connect = socket.socket.connect_ex = _refuse
-    problems = start() if sys.argv[1] == "start" else load(sys.argv[2], ran="--ran" in sys.argv)
+    mode = sys.argv[1]
+    if mode == "load":
+        problems = load(sys.argv[2], ran="--ran" in sys.argv)
+    else:
+        problems = {"start": start, "use": use}[mode]()
     print("PROBLEMS " + json.dumps(problems))
 
 
