@@ -66,5 +66,20 @@ class Trouble(Case):
         self.assertAlmostEqual(self.purpose(), 0.6)
 
 
+class DamagedDrive(Case):
+    def loaded(self, value):
+        mind = MentalState()
+        mind.startup(False, {"drives": {"competence": value, "purpose": value}})
+        return mind.drives.competence, mind.drives.purpose
+
+    def test_a_saved_drive_outside_its_range_is_held_to_it(self):
+        self.assertEqual(self.loaded(7.5), (1.0, 1.0))
+        self.assertEqual(self.loaded(-3), (0.0, 0.0))
+        self.assertEqual(self.loaded(1e300), (1.0, 1.0))
+
+    def test_a_number_too_large_for_the_machine_does_not_stop_her_starting(self):
+        self.assertEqual(self.loaded(10 ** 400), (0.5, 0.5))
+
+
 if __name__ == "__main__":
     unittest.main()
