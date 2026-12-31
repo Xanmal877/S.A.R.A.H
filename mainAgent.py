@@ -30,7 +30,7 @@ from modules.perception import ScreenWatcher, screen_exclusions, screen_grant
 from modules.personaMapper import PersonaMapper
 from modules.redaction import redact
 from modules.reflection import ReflectionScheduler
-from modules.soul.goals import events, roots
+from modules.soul.goals import events, roots, step_rounds
 from modules.memory import local_mark
 from modules.soul.goals.commitment import carried, shown_decision, choose_goal
 from modules.soul.goals.rounds import finish_round, focus_lines, watch_results
@@ -216,6 +216,8 @@ class SarahStateMachine:
                     return None
                 logger.warning('Autonomous reasoning returned no usable answer')
                 return False
+            if goal_dec and goal_dec.get("selected"):
+                goal_dec["verdict"] = await self._check_step(goal_dec)
             ran = getattr(orchestrator, "tools_run", None)
             self._tools_run = list(ran) if isinstance(ran, list) else []
             refused = getattr(orchestrator, "tools_refused", None)
@@ -229,6 +231,20 @@ class SarahStateMachine:
         except Exception as e:
             logger.exception("Error in reflection task: %s", e)
         return False
+
+    def _begin_step(self, goal_id: str):
+        try:
+            return step_rounds.begin(getattr(self.agent, "character_id", "sarah"), goal_id)
+        except Exception as e:  # noqa: BLE001 - a step must never break the loop
+            logger.warning("Could not begin the goal step: %s", e)
+            return None
+
+    async def _check_step(self, goal_dec):
+        try:
+            return await step_rounds.check(getattr(self.agent, "character_id", "sarah"), goal_dec)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Could not check the goal step: %s", e)
+            return None
 
     def _finish_goal_round(self, goal_dec, response_text, succeeded) -> None:
         """Best-effort: goal bookkeeping must never fail a usable round."""
@@ -295,6 +311,7 @@ class SarahStateMachine:
         selected = goal_dec["selected"] if goal_dec else None
         if not selected:
             return goal_dec, ""
+        goal_dec["step"] = self._begin_step(selected["goal_id"])
         try:
             earlier = focus_lines(getattr(self.agent, "character_id", "sarah"),
                                   selected["goal_id"], self.screen_allowed)

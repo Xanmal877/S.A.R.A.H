@@ -1,10 +1,17 @@
+import asyncio
+import json
 import os
 import tempfile
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from mainAgent import SarahStateMachine
 
 from modules.soul.goals import controls, step_edits, steps
 from modules.soul.goals.goals import get_goal_store, _clear_goal_store_cache
+from modules.tools.init_tools import register_all_tools
+from modules.tools.tool_registry import registry
 
 
 class Base(unittest.IsolatedAsyncioTestCase):
@@ -95,6 +102,72 @@ class OperatorSteps(Base):
                   '"args": {"query": "q"}, "value": "secret"}}]')
         step_edits.take_proposal("sarah", self.goal, answer, False)
         self.assertNotIn("steps", self.store.get_goal(self.goal))
+
+
+class FakeModel:
+    is_local = True
+    route = "local"
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.asked = []
+
+    async def generate_decision(self, prompt):
+        self.asked.append(prompt)
+        answer = self.answers.pop(0) if self.answers else {"final_answer": "looked"}
+        if callable(answer):
+            answer = await answer()
+        return json.dumps(answer)
+
+
+def machine(model):
+    made = SarahStateMachine.__new__(SarahStateMachine)
+    mental = SimpleNamespace(drives={}, needs=None, get_summary=lambda: "calm")
+    soul = SimpleNamespace(mental_state=mental, identity=SimpleNamespace(summary=lambda: "me"))
+    made.agent = SimpleNamespace(character_id="sarah", characterName="Sarah", soul=soul, currentTask="")
+    made.llm_client = model
+    made.observe_events = lambda character: {}
+    made.screen_watcher = SimpleNamespace(get_summary=lambda: None)
+    made.hive_core = None
+    made.observation_module = SimpleNamespace(_body_state=lambda agent: "")
+    made.reflection_scheduler = None
+    made.orchestrator_timeout_s = 30.0
+    return made
+
+
+class Rounds(Base):
+    def setUp(self):
+        super().setUp()
+        register_all_tools()
+        self.goal = self.store.create_goal("keep the unit up", status="active")
+        self.output = "nginx failed"
+        tool = registry.get_tool("list_failed_services")
+        fake = patch.dict(tool, {"func": lambda: self.output})
+        fake.start()
+        self.addCleanup(fake.stop)
+        step_edits.apply("sarah", "add", self.goal, text="no failed nginx", check={
+            "tool": "list_failed_services", "want": "lacks", "value": "nginx"})
+
+    def saved(self):
+        return self.store.get_goal(self.goal)
+
+    async def test_saying_done_is_not_done_and_two_failures_block(self):
+        round_ = machine(FakeModel({"final_answer": "step 1 is done"}))
+        self.assertTrue(await round_._do_reflection())
+        self.assertIn("this round is about step 1.", round_.llm_client.asked[0])
+        step = self.saved()["steps"][0]
+        self.assertEqual((step["state"], step["failures"]), ("failed", 1))
+        await machine(FakeModel())._do_reflection()
+        goal = self.saved()
+        self.assertEqual(goal["status"], "blocked")
+        self.assertIn("needs you at step 1", goal["blockers"][0])
+        step_edits.apply("sarah", "retry", self.goal, number=1)
+        self.assertEqual((self.saved()["status"], self.saved()["blockers"]), ("active", []))
+
+    async def test_a_passed_check_finishes_the_step(self):
+        self.output = "0 loaded units listed."
+        await machine(FakeModel())._do_reflection()
+        self.assertEqual(self.saved()["steps"][0]["state"], "done")
 
 
 if __name__ == "__main__":

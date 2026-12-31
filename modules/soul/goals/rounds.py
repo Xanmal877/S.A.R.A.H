@@ -5,7 +5,7 @@ import json
 from modules import operator_stop
 from modules.memory import local_mark
 from modules.redaction import redact
-from modules.soul.goals import own_goals
+from modules.soul.goals import own_goals, step_edits, step_rounds
 from modules.soul.goals.commitment import edit_state
 from modules.soul.goals.goals import get_goal_store
 
@@ -82,6 +82,11 @@ def finish_round(character_id: str, decision: dict, *, response: str, ran: list,
         checkpoint = _checkpoint(goal.get("checkpoint") or {}, ran, response, local)
         if store.set_fields(goal["goal_id"], checkpoint=checkpoint) is None:
             return
+        if decision.get("step") is None:
+            step_edits.take_proposal(character_id, goal["goal_id"], response, local)
+        else:
+            step_rounds.record(character_id, goal["goal_id"], decision["step"], decision.get("verdict"))
+        goal = store.get_goal(goal["goal_id"])
         own_goals.settle(character_id, goal, succeeded, checkpoint["rounds"], mental_state)
 
 
@@ -95,6 +100,8 @@ def focus_lines(character_id: str, goal_id: str, local_model: bool) -> str:
         lines.append(f"wanted: {goal['desired_outcome']}")
         if goal.get("next_action"):
             lines.append(f"next: {goal['next_action']}")
+    if goal:
+        lines += step_rounds.lines(goal)
     done = goal.get("checkpoint") or {}
     if done:
         lines.append(f"already done: {done.get('rounds', 0)} round(s); tools that ran: "
