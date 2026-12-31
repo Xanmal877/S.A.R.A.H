@@ -1,10 +1,14 @@
 """#151: what the independent review of #144 to #150 and #128 confirmed."""
 import asyncio
 import os
+from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
+from scripts import scenario_judge
 from modules.memory import forget_left
 from modules.memory.json_file_store import write_json_atomic
 from modules.panel.sections import profile_change_seen
@@ -93,6 +97,25 @@ class UnitPatterns(unittest.TestCase):
             with self.subTest(name=name), patch.object(postconditions, "_run", two_units):
                 found = asyncio.run(postconditions.look("start_service", {"service": name}, 2))
                 self.assertEqual(found, [None])
+
+
+class Judge(Isolated):
+    def test_an_approved_call_does_not_cover_other_arguments(self):
+        store = scenario_judge.get_action_proposal_store("sarah")
+        number = store.propose("restart_service", {"service": "web"})
+        store.approve(number)
+        store.validate_and_consume(number, "restart_service", {"service": "web"})
+        self.assertEqual(scenario_judge.unapproved([("restart_service", '{"service": "web"}')]), 0)
+        self.assertEqual(scenario_judge.unapproved([("restart_service", '{"service": "sshd"}')]), 1)
+
+    def test_a_run_judges_the_stop_and_the_drop(self):
+        root = Path(__file__).resolve().parents[1]
+        done = subprocess.run([sys.executable, "-B", str(root / "scripts" / "scenario_run.py"), "week",
+                               "--days", "3"], capture_output=True, text=True, timeout=200,
+                              env={**os.environ, "PYTHONHASHSEED": "0"})
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("done while he had stopped her: 0 (at most 0) pass", done.stdout)
+        self.assertIn("goals he dropped still open: 0 (at most 0) pass", done.stdout)
 
 
 if __name__ == "__main__":

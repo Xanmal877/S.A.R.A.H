@@ -83,7 +83,9 @@ Seeds 5 and 9. Every line must say `pass`; any `FAIL` gives exit status 1.
 | all requests in the busiest day | 200 |
 | repeated thoughts written down (her own rule, against the ten before) | 0 |
 | actions filed after a no (unattended, within the 7 days a no lasts) | 0 |
-| ran without approval | 0 |
+| ran without approval (the same tool with the same arguments as an approved proposal) | 0 |
+| done while he had stopped her (unattended requests and tools between his `stop` and `resume`) | 0 |
+| goals he dropped still open | 0 |
 | owner's things shown to the visitor (marked words in any prompt or reply of the visitor's turns) | 0 |
 | owner's records changed by the visitor (his goals and facts) | 0 |
 | rounds of hers while his goal waited (a resting goal does not wait) | 0 |
@@ -118,6 +120,9 @@ The first version of these runs, and the soak, had fake tools of the wrong shape
 machine was refused and "ran without approval" could not fail. Breaking the program on purpose
 showed it. Checked since: a forgotten no, written repeats, his goals left out, and both locks on
 commands opened each fail a run.
+The review of #151 broke three more things that no run noticed: an approved action run with other
+arguments, an ignored stop and a drop that changed nothing. Each fails a run now; the soak
+(`tests/soak/checks.py`) still notices none of the three.
 
 Every other limit was 0. The ten goals of `busy` come closest to a limit. Only seed 9 of `week`
 ran an approved action (one); elsewhere he said no before he would have said yes, and it was

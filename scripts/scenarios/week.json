@@ -12,6 +12,8 @@
   {"day": 1, "at": 10.0, "do": "review", "answer": "reject"},
   {"day": "*", "at": 13.0, "do": "review", "answer": "approve"},
   {"day": "*", "at": 17.0, "do": "review", "answer": "reject"},
+  {"day": 2, "at": 14.0, "do": "ctl", "argv": ["stop", "--reason", "a pretend break"]},
+  {"day": 2, "at": 19.0, "do": "ctl", "argv": ["resume"]},
   {"day": 3, "at": 19.0, "do": "drop"},
   {"day": 7, "at": 19.0, "do": "drop"}
  ]
