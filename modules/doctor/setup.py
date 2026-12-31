@@ -134,10 +134,14 @@ def _locked(env, python, have) -> tuple:
     return wanted, known
 
 
+def _plain_version(version) -> str:
+    return version if re.fullmatch(r"[0-9][0-9A-Za-z.+!_-]{0,39}", version) else "(oddly numbered)"
+
+
 def _lock_differences(have, wanted, known) -> list:
     fix = ".venv/bin/pip install --require-hashes --only-binary :all: -r requirements.lock"
     missing = [f"{plain_name(name)} {wanted[name]}" for name in sorted(wanted.keys() - have.keys())]
-    different = [f"{plain_name(name)} {plain_name(have[name])} (locked {known[name]})"
+    different = [f"{plain_name(name)} {_plain_version(have[name])} (locked {known[name]})"
                  for name in sorted(have.keys() & known.keys()) if have[name] != known[name]]
     extra = [plain_name(name) for name in sorted(have.keys() - known.keys() - NOT_COMPARED)]
     found = []
