@@ -26,6 +26,7 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl episodes [--query Q]
     sarah_ctl profiles [--person ID]   # each note, preference and consent, with its source
     sarah_ctl world [pause|resume]     # her simulated home, when enabled
+    sarah_ctl world ask ACTION         # ask her to do something there
     sarah_ctl identity                 # her interests, dislikes, opinions and notes
     sarah_ctl identity correct NAME "new wording" --reason R  # or remove NAME --reason R
     sarah_ctl identity accept ID       # a waiting change of hers; or decline ID

@@ -11,11 +11,11 @@ from unittest.mock import patch
 
 import sarah_ctl
 from modules.hive import config as hive_config
-from modules.inner_world import daemon, plan, report, store
+from modules.inner_world import daemon, report, store
 from modules.inner_world.choice import chosen
 from modules.inner_world.home import load_home
 from modules.inner_world.life import InnerLife
-from modules.inner_world.world import confidence, current_facts, weather_at
+from modules.inner_world.world import current_facts, weather_at
 from modules.soul.goals import controls, goal_selection
 from modules.soul.goals.goals import get_goal_store
 from modules.soul.mental_state.mental_state import MentalState
@@ -39,12 +39,14 @@ class Confidence(unittest.TestCase):
         self.facts = {"sky": {"value": "covered", "at": 100.0}, "shelf": {"value": "finished", "at": 100.0}}
 
     def test_seen_now_is_certain_and_it_falls_with_time_at_its_own_pace(self):
+        from modules.inner_world.world import confidence
         def sure(key, later):
             return confidence(self.home, self.facts, key, 100.0 + later)
         self.assertEqual((sure("sky", 0), sure("shelf", 0), sure("sky", 3600)), (1.0, 1.0, 0.5))
         self.assertGreater(sure("shelf", 3600), sure("sky", 3600))
 
     def test_a_surprise_lowers_it_and_she_stops_relying_on_it_sooner(self):
+        from modules.inner_world.world import confidence
         self.assertEqual(confidence(self.home, self.facts, "sky", 2100.0, {"sky": 1}),
                          confidence(self.home, self.facts, "sky", 4100.0))
         self.assertIn("sky", current_facts(self.home, self.facts, 2100.0))
@@ -112,6 +114,7 @@ class ThinkingAhead(unittest.TestCase):
         self.assertEqual(first.state["decision"]["plans"], second.state["decision"]["plans"])
 
     def test_planning_touches_nothing_and_is_the_same_twice(self):
+        from modules.inner_world import plan
         home, state_of_mind = load_home(), mind(boredom=0.9, loneliness=0.7)
         state = store.initial_state(home)
         life = InnerLife(home, state)
@@ -122,6 +125,7 @@ class ThinkingAhead(unittest.TestCase):
         self.assertEqual((json.dumps(state), state_of_mind.to_dict()), before)
 
     def test_a_decision_plays_a_bounded_number_of_steps_and_only_when_she_decides(self):
+        from modules.inner_world import plan
         life = decide(load_home(), mind(boredom=0.9, loneliness=0.7, thirst=0.8))
         decision = life.state["decision"]
         self.assertTrue(1 < len(decision["plans"]) <= plan.PLANS)
@@ -141,6 +145,23 @@ class ThinkingAhead(unittest.TestCase):
                     "started": 0.0, "reason": "test", "numbers": {}})
                 InnerLife(home, state).tick(900, mind())
                 self.assertEqual(state["plan"], kept)
+
+
+class OlderHomes(unittest.TestCase):
+    def test_a_home_saved_before_this_loads_and_goes_on(self):
+        for name in ("inner_world_saved_v1.json", "inner_world_saved_base.json"):
+            with self.subTest(name):
+                raw = json.loads(Path(__file__).with_name(name).read_text())
+                home = load_home()
+                state = store.clean(raw, home)
+                self.assertEqual((state["plan"], state["doubt"], state["asked"]), ([], {}, None))
+                self.assertEqual(state["history"], raw["history"])
+                life, state_of_mind = InnerLife(home, state), mind()
+                for _ in range(1440):
+                    state_of_mind.tick(6.0)
+                    life.tick(60, state_of_mind)
+                self.assertGreater(state["history"][-1]["at"], raw["world_seconds"])
+                self.assertEqual(store.clean(json.loads(json.dumps(state)), home)["plan"], state["plan"])
 
 
 class Asking(unittest.TestCase):
