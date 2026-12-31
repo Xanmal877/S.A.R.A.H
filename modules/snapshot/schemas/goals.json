@@ -58,7 +58,13 @@
       "rounds": {},
       "requests": {},
       "used": {},
-      "evidence": {}
+      "evidence": {},
+      "answer": {},
+      "mark": {},
+      "bits": {},
+      "at": {},
+      "on": {},
+      "end": {}
      },
      "additionalProperties": false,
      "type": [
@@ -73,7 +79,12 @@
       "depends": {},
       "answered": {},
       "asked": {},
-      "cost": {}
+      "cost": {},
+      "gain": {},
+      "fresh": {},
+      "usual": {},
+      "times": {},
+      "total": {}
      },
      "additionalProperties": false,
      "type": [

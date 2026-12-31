@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 
 from modules import operator_stop
-from modules.soul.goals import worth
+from modules.soul.goals import answers, worth
 from modules.soul.goals.goal_selection import ACTIONABLE_STATUSES, _drive_value
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
 from modules.soul.mental_state.mental_state import noting
@@ -12,6 +12,7 @@ SELF = "self"
 MAX_PER_DAY = 3
 MAX_ROUNDS = 3
 MAX_REQUESTS = 9  # model requests one question may cost across its rounds
+DAY_REQUESTS = 18  # and all her questions together in one day (#159)
 MAX_AGE = timedelta(hours=24)
 BOREDOM_RELIEF = 0.1
 
@@ -75,7 +76,26 @@ PROJECT_TEMPLATES = {row[0]: dict(zip(("id", "title", "rationale", "desired_outc
      "I know what is still open there.", "Read its status.", ("project_status",)),
 )}
 STARTING = {**EVENT_TEMPLATES, **PROJECT_TEMPLATES}
+# The closed list of answers to each question (#159); modules/soul/goals/answers.py reads them.
+ANSWERS = {
+    "failed-services": ("none", "the same as before", "new ones"),
+    "machine-health": ("fine", "filling", "nearly full"),
+    "recent-changes": ("none", "nothing new", "new ones"),
+    "containers": ("all running", "some stopped"),
+    "remember": ("nothing found", "the same as before", "something else"),
+    "who-i-am": ("the same as before", "changed"),
+    "what-plays": ("nothing", "playing", "a player, not playing"),
+    "quiet-check": ("fine", "filling", "nearly full"),
+    "service-failed": ("running", "stopped", "failed"),
+    "disk-low": ("fine", "filling", "nearly full"),
+    "backup-failed": ("fine", "filling", "nearly full"),
+    "action-contradicted": ("running", "not running"),
+    "project-problem": ("nothing open", "open work", "half done"),
+    "deadline-near": ("nothing open", "open work"),
+}
 _BY_ID = {**{t["id"]: t for t in TEMPLATES}, **STARTING}
+for _id, _template in _BY_ID.items():
+    _template["answers"] = ANSWERS[_id]
 # The one goal that lives in her simulated home: no real tool can satisfy or serve it.
 HOME_TEMPLATE = {"id": "home-novelty", "title": "(Simulated) Try to {subject} in my home",
                  "rationale": "Something in my simulated home is new or has changed.",
@@ -84,6 +104,10 @@ HOME_TEMPLATE = {"id": "home-novelty", "title": "(Simulated) Try to {subject} in
 HOME_PER_DAY = 1
 HOME_COOLDOWN = timedelta(days=2)
 HOME_DRIVE_MINIMUM = 0.1
+
+
+def template_of(goal: dict) -> dict:
+    return _BY_ID.get(goal.get("template"), {})
 
 
 def satisfying_tools(goal: dict) -> tuple:
@@ -131,6 +155,16 @@ def _question(template: dict):
     return {"unknown": template["desired_outcome"], "rounds": MAX_ROUNDS, "requests": MAX_REQUESTS}
 
 
+def asked_today(mine: list, day: str) -> int:
+    """Model requests her questions have cost on this day."""
+    return sum((g.get("question") or {}).get("on", {}).get(day, 0) for g in mine)
+
+
+def may_ask(goals: dict, mine: list, now: datetime) -> bool:
+    """A new question, not only a new goal: the day's requests are not used up."""
+    return may_start(goals, mine, now) and asked_today(mine, now.date().isoformat()) < DAY_REQUESTS
+
+
 def may_start(goals: dict, mine: list, now: datetime) -> bool:
     """The limits every goal of her own is held to."""
     today = sum(g["created_at"][:10] == now.date().isoformat() for g in mine)
@@ -147,7 +181,7 @@ def consider(character_id: str, drives, now: datetime = None):
 
     def choose(goals):
         mine = [g for g in goals.values() if g.get("origin") == SELF]
-        if not may_start(goals, mine, now):
+        if not may_ask(goals, mine, now):
             return None
         best = _qualifying(goals, mine, drives, items, now)
         if best is None:
@@ -190,26 +224,73 @@ def _answers(goal: dict, succeeded) -> list:
     return ["service_status"] if _unit(subject) in map(_unit, asked) else []
 
 
-def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_state=None) -> None:
-    """After a round the runtime, never the model, finishes or gives up her own goal."""
+def _reading(store, goal: dict, succeeded, used: list, now: datetime):
+    """What the first readable result of an answering tool says; None when none says anything."""
+    template = _BY_ID.get(goal.get("template"), {})
+    goals = {g["goal_id"]: g for g in store.list_goals()}
+    cause = goal.get("cause") or {"kind": "drive"}
+    before = worth.mark_of_last(goals, template, cause) if template else []
+    for (tool, _), result in zip(succeeded.calls, succeeded.results):
+        found = tool in used and answers.read(template, result, before, cause)
+        if found:
+            bits = worth.bits_of(goals, template, cause, found[0], now)
+            return {"answer": found[0], "mark": found[1], "bits": bits}
+    return None
+
+
+def _spent_out(store, question: dict, spent: int, rounds: int, day: str) -> str:
+    """Which part of the budget is used up, in words; empty when none is."""
+    if rounds >= MAX_ROUNDS:
+        return f"No check succeeded in {MAX_ROUNDS} rounds."
+    if spent >= question["requests"]:
+        return f"No check succeeded within {question['requests']} requests."
+    mine = [g for g in store.list_goals() if g.get("origin") == SELF]
+    if asked_today(mine, day) >= DAY_REQUESTS:
+        return f"No answer, and the day's {DAY_REQUESTS} requests for her own questions are used up."
+    return ""
+
+
+def _after_round(question: dict, spent: int, asked: int, day: str, used: list, now: datetime) -> dict:
+    on = question.get("on") or {}
+    return {**question, "used": spent, "evidence": used, "at": now.isoformat(timespec="microseconds"),
+            "on": {**on, day: on.get(day, 0) + asked}}
+
+
+def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_state=None,
+           now: datetime = None) -> None:
+    """After a round the runtime, never the model, finishes or gives up her own goal. It ends on an
+    answer from the question's closed list or on its budget (#159)."""
     if goal.get("origin") != SELF:
         return
+    now = now or datetime.now()
+    day = now.date().isoformat()
     store = get_goal_store(character_id)
     used = _answers(goal, succeeded)
+    found = None
+    if used and getattr(succeeded, "results", None):  # a caller that hands none over has nothing to read
+        found = _reading(store, goal, succeeded, used, now)
+        used = used if found else []
+    asked = getattr(succeeded, "requests", 1)
     question = goal.get("question") or {"requests": MAX_REQUESTS}
-    spent = question.get("used", 0) + getattr(succeeded, "requests", 1)
+    spent = question.get("used", 0) + asked
     if goal.get("question"):
-        store.set_fields(goal["goal_id"], question={**question, "used": spent, "evidence": used})
+        question = _after_round(question, spent, asked, day, used, now)
+        if found:
+            question.update(found, end=f"answered: {found['answer']}; that gave her {found['bits']:.1f} bits")
+        store.set_fields(goal["goal_id"], question=question)
     if used:
-        done = store.complete_goal(goal["goal_id"], f"Checked with {', '.join(used)}.",
-                                   audit_actor=SELF)
-        needs = getattr(mental_state, "needs", None)
-        if done and needs is not None:
-            with noting(mental_state, "a goal of her own that was answered"):
-                needs.boredom = max(0.0, min(1.0, needs.boredom - BOREDOM_RELIEF))
-    elif rounds >= MAX_ROUNDS:
-        store.abandon_goal(goal["goal_id"], f"No check succeeded in {MAX_ROUNDS} rounds.",
-                           audit_actor=SELF)
-    elif spent >= question["requests"]:
-        store.abandon_goal(goal["goal_id"], f"No check succeeded within {question['requests']} requests.",
-                           audit_actor=SELF)
+        _complete(store, goal, used, mental_state)
+        return
+    why = _spent_out(store, question, spent, rounds, day)
+    if why:
+        if goal.get("question"):
+            store.set_fields(goal["goal_id"], question={**question, "end": f"given up: {why}"})
+        store.abandon_goal(goal["goal_id"], why, audit_actor=SELF)
+
+
+def _complete(store, goal: dict, used: list, mental_state) -> None:
+    done = store.complete_goal(goal["goal_id"], f"Checked with {', '.join(used)}.", audit_actor=SELF)
+    needs = getattr(mental_state, "needs", None)
+    if done and needs is not None:
+        with noting(mental_state, "a goal of her own that was answered"):
+            needs.boredom = max(0.0, min(1.0, needs.boredom - BOREDOM_RELIEF))

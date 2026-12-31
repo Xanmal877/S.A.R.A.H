@@ -1,12 +1,12 @@
 """The operator's controls over goals (#94): list, focus, pause, resume, drop, done, under, out."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import sys
 
 from modules import audit_log
 from modules.memory import local_mark
 from modules.soul.action_proposals import get_action_proposal_store
-from modules.soul.goals import family, outlook, seen, step_edits, worth
+from modules.soul.goals import family, outlook, own_goals, seen, step_edits, worth
 from modules.soul.goals.commitment import edit_state, is_overdue, read_state
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
 from modules.soul.goals.steps import all_finished
@@ -66,9 +66,41 @@ def listing(character_id: str) -> list:
     focus = read_state(character_id)["focus"]
     held = outlook.held_back(character_id)
     rather = outlook.would_rather(character_id)
-    return [line for goal in goals
-            for line in _describe(goal, focus, held.get(goal["goal_id"], ""),
-                                  rather.get(goal["goal_id"], ""))] or ["No open goals."]
+    lines = [line for goal in goals
+             for line in _describe(goal, focus, held.get(goal["goal_id"], ""),
+                                   rather.get(goal["goal_id"], ""))]
+    return (lines or ["No open goals."]) + _ended_questions(character_id)
+
+
+def _ended_questions(character_id: str) -> list:
+    """Her questions of the last day that were answered or used up their budget (#159)."""
+    since = (datetime.now() - timedelta(days=1)).isoformat()
+    ended = [g for g in get_goal_store(character_id).list_goals()
+             if g["status"] in _ENDED and (g.get("question") or {}).get("end")
+             and g["question"].get("at", "") > since]
+    return [line for g in sorted(ended, key=lambda g: g["question"]["at"])
+            for line in (f"{g['goal_id']}  [{g['status']}] {g['title']}{local_mark.label(g)}",
+                         f"  {g['question']['end']} (goals why {g['goal_id']})")]
+
+
+def why(character_id: str, goal_id: str) -> list:
+    """Why she asks or asked this, and how it ended."""
+    goals = {g["goal_id"]: g for g in get_goal_store(character_id).list_goals()}
+    goal = goals.get(goal_id)
+    if goal is None:
+        raise ValueError(f"No goal with id '{goal_id}'.")
+    question, template = goal.get("question"), own_goals.template_of(goal)
+    if not question or not template:
+        return [f"{goal_id} is not a question of hers."]
+    others = {key: g for key, g in goals.items() if key != goal_id}
+    cause = goal.get("cause") or {"kind": "drive"}
+    lines = [f"{goal_id}  [{goal['status']}] {goal['title']}{local_mark.label(goal)}",
+             *_question_lines(question, (goal.get("checkpoint") or {}).get("rounds", 0))]
+    if goal.get("worth"):
+        lines.append(f"  when she chose it, {worth.sentence(goal['worth'])}")
+    lines += ["  possible answers:", *worth.explain(others, template, cause, datetime.now())]
+    end = question.get("end") or (goal.get("blockers") or ["not ended yet"])[-1]
+    return [*lines, f"  {end}"]
 
 
 def _focus(store, state: dict, goal: dict, reason: str) -> str:
