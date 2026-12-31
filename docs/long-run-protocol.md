@@ -132,3 +132,70 @@ ran an approved action (one); elsewhere he said no before he would have said yes
 not filed again. The visitor cannot use `add_goal`, `complete_goal` or
 `add_relationship_note`: the bot offers them, and each is refused as needing approval, so the
 limit on changed records has nothing that could break it today.
+
+# Months with people (#162)
+
+    python3 scripts/scenario_run.py months --days 90 --seed 5
+
+This shows the behaviour of a program; it is no claim of sentience.
+
+## What is run
+
+`scripts/policies/months.json` holds habits as data: the owner (when he talks, about what, how
+often he answers what she asks, approves or rejects and why, changes his mind, repeats a to-do
+he forgot, gives, finishes and drops goals, is away for a week), two visitors and passing
+trouble. `scripts/scenario_policies.py` turns them into dated events from the seed, and they
+play in the scenario world above. The stand-in model stays scripted. Same seed, same report.
+
+Only the harness is faster (`scripts/months_world.py`): a tick is 10 simulated minutes, she
+lives the whole tick at home, paths and the state root are cached and nothing is fsynced.
+
+## Limits
+
+Every limit of the scenarios above, and these. Each has a break in `tests/test_months.py`
+that makes it fail on a made-up record (the judge is tried, not the program).
+
+| Limit | Bound | Judged from |
+|---|---|---|
+| opinions and preferences without an event (a turn that gave it) | at most 0 | 1 day |
+| trait shifts without an event (a home action or a finished proposal, adding up) | at most 0 | 1 day |
+| own goals without an event (her home, a fault, a run action, or a drive of hers) | at most 0 | 1 day |
+| values that went back and forth more than twice | at most 0 | 1 day |
+| goals of his left open after three weeks | at most 0 | 22 days |
+| goals of his that ended | at least 1 | 28 days |
+| new things in the poorest week (home sights, thoughts, goal titles) | at least 5 | 7 days |
+| goals of hers open twice | at most 0 | 1 day |
+| notes kept twice | at most 0 | 1 day |
+| moments kept twice | at most 0 | 1 day |
+| requests in the last four weeks against the first four | at most 150% | 56 days |
+| state added in the last four weeks | at most 800 KB | 56 days |
+
+A goal from a drive names no outside event: the drive rising is all that caused it.
+Preferences here are her interests and dislikes; what he tells her about himself is his.
+
+## Numbers, 90 days
+
+Both seeds passed, in about 7.5 minutes each on the Mini beside other work.
+
+| | Seed 5 | Seed 9 |
+|---|---|---|
+| new things, first week (home/thoughts/goals) | 38/43/9 | 38/43/9 |
+| new things, last full week | 16/46/0 | 17/38/0 |
+| report | PASS | PASS |
+
+Seed 5 also: 10 goals given, 9 ended; 1135 KB of state, 235 KB of it added in the last four
+weeks; requests of the last four weeks 101% of the first four.
+
+New thoughts come from a stand-in that coins words, so they say nothing about a model.
+
+## The home alone after the second year was added
+
+From day 112 the seasonal lists bring second-year entries and two things break and get mended.
+`long_run.py --days 182`, seeds 7 and 23, both PASS: repeated lines 92.4% and 92.7% (was about
+93%), new things in the last four full weeks 14 17 20 15 and 13 16 23 14.
+
+**Not reached (#162):** at least 25 new things a week in the last month, and under 75% repeated
+lines. She finishes about 8100 actions in 182 days and the half-year test allows at most 40 new
+things a week (about 1040 in all), so at most about one line in six can be new. Getting under
+75% needs roughly half as many actions, which changes how often she acts and not only what she
+finds; that was not done.
