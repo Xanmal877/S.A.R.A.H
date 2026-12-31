@@ -48,6 +48,7 @@ from modules.soul.action_proposals.action_proposal_tools import (
     list_pending_actions,
     propose_action,
 )
+from modules.memory.remember import remember_said
 from modules.memory.semantic_tools import (
     add_semantic_fact,
     consolidate_episode,
@@ -146,6 +147,7 @@ def _register_memory_tools():
     # and no LLM is called.
     registry.register("consolidate_episode", consolidate_episode, "Explicitly consolidates a durable semantic fact from a source episode, recording provenance. The episode must belong to the active character. Args: episode_id (int), topic (str), value (str), confidence (float 0-1, optional), salience (float 0-1, optional), source_note (str, optional), metadata (str, optional JSON), source_kind (str, optional: user_stated when the user said it, generated for your own ideas, inferred for your conclusions, including ones drawn from a tool's output (only the runtime records tool evidence); default: the episode's kind, or inferred).")
     registry.register("add_semantic_fact", add_semantic_fact, "Explicitly appends a semantic fact for this character. Args: topic (str), value (str), person_id (str, optional), source_episode_id (int, optional), source_note (str, optional), confidence (float 0-1, optional), salience (float 0-1, optional), metadata (str, optional JSON), source_kind (str, optional: user_stated when the user said it, generated for your own ideas, inferred for your conclusions, including ones drawn from a tool's output (only the runtime records tool evidence); default inferred).")
+    registry.register("remember_said", remember_said, "Saves what they told you about themselves, without approval. words: copied from their message.")
     registry.register("retract_semantic_fact", retract_semantic_fact, "Retracts an active semantic fact that is wrong, keeping it in history with the reason. Args: fact_id (int), reason (str).")
     registry.register("retrieve_facts", retrieve_facts, "Retrieves relevant active semantic facts for this character (read-only, bounded, raw person ids omitted). Args: topic (str, optional), query (str, optional), limit (int, optional default 6), person_id (str, optional).")
     registry.register("get_semantic_fact_summary", get_semantic_fact_summary, "Returns this character's current most-relevant semantic fact summary, without raw person ids.")
@@ -206,8 +208,8 @@ def _register_people_and_proposal_tools():
     # will execute them. Only the operator CLI can approve or reject it.
     # Caller identity is application-bound: with active_person_id set, a proposal
     # is scoped to that caller and can never be bound to a different person.
-    registry.register("propose_action", propose_action, "Proposes a non-observe action for operator approval; returns a stable proposal id. The action runs only after approval with exact matching tool+args. Args: tool (str), args (str, optional JSON), rationale (str, optional), evidence (str, optional), goal_id (str, optional), person_id (str, optional; scoped to the bound caller), ttl_seconds (int, optional).")
-    registry.register("list_pending_actions", list_pending_actions, "Lists this character's action proposals awaiting operator approval (read-only, bounded, no raw args shown). Args: limit (int, optional).")
+    registry.register("propose_action", propose_action, "Proposes an action for operator approval and returns its id. It runs only once approved, with exactly the proposed tool and args (args: JSON text).")
+    registry.register("list_pending_actions", list_pending_actions, "Lists your action proposals awaiting operator approval (no raw args).")
 
 
 def _register_browser_and_desktop_tools():

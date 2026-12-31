@@ -245,6 +245,8 @@ ORDINARY_TOOLS = {
     "tool_dispatch_check",
     # The talker's own inbox; both refuse without a caller.
     "add_inbox_item", "complete_inbox_item",
+    # The owner's own sentence, found and checked by the runtime (#125).
+    "remember_said",
 }
 
 
