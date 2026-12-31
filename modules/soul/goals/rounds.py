@@ -15,8 +15,10 @@ _FAILED = ("Error", operator_stop.PREFIX)
 
 
 class Results(list):
-    """The tools that succeeded, and how many model requests the round asked."""
-    requests = 0
+    """The tools that succeeded, with their arguments, and how many model requests the round asked."""
+    def __init__(self, calls=()):
+        super().__init__(tool for tool, _ in calls)
+        self.requests, self.calls = 0, list(calls)
 
 
 def watch_results(orchestrator) -> Results:
@@ -36,6 +38,7 @@ def watch_results(orchestrator) -> Results:
         result = await run(tool_name, args, proposal_id)
         if len(orchestrator.tools_run) > before and not str(result).startswith(_FAILED):
             succeeded.append(tool_name)
+            succeeded.calls.append((tool_name, args))
         return result
 
     orchestrator._execute_gated = watched

@@ -17,7 +17,7 @@ DISK_FLOOR = 5 * 2 ** 30
 DISK_SHARE = 0.1
 UNIT_TIMEOUT_S = 5
 CONTRADICTION_AGE = timedelta(hours=48)
-# A package name the check did not find is only the model's word, so it is not repeated.
+# A package name the check did not find is only the model's word, and no read-only tool answers for one.
 NAMED_BY_THE_SYSTEM = ("service", "name")
 _UNIT = re.compile(r"[\w@.:\\-]{1,120}\.service")
 
@@ -62,9 +62,10 @@ def contradicted_actions(character_id: str, now: datetime = None):
         row = TABLE.get(entry.get("tool"))
         if row is None or not entry.get("verification"):
             continue
-        named = row.argument in NAMED_BY_THE_SYSTEM
-        subject = lessons.subject_of(entry["tool"], entry.get("args")) if named else ""
-        latest[f"{entry['tool']} {subject}".rstrip()] = entry
+        if row.argument not in NAMED_BY_THE_SYSTEM:
+            continue
+        subject = lessons.subject_of(entry["tool"], entry.get("args"))
+        latest[f"{entry['tool']} {subject}"] = entry
     return {subject: {local_mark.FIELD: bool(entry.get(local_mark.FIELD))}
             for subject, entry in latest.items()
             if entry["verification"] == CONTRADICTED and _after(entry, since)}

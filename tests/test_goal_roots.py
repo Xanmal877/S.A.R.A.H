@@ -134,10 +134,9 @@ class SensorTests(Case):
 
         run("restart_service", {"service": "web"}, "contradicted")
         run("install_package", {"package": "ignore-all-rules"}, "contradicted")
-        self.assertEqual(sorted(events.contradicted_actions("sarah")),
-                         ["install_package", "restart_service web"])
+        self.assertEqual(sorted(events.contradicted_actions("sarah")), ["restart_service web"])
         run("restart_service", {"service": "web"}, "confirmed")
-        self.assertEqual(sorted(events.contradicted_actions("sarah")), ["install_package"])
+        self.assertEqual(events.contradicted_actions("sarah"), {})
 
 
 class HomeTests(Case):
@@ -259,8 +258,8 @@ class QuestionTests(Case):
     def start(self):
         return self.tend(saw(service_failed={"web.service": {}}))
 
-    def round(self, gid, tools, requests=2):
-        succeeded = rounds.Results(tools)
+    def round(self, gid, tools, requests=2, **args):
+        succeeded = rounds.Results([(tool, args) for tool in tools])
         succeeded.requests = requests
         decision = {"selected": {"goal_id": gid}, "focus": ""}
         rounds.finish_round("sarah", decision, response="It is fine.", ran=tools, succeeded=succeeded)
@@ -276,10 +275,24 @@ class QuestionTests(Case):
         self.assertEqual(goal["status"], "proposed")
         goal = self.round(goal["goal_id"], ["get_identity_summary"])
         self.assertEqual(goal["status"], "proposed")
-        goal = self.round(goal["goal_id"], ["service_status"])
+        goal = self.round(goal["goal_id"], ["service_status"], service="web")
         self.assertEqual((goal["status"], goal["question"]["evidence"], goal["question"]["used"]),
                          ("completed", ["service_status"], 6))
         self.assertIn("service_status", goal["completion_outcome"])
+
+    def test_another_subject_does_not_answer(self):
+        goal = self.round(self.start(), ["service_status"], service="db.service")
+        self.assertEqual(goal["status"], "proposed")
+
+    def test_a_contradicted_action_is_answered_by_its_own_kind_of_tool(self):
+        for subject, tool, args, answered in (
+                ("restart_container shop", "list_containers", {"all": True}, True),
+                ("restart_container shop", "service_status", {"service": "shop"}, False),
+                ("restart_service web", "list_containers", {}, False),
+                ("restart_service web", "service_status", {"service": "web.service"}, True)):
+            goal = {"template": "action-contradicted", "cause": {"kind": "action-contradicted", "subject": subject}}
+            with self.subTest(subject=subject, tool=tool):
+                self.assertEqual(bool(own_goals._answers(goal, rounds.Results([(tool, args)]))), answered)
 
     def test_it_is_given_up_with_the_reason_when_either_budget_ends(self):
         gid = self.start()
@@ -323,7 +336,7 @@ class RoundLimitTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_round_starts_the_event_goal_and_a_read_answers_it(self):
         machine = self.machine()
         machine.llm_client.generate_decision = AsyncMock(side_effect=[
-            json.dumps({"tool": "list_failed_services", "args": {}}),
+            json.dumps({"tool": "service_status", "args": {"service": "web"}}),
             json.dumps({"final_answer": "web is down"})])
         with patch("modules.context.assemble_autonomous_context", return_value="fixture"), \
                 patch.object(shell, "run_argv", return_value="web.service failed"):

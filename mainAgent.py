@@ -248,6 +248,7 @@ class SarahStateMachine:
                        observe=getattr(self, "observe_events", None))
         except Exception as e:  # noqa: BLE001 - her own goals must never break the loop
             logger.warning("Could not tend own goals: %s", e)
+
     def _held_by_usage(self) -> bool:
         """A usage limit or pause is known, not broken: the round reports `limit`."""
         if not usage.held(getattr(self, "llm_client", None)):

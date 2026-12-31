@@ -51,7 +51,7 @@ EVENT_TEMPLATES = {row[0]: dict(zip(("id", "title", "rationale", "desired_outcom
                                      "tools"), row)) for row in (
     ("service-failed", "Find out why {subject} failed", "The system lists this service as newly failed.",
      "I know what state the service is in.", "Look at its status.",
-     ("service_status", "list_failed_services")),
+     ("service_status",)),
     ("disk-low", "Look at why space is short on {subject}", "Free space there is under its limit.",
      "I know how full the disks are.", "Read the system information.", ("get_system_info",)),
     ("backup-failed", "Look into why {subject} failed", "The last automatic backup is marked failed.",
@@ -60,7 +60,7 @@ EVENT_TEMPLATES = {row[0]: dict(zip(("id", "title", "rationale", "desired_outcom
     ("action-contradicted", "Check why {subject} had no effect",
      "An approved action reported no error, but its check showed no effect.",
      "I know the present state of what that action was meant to change.", "Look at its present state.",
-     ("service_status", "list_containers", "get_system_info")),
+     ("service_status", "list_containers")),
 )}
 _BY_ID = {**{t["id"]: t for t in TEMPLATES}, **EVENT_TEMPLATES}
 # The one goal that lives in her simulated home: no real tool can satisfy or serve it.
@@ -99,7 +99,8 @@ def _qualifying(mine: list, drives, now: datetime):
 
 
 def new_fields(template: dict, now: datetime, cause: dict) -> dict:
-    return {"title": template["title"].format(subject=cause["subject"]), "cause": cause, "rationale": template["rationale"],
+    return {"title": template["title"].format(subject=cause["subject"]), "cause": cause,
+            "rationale": template["rationale"],
             "next_action": template["next_action"], "source": SELF, "priority": 1,
             "created_at": now.isoformat(timespec="microseconds"), "origin": SELF,
             "template": template["id"], "desired_outcome": template["desired_outcome"],
@@ -148,12 +149,30 @@ def expire(character_id: str, now: datetime = None) -> None:
             store.abandon_goal(goal["goal_id"], "Not finished within 24 hours.", audit_actor=SELF)
 
 
+def _unit(name) -> str:
+    return str(name).removesuffix(".service")
+
+
+def _answers(goal: dict, succeeded) -> list:
+    """The tools that answered it. The state of another service, or of the containers when a service
+    was meant, answers nothing."""
+    tools = set(satisfying_tools(goal))
+    cause = goal.get("cause") or {}
+    if cause.get("kind") not in ("service-failed", "action-contradicted"):
+        return sorted(tools & set(succeeded))
+    *action, subject = cause["subject"].split()
+    if action and action[0].endswith("_container"):
+        return sorted(tools & set(succeeded) & {"list_containers"})
+    asked = [args.get("service") for tool, args in getattr(succeeded, "calls", []) if tool == "service_status"]
+    return ["service_status"] if _unit(subject) in map(_unit, asked) else []
+
+
 def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_state=None) -> None:
     """After a round the runtime, never the model, finishes or gives up her own goal."""
     if goal.get("origin") != SELF:
         return
     store = get_goal_store(character_id)
-    used = sorted(set(succeeded) & set(satisfying_tools(goal)))
+    used = _answers(goal, succeeded)
     question = goal.get("question") or {"requests": MAX_REQUESTS}
     spent = question.get("used", 0) + getattr(succeeded, "requests", 1)
     if goal.get("question"):
