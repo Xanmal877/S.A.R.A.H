@@ -36,6 +36,8 @@ class Words(unittest.TestCase):
                 ("new goal: tidy the photo folder", "tidy the photo folder"),
                 ("Add tidy the photo folder as a goal.", "tidy the photo folder"),
                 ("Put the shed plan on my goal list", "the shed plan"),
+                ("Hey Sarah, add sorting the photo folder as a goal please", "sorting the photo folder"),
+                ("Add a goal to water the fern, please. Thanks!", "water the fern"),
                 ("I'd like you to create a goal called sort the attic", "sort the attic"),
                 ("Morning. Add a goal: don't let the fern dry out", "don't let the fern dry out")):
             with self.subTest(text=text):

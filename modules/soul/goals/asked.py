@@ -18,8 +18,9 @@ PER_REQUEST = 5
 
 _LEAD = (r"^\W*(?:(?:please|hey|hi|ok|okay|sarah|and|also|now|then|can you|could you|would you|will you|"
          r"i want you to|i(?:['’]d| would) like you to)\W+)*")
+_END = r"(?:[\s,]+(?:please|thanks|thank you|sarah))*[\s.!?]*$"
 _GOAL = r"(?:an?\s+|another\s+|one\s+|the\s+)?(?:new\s+)?goal"
-_ASKS = tuple(re.compile(_LEAD + pattern + r"[\s.!?]*$", re.IGNORECASE) for pattern in (
+_ASKS = tuple(re.compile(_LEAD + pattern + _END, re.IGNORECASE) for pattern in (
     rf"(?:(?:add|create|make|set|start)\s+(?:(?:me|us|yourself)\s+)?{_GOAL}|new\s+goal)"
     r"(?:\s+for\s+(?:me|us|you|yourself))?(?:\s*[:,–—]\s*|\s+-\s+|\s+)(?:(?:to|called|named)\s+)?(?P<what>\S.*?)",
     rf"(?:add|make|set|put)\s+(?P<what>\S.*?)\s+(?:as\s+)?(?:an?|my|your)\s+(?:new\s+)?goal(?:\s+for\s+(?:me|you))?",
