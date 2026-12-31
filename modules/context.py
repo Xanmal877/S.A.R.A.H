@@ -19,6 +19,7 @@ from modules.soul.identity_state.identity_state import (
     active_character_id,
     active_person_id,
     get_identity_state,
+    of_someone_else,
 )
 from modules.redaction import redact
 
@@ -89,7 +90,8 @@ def _active_goals_context(person_id=None, character_id=None, for_round: bool = F
             return section
         seen = set()
         legacy = []
-        for row in get_identity_state(cid).goals:
+        # The old list names nobody, so it is the owner's and nobody else's.
+        for row in [] if of_someone_else(person_id) else get_identity_state(cid).goals:
             if not isinstance(row, dict) or row.get("status") != "active":
                 continue
             if local_mark.hidden(row):

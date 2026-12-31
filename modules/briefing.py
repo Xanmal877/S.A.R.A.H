@@ -14,6 +14,7 @@ from modules.memory.semantic_memory import get_semantic_store
 from modules.panel import words
 from modules.redaction import redact
 from modules.soul.action_proposals.action_proposals import _interrupted
+from modules.soul.identity_state.identity_state import of_someone_else
 from modules.system import notifications
 
 logger = logging.getLogger("Briefing")
@@ -51,7 +52,8 @@ def _proposals(character, now):
 
 
 def _contradictions(character, now):
-    found = len(get_semantic_store(character).contradictions())
+    found = sum(not of_someone_else(standing["person_id"])
+                for standing, _ in get_semantic_store(character).contradictions())
     return [f"{found} contradiction(s) to settle: sarah_ctl.py contradictions"] if found else []
 
 

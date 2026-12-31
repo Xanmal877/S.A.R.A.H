@@ -26,6 +26,7 @@ from modules.soul.action_proposals.action_proposals import PENDING_STATUSES
 from modules.soul.experience import postconditions
 from modules.soul.goals.commitment import is_overdue, read_state
 from modules.soul.goals.goals import get_goal_store
+from modules.soul.identity_state.identity_state import of_someone_else
 from modules.soul.goals import steps as goal_steps
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store
 
@@ -173,7 +174,8 @@ def _goal(character, goal, focus) -> dict:
 
 
 def _goals(ctl, character) -> dict:
-    goals = get_goal_store(character).list_active(limit=None)
+    goals = [goal for goal in get_goal_store(character).list_active(limit=None)
+             if not of_someone_else(goal.get("person_id"))]
     focus = read_state(character)["focus"]
     return {"items": [_goal(character, goal, focus) for goal in goals]}
 
@@ -260,6 +262,7 @@ def _fact(character, fact) -> dict:
 
 def _memory(ctl, character) -> dict:
     facts = get_semantic_store(character).retrieve(limit=100, max_limit=100, hypotheses=True, strict=True)
+    facts = [fact for fact in facts if not of_someone_else(fact.get("person_id"))]
     facts.sort(key=lambda f: (not remember.saved_unasked(f),
                               not (f.get("hypothesis") or f["status"] == "hypothesis")))
     note = "Read only. At most 100 facts are shown."
