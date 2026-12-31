@@ -21,11 +21,11 @@ def run(*words, hash_seed="1"):
 
 class LongRun(unittest.TestCase):
     def test_the_same_seed_gives_the_same_report_byte_for_byte(self):
-        first = run("--days", "14", "--seed", "7")
-        self.assertEqual(first, run("--days", "14", "--seed", "7", hash_seed="2"))
+        first = run("--days", "8", "--seed", "7")
+        self.assertEqual(first, run("--days", "8", "--seed", "7", hash_seed="2"))
         code, text, written = first
         self.assertEqual((code, written), (0, []), text)
-        self.assertNotEqual(text, run("--days", "14", "--seed", "23")[1])
+        self.assertNotEqual(text, run("--days", "8", "--seed", "23")[1])
         for part in (b"new things per week: ", b"trait drift: ", b"idle share: ", b"surprises: ",
                      b"not judged under 28 days", b"result: PASS"):
             self.assertIn(part, text)

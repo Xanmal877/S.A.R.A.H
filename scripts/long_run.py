@@ -15,10 +15,10 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import sarah_ctl  # noqa: E402
 from modules.inner_world import experience, store  # noqa: E402
 from modules.inner_world.home import load_home  # noqa: E402
 from modules.inner_world.life import InnerLife  # noqa: E402
-from modules.soul import personality_growth as growth  # noqa: E402
 from modules.soul.mental_state.mental_state import MentalState  # noqa: E402
 
 # Her starting traits, as agents/sarah.py sets them.
@@ -45,6 +45,9 @@ def things(row) -> list:
     base = row["noticed"].removesuffix(" " + story) if story else row["noticed"]
     plain = re.sub(r"\d+", "#", base.split(" That surprised")[0])
     return [(row["action"], text) for text in (plain, story) if text]
+
+
+growth = sarah_ctl.growth_store()
 
 
 class Diary:
