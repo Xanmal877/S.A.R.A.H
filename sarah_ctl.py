@@ -29,6 +29,7 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl journal [--limit N]      # her reflection journal, with what ran and what was refused
     sarah_ctl dispute <entry-id> --note "what was wrong"   # withdraw an inaccurate entry (kept on disk)
     sarah_ctl screen grant [--hours N] | revoke | status   # consent for screen capture
+    sarah_ctl panel [--port N] [--no-open]   # her state and your decisions, in a local browser page
     sarah_ctl forget-fact <id> --reason R [--whole-topic]
     sarah_ctl forget-episode <id> --reason R
     sarah_ctl forget-conversation [--person ID]
@@ -1045,6 +1046,19 @@ def cmd_world(args) -> int:
     return 0
 
 
+def cmd_panel(args) -> int:
+    from modules import panel
+
+    return panel.run(sys.modules[__name__], args.character, args.port, not args.no_open)
+
+
+def _add_panel_command(sub):
+    p = sub.add_parser("panel", help="a private control page in your browser, on this computer only")
+    p.add_argument("--port", type=int, default=0, help="default: a random free port")
+    p.add_argument("--no-open", action="store_true", help="only print the link")
+    p.set_defaults(func=cmd_panel)
+
+
 class _TerminalSafe:
     """Shows control and text-direction characters as \\uXXXX, so text a model
     wrote cannot recolour, hide or rewrite what the operator reads."""
@@ -1084,7 +1098,7 @@ def _main() -> int:
                    ).set_defaults(func=cmd_status)
 
     for add in (_add_proposal_commands, _add_goal_commands, _add_stop_commands, _add_memory_commands,
-                _add_backup_commands, add_archive_commands):
+                _add_backup_commands, _add_panel_command, add_archive_commands):
         add(sub)
     args = ap.parse_args()
     if args.func == "run":
