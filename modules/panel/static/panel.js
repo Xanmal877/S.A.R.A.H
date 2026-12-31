@@ -68,6 +68,7 @@ function openForm(card, action, opener) {
   const question = input ? el("label", {textContent: action.ask}, input) : el("p", {textContent: action.confirm});
   const form = el("div", {className: "confirm"}, question, el("div", {className: "actions"}, yes, no));
   form.dataset.do = action.do;
+  form.dataset.action = JSON.stringify(action);
   form.addEventListener("keydown", (event) => {
     if (event.key === "Escape") cancel();
     if (event.key === "Enter" && input && event.target === input) yes.click();
@@ -111,8 +112,8 @@ function drawItem(item) {
   if (item.code) {
     const code = el("pre", {textContent: item.code, tabIndex: 0});
     code.setAttribute("role", "group");
-    code.setAttribute("aria-label", `Exact arguments, ${item.ref}`);
-    card.append(el("p", {className: "label", textContent: "Exact arguments"}), code);
+    code.setAttribute("aria-label", `Exact arguments of ${item.tool}, ${item.ref}`);
+    card.append(el("p", {className: "label", textContent: `Tool ${item.tool}, exact arguments`}), code);
   }
   if (item.details.length) {
     const summary = el("summary", {textContent: "More"});
@@ -132,10 +133,12 @@ function carry(old, card, item) {
   const open = old.querySelector("details")?.open;
   if (open && card.querySelector("details")) card.querySelector("details").open = true;
   const form = old.querySelector(".confirm");
-  const asked = form && item.actions.find((action) => action.do === form.dataset.do && action.ask);
+  const asked = form && item.actions.find((action) => action.do === form.dataset.do
+    && (action.ask || JSON.stringify(action) === form.dataset.action));
   if (asked) {
     const opener = card.querySelector(`button[data-do="${asked.do}"]`);
-    openForm(card, asked, opener).value = form.querySelector("input").value;
+    openForm(card, asked, opener);
+    if (asked.ask) card.querySelector(".confirm input").value = form.querySelector("input").value;
   } else if (form) {
     say("Something you were about to confirm has changed. Read it again.");
   }
