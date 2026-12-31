@@ -22,6 +22,7 @@ FREE_GAP = timedelta(hours=4)
 SAID_CHARS = 300
 REST = timedelta(hours=6)
 RECENT = 10
+NAMED_AT_ONCE = 5
 # Two thoughts say the same with the same content words, or with this many and this share of the shorter.
 SAME_WORDS = 4
 SAME_SHARE = 0.6
@@ -43,9 +44,9 @@ class Reason(NamedTuple):
 
 def _event_news(state: dict) -> dict:
     news = {}
-    for key in state.get("events") or {}:
-        kind, subject = key.split("|", 1)
-        if kind in _EVENTS:
+    for key in _mapping(state.get("events")):
+        kind, bar, subject = key.partition("|")
+        if bar and kind in _EVENTS:
             news[f"event|{key}"] = _EVENTS[kind].format(contained(bounded_text(subject, 120)))
     return news
 
@@ -101,10 +102,10 @@ def _did(character_id: str, items: list, since: float) -> Optional[str]:
     return None
 
 
-def _spoke(character_id: str, items: list, last, local: bool) -> Optional[Reason]:
-    since = last or 0.0
+def _spoke(character_id: str, items: list, heard, local: bool) -> Optional[Reason]:
+    since = heard or 0.0
     said = _readable("the conversation", lambda: _said(character_id, since, local), None)
-    did = said is None and last is not None and _readable(
+    did = said is None and bool(since) and _readable(
         "what he did", lambda: _did(character_id, items, since), None)
     text = said or did
     return Reason("said", f"said|{since}", f"since you last thought, {text}") if text else None
@@ -127,8 +128,29 @@ def _goal(character_id: str, state: dict, goal_dec: Optional[dict], now: datetim
     return Reason("goal", selected.get("goal_id", ""), f"a goal can move, {whose}: {selected['title']}")
 
 
+def _mapping(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
 def _thinking(state: dict) -> dict:
-    return state.get("thinking") or {}
+    """Her round memory, only what has the right type: the file may have been edited."""
+    saved = _mapping(state.get("thinking"))
+    memory = {key: saved[key] for key in ("last", "heard") if type(saved.get(key)) in (int, float)}
+    seen = saved.get("seen")
+    memory["seen"] = [k for k in seen if isinstance(k, str)] if isinstance(seen, list) else []
+    memory["resting"] = {k: v for k, v in _mapping(saved.get("resting")).items() if isinstance(v, str)}
+    worked = _mapping(saved.get("worked"))
+    if isinstance(worked.get("goal"), str) and type(worked.get("rounds")) is int:
+        memory["worked"] = worked
+    memory["days"] = {day: {k: n for k, n in counts.items() if type(n) is int}
+                      for day, counts in _mapping(saved.get("days")).items() if isinstance(counts, dict)}
+    return memory
+
+
+def _remembered(state: dict) -> dict:
+    """The same, to be changed and saved."""
+    state["thinking"] = _thinking(state)
+    return state["thinking"]
 
 
 def decide(character_id: str, goal_dec: Optional[dict], local: bool, now: datetime = None) -> Optional[Reason]:
@@ -139,18 +161,20 @@ def decide(character_id: str, goal_dec: Optional[dict], local: bool, now: dateti
     items = _readable("his list", lambda: inbox.items(character_id, PERSON), [])
     events, due = _event_news(state), _due_news(items, now, local)
     present = {*events, *due}
-    seen = set(memory.get("seen", ()))
-    resting = {k for k, until in memory.get("resting", {}).items() if until > now.isoformat()}
+    seen = set(memory["seen"])
+    resting = {k for k, until in memory["resting"].items() if until > now.isoformat()}
     for kind, news in (("event", events), ("due", due)):
-        fresh = sorted(k for k in news if k not in seen and k not in resting)
+        fresh = sorted(k for k in news if k not in seen and k not in resting)[:NAMED_AT_ONCE]
         if fresh:
-            return Reason(kind, fresh[0], news[fresh[0]], tuple(present))
+            # Only what the round is told about stops being new.
+            return Reason(kind, fresh[0], "; ".join(news[k] for k in fresh), (*(seen & present), *fresh))
     last = memory.get("last")
-    reason = _spoke(character_id, items, last, local) or _goal(character_id, state, goal_dec, now)
+    heard = memory.get("heard", last)
+    reason = _spoke(character_id, items, heard, local) or _goal(character_id, state, goal_dec, now)
     if reason is None and "free" not in resting and (
             last is None or abs(now.timestamp() - last) >= FREE_GAP.total_seconds()):
         reason = Reason("free", "free", "it has been a long while: one free thought is yours")
-    return reason and reason._replace(seen=tuple(present))
+    return reason and reason._replace(seen=tuple(seen & present))
 
 
 def _worked(state: dict, memory: dict, goal_id: str, moved: bool, now: datetime) -> None:
@@ -167,11 +191,15 @@ def thought(character_id: str, reason: Reason, now: datetime = None, *, goal_id:
     """A round answered: what it was about is no longer new."""
     now = now or datetime.now()
     with edit_state(character_id) as state:
-        memory = state.setdefault("thinking", {})
+        memory = _remembered(state)
         if goal_id:
             _worked(state, memory, goal_id, moved, now)
-        memory["last"] = now.timestamp()
-        memory["seen"] = sorted(reason.seen)
+        at = now.timestamp()
+        # A round about an event or a due item did not answer what he said meanwhile.
+        news = reason.kind in ("event", "due")
+        memory["heard"] = memory.get("heard", memory.get("last", 0.0)) if news else at
+        memory["last"] = at
+        memory["seen"] = sorted(set(reason.seen))
 
 
 def _same(first: set, second: set) -> bool:
@@ -197,8 +225,8 @@ def rest(character_id: str, reason: Reason, now: datetime = None) -> None:
         if reason.kind == "goal":
             state["resting"][reason.key] = until
             return
-        memory = state.setdefault("thinking", {})
-        kept = {k: v for k, v in memory.get("resting", {}).items() if v > now.isoformat()}
+        memory = _remembered(state)
+        kept = {k: v for k, v in memory["resting"].items() if v > now.isoformat()}
         memory["resting"] = {**kept, reason.key: until}
 
 
@@ -206,7 +234,7 @@ def note(character_id: str, name: str, now: datetime = None) -> None:
     """Count today's rounds by reason, the requests saved and the repeats."""
     day = (now or datetime.now()).date().isoformat()
     with edit_state(character_id) as state:
-        days = state.setdefault("thinking", {}).setdefault("days", {})
+        days = _remembered(state)["days"]
         counts = days.setdefault(day, {})
         counts[name] = counts.get(name, 0) + 1
         for old in sorted(days)[:-DAYS_KEPT]:
@@ -217,7 +245,7 @@ def tally(character_id: str, first, last) -> dict:
     """The counts between two dates, for the operator; reading writes nothing."""
     path = os.path.join(state_dir(character_id), "commitment.json")
     found = {}
-    for day, counts in _thinking(_read_json(path, {})).get("days", {}).items():
+    for day, counts in _thinking(_mapping(_read_json(path, {})))["days"].items():
         if first.isoformat() <= day <= last.isoformat():
             for name, count in counts.items():
                 found[name] = found.get(name, 0) + count

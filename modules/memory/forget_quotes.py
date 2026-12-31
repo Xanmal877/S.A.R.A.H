@@ -63,9 +63,9 @@ def erase_quotes(character_id, texts) -> dict:
         "proposals": get_action_proposal_store(character_id).erase_quotes(quoted),
     }
     # Last: a damaged file here must not leave the copies above in place.
-    PersistentMemory(character_id=character_id).erase_where(quoted)
-    ChangeHistory(character_id=character_id).erase_where(quoted)
     notifications.erase_held(quoted)
     get_identity_state(character_id).forget_quoting(quoted)
     get_goal_store(character_id).erase_checkpoints(quoted)
+    PersistentMemory(character_id=character_id).erase_where(quoted)
+    ChangeHistory(character_id=character_id).erase_where(quoted)
     return erased

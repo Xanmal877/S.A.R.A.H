@@ -42,7 +42,16 @@ def _checked(data):
     for turns in data["people"].values():
         if not isinstance(turns, list) or not all(map(_is_turn, turns)):
             raise ValueError("Unsupported or malformed state file")
+    if "checkpoints" in data:  # an offer to go on: a bad one is dropped, the talk stays
+        rows = data["checkpoints"] if isinstance(data["checkpoints"], dict) else {}
+        data["checkpoints"] = {person: row for person, row in rows.items() if _is_checkpoint(row)}
     return data
+
+
+def _is_checkpoint(row) -> bool:
+    return (isinstance(row, dict) and type(row.get("at")) in (int, float)
+            and isinstance(row.get("asked"), str) and isinstance(row.get("next"), str)
+            and isinstance(row.get("tools"), list))
 
 
 def _fresh(turns, now):
@@ -71,6 +80,12 @@ def save_checkpoint(character_id, person_id, asked, tools, next_step, *, local=N
                "next": next_step, "local": local}
         data.setdefault("checkpoints", {})[person_id] = local_mark.mark(row)
         _prune_checkpoints(data, at)
+
+
+def restore_checkpoint(character_id, person_id, row):
+    """The request it was offered in got no answer: it was not offered."""
+    with edit_json(_path(character_id), _empty()) as data:
+        _checked(data).setdefault("checkpoints", {}).setdefault(person_id, row)
 
 
 def take_checkpoint(character_id, person_id, *, local_model):

@@ -1,5 +1,6 @@
 """Her life in the simulated home: choose, walk, do, find out."""
 from modules.inner_world import asking, experience, plan, stories
+from modules.inner_world.store import clean_asked
 from modules.inner_world.choice import THRESHOLD, WALK_SECONDS, chosen, learn_ways, rank_actions
 from modules.inner_world.world import apply_changes, fill, holds, renew, surroundings
 
@@ -58,7 +59,10 @@ class InnerLife:
 
     def _take_request(self, mental_state):
         """What he asked starts at once; whatever she was at is left."""
-        state, asked = self.state, self.state["asked"]
+        state = self.state
+        asked = state["asked"] = clean_asked(state["asked"], self.home)  # as it came from disk
+        if asked is None:
+            return
         state["answered"] = asked["seq"]
         action = self.home["actions"][asked["action"]]
         now = state["world_seconds"]

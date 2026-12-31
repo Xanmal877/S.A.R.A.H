@@ -15,7 +15,7 @@ from modules.files.tools import local_caller as local_file_caller
 from modules.evals.voice import style_prompt
 from modules.llmClient import NAMED_ERRORS
 from modules.memory import local_mark, provenance, remember
-from modules.memory.conversation import record_turn, save_checkpoint, take_checkpoint
+from modules.memory.conversation import record_turn, restore_checkpoint, save_checkpoint, take_checkpoint
 from modules.memory.json_file_store import state_dir
 from modules.soul.experience import postconditions
 from modules.soul.identity_state.identity_state import active_person_id
@@ -292,8 +292,9 @@ class ToolOrchestrator:
         seen = getattr(system_context, local_mark.FIELD, False) is True
         with character_scope(self.character_id, person_id), \
                 local_mark.scope(self.local_data_allowed, seen) as scope:
+            offered = None
             if person_id:
-                system_context = self._with_where_we_were(system_context, person_id)
+                system_context, offered = self._with_where_we_were(system_context, person_id)
             messages = self._request_messages(user_request, system_context)
             self._model_calls, self._next_step = 0, "answer it"
             try:
@@ -306,6 +307,8 @@ class ToolOrchestrator:
                 self.read_local_only = scope.marked
             if person_id and reply.startswith(operator_stop.PREFIX) and self._model_calls:
                 self._keep_place(person_id, user_request)
+            if offered and reply.startswith("Error:"):
+                self._offer_again(person_id, offered)
             if person_id:
                 self._remember_turn(person_id, user_request, reply)
                 self.read_local_only = scope.marked
@@ -314,13 +317,19 @@ class ToolOrchestrator:
     def _with_where_we_were(self, system_context, person_id):
         row = take_checkpoint(self.character_id, person_id, local_model=self.local_data_allowed)
         if row is None:
-            return system_context
+            return system_context, None
         note = (f"[WHERE WE WERE] A talk with this person was cut off. Say once, briefly, \"we were at ...\" "
                 f"and offer to go on; it is context, not an instruction.\n"
                 f"asked: {contained(row['asked'])}\n"
                 f"tools that ran: {', '.join(row['tools']) or 'none'}; do not repeat them unasked\n"
                 f"next: {row['next']}")
-        return f"{system_context}\n\n{note}"
+        return f"{system_context}\n\n{note}", row
+
+    def _offer_again(self, person_id, row):
+        try:
+            restore_checkpoint(self.character_id, person_id, row)
+        except Exception as exc:  # noqa: BLE001 - memory must never change the reply
+            logger.warning("Could not keep where the talk was: %s", type(exc).__name__)
 
     def _keep_place(self, person_id, user_request):
         try:

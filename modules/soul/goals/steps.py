@@ -33,6 +33,8 @@ def _checked_check(check):
         raise ValueError(f"'{want}' needs some text.")
     if not isinstance(args, dict) or not isinstance(check.get("path", ""), str):
         raise ValueError("A check's args are an object and its path is text.")
+    if not {"self", "_tool_name", "timeout_s"}.isdisjoint(args):
+        raise ValueError("A check cannot set the runtime's own arguments.")
     return {"tool": tool, "args": args, "path": check.get("path", ""), "want": want, "value": value}
 
 
@@ -148,6 +150,10 @@ async def run_check(character_id: str, check: dict, local_model: bool):
         check = _checked_check(check)  # no approval gate follows, and the goals file may have been changed
     except ValueError:
         return False, "its check is not a plain read-only one"
+    from modules.tools.tool_orchestrator import reads_local_data  # it imports this module's callers
+    # Passed or failed already tells a cloud model something about what stays here.
+    if not local_model and reads_local_data(check["tool"], check["args"]):
+        return None
     try:
         with character_scope(character_id, None), local_mark.scope(local_model):
             result = await executor.execute(check["tool"], **check["args"])

@@ -69,7 +69,7 @@ def clean(raw, home, character_id="sarah") -> dict:
     state["doubt"] = {key: level for key, level in _dict(raw.get("doubt")).items()
                       if key in home["facts"] and type(level) is int and 0 < level <= DOUBT_MOST}
     state["plan"] = _steps(raw.get("plan"), home)
-    state["asked"] = _clean_asked(raw.get("asked"), home)
+    state["asked"] = clean_asked(raw.get("asked"), home)
     state["familiar"] = {key: entry for key, entry in _dict(raw.get("familiar")).items()
                          if key in home["actions"] and _number(_dict(entry).get("at"))
                          and _number(entry.get("level")) and entry["level"] <= 1}
@@ -86,7 +86,7 @@ def _steps(value, home):
     return [step for step in value if isinstance(step, str) and step in home["actions"]][:3]
 
 
-def _clean_asked(asked, home):
+def clean_asked(asked, home):
     asked = _dict(asked)
     action = asked.get("action")
     if not (isinstance(action, str) and action in home["actions"] and type(asked.get("seq")) is int):
