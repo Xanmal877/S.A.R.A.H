@@ -20,6 +20,7 @@ from modules.memory.json_file_store import state_dir
 from modules.soul.experience import postconditions
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.tools.executor import ToolTimeout, executor
+from modules.tools.tool_groups import SHOW_TOOLS, ToolView
 from modules.tools.tool_registry import registry, validate_arguments
 
 logger = logging.getLogger("ToolOrchestrator")
@@ -145,6 +146,9 @@ _OBSERVE_ALLOWLIST = frozenset({
     "find_files", "search_files", "read_shared_file",
 })
 
+# Unattended rounds keep every definition while all of them together stay this short.
+_UNATTENDED_WHOLE = 4000
+
 
 class ToolOrchestrator:
     """
@@ -185,6 +189,7 @@ class ToolOrchestrator:
         self.observe_only = observe_only
         self.tools_run = []  # what this request really handed to the executor
         self.tools_refused = []  # registered tools it asked for that did not run
+        self._view = ToolView()  # what the current request has been shown (#114)
         self._OBSERVE_ALLOWLIST = set(_OBSERVE_ALLOWLIST)
         # The effective allowlist actually used for dispatch (see below).
         self._effective_allowlist = self._compute_effective_allowlist()
@@ -210,6 +215,11 @@ class ToolOrchestrator:
         return observe
 
     def _get_tool_definitions(self):
+        return self._view.render(self._permitted_tools(), self._definition,
+                                 _UNATTENDED_WHOLE if self.observe_only else 0)
+
+    def _permitted_tools(self):
+        """Names this request may hear about at all; _refusal still decides each call."""
         tools = registry.list_tools()
         if self._effective_allowlist is not None:
             tools = {name: desc for name, desc in tools.items() if name in self._effective_allowlist}
@@ -217,18 +227,19 @@ class ToolOrchestrator:
             cloud_files = SHARED_FILE_TOOLS if shared_folders.any_cloud_folder() else frozenset()
             tools = {name: desc for name, desc in tools.items()
                      if name not in LOCAL_ONLY_TOOLS or name in cloud_files}
-        lines = []
-        for name, desc in tools.items():
-            schema = registry.get_tool(name)['args_schema']
-            if get_risk_category(name) == 'approval_required':
-                properties = dict(schema['properties'], proposal_id={'type': 'string'})
-                schema = dict(schema, properties=properties)
-            encoded = json.dumps(schema, separators=(',', ':'))
-            lines.append(f'- {name}: {desc} args_schema={encoded}')
-        return '\n'.join(lines)
+        return tools
+
+    def _definition(self, name, desc):
+        schema = registry.get_tool(name)['args_schema']
+        if get_risk_category(name) == 'approval_required':
+            properties = dict(schema['properties'], proposal_id={'type': 'string'})
+            schema = dict(schema, properties=properties)
+        encoded = json.dumps(schema, separators=(',', ':'))
+        return f'- {name}: {desc} args_schema={encoded}'
 
     async def process_request(self, user_request, system_context=""):
         self.tools_run, self.tools_refused = [], []
+        self._view = ToolView(user_request, getattr(self.agent, "currentTask", "") or "")
         person_id = None if self.observe_only else active_person_id.get()
         # An autonomous round has no caller, so nothing she files there can count as said by one.
         words = provenance.caller_words.set(() if self.observe_only else (str(user_request),))
