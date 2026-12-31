@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Sarah control panel</title>
+<link rel="stylesheet" href="panel.css">
+<script src="panel.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <div class="bar">
+    <div class="who">
+      <h1>Sarah</h1>
+      <p id="status" role="status">Connecting…</p>
+    </div>
+    <button type="button" id="stop" class="danger">Stop</button>
+  </div>
+  <p id="stopped" class="banner" hidden></p>
+  <p id="lost" class="banner" role="alert"></p>
+  <div id="result" class="result quiet">
+    <p id="result-text" role="status"></p>
+    <button type="button" id="dismiss">Dismiss</button>
+  </div>
+</header>
+<div class="tools">
+  <nav id="nav" aria-label="Sections"></nav>
+  <button type="button" id="updates" aria-pressed="false">Pause updates</button>
+</div>
+<main id="main" tabindex="-1">
+  <div id="sections"></div>
+</main>
+<noscript><p>This page needs JavaScript. Use sarah_ctl.py in a terminal instead.</p></noscript>
+</body>
+</html>

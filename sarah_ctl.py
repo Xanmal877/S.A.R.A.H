@@ -31,6 +31,7 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl screen grant [--hours N] | revoke | status   # consent for screen capture
     sarah_ctl usage [--days N]         # model requests and tokens by day and purpose, limits, pauses
     sarah_ctl usage limit [--autonomous-requests N] [--autonomous-tokens N] [--all-requests N] | --clear
+    sarah_ctl panel [--port N] [--no-open]   # her state and your decisions, in a local browser page
     sarah_ctl forget-fact <id> --reason R [--whole-topic]
     sarah_ctl forget-episode <id> --reason R
     sarah_ctl forget-conversation [--person ID]
@@ -344,44 +345,49 @@ def _indented(value) -> str:
     return ("\n" + " " * 16).join(str(value).splitlines() or [""])
 
 
-def cmd_approve(args) -> int:
+def _say(text, error=False) -> None:
+    """Where the commands the panel shares put their answer; the panel passes its own."""
+    print(text, file=sys.stderr if error else sys.stdout, flush=error)
+
+
+def cmd_approve(args, say=_say) -> int:
     store = _store(args.character)
     entry = store.get(args.proposal_id)
     if entry is None:
-        print(f"No action proposal with id '{args.proposal_id}'.", file=sys.stderr)
+        say(f"No action proposal with id '{args.proposal_id}'.", error=True)
         return 1
     if entry["status"] != "proposed":
-        print(f"Proposal '{args.proposal_id}' is '{entry['status']}' "
-              f"and cannot be approved.", file=sys.stderr)
+        say(f"Proposal '{args.proposal_id}' is '{entry['status']}' "
+            f"and cannot be approved.", error=True)
         return 1
     updated = store.approve(args.proposal_id, actor="operator",
                             decision=args.note or "")
     if updated is None:
-        print(f"Proposal '{args.proposal_id}' could not be approved.", file=sys.stderr)
+        say(f"Proposal '{args.proposal_id}' could not be approved.", error=True)
         return 1
-    print(f"Approved {updated['id']} ({updated['tool']}). "
-          f"It has NOT run. To execute it exactly once: "
-          f"sarah_ctl run {updated['id']}")
+    say(f"Approved {updated['id']} ({updated['tool']}). "
+        f"It has NOT run. To execute it exactly once: "
+        f"sarah_ctl run {updated['id']}")
     return 0
 
 
-def cmd_reject(args) -> int:
+def cmd_reject(args, say=_say) -> int:
     store = _store(args.character)
     entry = store.get(args.proposal_id)
     if entry is None:
-        print(f"No action proposal with id '{args.proposal_id}'.", file=sys.stderr)
+        say(f"No action proposal with id '{args.proposal_id}'.", error=True)
         return 1
     if entry["status"] in ("executed", "failed", "rejected"):
-        print(f"Proposal '{args.proposal_id}' is '{entry['status']}' "
-              f"and cannot be rejected.", file=sys.stderr)
+        say(f"Proposal '{args.proposal_id}' is '{entry['status']}' "
+            f"and cannot be rejected.", error=True)
         return 1
     updated = store.reject(args.proposal_id, actor="operator",
                            decision=args.note or "")
     if updated is None:
-        print(f"Proposal '{args.proposal_id}' could not be rejected.", file=sys.stderr)
+        say(f"Proposal '{args.proposal_id}' could not be rejected.", error=True)
         return 1
-    print(f"Rejected {updated['id']} ({updated['tool']}). It cannot be executed.")
-    _interpret(updated, args.character)
+    say(f"Rejected {updated['id']} ({updated['tool']}). It cannot be executed.")
+    _interpret(updated, args.character, say)
     return 0
 
 
@@ -663,15 +669,26 @@ def _baseline(character: str) -> dict:
             for trait in personality_growth.TRAITS}
 
 
+def _trait_values(data: dict, baseline: dict) -> list:
+    """(trait, baseline, shift, current) for each trait."""
+    return [(trait, baseline[trait], shift, max(0, min(100, baseline[trait] + shift)))
+            for trait in personality_growth.TRAITS
+            for shift in [data["shifts"].get(trait, 0.0)]]
+
+
+def _personality(character: str) -> tuple:
+    """(stored changes, a row per trait)."""
+    data = personality_growth.read(character)
+    return data, _trait_values(data, _baseline(character))
+
+
 def _print_personality(character: str) -> None:
-    data, baseline = personality_growth.read(character), _baseline(character)
+    data, traits = _personality(character)
     print(f"personality: {character}, {'frozen' if data['frozen'] else 'not frozen'}")
     print(f"limits: {personality_growth.STEP} a step, {personality_growth.DAILY_LIMIT} a day, "
           f"{personality_growth.TOTAL_LIMIT} in all from the baseline (per trait, of 100)")
-    for trait in personality_growth.TRAITS:
-        shift = data["shifts"].get(trait, 0.0)
-        current = max(0, min(100, baseline[trait] + shift))
-        print(f"{trait:8} baseline {baseline[trait]}  shift {shift:+.2f}  current {current:.2f}")
+    for trait, base, shift, current in traits:
+        print(f"{trait:8} baseline {base}  shift {shift:+.2f}  current {current:.2f}")
     print("last changes, newest first:" if data["history"] else "no changes yet")
     for row in reversed(data["history"][-10:]):
         change = f"{row['trait']} {row['delta']:+.3f}" if row["trait"] else "all"
@@ -679,34 +696,34 @@ def _print_personality(character: str) -> None:
               f"{'  (undone)' if row['undone'] else ''}")
 
 
-def _change_personality(args) -> int:
+def _change_personality(args, say) -> int:
     if args.action == "undo":
         if args.id is None:
-            print("Give the id of the change to undo.", file=sys.stderr)
+            say("Give the id of the change to undo.", error=True)
             return 1
         if refused := personality_growth.undo(args.character, args.id):
-            print(f"Not undone: {refused}.", file=sys.stderr)
+            say(f"Not undone: {refused}.", error=True)
             return 1
-        print(f"Undid change {args.id}.")
+        say(f"Undid change {args.id}.")
     elif args.action == "reset":
         if not args.yes:
-            print("Would return every shift to 0 and keep the history. Run again with --yes.")
+            say("Would return every shift to 0 and keep the history. Run again with --yes.")
             return 0
         personality_growth.reset(args.character)
-        print("Every shift is back to 0.")
+        say("Every shift is back to 0.")
     else:
         personality_growth.set_frozen(args.character, args.action == "freeze")
-        print(f"Personality growth {'frozen' if args.action == 'freeze' else 'unfrozen'}.")
+        say(f"Personality growth {'frozen' if args.action == 'freeze' else 'unfrozen'}.")
     return 0
 
 
-def cmd_personality(args) -> int:
+def cmd_personality(args, say=_say) -> int:
     try:
         if args.action:
-            return _change_personality(args)
+            return _change_personality(args, say)
         _print_personality(args.character)
     except (OSError, ValueError) as e:
-        print(f"Could not use the personality store: {e}", file=sys.stderr)
+        say(f"Could not use the personality store: {e}", error=True)
         return 1
     return 0
 
@@ -926,20 +943,20 @@ def cmd_restore(args) -> int:
     return 0
 
 
-async def _run(args) -> int:
+async def _run(args, say=_say) -> int:
     store = _store(args.character)
     entry = store.get(args.proposal_id)
     if entry is None:
-        print(f"No action proposal with id '{args.proposal_id}'.", file=sys.stderr)
+        say(f"No action proposal with id '{args.proposal_id}'.", error=True)
         return 1
     tool = entry["tool"]
 
     if refused := operator_stop.refusal():
-        print(refused, file=sys.stderr)
+        say(refused, error=True)
         return 1
 
     if "timeout_s" in entry["args"]:
-        print("Refused: 'timeout_s' is reserved by the executor.", file=sys.stderr)
+        say("Refused: 'timeout_s' is reserved by the executor.", error=True)
         return 1
 
     # Atomic single-use gate: present + approved + unexpired + exact tool/args
@@ -947,7 +964,7 @@ async def _run(args) -> int:
     # operator-facing message and nothing is executed.
     consumed = store.validate_and_consume(args.proposal_id, tool, entry["args"])
     if "error" in consumed:
-        print(consumed["error"], file=sys.stderr)
+        say(consumed["error"], error=True)
         return 1
     # From here the proposal IS consumed. Whether the run succeeds or fails it
     # can never be executed again from this id.
@@ -959,30 +976,30 @@ async def _run(args) -> int:
             result = await executor.execute(tool, **entry["args"])
     except ToolTimeout as e:
         store.release(args.proposal_id)
-        print(e, file=sys.stderr, flush=True)
+        say(e, error=True)
         return 2
     except Exception as e:  # noqa: BLE001 - report any executor failure
         err = f"Error executing {tool}: {e!s}"
         recorded = store.record_outcome(args.proposal_id, err[:4000], success=False)
-        _interpret(recorded, args.character)
-        print(err, file=sys.stderr)
+        _interpret(recorded, args.character, say)
+        say(err, error=True)
         return 2
 
     result_text = result if isinstance(result, str) else str(result)
     success = not result_text.startswith(("Error", operator_stop.PREFIX))
     recorded = await postconditions.record_verified(
         store, args.proposal_id, tool, entry["args"], result_text, success,
-        lambda done: _interpret(done, args.character))
+        lambda done: _interpret(done, args.character, say))
 
     contradicted = (recorded or {}).get("verification") == postconditions.CONTRADICTED
-    print(f"Executed {args.proposal_id} ({tool}) - "
-          f"{'NO EFFECT' if contradicted else 'success' if success else 'FAILED'}.")
-    print(result_text)
-    print(postconditions.verdict_line((recorded or {}).get("verification")))
+    say(f"Executed {args.proposal_id} ({tool}) - "
+        f"{'NO EFFECT' if contradicted else 'success' if success else 'FAILED'}.")
+    say(result_text)
+    say(postconditions.verdict_line((recorded or {}).get("verification")))
     return 0 if success else 2
 
 
-def _interpret(recorded, character_id: str) -> None:
+def _interpret(recorded, character_id: str, say=_say) -> None:
     """Feed the outcome into the same interpreter the orchestrator uses, so an
     operator-approved run lands in Sarah's experience (journal + safe goal
     transitions) exactly like an in-process run.
@@ -1000,9 +1017,9 @@ def _interpret(recorded, character_id: str) -> None:
                                    character_id=character_id)
         if summary.get("journaled"):
             what = "Rejection" if recorded.get("status") == "rejected" else "Outcome"
-            print(f"{what} recorded in the reflection journal.")
+            say(f"{what} recorded in the reflection journal.")
     except Exception as e:  # noqa: BLE001 - interpretation must never break the CLI
-        print(f"Warning: outcome interpretation failed: {e}", file=sys.stderr)
+        say(f"Warning: outcome interpretation failed: {e}", error=True)
 
 
 def _add_proposal_commands(sub):
@@ -1351,6 +1368,17 @@ def _add_usage_commands(sub):
         limit.add_argument("--" + name.replace("_", "-"), type=_count, metavar="N")
     limit.add_argument("--clear", action="store_true", help="remove every limit")
     limit.set_defaults(func=cmd_usage_limit)
+def cmd_panel(args) -> int:
+    from modules import panel
+
+    return panel.run(sys.modules[__name__], args.character, args.port, not args.no_open)
+
+
+def _add_panel_command(sub):
+    p = sub.add_parser("panel", help="a private control page in your browser, on this computer only")
+    p.add_argument("--port", type=int, default=0, help="default: a random free port")
+    p.add_argument("--no-open", action="store_true", help="only print the link")
+    p.set_defaults(func=cmd_panel)
 
 
 class _TerminalSafe:
@@ -1393,7 +1421,7 @@ def _main() -> int:
                    ).set_defaults(func=cmd_status)
 
     for add in (_add_proposal_commands, _add_goal_commands, _add_stop_commands, _add_memory_commands,
-                _add_backup_commands, add_archive_commands):
+                _add_backup_commands, _add_panel_command, add_archive_commands):
         add(sub)
     add_files_commands(sub)
     add_inbox_commands(sub)

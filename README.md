@@ -484,6 +484,13 @@ python scripts/inner_world_demo.py   # accelerated demonstration on a throwaway 
 
 Objects, actions, what renews and the lists of finds are data in `modules/inner_world/home.json`; a home saved by the first version keeps its progress. Her state is `inner_world.json` in the character's state directory, included in backups.
 
+## Control panel
+
+`python sarah_ctl.py panel` opens a page in your browser with her state and your decisions: proposals to approve,
+reject or run, Stop and Resume, her goals, her home, personality, memory and journal. It listens on `127.0.0.1` only,
+on a random port (`--port N` to choose, `--no-open` to only print the link). The printed link signs in one browser
+once. Approving does not run anything; running is its own button. It ends with Ctrl+C or after 60 minutes without use.
+
 ## Personality growth
 
 What Sarah lives through shifts her five traits a little: things she manages in her simulated home, and approved actions that a check confirmed (identity up) or that failed or had no effect (identity down). One experience moves a trait at most 0.01 of 100 points, a day at most 0.5, and no shift ever exceeds 5 points from her baseline. If the file is damaged she returns to her baseline and growth stays frozen until you unfreeze it. Nothing a model writes or says can move a trait. Changes are kept in `personality_growth.json` in the character's state directory.
