@@ -64,8 +64,11 @@ def _write(path, data, name, value) -> float:
     part = SETTABLE[name]
     old = data.get(part, {}).get(name)
     old = old if isinstance(old, (int, float)) else getattr(getattr(MentalState(), part), name)
-    pending = data.get("corrections", [])
-    seq = max([data.get("corrected", 0), *(row["seq"] for row in pending)]) + 1
+    rows = data.get("corrections")
+    pending = [row for row in (rows if isinstance(rows, list) else [])
+               if isinstance(row, dict) and type(row.get("seq")) is int]
+    taken = data.get("corrected")
+    seq = max([taken if type(taken) is int else 0, *(row["seq"] for row in pending)]) + 1
     at = datetime.now().isoformat()
     data.setdefault(part, {})[name] = value
     data["corrections"] = [*pending, {"seq": seq, "name": name, "value": value, "at": at}]

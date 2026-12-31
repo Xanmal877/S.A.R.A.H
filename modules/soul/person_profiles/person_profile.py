@@ -304,7 +304,9 @@ class PersonProfileStore:
             lines.append(_note_line(notes[-1]))
         kept = notes.kept
         for field, heading in (("preferences", "Preferences"), ("consent_boundaries", "Consent boundaries")):
-            rows = local_mark.visible(profile.get(field, {}).items(), lambda item: item[1].get(local_mark.FIELD))
+            held = {k: v if isinstance(v, dict) and "value" in v else {"value": "no (the record is not readable)"}
+                    for k, v in profile.get(field, {}).items()}
+            rows = local_mark.visible(held.items(), lambda item: item[1].get(local_mark.FIELD))
             kept += rows.kept
             if rows:
                 lines.append(f"{heading}: " + "; ".join(
