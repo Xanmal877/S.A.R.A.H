@@ -1025,10 +1025,20 @@ def cmd_focus(args) -> int:
     return 0
 
 
+def _shift_history(character: str) -> list:
+    """Her personality changes, read without the store's rename of an unreadable file."""
+    try:
+        data = json.loads(personality_growth.path_of(character).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    return personality_growth._checked(data)["history"]
+
+
 def cmd_digest(args) -> int:
     from modules import digest
     try:
-        print(digest.build(args.character, args.day and date.fromisoformat(args.day), args.days))
+        day = args.day and date.fromisoformat(args.day)
+        print(digest.build(args.character, _shift_history, day, args.days))
     except (ValueError, OverflowError) as e:
         print(f"No digest: {e}", file=sys.stderr)
         return 1

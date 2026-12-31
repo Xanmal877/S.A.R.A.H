@@ -1,10 +1,10 @@
 """The operator's summary of a day or more, built only from records that already
 exist (#97). No model, no history of its own, and reading it writes nothing.
 A record that cannot be read is named as unreadable, never counted as zero."""
-import json
 import os
 from collections import Counter
 from datetime import date, datetime, timedelta
+from functools import partial
 
 from modules import watchdog
 from modules.inner_world import store as inner_world_store
@@ -12,7 +12,6 @@ from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store
 from modules.memory.json_file_store import _read_json
 from modules.memory.semantic_memory import get_semantic_store, source_kind_label
 from modules.memory.sqlite_reader import read_rows
-from modules.soul import personality_growth
 from modules.soul.action_proposals.action_proposals import ActionProposalStore, _interrupted
 from modules.soul.goals.goals import GoalStore
 from modules.soul.reflection_log import reflection_log
@@ -147,13 +146,8 @@ def _goals(character, window):
     return f"{len(opened)} opened, {len(closed)} closed", closed + opened
 
 
-def _personality(character, window):
-    try:
-        data = json.loads(personality_growth.path_of(character).read_text(encoding="utf-8"))
-        history = personality_growth._checked(data)["history"]
-    except FileNotFoundError:
-        history = []
-    rows = [r for r in history if r["trait"] is not None and r["at"] in window]
+def _personality(history_of, character, window):
+    rows = [r for r in history_of(character) if r["trait"] is not None and r["at"] in window]
     lines = [f"{r['trait']} {r['delta']:+.2f}: {r['why']}{' (undone by you)' if r['undone'] else ''}"
              for r in reversed(rows)]
     return f"{len(rows)} shift(s), {sum(r['undone'] for r in rows)} undone", lines
@@ -193,7 +187,6 @@ _PARTS = (
     ("new facts", _facts),
     ("new episodes", _episodes),
     ("goals", _goals),
-    ("personality", _personality),
     ("simulated home (not real)", _home),
     ("rounds held back by quiet time", _held_back),
 )
@@ -210,11 +203,12 @@ def _part(name, read, character, window) -> list:
     return [f"{name}: {counts}", *shown]
 
 
-def build(character: str, day: date = None, days: int = 1) -> str:
+def build(character: str, shift_history, day: date = None, days: int = 1) -> str:
+    """`shift_history(character)` reads her personality changes; only operator code may."""
     if not 1 <= days <= MAX_DAYS:
         raise ValueError(f"a digest covers 1 to {MAX_DAYS} days")
     window = _Window(day or date.today(), days)
     lines = [f"Digest for {character}, {window.title()}"]
-    for name, read in _PARTS:
+    for name, read in (*_PARTS, ("personality", partial(_personality, shift_history))):
         lines += _part(name, read, character, window)
     return "\n".join(lines)
