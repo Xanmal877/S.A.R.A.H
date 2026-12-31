@@ -10,6 +10,9 @@ it can never authorize a different character or a second run of the same
 operation.
 """
 
+from datetime import datetime, timedelta
+
+from modules import audit_log
 from modules.soul.action_proposals import _active_store, render_proposals
 from modules.soul.action_proposals.action_proposals import (
     PROPOSAL_LIST_LIMIT,
@@ -19,6 +22,26 @@ from modules.soul.action_proposals.action_proposals import (
 from modules.memory import provenance
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.tools.tool_registry import registry
+
+
+NO_LASTS = timedelta(days=7)
+_now = datetime.now
+
+
+def _about(tool, args):
+    """What an action is about: its service, container or package, else its exact arguments."""
+    from modules.soul.experience.lessons import subject_of  # it reads proposals
+    return tool, subject_of(tool, args).removesuffix(".service") or args
+
+
+def _said_no(store, tool, args):
+    """The day he last rejected this same action, while that still counts for an unattended round."""
+    same = [row for row in store._read().values() if _about(row["tool"], row["args"]) == _about(tool, args)]
+    last = max(same, key=lambda row: row["created_at"], default=None)
+    if last is None or last["status"] != "rejected":
+        return None
+    at = last["history"][-1]["at"]
+    return at[:10] if _now() - datetime.fromisoformat(at) < NO_LASTS else None
 
 
 def _person_access_error(store, proposal_id: str):
@@ -60,6 +83,8 @@ def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
         if (row["tool"], row["args"], row["person_id"]) == wanted:
             return (f"Already {row['status']} as id={row['id']} and waiting for the operator. "
                     "Do not propose it again.")
+    if audit_log.acting.get() == "autonomous" and (day := _said_no(store, tool, args)):
+        return f"Refused: the operator said no to this on {day}. Leave it, unless he asks for it himself."
     pid = store.propose(
         tool, args, rationale=rationale, evidence=evidence,
         risk_category=risk_category, goal_id=goal_id, person_id=person_id,

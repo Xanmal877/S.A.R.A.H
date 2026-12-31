@@ -85,8 +85,9 @@ def _said(character_id: str, since: float, local: bool) -> Optional[str]:
              if turn["at"] > since and not turn.get(local_mark.FIELD)]
     if not shown:
         return "he said something to you"
-    words = " ".join(shown[-1]["user"].split())
-    return f"he said to you: \"{contained(bounded_text(words, SAID_CHARS))}\""
+    words, answer = (contained(bounded_text(" ".join(shown[-1][key].split()), SAID_CHARS)) for key in ("user", "reply"))
+    return (f"he said to you: \"{words}\" and you answered: \"{answer}\". That is settled: do not answer it again "
+            "or ask for it again; say only what is new because of it")
 
 
 def _did(character_id: str, items: list, since: float) -> Optional[str]:
@@ -106,7 +107,7 @@ def _spoke(character_id: str, items: list, last, local: bool) -> Optional[Reason
     did = said is None and last is not None and _readable(
         "what he did", lambda: _did(character_id, items, since), None)
     text = said or did
-    return Reason("said", f"said|{since}", f"{text} since you last thought") if text else None
+    return Reason("said", f"said|{since}", f"since you last thought, {text}") if text else None
 
 
 def goal_can_move(character_id: str, goal_dec: Optional[dict], state: dict = None,

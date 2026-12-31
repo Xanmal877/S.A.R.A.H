@@ -117,7 +117,8 @@ class ReasonTests(Rounds):
         await self.ticks(machine)
         conversation.record_turn("sarah", "local:operator", "My kettle leaks", "Noted.", local=True)
         self.assertEqual(await self.ticks(machine, 4), 2)
-        self.assertIn("My kettle leaks", self.prompt())
+        self.assertIn('he said to you: "My kettle leaks" and you answered: "Noted."', self.prompt())
+        self.assertIn("settled: do not answer it again", self.prompt())
 
     async def test_what_a_local_model_heard_is_not_quoted_to_a_cloud_one(self):
         machine = self.machine()
@@ -258,7 +259,7 @@ class EvaluationTests(Case):
             found = await eval_rounds.evaluate(eval_rounds.load(), ScriptedModel(), root)
         self.assertEqual({row["id"]: row["misses"] for row in found["results"]},
                          {case["id"]: [] for case in eval_rounds.load()})
-        self.assertEqual(found["total"], 4)
+        self.assertEqual(found["total"], len(eval_rounds.load()))
 
 
 class HeldBackTests(Rounds):
