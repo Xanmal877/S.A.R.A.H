@@ -122,14 +122,35 @@ async def _verdict(row, names, run):
     return CONFIRMED if all(state is row.expected for state in states) else None
 
 
+def names_of(tool, args) -> list:
+    """The targets a check of this call would ask about; empty when there is no check."""
+    row = TABLE.get(tool)
+    value = args.get(row.argument) if row and isinstance(args, dict) else None
+    if not isinstance(value, str):
+        return []
+    names = value.split() if row.split else [value]
+    return names if len(names) <= _MAX_NAMES else []
+
+
+async def look(tool, args, seconds):
+    """How each target is now (True, False, None: unanswered), asked once and within `seconds`."""
+    names, states = names_of(tool, args), []
+    try:
+        async with asyncio.timeout(seconds):
+            for name in names:
+                states.append(await _state(TABLE[tool], name, _run))
+    except Exception:  # noqa: BLE001 - what could not be read stays unknown
+        pass
+    return states + [None] * (len(names) - len(states))
+
+
 async def check(tool, args, run=None, sleep=None):
     row = TABLE.get(tool)
     if row is None:
         return None
     try:
-        value = args[row.argument]
-        names = value.split() if row.split else [value]
-        if not names or len(names) > _MAX_NAMES:
+        names = names_of(tool, args)
+        if not names:
             return None
         verdict = None
         for attempt in range(TRIES):
