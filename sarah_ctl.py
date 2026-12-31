@@ -1205,6 +1205,21 @@ def _add_lesson_commands(sub):
     p.set_defaults(func=cmd_lessons)
 
 
+def cmd_upgrade(args) -> int:
+    from modules import upgrade
+
+    good, lines = upgrade.check_report()
+    print("\n".join(lines))
+    return 0 if good else 1
+
+
+def _add_upgrade_command(sub):
+    p = sub.add_parser("upgrade", help="what the next start will do to the saved state (read-only)")
+    p.add_argument("--check", action="store_true", required=True,
+                   help="list the stores, their versions, what will be added and any problem")
+    p.set_defaults(func=cmd_upgrade)
+
+
 def _add_backup_commands(sub):
     p = sub.add_parser("backup", help="copy the state root, without secrets, to a private directory")
     p.add_argument("--to", metavar="DIR", help="new or empty directory (default: <root>/backups/<time>)")
@@ -1510,6 +1525,7 @@ def _main() -> int:
     _add_usage_commands(sub)
     _add_doctor_command(sub)
     _add_audit_commands(sub)
+    _add_upgrade_command(sub)
     args = ap.parse_args()
     if args.func == "run":
         return asyncio.run(_run(args))

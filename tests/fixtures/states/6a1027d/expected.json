@@ -1,0 +1,36 @@
+{
+  "made_at": 1798682096.71881,
+  "needs": {
+    "hunger": 0.31,
+    "morale": 0.82,
+    "loneliness": 0.17
+  },
+  "identity": {
+    "opinions": {
+      "rain": "good for thinking"
+    },
+    "interests": [
+      "tide tables"
+    ],
+    "dislikes": [
+      "flickering lamps"
+    ],
+    "relationship_notes": [
+      "The operator likes short answers."
+    ],
+    "goals": [
+      "Learn the made-up tide tables"
+    ]
+  },
+  "files": [
+    "memory.json",
+    "history.json"
+  ],
+  "saved_memory": {},
+  "changes": [],
+  "hive_config": {
+    "node_name": "made-up-node",
+    "port": 8765,
+    "role": "peer"
+  }
+}

@@ -7,7 +7,7 @@ import functools
 import time
 from contextlib import AsyncExitStack
 
-from modules import operator_stop
+from modules import operator_stop, upgrade
 from modules.auto_backup import AutoBackup
 from modules.daemon_log import cap_daemon_log
 from modules.health import RuntimeHealth
@@ -155,6 +155,7 @@ class BaseCharacter:
     def __init__(self, name: str = "Agent", character_id: str = None):
         self.characterName = name
         self.character_id = character_id or name.lower()
+        upgrade.refuse_newer()  # before anything here can set a file aside or save over it
 
         # Core Soul Data (from Autumn's Dungeoneering)
         self.soul = Soul(character_id=self.character_id)
@@ -309,6 +310,7 @@ class BaseCharacter:
     async def Run(self):
         """Main agent loop - equivalent to your _process function"""
         print(f"Starting {self.characterName} with personality: {self.personalityModule.get_debug_summary()}")
+        upgrade.prepare()
 
         async with AsyncExitStack() as resources:
             await self._start_llm_server()

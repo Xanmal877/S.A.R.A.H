@@ -96,8 +96,45 @@ Change the paths to your checkout and your Python.
 A failed step stops the later ones, so a failed drill prunes nothing.
 If you use `SARAH_STATE_DIR`, set it in the service and change the backup path.
 
-## Restore
+## Upgrades
 
+`state/written_by.json` says which commit last prepared the state.
+When a daemon start finds another commit or other store versions, it first makes one checked backup,
+`<root>/backups/<UTC time>-before-upgrade/`, and only then writes anything.
+Nothing deletes it: not `prune-backups`, not the automatic keep rule. Delete it yourself.
+It is made once per upgrade, and not for an empty state.
+If it cannot be made, the daemon does not start and says why.
+
+    python sarah_ctl.py upgrade --check     # read-only: stores, versions, what will be added, problems
+
+A state written by a newer version is refused and left untouched: run the newer code, or go back.
+Only the daemon start makes this backup. Commands that change state, run with new code before the
+first start, change it without one. Run `upgrade --check` and the daemon first.
+
+## Going back
+
+Do the restore with the newer code, then check out the older one. Older releases may have no
+`restore`, or not know every file in the backup.
+
+1. Stop the daemon: `systemctl --user stop sarah`
+2. Find the backup: `python sarah_ctl.py backups`
+3. Check it: `python sarah_ctl.py verify-backup ~/.sarah/backups/<time>-before-upgrade`
+4. Restore it: `python sarah_ctl.py restore ~/.sarah/backups/<time>-before-upgrade --yes`
+5. Check out the version you ran before: `git checkout <commit>`
+6. Start the daemon: `systemctl --user start sarah`
+
+What she learned after the upgrade is not in the restored state. It is in `state.before-restore-<time>`.
+`auto_backup.json`, `held_notifications.json`, `screen_exclusions.json` and `shared_folders.json`
+are not in backups, so a restore leaves them as they are.
+If you go back without restoring, delete `state/written_by.json` before you upgrade again,
+or no new backup is made.
+
+Releases from before this rule do not read `written_by.json` and do not refuse a newer state.
+Measured with 2376783: goals, proposals, identity and conversations refuse a higher version;
+the journal and profiles read as empty and refuse writes; the mental state drops fields it does
+not know at its next save. So restore before you start an older release.
+
+## Restore
 1. Stop the daemon. Restore refuses while it runs.
 2. Check the backup: `python sarah_ctl.py verify-backup DIR --drill`
 3. Restore it: `python sarah_ctl.py restore DIR --yes`

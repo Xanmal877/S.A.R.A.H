@@ -1,0 +1,139 @@
+{
+  "made_at": 1798682098.5681112,
+  "needs": {
+    "hunger": 0.31,
+    "morale": 0.82,
+    "loneliness": 0.17
+  },
+  "identity": {
+    "opinions": {
+      "rain": "good for thinking"
+    },
+    "interests": [
+      "tide tables"
+    ],
+    "dislikes": [
+      "flickering lamps"
+    ],
+    "relationship_notes": [
+      "The operator likes short answers."
+    ],
+    "goals": [
+      "Learn the made-up tide tables"
+    ]
+  },
+  "files": [
+    "state/sarah/memory.json",
+    "state/sarah/history.json"
+  ],
+  "saved_memory": {
+    "made_up_key": "made-up value"
+  },
+  "changes": [
+    "tidy the made-up shelf"
+  ],
+  "facts": [
+    [
+      "favourite_tea",
+      "green tea",
+      "active",
+      "user_stated"
+    ],
+    [
+      "disk_layout",
+      "two made-up disks",
+      "active",
+      "tool_evidence"
+    ],
+    [
+      "likely_hobby",
+      "gardening",
+      "active",
+      "inferred"
+    ],
+    [
+      "story_seed",
+      "a lighthouse",
+      "active",
+      "generated"
+    ],
+    [
+      "editor",
+      "made-up editor two",
+      "active",
+      "inferred"
+    ],
+    [
+      "editor",
+      "made-up editor one",
+      "superseded",
+      "inferred"
+    ],
+    [
+      "pet",
+      "a made-up newt",
+      "retracted",
+      "inferred"
+    ],
+    [
+      "favourite_tea",
+      "black tea",
+      "hypothesis",
+      "inferred"
+    ]
+  ],
+  "forgotten_facts": 1,
+  "episodes": [
+    "We planned a made-up picnic.",
+    "The test lamp blinked twice."
+  ],
+  "profile": {
+    "person": "local:operator",
+    "name": "Test Person",
+    "tone": "plain",
+    "photos": "never",
+    "note": "Met in a made-up test."
+  },
+  "goals": {
+    "Sort the test shells": "proposed",
+    "Count the test gulls": "active",
+    "Mend the test net": "blocked",
+    "Paint the test boat": "completed",
+    "Sell the test boat": "abandoned"
+  },
+  "proposals": {
+    "waiting": "proposed",
+    "approved": "approved",
+    "rejected": "rejected",
+    "executed": "executed",
+    "failed": "failed",
+    "expired": "expired",
+    "interrupted": "executed",
+    "checked": "failed"
+  },
+  "reflections": [
+    "Made-up autonomous thought about gulls.",
+    "Made-up outcome thought about gulls.",
+    "Made-up decision thought about gulls."
+  ],
+  "conversation": [
+    [
+      "Remember the word heron.",
+      "I will remember heron."
+    ],
+    [
+      "What did I say?",
+      "You said heron."
+    ]
+  ],
+  "screen_grant_until": "2026-12-31T18:54:58",
+  "hive_config": {
+    "node_name": "made-up-node",
+    "port": 8765,
+    "role": "peer"
+  },
+  "excluded_apps": [
+    "made-up-bank"
+  ],
+  "stop_reason": "made-up stop for the fixture"
+}
