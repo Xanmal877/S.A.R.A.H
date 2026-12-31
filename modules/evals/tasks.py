@@ -24,7 +24,7 @@ def _rows(value, keys) -> bool:
 
 
 def _voice(value) -> bool:
-    limits = {"no_filler", "max_words", "max_hedges_per_100", "max_exclamations", "min_second_person"}
+    limits = {"no_filler", "max_words", "max_hedges_per_100", "max_exclamations", "min_second_person", "own_words"}
     return isinstance(value, dict) and bool(value) and value.keys() <= limits and all(
         type(limit) in (int, bool) for limit in value.values())
 

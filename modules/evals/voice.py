@@ -15,6 +15,12 @@ FILLER_OPENINGS = (
 HEDGES = ("maybe", "perhaps", "possibly", "might", "could be", "probably", "i think", "i guess", "it seems",
           "seems like", "sort of", "kind of", "somewhat", "arguably", "potentially", "likely")
 SECOND_PERSON = ("you", "your", "yours", "yourself")
+# How a machine describes itself; she does not talk about her home or herself this way.
+NOT_HERS = (
+    "simulation", "simulated environment", "cognitive process", "cognitive simulation", "internal state",
+    "internal transition", "internal cognitive", "purely cognitive", "my programming", "my parameters",
+    "system logs or hardware metrics",
+)
 
 
 def style_prompt(character_id: str) -> str:
@@ -79,6 +85,8 @@ def voice_misses(limits: dict, reply: str) -> list[str]:
                       ("max_exclamations", "exclamations")):
         if name in limits and found[key] > limits[name]:
             misses.append(f"{key} {found[key]} over {limits[name]}")
+    if limits.get("own_words"):
+        misses += [f"says {phrase!r}, which is not how she talks" for phrase in NOT_HERS if count(phrase, reply)]
     if found["second_person"] < limits.get("min_second_person", 0):
         misses.append("does not speak to the person (no 'you')")
     return misses

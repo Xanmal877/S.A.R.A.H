@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from mainAgent import SarahStateMachine
 from modules import operator_stop, watchdog
 from modules.context import assemble_autonomous_context
+from modules.evals.voice import voice_misses
 from modules.inbox import store as inbox
 from modules.memory import conversation
 from modules.reflection import ReflectionScheduler, reasons
@@ -130,6 +131,24 @@ class ReasonTests(Rounds):
         self.assertEqual(await self.ticks(machine, 2), 2)
         controls.apply("sarah", "pause", goal)
         self.assertEqual(await self.ticks(machine, 3), 2)
+
+
+class VoiceTests(Rounds):
+    async def test_the_prompt_names_its_reason_first_and_the_shape_of_an_answer(self):
+        self.store.create_goal("Sort the photos", status="active")
+        machine = self.machine()
+        await self.ticks(machine)
+        prompt = self.prompt()
+        request = prompt[prompt.index("Why you are thinking now"):]
+        self.assertIn("a goal can move, one he gave you: Sort the photos", request.splitlines()[0])
+        for part in ("what you looked at", "what you found", "what follows", "two sentences at most",
+                     "your simulated home once and do not explain"):
+            self.assertIn(part, request)
+
+    def test_machine_words_are_not_her_voice(self):
+        said = "Since this is a purely cognitive simulation, my internal state is stable."
+        self.assertEqual(len(voice_misses({"own_words": True}, said)), 4)
+        self.assertEqual(voice_misses({"own_words": True}, "I watched the stars from the window."), [])
 
 
 class HeldBackTests(Rounds):
