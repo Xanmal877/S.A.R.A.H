@@ -12,10 +12,11 @@ from unittest.mock import patch
 import sarah_ctl
 from test_panel import PanelCase
 from modules import audit_log
+from modules.memory.episodic_memory import _clear_episodic_store_cache, get_episodic_store
 from modules.memory.person_profile_tools import set_person_consent_boundary, upsert_person_profile
 from modules.memory.provenance import caller_words
 from modules.snapshot import actions, install
-from modules.soul.person_profiles import _clear_person_profile_store_cache, get_person_profile_store
+from modules.soul.person_profiles import _clear_person_profile_store_cache, get_person_profile_store, waiting
 
 ME = "local:operator"
 
@@ -179,6 +180,15 @@ class Boundaries(Case):
         self.assertNotIn("= yes", self.people.summary("bob"))
 
     def test_different_words_stay_different_boundaries(self):
+        for name in ("car", "care", "plan", "plane", "not", "notes"):
+            self.offer(name, "no")
+        self.assertEqual(len(self.rows()), 6)
+
+    def test_plurals_and_order_match(self):
+        for one, other in (("story_box", "Boxes stories"), ("bob's photo", "photos-bob")):
+            self.assertTrue(waiting.same_name(one, other), (one, other))
+
+    def test_a_third_word_makes_another_boundary(self):
         self.offer("photos", "no")
         self.offer("phone", "no")
         self.offer("photos_of_me", "no")
@@ -221,6 +231,26 @@ class Panel(PanelCase):
         self.people.set_preference(ME, "drink", "water", source_kind="user_stated")
         self.assertEqual(self.client.do(accept["do"], accept["args"])[0], 409)
         self.assertEqual((self.held(), self.held("discord:7")), ("water", "tea"))
+
+
+class Snapshot(Case):
+    LINKS = "links from episodes to their passages"
+
+    def test_the_manifest_names_the_cleared_links_and_exports_stay_equal(self):
+        self.people.add_relationship_note(ME, "likes tea")
+        _clear_episodic_store_cache()
+        self.addCleanup(_clear_episodic_store_cache)
+        get_episodic_store("sarah").record("conversation", "We talked about tea.")
+        growth = sarah_ctl.growth_store()
+        first, second = self.root / "one.tar", self.root / "two.tar"
+        manifest = actions.export(first, growth)
+        self.assertIn(self.LINKS, [row["name"] for row in manifest["left_out"]])
+        with patch.dict(os.environ, SARAH_STATE_DIR=str(self.root.parent / "other")):
+            install.install(first, growth)
+            again = actions.export(second, growth)
+        self.assertEqual([manifest[k] for k in ("left_out", "files")], [again[k] for k in ("left_out", "files")])
+        without = actions.export(self.root / "three.tar", growth, ["episodes"])
+        self.assertNotIn(self.LINKS, [row["name"] for row in without["left_out"]])
 
 
 if __name__ == "__main__":

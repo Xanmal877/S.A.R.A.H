@@ -61,6 +61,8 @@ def _left_out(left, old, growth) -> list:
     reasons = {**parts.OUT, **{name: "an old field, not used by this version" for name in old}}
     reasons.update({name: "left out with --without" for name, part in parts.table(growth).items()
                     if part in left})
+    if "episodes" not in left:  # named even with none to clear: a second export must say the same
+        reasons["links from episodes to their passages"] = "where a passage is on this computer means nothing on another"
     if "people" in left:
         reasons["other people's records"] = "left out with --without people"
     return [{"name": name, "why": why} for name, why in sorted(reasons.items())]

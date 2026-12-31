@@ -36,20 +36,26 @@ def _may_replace(section, present, value, said) -> bool:
     return not _protected(present)
 
 
-def boundary_name(key) -> tuple:
+def _number_of(one, other) -> bool:
+    """The same word, singular or plural. Strict: a match lets a permission replace a refusal."""
+    short, long = sorted((one, other), key=len)
+    return (long in (short, short + "s") or (long == short + "es" and short.endswith(("s", "x", "z", "ch", "sh", "o")))
+            or (short.endswith("y") and long == short[:-1] + "ies"))
+
+
+def same_name(one, other) -> bool:
     """One boundary under two names: the same words, whatever their case, plural or order."""
-    found = set()
-    for word in re.findall(r"[^\W_]+", str(key).casefold()):
-        if word != "s":  # of "bob's"
-            stem = word.rstrip("s").rstrip("e").rstrip("s") if len(word) > 2 else word
-            found.add(re.sub("i$", "y", stem) or word)
-    return tuple(sorted(found))
+    first, second = (set(re.findall(r"[^\W_]+", str(key).casefold())) - {"s"}  # of "bob's"
+                     for key in (one, other))
+    if one == other or not (first and second):
+        return one == other
+    return all(any(_number_of(word, match) for match in b) for a, b in ((first, second), (second, first))
+               for word in a)
 
 
 def same_boundary(rows, key) -> list:
     """The names in `rows` that are this boundary."""
-    name = boundary_name(key)
-    return [other for other in rows if other == key or (name and boundary_name(other) == name)]
+    return [other for other in rows if same_name(other, key)]
 
 
 def refused_as(rows, key):
@@ -156,7 +162,7 @@ def _wait(profile, section, key, record) -> str:
     waiting = profile.get("waiting", [])
     what = "the display name" if section == NAME[0] else f"the {SECTIONS[section]} '{key}'"
     if any(w["section"] == section
-           and (w["key"] == key or (section == "consent_boundaries" and boundary_name(w["key"]) == boundary_name(key)))
+           and (w["key"] == key or (section == "consent_boundaries" and same_name(w["key"], key)))
            and rules.words(w["value"]) == rules.words(record["value"]) for w in waiting):
         return f"That change to {what} is already waiting for the owner."
     if len(waiting) >= rules.MAX_WAITING:
