@@ -20,6 +20,50 @@
              },
        "project": {"by": "workbench.made", "items": ["clock", "birdhouse", "kite", "small boat"]},
        "path_sight": {
+         "then": {
+          "spring": [
+           "the snail's silver road from last year's stones",
+           "a slab the frost had lifted",
+           "a bulb she did not remember there",
+           "ants moving house in single file",
+           "a feather caught in the gate hinge",
+           "moss filling the crack she once stepped over",
+           "a beetle righting itself",
+           "seedlings from her own spilled packet",
+           "a paw print set in dried mud",
+           "the first crocus where the leaves had lain",
+           "a stone worn smooth where she always turns",
+           "a ladybird waking on the post"
+          ],
+          "summer": [
+           "a slowworm warming on the flags",
+           "thyme that had crept between two slabs",
+           "the shadow of the new bird house at noon",
+           "a grasshopper on her shoe",
+           "a snail shell, empty and banded",
+           "a poppy come up in the gravel",
+           "the ants' old road, abandoned",
+           "a damselfly far from the pond",
+           "cracks in the dry earth shaped like a map",
+           "a bumblebee asleep in a flower",
+           "seed heads rattling where she had planted",
+           "a dropped blue egg shell"
+          ],
+          "autumn": [
+           "a web holding every drop of the fog",
+           "a conker polished by nobody",
+           "the lifted slab, settled again",
+           "a ring of small pale mushrooms",
+           "a hedgehog's trail through wet leaves",
+           "one late strawberry",
+           "a leaf with only its veins left",
+           "spindle berries, pink and orange",
+           "a jay's buried acorn sprouting early",
+           "woodlice under the loose stone",
+           "the gate's shadow grown long",
+           "thistledown stuck in the hinge"
+          ]
+         },
                   "by": "day",
                   "items": {
                         "spring": [
@@ -62,6 +106,50 @@
                   "days": 4
                  },
        "pond_find": {
+         "then": {
+          "spring": [
+           "frog spawn in the same corner as before",
+           "a newt she knew by the nick in its tail",
+           "the reeds she remembered, twice as thick",
+           "a caddis case made of tiny stones",
+           "a pond skater casting a star of shadow",
+           "last year's marigold, spread into three",
+           "a tadpole with the first hint of legs",
+           "a water snail cleaning the old bucket",
+           "two newts dancing",
+           "a drowned blossom turning slowly",
+           "a whirligig beetle drawing circles",
+           "clear water down to the bottom stone"
+          ],
+          "summer": [
+           "a dragonfly leaving its old skin on a reed",
+           "the newt with the nicked tail, grown longer",
+           "a lily that had not flowered before",
+           "froglets no bigger than a button",
+           "a water scorpion lying very still",
+           "duckweed closed over half the surface",
+           "a leech looping along a stem",
+           "a blue damselfly laying eggs",
+           "bubbles rising from the mud in a line",
+           "a water spider's silver bell",
+           "the raft's old scrape mark, green over",
+           "swallows dipping to drink"
+          ],
+          "autumn": [
+           "yellow leaves sailing like small boats",
+           "a frog settling into the mud for the year",
+           "the lily pads gone brown at the rims",
+           "a moorhen feather",
+           "mist sitting exactly on the water",
+           "the newt's corner, empty now",
+           "seed pods floating in a raft of their own",
+           "a water boatman, late and slow",
+           "a skin of fine dust from the harvest",
+           "reeds rattling where they had been soft",
+           "a reflection of geese passing over",
+           "the bottom stone visible again"
+          ]
+         },
                  "by": "day",
                  "items": {
                        "spring": [
@@ -105,6 +193,50 @@
                  "days": 3
                 },
        "hill_find": {
+         "then": {
+          "spring": [
+           "the lark in the same patch of sky",
+           "the violets, further up the hollow than last year",
+           "her own old footpath showing faintly",
+           "a hare she thought she had met",
+           "a new molehill on the summit",
+           "primroses on the north side",
+           "the whole home small and clear below",
+           "a buzzard being mobbed by crows",
+           "lambs' wool caught on a thorn",
+           "a cloud shadow she could outwalk",
+           "the first cowslip",
+           "a stone she had stacked, still standing"
+          ],
+          "summer": [
+           "harebells where the violets had been",
+           "her stacked stone with lichen starting",
+           "a kestrel holding still on the wind",
+           "burnet moths in red and black",
+           "the hare's flattened bed, still warm",
+           "a swarm of flying ants lifting",
+           "wild marjoram smelling of the kitchen",
+           "the path to the pond drawn in darker green",
+           "a skylark quiet at last",
+           "a chalk blue on her sleeve",
+           "heat shimmering over the roof",
+           "rain walking across the far field"
+          ],
+          "autumn": [
+           "the stacked stone fallen, and stacked again",
+           "blackberries on the south slope",
+           "fog below and sun above it",
+           "a fox's track crossing her own",
+           "crab apples in the grass",
+           "starlings turning together",
+           "the lantern bench visible as a dot",
+           "rose hips bright as beads",
+           "puffballs that smoked when nudged",
+           "the first frost only on the summit",
+           "smoke-coloured thistle heads",
+           "her old path grown over, then found"
+          ]
+         },
                  "by": "day",
                  "items": {
                        "spring": [
@@ -148,6 +280,32 @@
                  "days": 3
                 },
        "bird": {
+         "then": {
+          "spring": [
+           "the robin from before, bolder now",
+           "a wren who had taken the old nest",
+           "a pair of goldfinches",
+           "a long-tailed tit with a feather to build with",
+           "a dunnock flicking its wings",
+           "a siskin passing through"
+          ],
+          "summer": [
+           "a young robin, still speckled",
+           "a greenfinch with a seed husk on its beak",
+           "a family of sparrows all shouting",
+           "a flycatcher returning to the same post",
+           "a moulting blackbird looking untidy",
+           "a nuthatch going down head first"
+          ],
+          "autumn": [
+           "the speckled robin, red at last",
+           "a jay with its cheeks full",
+           "a flock of fieldfares, newly arrived",
+           "a coal tit hiding seeds",
+           "a redwing, shy of her",
+           "a treecreeper spiralling up"
+          ]
+         },
             "by": "day",
             "items": {
                   "spring": [
@@ -173,6 +331,32 @@
             "days": 2
            },
        "night_visitor": {
+         "then": {
+          "spring": [
+           "a hawk moth she had only read of",
+           "the toad again, on its old route",
+           "a hedgehog with leaves on its back",
+           "a lacewing with gold eyes",
+           "a mouse testing the bench leg",
+           "frogs going down to the pond in a line"
+          ],
+          "summer": [
+           "a glow-worm under the seat",
+           "the bat, hunting the same arc as before",
+           "a stag beetle clattering into the glass",
+           "a young toad following the old one",
+           "a cricket that stopped when she moved",
+           "a nightjar's churring far off"
+          ],
+          "autumn": [
+           "a crane fly walking on the pane",
+           "the hedgehog, fatter for winter",
+           "an owl she now knew by its second call",
+           "a spider rebuilding by lamplight",
+           "a badger's striped face at the edge",
+           "geese calling in the dark overhead"
+          ]
+         },
                      "by": "day",
                      "items": {
                            "spring": [
@@ -245,6 +429,74 @@
                         }
                   },
        "sky_event": {
+         "then": {
+          "spring": [
+           "The moon she had watched a year ago came up crooked and orange again.",
+           "A shooting star broke in two.",
+           "The evening star was back where her chart said it would be.",
+           "Clouds moved off and left one square of very deep sky.",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           ""
+          ],
+          "summer": [
+           "Night shining clouds lay low and blue in the north.",
+           "A slow fireball left a mark that stayed a moment.",
+           "The three bright summer stars stood where she had drawn them.",
+           "Heat lightning flickered with no sound.",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           ""
+          ],
+          "autumn": [
+           "The great square had climbed over the roof again.",
+           "A halo of two colours ringed the moon.",
+           "Meteors came in a little burst of three.",
+           "The seven sisters rose, and she counted six.",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           "",
+           ""
+          ]
+         },
                  "by": "day",
                  "items": {
                        "spring": [
@@ -1393,6 +1645,56 @@
                   "says": "Scarecrow. It was the scarecrow. She put the button on the sill in his honour."
                  }
                 ]
-         }
+         },
+  {
+   "id": "gutter",
+   "on": [
+    "watch_weather"
+   ],
+   "keeps": "The gutter she watched break, and the sound of it mended.",
+   "stages": [
+    {
+     "after": 112,
+     "says": "The gutter sagged, and the gauge stopped filling."
+    },
+    {
+     "after": 8,
+     "says": "A nest of leaves was blocking the gutter; she noted where."
+    },
+    {
+     "after": 10,
+     "says": "The bracket had rusted through. She drew the part it would need."
+    },
+    {
+     "after": 10,
+     "says": "Water ran the whole length of the gutter again."
+    }
+   ]
+  },
+  {
+   "id": "comb",
+   "on": [
+    "play_music"
+   ],
+   "keeps": "The tune that stuck, and came right again.",
+   "stages": [
+    {
+     "after": 118,
+     "says": "The tune stuck on the same note twice."
+    },
+    {
+     "after": 8,
+     "says": "Inside the box one tooth of the comb was bent."
+    },
+    {
+     "after": 10,
+     "says": "She eased the tooth back with the smallest tool."
+    },
+    {
+     "after": 10,
+     "says": "The whole tune played, the mended note a little brighter than the rest."
+    }
+   ]
+  }
         ]
 }

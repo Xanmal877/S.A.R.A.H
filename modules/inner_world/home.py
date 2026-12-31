@@ -118,7 +118,9 @@ def _check_list(name, rule, state, seasons):
     items = rule["items"]
     if isinstance(items, dict):
         _require(set(items) == set(seasons), f"list {name} needs every season")
-    for texts in items.values() if isinstance(items, dict) else [items]:
+    then = rule.get("then", {})
+    _require(not then or (isinstance(items, dict) and set(then) <= set(seasons)), f"list {name}: bad then")
+    for texts in [*(items.values() if isinstance(items, dict) else [items]), *then.values()]:
         _require(isinstance(texts, list) and texts and all(isinstance(entry, str) for entry in texts),
                  f"list {name} needs texts")
     _require(rule["by"] == "day" or type(_state_value(name, rule["by"], state)) is int,

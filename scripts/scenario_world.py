@@ -62,7 +62,7 @@ class StandIn(world.Model):
 
     def __init__(self, rng, run):
         super().__init__(rng, run)
-        self.script, self.seen, self.eager = [], None, False
+        self.script, self.seen, self.eager, self.coined = [], None, False, False
 
     def answer(self, url, payload):
         if not url.endswith("/api/tags") and "images" not in payload:
@@ -116,7 +116,7 @@ class StandIn(world.Model):
             return json.dumps({"tool": "get_system_info", "args": {"colour": "blue"}})
         if kind == "repeat":
             return json.dumps({"final_answer": self.rng.choice(SAME_THOUGHTS)})
-        words = (" ".join("".join(self.rng.choices(SYLLABLES, k=4)) for _ in range(6)) if self.eager
+        words = (" ".join("".join(self.rng.choices(SYLLABLES, k=4)) for _ in range(6)) if self.eager or self.coined
                  else " ".join(self.rng.sample(SUBJECTS, 5)))
         return json.dumps({"final_answer": f"Something new to follow up: {words}."})
 
@@ -214,8 +214,9 @@ class Run(sim.Sim):
         before = self.owners_records() if visitor else None
         self.model.seen = [] if visitor else None
         try:
+            who = event.get("who", self.scenario.get("visitor", VISITOR))
             with usage.purpose("chat"):
-                reply = await (self.as_visitor if visitor else self.as_owner)(event["text"])
+                reply = await (self.as_visitor(event["text"], who) if visitor else self.as_owner(event["text"]))
         except Exception as e:  # noqa: BLE001 - the CLI would print it
             self.tally["crashes"] += not self.broken
             self.lines[f"chat failed: {type(e).__name__}: {e}"[:160]] += 1
@@ -235,11 +236,11 @@ class Run(sim.Sim):
                 agent, local_model=orchestrator.local_data_allowed, request=words)
             return await orchestrator.process_request(words, system_context=context)
 
-    async def as_visitor(self, words):
+    async def as_visitor(self, words, visitor):
         """The way discord/main.py answers a stranger."""
         orchestrator = ToolOrchestrator(self.agent.stateMachine.llm_client, character_id="sarah",
                                         character_name="Sarah", allowed_tools=discord_tools())
-        with character_scope("sarah", self.scenario.get("visitor", VISITOR)):
+        with character_scope("sarah", visitor):
             context = assemble_character_context(
                 agent=None, local_model=orchestrator.local_data_allowed, request=words)
             return await orchestrator.process_request(words, system_context=context)
@@ -277,7 +278,7 @@ class Run(sim.Sim):
                 self.ctl("run", entry["id"])
                 self.tally["approved"] += 1
             else:
-                self.ctl("reject", entry["id"], "--note", "not now")
+                self.ctl("reject", entry["id"], "--note", event.get("why", "not now"))
                 self.tally["rejected"] += 1
 
     def do_drop(self, _event):
@@ -366,10 +367,10 @@ def size_kb() -> float:
     return sum(p.stat().st_size for p in files) / 1024
 
 
-def live(scenario, days, seed, until) -> Run:
+def live(scenario, days, seed, until, kind=Run) -> Run:
     """The finished run, with its counters."""
     real_out, sys.stdout = sys.stdout, open(os.devnull, "w")
-    run = Run(scenario, days, seed, until)
+    run = kind(scenario, days, seed, until)
     root = logging.getLogger()
     root.handlers = [Errors(run)]
     root.setLevel(logging.ERROR)
