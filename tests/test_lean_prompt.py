@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from agents.sarah import SarahAgent
+from modules import observation
 from modules.context import assemble_character_context, character_scope
 from modules.evals.sandbox import fake_tools
 from modules.evals.tasks import load
@@ -138,6 +139,8 @@ class Size(Case):
 
     def test_a_request_for_everything_is_never_longer_than_the_old_listing(self):
         everything = " ".join(triggers for _, triggers, _ in GROUPS.values())
+        # Both at one moment: a load that goes from 9 to 10 percent between them is one character.
+        self.enterContext(patch.object(observation, "lines", return_value="the machine, as it is now"))
         self.assertLessEqual(self.prompt(everything, True), self.prompt(everything, True, whole=True))
 
 
