@@ -1,12 +1,16 @@
+from contextlib import closing
 import json
 import os
 from pathlib import Path
+import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
+from modules.memory.semantic_memory import SemanticMemoryStore
 from modules.snapshot import Refused, actions, archive
 from modules.soul import personality_growth as growth
 
@@ -77,6 +81,44 @@ class Export(Case):
         self.assertNotIn("relationship_notes", identity)
         with self.assertRaisesRegex(ValueError, "unknown part"):
             self.export("nonsense", file=self.home / "other.tar")
+
+
+class Forgotten(Case):
+    def setUp(self):
+        super().setUp()
+        self.use(Path(shutil.copytree(self.filled, self.home / ".sarah")))
+
+    def database(self, name):
+        return self.root / "state/sarah" / name
+
+    def test_no_free_page_and_no_forgotten_row_carries_old_text(self):
+        for name, table, column in (("semantic_memory.sqlite", "facts", "value"),
+                                    ("episodes.sqlite", "episodes", "content")):
+            with closing(sqlite3.connect(self.database(name))) as conn:
+                conn.execute("PRAGMA secure_delete=OFF")
+                conn.execute("CREATE TABLE junk (text)")
+                conn.execute("INSERT INTO junk VALUES (?)", ("CANARY-FREE-PAGE " * 2000,))
+                conn.commit()
+                conn.execute("DROP TABLE junk")
+                conn.commit()
+            self.assertIn(b"CANARY-FREE-PAGE", self.database(name).read_bytes(), name)
+        store = SemanticMemoryStore("sarah")
+        store.forget_fact(store.add_fact("password_hint", "CANARY-FORGOTTEN blue heron"), "asked")
+        self.export()
+        self.assertNotIn(b"CANARY", self.file.read_bytes())
+
+    def test_local_only_marks_stay(self):
+        with closing(sqlite3.connect(self.database("semantic_memory.sqlite"))) as conn, conn:
+            conn.execute("UPDATE facts SET local_only=1 WHERE topic='favourite_tea'")
+        (self.database("memory.json.local_only")).write_text('{"made_up_key": true}')
+        self.export()
+        inside = members(self.file)
+        self.assertEqual(json.loads(inside["state/sarah/memory.json.local_only"]), {"made_up_key": True})
+        copy = self.home / "facts.sqlite"
+        copy.write_bytes(inside["state/sarah/semantic_memory.sqlite"])
+        with closing(sqlite3.connect(copy)) as conn:
+            marked = conn.execute("SELECT DISTINCT topic FROM facts WHERE local_only=1").fetchall()
+        self.assertEqual(marked, [("favourite_tea",)])
 
 
 if __name__ == "__main__":
