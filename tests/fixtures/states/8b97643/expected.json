@@ -1,0 +1,110 @@
+{
+  "made_at": 1798681845.0329611,
+  "needs": {
+    "hunger": 0.31,
+    "morale": 0.82,
+    "loneliness": 0.17
+  },
+  "identity": {
+    "opinions": {
+      "rain": "good for thinking"
+    },
+    "interests": [
+      "tide tables"
+    ],
+    "dislikes": [
+      "flickering lamps"
+    ],
+    "relationship_notes": [
+      "The operator likes short answers."
+    ],
+    "goals": [
+      "Learn the made-up tide tables"
+    ]
+  },
+  "files": [
+    "state/sarah/memory.json",
+    "state/sarah/history.json"
+  ],
+  "saved_memory": {
+    "made_up_key": "made-up value"
+  },
+  "changes": [
+    "tidy the made-up shelf"
+  ],
+  "facts": [
+    [
+      "favourite_tea",
+      "green tea",
+      "active",
+      null
+    ],
+    [
+      "disk_layout",
+      "two made-up disks",
+      "active",
+      null
+    ],
+    [
+      "likely_hobby",
+      "gardening",
+      "active",
+      null
+    ],
+    [
+      "story_seed",
+      "a lighthouse",
+      "active",
+      null
+    ],
+    [
+      "editor",
+      "made-up editor two",
+      "active",
+      null
+    ],
+    [
+      "editor",
+      "made-up editor one",
+      "superseded",
+      null
+    ]
+  ],
+  "episodes": [
+    "We planned a made-up picnic.",
+    "The test lamp blinked twice."
+  ],
+  "profile": {
+    "person": "local:operator",
+    "name": "Test Person",
+    "tone": "plain",
+    "photos": "never",
+    "note": "Met in a made-up test."
+  },
+  "goals": {
+    "Sort the test shells": "proposed",
+    "Count the test gulls": "active",
+    "Mend the test net": "blocked",
+    "Paint the test boat": "completed",
+    "Sell the test boat": "abandoned"
+  },
+  "proposals": {
+    "waiting": "proposed",
+    "approved": "approved",
+    "rejected": "rejected",
+    "executed": "executed",
+    "failed": "failed",
+    "expired": "expired",
+    "interrupted": "executed",
+    "checked": "failed"
+  },
+  "reflections": [
+    "Made-up autonomous thought about gulls.",
+    "Made-up outcome thought about gulls."
+  ],
+  "hive_config": {
+    "node_name": "made-up-node",
+    "port": 8765,
+    "role": "peer"
+  }
+}
