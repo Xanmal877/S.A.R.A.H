@@ -736,7 +736,11 @@ The repository has a substantial `unittest` suite covering:
 
 Run the suite in a disposable home so fixtures never write to your personal state. The separate Linux smoke check uses Bubblewrap (`bwrap`) to boot without desktop or network access, check the heartbeat, and verify state saving on both SIGTERM and Ctrl+C.
 
+`scripts/run_tests.py` runs the same tests several files at once (`--jobs`, `-p PATTERN`, `--file-timeout`), each file in its own throwaway home with the network refused except loopback.
+It fails on any failed test, any attempted connection, a file that dies, hangs or runs nothing, and any difference from what unittest discovery finds.
+
 ```bash
+.venv/bin/python scripts/run_tests.py
 HOME="$(mktemp -d)" .venv/bin/python -m unittest discover -s tests -v
 bash tests/check_daemon.sh
 ```
