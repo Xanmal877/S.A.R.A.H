@@ -210,6 +210,8 @@ def erase(state, quoted):
         past[:] = [row for row in past if not holds(topic, row)]
         if not past:
             del state["history"][topic]
+    notes = state.get("relationship_notes", [])
+    notes[:] = [row for row in notes if not quoted(row.get("note") if isinstance(row, dict) else row)]
     for field in ("interests", "dislikes"):
         marks = state.get(local_mark.FIELD, {}).get(field, [])
         for value in filter(quoted, state[field]):

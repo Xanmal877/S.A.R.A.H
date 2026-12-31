@@ -83,9 +83,23 @@ def decide(profile, action, number) -> bool:
     return True
 
 
+def _drop_damaged(profile):
+    """Fields of a wrong type cannot be searched; what cannot be read is not kept."""
+    profile["preferences"] = {k: v for k, v in profile["preferences"].items() if isinstance(v, dict)}
+    if "waiting" in profile:
+        rows = profile["waiting"] if isinstance(profile["waiting"], list) else []
+        profile["waiting"] = [w for w in rows if isinstance(w, dict) and {"section", "key", "id"} <= set(w)]
+    if "history" in profile:
+        past = profile["history"] if isinstance(profile["history"], dict) else {}
+        profile["history"] = {name: [r for r in rows if isinstance(r, dict)]
+                              for name, rows in past.items() if isinstance(rows, list)}
+
+
 def erase(profile, quoted):
     """Forgetting: values that quote the erased words. A boundary in force stays: without it she
     would be allowed more than before."""
+    _drop_damaged(profile)
+
     def holds(key, row):
         return quoted(key) or quoted(row.get("value"))
 
