@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sqlite3
 
@@ -22,6 +23,8 @@ from modules.soul.reflection_log.reflection_log import REFLECTION_LOG_VERSION
 
 WRITTEN_BY = "state/written_by.json"
 SUFFIX = "-before-upgrade"
+KEEP = 5
+_MADE = re.compile(r"\d{8}T\d{6}Z" + SUFFIX)
 REPO = Path(__file__).resolve().parents[1]
 
 # (file, version field or None, the newest version this code knows, type of the whole file)
@@ -206,6 +209,14 @@ def _back_up_before_upgrade(root) -> Path:
     return made
 
 
+def _drop_oldest(root) -> None:
+    """Every code change makes one, so only the newest KEEP stay."""
+    made = sorted(path for path in (root / "backups").iterdir()
+                  if _MADE.fullmatch(path.name) and path.is_dir() and not path.is_symlink())
+    for path in made[:-KEEP]:
+        shutil.rmtree(path, ignore_errors=True)
+
+
 def prepare() -> Path | None:
     """Call once at daemon start, before anything is written. Returns the backup made, if any."""
     refuse_newer()
@@ -217,6 +228,7 @@ def prepare() -> Path | None:
         "code": code_version(), "schema": SCHEMA,
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     if made:
+        _drop_oldest(root)
         print(f"State backed up before the upgrade: {made}")
     return made
 

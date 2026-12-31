@@ -93,3 +93,45 @@ class ForgettingSurvivesADamagedGoalFile(Case):
         with self.assertRaises(ValueError):
             erase_quotes("sarah", [FORGOTTEN_TEXT])
         self.assertNotIn("blue pot", str(journal.list()))
+
+
+class UpgradeBackupsStayBounded(Case):
+    def test_only_the_newest_stay_and_nothing_else_is_touched(self):
+        from pathlib import Path
+        from modules import upgrade
+        base = Path(self.root, "backups")
+        old = [base / f"2026010{day}T000000Z{upgrade.SUFFIX}" for day in range(1, 8)]
+        others = [base / "20250101T000000Z", base / f"mine{upgrade.SUFFIX}"]
+        for path in old + others:
+            path.mkdir(parents=True)
+        Path(self.root, "hive_config.json").write_text("{}")
+        made = upgrade.prepare()
+        self.assertEqual(sorted(base.glob(f"2*{upgrade.SUFFIX}")), [*old[-(upgrade.KEEP - 1):], made])
+        self.assertTrue(all(path.is_dir() for path in others))
+
+    def test_a_failed_backup_drops_none(self):
+        from pathlib import Path
+        from modules import backup, upgrade
+        old = [Path(self.root, "backups", f"2026010{day}T000000Z{upgrade.SUFFIX}") for day in range(1, 8)]
+        for path in old:
+            path.mkdir(parents=True)
+        Path(self.root, "hive_config.json").write_text("{}")
+        with patch.object(backup, "create_backup", side_effect=OSError("disk full")), \
+                self.assertRaises(upgrade.Refused):
+            upgrade.prepare()
+        self.assertTrue(all(path.is_dir() for path in old))
+
+
+class ToldInTheTalk(Case):
+    def test_what_was_said_is_offered_as_known_before_it_is_saved(self):
+        from modules.context import assemble_character_context, character_scope
+        from modules.memory.conversation import record_turn
+        with character_scope("sarah", "local:operator"):
+            record_turn("sarah", "local:operator", "My sister moved to Varnholm.", "Noted.", local=False)
+            text = assemble_character_context(None, local_model=False, request="Where does she live now?")
+        self.assertIn("Varnholm", text)
+        self.assertIn("you already know, saved or not", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

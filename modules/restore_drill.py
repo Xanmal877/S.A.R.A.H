@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 from modules import audit_log, backup
-from modules.inbox import store as inbox_store
+from modules.inbox import schedule, store as inbox_store
 from modules.inner_world import store as inner_world_store
 from modules.memory import conversation
 from modules.memory.change_history import ChangeHistory
@@ -78,6 +78,7 @@ STORES = (
     ("conversations", _conversations),
     ("inner world", _inner_world),
     ("inbox", inbox_store.count),
+    ("briefing settings", lambda c: len(schedule.load(c)["sent"])),
     ("projects", project_store.count),
     ("personality growth", lambda c: len(personality_growth.read(c)["history"])),
     ("lessons", lambda c: len(lessons.read(c)["subjects"])),

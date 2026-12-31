@@ -101,7 +101,7 @@ If you use `SARAH_STATE_DIR`, set it in the service and change the backup path.
 `state/written_by.json` says which commit last prepared the state.
 When a daemon start finds another commit or other store versions, it first makes one checked backup,
 `<root>/backups/<UTC time>-before-upgrade/`, and only then writes anything.
-Nothing deletes it: not `prune-backups`, not the automatic keep rule. Delete it yourself.
+The newest 5 are kept; an older one goes only after a newer one was made and checked. `prune-backups` leaves them alone.
 It is made once per upgrade, and not for an empty state.
 If it cannot be made, the daemon does not start and says why.
 
