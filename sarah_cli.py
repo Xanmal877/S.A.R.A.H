@@ -17,8 +17,11 @@ LOCAL_OPERATOR_PERSON_ID = "local:operator"
 
 def show_saved(orchestrator):
     """One dim line for each fact this request saved without asking (#125)."""
+    saved = orchestrator.saved
+    if not isinstance(saved, list) or not saved:
+        return
     dim, plain = ("\x1b[2m", "\x1b[0m") if sys.stdout.isatty() else ("", "")
-    for line in remember.lines(orchestrator.character_id, orchestrator.saved):
+    for line in remember.lines(orchestrator.character_id, saved):
         print(f"{dim}{line}{plain}")
 
 

@@ -42,24 +42,29 @@ _FILLER = frozenset((
     "have has had and or but so to of in on at for with that this it its as just also really very now "
     "ich bin ist mein meine und der die das").split())
 _ABBREVIATIONS = frozenset(
-    "dr mr mrs ms prof st vs etc jr sr inc ltd co no nr ca bzw mt fr hr approx dept".split())
+    ("dr mr mrs ms prof st vs etc jr sr inc ltd co no nr ca bzw mt fr hr approx dept lt col gen sgt capt "
+     "rev ave blvd rd vol fig").split())
 
 _END = re.compile(r"""(?<![.!?…])[.!?](?![.!?…])["'”’)\]]*(\s+)(?=[^\s])""")
 _QUOTED = (
-    re.compile(r"""["“”„‟«»「」『』＂].*?(?:["“”„‟«»「」『』＂]|$)""", re.DOTALL),
-    re.compile(r"""(?<!\w)['‘’‚‛‹›＇](?=\S).*?(?:['’‘›‹＇](?!\w)|$)""", re.DOTALL),
+    re.compile(r"""(?:["“”„‟«»「」『』＂❝❞]|<<|>>).*?(?:["“”„‟«»「」『』＂❝❞]|<<|>>|$)""", re.DOTALL),
+    re.compile(r"""(?<!\w)['‘’‚‛‹›＇❛❜](?=\S).*?(?:['’‘›‹＇❛❜](?!\w)|$)""", re.DOTALL),
     re.compile(r"`+.*?(?:`+|$)", re.DOTALL),
 )
 _CLOSING_QUOTE = re.compile(r"""['’‘›＇]\W*$""")
 _QUESTION = re.compile(
-    r"""[?？؟¿;]|^\W*(?:(?:and|but|so|hey|ok|okay|sarah|und|also)\W+)*(?:
+    r"""[?？؟¿⁇⁈⁉﹖⸮;]|^\W*(?:(?:and|but|so|hey|ok|okay|sarah|und|also)\W+)*(?:
     (?:what|where|why|who|whom|whose|which|how|wo|wann|warum|wer|wie)\b
     |(?:do|does|did|is|are|am|was|were|can|could|would|will|should|shall|have|has|had|may|might|when)
      \s+(?:i|you|we|they|he|she|it|my|your|the|there|this|that|do|does|did|is|are|will)\b)""",
     re.IGNORECASE | re.VERBOSE)
+# Asked or supposed, not stated.
+_SUPPOSED = re.compile(r"^\W*(?:if|wenn|suppose|supposing|imagine|pretend)\b|\b(?:tell me|i wonder|do you know)\b",
+                       re.IGNORECASE)
+_QUOTE_MARKERS = (">", "＞", "|")
 _SECRET = re.compile(
     r"\b(?:password|passwd|passwort|kennwort|passcode|passphrase|pin|otp|secret|token|api[ _-]?key|"
-    r"private key|iban|cvc|cvv|credit card|card number|seed phrase|recovery (?:code|phrase))s?\b"
+    r"private key|pass word|pass code|login|(?:door|gate|alarm|safe|entry|access) code|iban|cvc|cvv|credit card|card number|seed phrase|recovery (?:code|phrase))s?\b"
     r"|(?:\d[ -]?){12,}\d", re.IGNORECASE)
 
 
@@ -105,7 +110,8 @@ def _sentences(text: str) -> list:
     for found in _END.finditer(text):
         before = re.search(r"(\w*)$", text[:found.start()])[1]
         abbreviated = text[found.start()] == "." and (
-            len(before) < 2 or before.isdigit() or before.casefold() in _ABBREVIATIONS)
+            len(before) < 2 or before.isdigit() or before.casefold() in _ABBREVIATIONS
+            or len(before) <= 3 and before[0].isupper())
         if abbreviated or not text[found.end()].isupper():
             continue
         spans.append((start, found.start(1)))
@@ -119,11 +125,12 @@ def _problem(text: str, start: int, end: int) -> str:
     sentence = text[start:end].strip()
     if len(text) > MAX_MESSAGE or CUT_MARK in text or len(text.strip().splitlines()) > 1:
         return "it is from a long or multi-line message, which may be pasted"
-    if _QUESTION.search(sentence):
-        return "it is a question"
+    if _QUESTION.search(sentence) or _SUPPOSED.search(sentence):
+        return "it asks or supposes rather than states"
     quoted = any(found.start() < end and found.end() > start
                  for pattern in _QUOTED for found in pattern.finditer(text))
-    if quoted or sentence.startswith(">") or text.lstrip().startswith(">") or _CLOSING_QUOTE.search(sentence):
+    marked = sentence.startswith(_QUOTE_MARKERS) or text.lstrip().startswith(_QUOTE_MARKERS)
+    if quoted or marked or _CLOSING_QUOTE.search(sentence):
         return "it is quoted text or code"
     if REDACTED in sentence or redact(sentence) != sentence or _SECRET.search(sentence):
         return "it looks like it holds a secret"
