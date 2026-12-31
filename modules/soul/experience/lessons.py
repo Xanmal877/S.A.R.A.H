@@ -79,7 +79,8 @@ def _checked(data):
             subjects.append({"tool": _name(row["tool"]), "subject": _name(row["subject"]),
                              "results": [r for r in row["results"] if _result_ok(r)][-RESULT_LIMIT:],
                              **({local_mark.FIELD: True} if row.get(local_mark.FIELD) else {})})
-    due = [event for event in data.get("due", []) if isinstance(event, str)][-DUE_LIMIT:]
+    waiting = data.get("due") if isinstance(data.get("due"), list) else []
+    due = [event for event in waiting if isinstance(event, str)][-DUE_LIMIT:]
     return {"version": 1, "subjects": subjects[-SUBJECT_LIMIT:], **({"due": due} if due else {}),
             **({"sure": data["sure"]} if sureness.valid(data.get("sure")) else {})}
 

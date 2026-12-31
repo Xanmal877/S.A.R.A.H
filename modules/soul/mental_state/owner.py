@@ -53,8 +53,7 @@ def _motives(drives) -> list:
 
 def _revision(data, name) -> int:
     """How often he has set this value. Her own drift does not count."""
-    rows = data.get("revisions")
-    number = rows.get(name) if isinstance(rows, dict) else None
+    number = _kept(data, "revisions").get(name)
     return number if type(number) is int else 0
 
 
@@ -63,8 +62,13 @@ def revision(character, name) -> int:
     return _revision(_read(persistence._state_path(character)), name)
 
 
+def _kept(data, part) -> dict:
+    rows = data.get(part)
+    return rows if isinstance(rows, dict) else {}
+
+
 def _was(data, name, old) -> str:
-    moved = data.get("moved", {}).get(name)
+    moved = _kept(data, "moved").get(name)
     if not isinstance(moved, dict):
         return ""
     who = "set by you" if moved.get("why") == "set by you" else "moved by her"
@@ -101,7 +105,7 @@ def _write(path, data, name, value) -> float:
     part = SETTABLE[name]
     old = _saved_value(data, name)
     number = _revision(data, name) + 1
-    data["revisions"] = {**(data.get("revisions") or {}), name: number}
+    data["revisions"] = {**_kept(data, "revisions"), name: number}
     rows = data.get("corrections")
     pending = [row for row in (rows if isinstance(rows, list) else [])
                if isinstance(row, dict) and type(row.get("seq")) is int]
