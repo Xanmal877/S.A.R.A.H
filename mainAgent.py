@@ -30,7 +30,7 @@ from modules.perception import ScreenWatcher, screen_exclusions, screen_grant
 from modules.personaMapper import PersonaMapper
 from modules.redaction import redact
 from modules.reflection import ReflectionScheduler
-from modules.soul.goals import own_goals
+from modules.soul.goals import events, roots
 from modules.memory import local_mark
 from modules.soul.goals.commitment import carried, shown_decision, choose_goal
 from modules.soul.goals.rounds import finish_round, focus_lines, watch_results
@@ -60,6 +60,8 @@ class SarahStateMachine:
         self.agent = agent
         self.currentState = None
         self.isProcessingState = False
+
+        self.observe_events = events.observe
 
         # LLM Integration Modules
         self.llm_client = LLMClient.from_node_config()
@@ -242,10 +244,11 @@ class SarahStateMachine:
     def _tend_own_goals(self) -> None:
         try:
             character_id = getattr(self.agent, "character_id", "sarah")
-            own_goals.expire(character_id)
-            own_goals.consider(character_id, self.agent.soul.mental_state.drives)
+            roots.tend(character_id, self.agent.soul.mental_state,
+                       observe=getattr(self, "observe_events", None))
         except Exception as e:  # noqa: BLE001 - her own goals must never break the loop
             logger.warning("Could not tend own goals: %s", e)
+
     def _held_by_usage(self) -> bool:
         """A usage limit or pause is known, not broken: the round reports `limit`."""
         if not usage.held(getattr(self, "llm_client", None)):
