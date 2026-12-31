@@ -13,6 +13,7 @@ from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store
 from modules.memory.json_file_store import _read_json
 from modules.memory.semantic_memory import get_semantic_store, source_kind_label
 from modules.memory.sqlite_reader import read_rows
+from modules.reflection import reasons
 from modules.soul.action_proposals.action_proposals import ActionProposalStore, _interrupted
 from modules.soul.goals.goals import GoalStore
 from modules.soul.reflection_log import reflection_log
@@ -73,6 +74,13 @@ def _rounds(character, window):
     if len(entries) >= reflection_log.REFLECTION_LOG_CAP and entries[0]["recorded_at"] in window:
         counts += "; the journal is full, so older ones may be missing"
     return counts, [f"{_when(e['recorded_at'])} her words: {e['content']}" for e in reversed(kept)]
+
+
+def _reasons(character, window):
+    found = reasons.tally(character, window.first, window.last)
+    saved, repeated = found.pop(reasons.SAVED, 0), found.pop(reasons.REPEATED, 0)
+    return (f"{_tally(found)}; {saved} request(s) saved with nothing to think about; "
+            f"{repeated} repeated thought(s) not journaled"), []
 
 
 def _proposals_of(character):
@@ -192,6 +200,7 @@ def _held_back(character, window):
 
 _PARTS = (
     ("rounds", _rounds),
+    ("rounds by reason", _reasons),
     ("proposals", _proposals),
     ("approved runs", _runs),
     ("refused tools", _refused),

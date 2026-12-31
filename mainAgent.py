@@ -193,8 +193,10 @@ class SarahStateMachine:
             character_id = getattr(self.agent, "character_id", "sarah")
             find = getattr(self, "find_reason", None)  # injected, like observe_events
             reason = find(character_id, goal_dec, self.screen_allowed) if find else None
-            if find and reason is None:
-                return self._nothing_to_think_about()
+            if find:
+                self._count_round(reason.kind if reason else reasons.SAVED)
+                if reason is None:
+                    return self._nothing_to_think_about()
             if reason and reason.kind != "goal" and not self._can_move(goal_dec):
                 goal_dec, goal_focus = None, ""
             selected = goal_dec.get("selected") if goal_dec else None
@@ -228,6 +230,7 @@ class SarahStateMachine:
             self._tools_run = list(ran) if isinstance(ran, list) else []
             refused = getattr(orchestrator, "tools_refused", None)
             self._tools_refused = list(refused) if isinstance(refused, list) else []
+            self._reason = reason
             with local_mark.after(orchestrator):
                 self._report_reflection(response_text, goal_dec)
                 self._finish_goal_round(goal_dec, response_text, succeeded)
@@ -246,6 +249,28 @@ class SarahStateMachine:
 
     def _can_move(self, goal_dec) -> bool:
         return reasons.goal_can_move(getattr(self.agent, "character_id", "sarah"), goal_dec)
+
+    def _count_round(self, name: str) -> None:
+        try:
+            reasons.note(getattr(self.agent, "character_id", "sarah"), name)
+        except (OSError, ValueError) as e:
+            logger.warning("Could not count the round: %s", e)
+
+    def _repeated(self, response_text: str) -> bool:
+        """A thought she already had is counted, not journaled, and its reason rests."""
+        character_id = getattr(self.agent, "character_id", "sarah")
+        if not (self.reflection_scheduler.is_duplicate_suggestion(response_text)
+                or reasons.said_before(character_id, response_text)):
+            return False
+        self._count_round(reasons.REPEATED)
+        reason = getattr(self, "_reason", None)
+        try:
+            if reason:
+                reasons.rest(character_id, reason)
+        except (OSError, ValueError) as e:
+            logger.warning("Could not rest the reason: %s", e)
+        logger.debug("Suppressed a repeated reflection: %s...", response_text[:80])
+        return True
 
     def _thought_about(self, reason) -> None:
         if reason is None:
@@ -361,14 +386,12 @@ class SarahStateMachine:
 
     def _report_reflection(self, response_text: str, goal_dec) -> None:
         scheduler = self.reflection_scheduler
-        if scheduler and not scheduler.is_duplicate_suggestion(response_text):
+        if scheduler and not self._repeated(response_text):
             ran = ", ".join(sorted(set(getattr(self, "_tools_run", [])))) or "none"
             print(f"[S.A.R.A.H. Autonomous] (tools that ran: {ran}): {redact(response_text)}")
             scheduler.record_suggestion(response_text)
             # Best-effort: a journal write failure must never break the loop.
             self._persist_autonomous_reflection(response_text, goal_dec)
-        elif scheduler:
-            logger.debug(f"Suppressed duplicate reflection: {response_text[:80]}...")
 
     def _persist_autonomous_reflection(self, response_text: str, goal_dec) -> None:
         """Best-effort persistence of a successful autonomous reflection output.

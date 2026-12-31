@@ -4,11 +4,13 @@ Read from stored state, never from a model. Kept beside the commitment state und
 
 from datetime import datetime, timedelta
 import logging
+import os
 from typing import NamedTuple, Optional
 
 from modules.context import bounded_text, contained
 from modules.inbox import store as inbox
-from modules.memory import conversation, local_mark
+from modules.memory import conversation, local_mark, recall
+from modules.memory.json_file_store import _read_json, state_dir
 from modules.soul.goals.commitment import edit_state, read_state
 from modules.soul.reflection_log import reflection_log
 
@@ -18,6 +20,14 @@ PERSON = "local:operator"
 NOTHING = "nothing to think about"
 FREE_GAP = timedelta(hours=4)
 SAID_CHARS = 300
+REST = timedelta(hours=6)
+RECENT = 10
+# Two thoughts say the same with the same content words, or with this many and this share of the shorter.
+SAME_WORDS = 4
+SAME_SHARE = 0.6
+DAYS_KEPT = 60
+REPEATED = "repeated"
+SAVED = "saved"
 _EVENTS = {"service-failed": "the service {} has newly failed",
            "disk-low": "space has newly run short on {}",
            "backup-failed": "{} has newly failed",
@@ -148,3 +158,53 @@ def thought(character_id: str, reason: Reason, now: datetime = None) -> None:
         memory = state.setdefault("thinking", {})
         memory["last"] = (now or datetime.now()).timestamp()
         memory["seen"] = sorted(reason.seen)
+
+
+def _same(first: set, second: set) -> bool:
+    if first == second:
+        return bool(first)
+    shared = len(first & second)
+    return shared >= SAME_WORDS and shared >= SAME_SHARE * min(len(first), len(second))
+
+
+def said_before(character_id: str, text: str) -> bool:
+    """Whether one of her last ten journaled thoughts already says this."""
+    entries = _readable("the journal", lambda: reflection_log.get_reflection_log_store(character_id).list(), [])
+    recent = [e for e in entries if e.get("kind") == reflection_log.ENTRY_AUTONOMOUS][:RECENT]
+    words = set(recall.terms(text))
+    return any(_same(words, set(recall.terms(e.get("content", "")))) for e in recent)
+
+
+def rest(character_id: str, reason: Reason, now: datetime = None) -> None:
+    """What led to a repeated thought is left alone for a while."""
+    now = now or datetime.now()
+    until = (now + REST).isoformat()
+    with edit_state(character_id) as state:
+        if reason.kind == "goal":
+            state["resting"][reason.key] = until
+            return
+        memory = state.setdefault("thinking", {})
+        kept = {k: v for k, v in memory.get("resting", {}).items() if v > now.isoformat()}
+        memory["resting"] = {**kept, reason.key: until}
+
+
+def note(character_id: str, name: str, now: datetime = None) -> None:
+    """Count today's rounds by reason, the requests saved and the repeats."""
+    day = (now or datetime.now()).date().isoformat()
+    with edit_state(character_id) as state:
+        days = state.setdefault("thinking", {}).setdefault("days", {})
+        counts = days.setdefault(day, {})
+        counts[name] = counts.get(name, 0) + 1
+        for old in sorted(days)[:-DAYS_KEPT]:
+            del days[old]
+
+
+def tally(character_id: str, first, last) -> dict:
+    """The counts between two dates, for the operator; reading writes nothing."""
+    path = os.path.join(state_dir(character_id), "commitment.json")
+    found = {}
+    for day, counts in _thinking(_read_json(path, {})).get("days", {}).items():
+        if first.isoformat() <= day <= last.isoformat():
+            for name, count in counts.items():
+                found[name] = found.get(name, 0) + count
+    return found

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 from mainAgent import SarahStateMachine
-from modules import operator_stop, watchdog
+from modules import digest, operator_stop, watchdog
 from modules.context import assemble_autonomous_context
 from modules.evals.voice import voice_misses
 from modules.inbox import store as inbox
@@ -17,6 +17,7 @@ from modules.memory import conversation
 from modules.reflection import ReflectionScheduler, reasons
 from modules.soul.goals import controls, own_goals
 from modules.soul.mental_state.mental_state import MentalState
+from modules.soul.reflection_log.reflection_log import get_reflection_log_store
 from modules.soul.goals.goals import get_goal_store
 
 
@@ -95,7 +96,8 @@ class ReasonTests(Rounds):
         self.assertLessEqual(await self.ticks(machine, 6), 1)
 
     async def test_a_new_event_is_a_reason_once(self):
-        machine = self.machine()
+        machine = self.machine("Quiet evening.", "The unit quill stopped at noon.",
+                               "Its config names a missing folder.", "Nobody restarted it yet.")
         await self.ticks(machine)
         self.seen = {"service-failed": {"quill.service": {}}}
         self.assertEqual(await self.ticks(machine, 8), 4)  # her goal gets its three rounds, then none
@@ -131,6 +133,45 @@ class ReasonTests(Rounds):
         self.assertEqual(await self.ticks(machine, 2), 2)
         controls.apply("sarah", "pause", goal)
         self.assertEqual(await self.ticks(machine, 3), 2)
+
+
+# Two thoughts from the December 30 live run that say the same.
+STARGAZING = ("I'm currently immersed in my inner world, standing by the window and observing the stars.",
+              "I'm still standing by the window in my inner world, observing the stars.")
+
+
+class RepeatTests(Rounds):
+    def journal(self):
+        return [e["content"] for e in get_reflection_log_store("sarah").list()]
+
+    async def test_a_thought_said_before_is_counted_and_its_reason_rests(self):
+        self.store.create_goal("Watch the sky", status="active")
+        machine = self.machine(*STARGAZING, "The invoices folder has two copies of March.")
+        self.assertEqual(await self.ticks(machine, 2), 2)
+        self.assertEqual(self.journal(), [STARGAZING[0]])
+        self.assertEqual(await self.ticks(machine, 5), 2)  # the goal rests, the free thought is not due
+        today = datetime.now().date()
+        self.assertEqual(reasons.tally("sarah", today, today), {"goal": 2, "repeated": 1, "saved": 5})
+
+    async def test_the_rest_ends_after_six_hours(self):
+        self.store.create_goal("Watch the sky", status="active")
+        machine = self.machine(*STARGAZING)
+        await self.ticks(machine, 3)
+        later = datetime.now() + timedelta(hours=6, minutes=1)
+        decision = {"selected": {"goal_id": self.store.list_goals()[0]["goal_id"], "title": "x"}}
+        self.assertEqual(reasons.decide("sarah", decision, True, later).kind, "goal")
+
+    async def test_different_findings_are_both_journaled(self):
+        self.store.create_goal("Check services", status="active")
+        machine = self.machine("The web service failed; restart it.", "The db service failed; restart it.")
+        await self.ticks(machine, 2)
+        self.assertEqual(len(self.journal()), 2)
+
+    async def test_the_digest_shows_reasons_and_saved_requests(self):
+        machine = self.machine()
+        await self.ticks(machine, 4)
+        self.assertIn("rounds by reason: 1 free; 3 request(s) saved with nothing to think about; "
+                      "0 repeated thought(s) not journaled", digest.build("sarah", lambda _: []))
 
 
 class VoiceTests(Rounds):
