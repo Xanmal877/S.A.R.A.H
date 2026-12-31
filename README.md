@@ -145,6 +145,10 @@ A separate versioned goal lifecycle supports explicit autonomous goals, includin
 
 Goal selection is deterministic from the relevant stored state rather than left entirely to free-form model improvisation.
 
+She also makes goals of her own (#94). When no user goal is waiting, her strongest drive may pick one fixed, read-only errand (the table in `modules/soul/goals/own_goals.py`; no model writes it): at most one open, three a day, always behind anything you asked for. The runtime completes it when one of its tools ran without an error, and gives it up after three rounds or a day. She stays with a goal across rounds, rests it after six in a row when something else is waiting, and keeps a short checkpoint so the next round does not ask the same question again.
+
+`sarah_ctl.py goals` lists open goals; `goals focus ID` / `unfocus`, `pause ID`, `resume ID` and `drop ID --reason "..."` steer them. A round you interrupt this way records nothing, and an approved proposal for a paused goal waits, unspent, until you resume it.
+
 #### `action_proposals/`
 
 Privileged mutation is protected by a persistent approval system.
