@@ -13,19 +13,19 @@ class ServiceManager:
         return shell.run_argv(["systemctl", "status", "--lines=0", "--no-pager", "--", *service_name.split()])
 
     def start(self, service_name: str):
-        return shell.run_argv(["systemctl", "start", *service_name.split()], use_sudo=True)
+        return shell.run_argv(["systemctl", "start", "--", *service_name.split()], use_sudo=True)
 
     def stop(self, service_name: str):
-        return shell.run_argv(["systemctl", "stop", *service_name.split()], use_sudo=True)
+        return shell.run_argv(["systemctl", "stop", "--", *service_name.split()], use_sudo=True)
 
     def restart(self, service_name: str):
-        return shell.run_argv(["systemctl", "restart", *service_name.split()], use_sudo=True)
+        return shell.run_argv(["systemctl", "restart", "--", *service_name.split()], use_sudo=True)
 
     def enable(self, service_name: str):
-        return shell.run_argv(["systemctl", "enable", *service_name.split()], use_sudo=True)
+        return shell.run_argv(["systemctl", "enable", "--", *service_name.split()], use_sudo=True)
 
     def disable(self, service_name: str):
-        return shell.run_argv(["systemctl", "disable", *service_name.split()], use_sudo=True)
+        return shell.run_argv(["systemctl", "disable", "--", *service_name.split()], use_sudo=True)
 
     def list_failed(self):
         return shell.run_argv(["systemctl", "--failed"])

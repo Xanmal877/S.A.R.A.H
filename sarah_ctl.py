@@ -736,8 +736,9 @@ async def _run(args) -> int:
         store, args.proposal_id, tool, entry["args"], result_text, success,
         lambda done: _interpret(done, args.character))
 
+    contradicted = (recorded or {}).get("verification") == postconditions.CONTRADICTED
     print(f"Executed {args.proposal_id} ({tool}) - "
-          f"{'success' if success else 'FAILED'}.")
+          f"{'NO EFFECT' if contradicted else 'success' if success else 'FAILED'}.")
     print(result_text)
     print(postconditions.verdict_line((recorded or {}).get("verification")))
     return 0 if success else 2
