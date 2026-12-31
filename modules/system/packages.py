@@ -16,7 +16,9 @@ class PackageManager:
         return shell.run_argv([self.mgr, "-Rs", "--noconfirm", "--", *package_name.split()], use_sudo=True)
 
     def search(self, query: str):
-        return shell.run_argv([self.mgr, "-Ss", "--", *query.split()])
+        found = shell.run_argv([self.mgr, "-Ss", "--", *query.split()])
+        # pacman exits 1 and says nothing when no package matches.
+        return "No package matches." if found == "Error (code 1): " else found
 
     def update_system(self):
         return shell.run_argv([self.mgr, "-Syu", "--noconfirm"], use_sudo=True)

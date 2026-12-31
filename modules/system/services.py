@@ -10,7 +10,9 @@ class ServiceManager:
     """
     def status(self, service_name: str):
         # Owner 2026-12-24: logs stay local. Status only; the journal is get_recent_logs.
-        return shell.run_argv(["systemctl", "status", "--lines=0", "--no-pager", "--", *service_name.split()])
+        # Exit code 3 is how systemctl says that a unit is stopped or has failed.
+        return shell.run_argv(["systemctl", "status", "--lines=0", "--no-pager", "--", *service_name.split()],
+                              answers=(0, 3))
 
     def start(self, service_name: str):
         return shell.run_argv(["systemctl", "start", "--", *service_name.split()], use_sudo=True)
