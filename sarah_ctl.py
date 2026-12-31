@@ -541,13 +541,15 @@ def cmd_show(args) -> int:
 
 
 def _show_rehearsal(entry) -> None:
-    from modules.soul.action_proposals import rehearsal
+    from modules.soul.action_proposals import alternatives, rehearsal
 
     if tried := rehearsal.line(entry):
         print(f"{'as it is now':14}: {tried}{local_mark.label(entry)}")
         if entry["status"] in ("proposed", "approved") and rehearsal.stale(entry["rehearsal"]):
             again = rehearsal.line(entry, rehearsal.look(entry["tool"], entry["args"]))
             print(f"{'looked again':14}: {again}{local_mark.label(entry)}")
+    for said in alternatives.lines(entry.get("rehearsal")):
+        print(f"{'compared':14}: {said}{local_mark.label(entry)}")
 
 
 def _indented(value) -> str:

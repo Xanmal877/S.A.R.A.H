@@ -1,12 +1,19 @@
 """#161: alternatives of a real action compared on a copy of a model, and a sealed try of a command."""
 import asyncio
+import contextlib
 import copy
+import io
+import json
 import os
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from modules.soul.action_proposals import alternatives
+from modules.context import character_scope
+from modules.panel import views
+from modules.soul.action_proposals import action_proposal_tools, alternatives, get_action_proposal_store
+import sarah_ctl
 
 
 def unit(state="active", **more):
@@ -88,6 +95,35 @@ class Model(Base):
 
         self.assertTrue(all(len(alternatives.options(tool)) <= 4 for tool in postconditions.TABLE))
         self.assertEqual(alternatives.options("run_command"), [])
+
+
+class Kept(Base):
+    def test_it_is_kept_with_the_proposal_and_shown_and_changes_no_approval(self):
+        system = System({"web": unit()})
+
+        async def spawn(*argv, **options):
+            class Answer:
+                returncode = 0
+
+                async def communicate(self):
+                    return (await system.run(list(argv)))[1].encode(), b""
+
+            return Answer()
+
+        with patch.object(asyncio, "create_subprocess_exec", spawn), character_scope("sarah", "local:operator"):
+            said = action_proposal_tools.propose_action("restart_service", {"service": "web"})
+        store = get_action_proposal_store("sarah")
+        (entry,) = store.list_pending(limit=None)
+        self.assertIn("Compared in a model: restart: running again", said)
+        self.assertEqual((entry["tool"], entry["args"], entry["status"]),
+                         ("restart_service", {"service": "web"}, "proposed"))
+        self.assertNotIn("web", json.dumps(entry["rehearsal"]))
+        with contextlib.redirect_stdout(io.StringIO()) as out, \
+                patch.object(sys, "argv", ["sarah_ctl", "show", entry["id"]]):
+            sarah_ctl.main()
+        self.assertEqual(out.getvalue().count("compared      : "), 3)
+        self.assertIn("start: changes nothing, it is running", json.dumps(views._proposal("sarah", entry, "t")))
+        self.assertEqual({argv[:2] for argv in system.asked}, {("systemctl", "show")})
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from modules import operator_stop
 from modules.memory import local_mark
+from modules.soul.action_proposals import alternatives
 from modules.soul.experience import lessons, postconditions
 from modules.tools import skill_catalogue
 
@@ -25,12 +26,14 @@ _AGAIN = ("restart_service", "restart_container")
 
 def look(tool, args) -> dict:
     """The record stored with a proposal. It holds no text from the arguments."""
-    states = []
+    states, compared = [], []
     if postconditions.names_of(tool, args) and not operator_stop.is_stopped():
         with ThreadPoolExecutor(1) as apart:  # the caller may be inside an event loop
             states = apart.submit(asyncio.run, postconditions.look(tool, args, LOOK_SECONDS)).result()
+            compared = apart.submit(asyncio.run, alternatives.compare(tool, args, states)).result()
     return {"at": _now().isoformat(timespec="seconds"), "states": states,
-            "missing": skill_catalogue.missing(skill_catalogue.needs(tool))}
+            "missing": skill_catalogue.missing(skill_catalogue.needs(tool)),
+            **({"compared": compared} if compared else {})}
 
 
 def already(tool, found) -> bool:
