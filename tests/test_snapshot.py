@@ -8,15 +8,19 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
 import sarah_ctl
+from modules import backup
 from modules.memory.semantic_memory import SemanticMemoryStore
-from modules.snapshot import Refused, actions, archive
+from modules.snapshot import Refused, actions, archive, install
 from modules.soul import personality_growth as growth
+from modules.soul.goals.goals import GoalStore
 
 REPO = Path(__file__).resolve().parents[1]
+STOPPED = (1, "not running", "none recorded")
 
 
 def fill(root):
@@ -147,6 +151,67 @@ class Show(Case):
         self.assertIn("hive_config.json: model and network settings", said)
         self.assertNotIn("green tea", said)
         self.assertEqual(tree(self.home), before)
+
+
+class Import(Case):
+    def setUp(self):
+        super().setUp()
+        source = Path(shutil.copytree(self.filled, self.home / "source"))
+        self.use(source)
+        store = GoalStore("sarah")
+        self.own = store.create_goal("Look at the made-up stars", origin="self")
+        self.export()
+        self.use(self.home / "target")
+
+    def state(self):
+        return tree(self.root / "state")
+
+    def test_into_a_clean_root_with_her_own_goals_paused(self):
+        with patch("sarah_ctl._daemon_status", return_value=STOPPED):
+            code, said = ctl("snapshot", "import", str(self.file))
+        self.assertEqual(code, 0, said)
+        goals = {goal["goal_id"]: goal for goal in GoalStore("sarah").list_goals()}
+        self.assertTrue(goals[self.own]["paused"])
+        self.assertEqual([g for g in goals.values() if g["goal_id"] != self.own and g.get("paused")], [])
+        self.assertFalse((self.root / "state/sarah/action_proposals.json").exists())
+        for path in (self.root / "state").rglob("*"):
+            self.assertEqual(path.stat().st_mode & 0o777, 0o700 if path.is_dir() else 0o600, path)
+        self.assertEqual(list(self.root.glob(".import-*")), [])
+
+    def test_refused_while_the_daemon_runs(self):
+        with patch("sarah_ctl._daemon_status", return_value=(0, "running", "ok")):
+            code, said = ctl("snapshot", "import", str(self.file))
+        self.assertEqual(code, 1)
+        self.assertIn("stop the daemon", said)
+        self.assertFalse(self.root.exists())
+
+    def test_her_own_data_needs_replace_which_backs_it_up_first(self):
+        SemanticMemoryStore("sarah").add_fact("only_here", "the old computer")
+        before = self.state()
+        with self.assertRaisesRegex(Refused, "--replace"):
+            install.install(self.file, growth)
+        self.assertEqual(self.state(), before)
+        done = install.install(self.file, growth, replace=True)
+        self.assertEqual(backup.verify_backup(done["backup"]), [])
+        self.assertEqual(tree(done["previous"]), before)
+        self.assertNotIn("only_here", [f["topic"] for f in SemanticMemoryStore("sarah").retrieve(limit=50)])
+
+    def test_an_interruption_leaves_the_old_state_or_the_new_one(self):
+        SemanticMemoryStore("sarah").add_fact("only_here", "the old computer")
+        old = self.state()
+        for broken in ("_write_synced", "_sync_folder", "_exchange"):
+            with self.subTest(broken), patch.object(install, broken, side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    install.install(self.file, growth, replace=True)
+                self.assertEqual(self.state(), old)
+                self.assertEqual(list(self.root.glob(".import-*")), [])
+                time.sleep(0.01)
+        with patch.object(install.os, "rename", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                install.install(self.file, growth, replace=True)
+        self.assertNotEqual(self.state(), old)
+        self.assertIn("sarah/goals.json", self.state())
+        self.assertEqual([tree(p / "state") for p in self.root.glob(".import-*")], [old])
 
 
 if __name__ == "__main__":
