@@ -1,17 +1,101 @@
+import argparse
 import asyncio
+from contextlib import redirect_stdout
+from datetime import datetime
+import io
+import re
 import sys
 
 from agents.sarah import SarahAgent
-from modules import usage
+from modules import briefing, recovery, usage
+from modules.audio import commands
 from modules.audio.tts import tts
 from modules.context import assemble_character_context
+from modules.files import search
+from modules.inbox import store as inbox, view as inbox_view
 from modules.llmClient import LLMClient
-from modules.redaction import install_log_redaction
+from modules.redaction import install_log_redaction, redact
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_orchestrator import ToolOrchestrator
 
 LOCAL_OPERATOR_PERSON_ID = "local:operator"
+CHARACTER = "sarah"
+
+
+def _line(item) -> str:
+    return inbox_view.line(item, datetime.now().date().isoformat())
+
+
+def _keep(kind, text) -> str:
+    try:
+        item, added = inbox.add(CHARACTER, LOCAL_OPERATOR_PERSON_ID, redact(text), source="operator", kind=kind)
+    except (OSError, ValueError) as e:
+        return f"Not kept: {e}"
+    return ("Kept: " if added else "Already in your list: ") + _line(item)
+
+
+def _my_list(_) -> str:
+    rows = inbox_view.ordered(inbox.items(CHARACTER, LOCAL_OPERATOR_PERSON_ID), datetime.now().date().isoformat())
+    return "\n".join(map(_line, rows)) or "No open items."
+
+
+def _done(number) -> str:
+    return "Done: " + _line(inbox.change(CHARACTER, LOCAL_OPERATOR_PERSON_ID, int(number), {"state": "done"},
+                                         by="operator", only_from=("open",)))
+
+
+def _status(_) -> str:
+    import sarah_ctl
+
+    with redirect_stdout(io.StringIO()) as printed:
+        sarah_ctl.cmd_status(argparse.Namespace(character=CHARACTER))
+    return printed.getvalue().rstrip()
+
+
+# The whole line, matched only after the request to the model has failed. Nothing
+# here approves, remembers or needs judgement.
+WITHOUT_MODEL = (
+    (r"(note|task|idea)\s+(\S.*)", lambda kind, text: _keep(kind.lower(), text)),
+    (r"(my list)", _my_list),
+    (r"done\s+#?(\d+)", _done),
+    (r"(brief)", lambda _: "\n".join(briefing.build(CHARACTER, datetime.now()))),
+    (r"find\s+(\S.*)", search.find),
+    (r"search\s+(\S.*)", search.search),
+    (r"(status)", _status),
+)
+
+
+def without_model(text) -> str | None:
+    """What one of the fixed phrases does, or None."""
+    for pattern, run in WITHOUT_MODEL:
+        if found := re.fullmatch(pattern, text.strip(), re.IGNORECASE):
+            try:
+                done = run(*found.groups())
+            except (OSError, ValueError) as e:
+                return f"That did not work: {e}"
+            return "".join(c if c.isprintable() or c == "\n" else " " for c in done)
+    return None
+
+
+def _outcome(orchestrator, llm_client, text, response) -> tuple[str, str | None]:
+    """(what to say, the words that were kept nowhere or None)."""
+    trouble = recovery.explain(llm_client, reply=response)
+    if not recovery.failed():
+        return trouble or response, None
+    if orchestrator.tools_run:
+        return f"{trouble}\nSomething was already done before that; check before you ask again.", None
+    if (done := without_model(text)) is not None:
+        return f"I am answering without my model. {trouble}\n{done}", None
+    return f"{trouble}\nI have not kept what you said, and I will not send it later.", text
+
+
+def _offered(unkept, said) -> str | None:
+    """The answer to her offer to keep the lost words, or None if this is no answer to it."""
+    answer = commands.plain(said)
+    if unkept is None or answer not in (*commands.YES, *commands.NO):
+        return None
+    return _keep("note", unkept) if answer in commands.YES else "Not kept."
 
 
 async def run_interactive():
@@ -20,9 +104,10 @@ async def run_interactive():
 
     # Initialize Agent and LLM
     agent = SarahAgent()
-    llm_client = LLMClient.from_node_config()
+    llm_client = recovery.watch(LLMClient.from_node_config())
     orchestrator = ToolOrchestrator(llm_client, agent=agent)
     register_all_tools()
+    unkept = None
 
     while True:
         try:
@@ -31,14 +116,22 @@ async def run_interactive():
                 break
             if not user_input.strip():
                 continue
+            if kept := _offered(unkept, user_input):
+                print(f"S.A.R.A.H.: {kept}")
+                unkept = None
+                continue
 
             print("S.A.R.A.H. is thinking...", end="\r")
             active_person_id.set(LOCAL_OPERATOR_PERSON_ID)
+            recovery.forget()
             with usage.purpose("chat"):
                 response = await orchestrator.process_request(
                     user_input, system_context=assemble_character_context(
                         agent, local_model=orchestrator.local_data_allowed, request=user_input)
                 )
+            response, unkept = _outcome(orchestrator, llm_client, user_input, response)
+            if unkept:
+                response += "\nKeep it as a note? (yes or no)"
             print(f"S.A.R.A.H.: {response}")
             await tts.speak(response)
 
@@ -50,15 +143,19 @@ async def run_interactive():
 
 async def run_single_command(command):
     agent = SarahAgent()
-    llm_client = LLMClient.from_node_config()
+    llm_client = recovery.watch(LLMClient.from_node_config())
     orchestrator = ToolOrchestrator(llm_client, agent=agent)
     register_all_tools()
 
     active_person_id.set(LOCAL_OPERATOR_PERSON_ID)
+    recovery.forget()
     with usage.purpose("chat"):
         response = await orchestrator.process_request(command, system_context=assemble_character_context(
             agent, local_model=orchestrator.local_data_allowed, request=command))
+    response, unkept = _outcome(orchestrator, llm_client, command, response)
     print(response)
+    if unkept:
+        print("To keep it as a note: sarah_ctl.py inbox add --kind note \"your words\"")
 
 USAGE = """usage: sarah_cli.py [question ...]
 

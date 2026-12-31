@@ -103,10 +103,14 @@ if __name__ == "__main__" and sys.argv[1:2] == ["service"]:
 from modules import (  # noqa: E402
     audit_log, auto_backup, backup, ollama_key, operator_stop, quiet_hours, restore_drill, usage, watchdog,
 )
+    auto_backup, backup, ollama_key, operator_stop, quiet_hours, recovery, restore_drill, usage, watchdog,
+)
+from modules import audit_log, backup, ollama_key, operator_stop, restore_drill, watchdog  # noqa: E402
+from modules.hive import config as hive_config  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
-from modules.memory.json_file_store import StateBusy, daemon_lock, state_root  # noqa: E402
+from modules.memory.json_file_store import StateBusy, daemon_lock, state_root, write_json_atomic  # noqa: E402
 from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store  # noqa: E402
 from modules.memory.semantic_memory import (  # noqa: E402
     _person_label,
@@ -208,13 +212,129 @@ def _model_status() -> str:
     line = client.describe_runtime()
     if gaps := client.capability_gaps("decide"):
         line += f"; cannot make structured decisions: {', '.join(gaps)}"
+    signed = ""
     if client.api_type == "openai-codex":
-        line += f"; Codex sign-in: {codex_sign_in()}"
+        line += f"; Codex sign-in: {(signed := codex_sign_in())}"
     elif client.api_type == "hermes":
-        line += f"; Hermes sign-in: {hermes_sign_in_status()}"
+        line += f"; Hermes sign-in: {(signed := hermes_sign_in_status())}"
     elif client.api_type == "ollama-cloud":
         line += f"; Ollama key: {'saved' if ollama_key.read() else 'missing (run `sarah_ctl.py ollama-key`)'}"
+    if kind := recovery.state(client, signed):
+        line += f"; problem: {recovery.say(kind)}"
     return f"{line} (configuration only; the route was not contacted)"
+
+
+MODEL_APIS = ("ollama", "openai", "ollama-cloud", "openai-codex", "hermes")
+MODEL_KEYS = ("model", "api_type", "base_url")
+
+
+def _model_config() -> dict:
+    """hive_config.json as written; a broken file is refused, never replaced."""
+    try:
+        saved = json.loads(Path(hive_config.CONFIG_PATH).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    if not isinstance(saved, dict):
+        raise ValueError("hive_config.json does not hold an object")
+    return saved
+
+
+def _client_for(setting: dict) -> LLMClient:
+    merged = {**hive_config.DEFAULT_CONFIG, **{k: v for k, v in setting.items() if v is not None}}
+    given = {name: merged[name] for name in (*MODEL_KEYS, "num_ctx") if merged.get(name) is not None}
+    return LLMClient(**given)
+
+
+def _described(client) -> str:
+    return re.sub(r"(://)[^/\s@]+@", r"\1", client.describe_runtime())
+
+
+def _route_problem(client) -> str | None:
+    """Why this route cannot be used now; asks the server what it has, never the model."""
+    if client.route == "unsupported":
+        return recovery.state(client)
+    result = client.probe()
+    ask = {"openai-codex": codex_sign_in, "hermes": hermes_sign_in_status}.get(client.api_type)
+    return recovery.probe_kind(result, client, ask() if ask and result != "ok" else "")
+
+
+def _what_stays(client) -> str:
+    if client.route == "local":
+        return "This model runs on this computer: her thinking happens here."
+    return ("This is a CLOUD model. What you say, the recent talk, her identity, goals and memories and "
+            "what she knows about you are sent to it. Your screen, clipboard, files and logs stay on this "
+            "computer (except folders you shared with --cloud), and so do records marked local only and "
+            "the earlier replies of a model on this computer.")
+
+
+def _save_model(saved: dict, new: dict) -> None:
+    previous = {name: saved.get(name) for name in MODEL_KEYS}
+    kept = {name: value for name, value in saved.items() if name not in MODEL_KEYS}
+    kept.update({name: value for name, value in new.items() if value is not None}, previous_model=previous)
+    write_json_atomic(Path(hive_config.CONFIG_PATH), kept)
+    client = _client_for(kept)
+    audit_log.note("setting.changed", "model", f"{client.api_type}:{os.path.basename(client.model)}", "operator")
+    print(f"Now set: {_described(client)}")
+    print(_what_stays(client))
+    print("To go back: sarah_ctl.py model back")
+    print("A daemon, chat or bot that is already running keeps the old model until you restart it.")
+
+
+def _model_show(args, saved) -> int:
+    client = _client_for(saved)
+    print(f"model: {_described(client)}")
+    if kind := recovery.state(client):
+        print(f"problem: {recovery.say(kind)}")
+    print(_what_stays(client))
+    if isinstance(previous := saved.get("previous_model"), dict):
+        print(f"kept setting: {_described(_client_for(previous))} (go back: sarah_ctl.py model back)")
+    return 0
+
+
+def _model_use(args, saved) -> int:
+    api = saved.get("api_type") or hive_config.DEFAULT_CONFIG["api_type"]
+    base = args.base_url or (saved.get("base_url") if args.api_type == api else None)
+    new = {"model": args.model, "api_type": args.api_type, "base_url": base}
+    if new == {**{name: saved.get(name) for name in MODEL_KEYS}, "api_type": api}:
+        print("That is the present setting; nothing changed.")
+        return 0
+    if kind := _route_problem(_client_for({**saved, "base_url": None, **new})):
+        print(f"Not changed. {recovery.say(kind)}", file=sys.stderr)
+        return 1
+    _save_model(saved, new)
+    return 0
+
+
+def _model_back(args, saved) -> int:
+    previous = saved.get("previous_model")
+    if not isinstance(previous, dict):
+        print("No earlier setting is kept; nothing changed.", file=sys.stderr)
+        return 1
+    previous = {name: previous.get(name) for name in MODEL_KEYS}
+    if kind := _route_problem(_client_for({**saved, "base_url": None, **previous})):
+        print(f"Going back although it is not ready: {recovery.say(kind)}")
+    _save_model(saved, previous)
+    return 0
+
+
+def cmd_model(args) -> int:
+    action = {None: _model_show, "use": _model_use, "back": _model_back}[args.model_action]
+    try:
+        return action(args, _model_config())
+    except (OSError, ValueError) as e:
+        print(f"Model setting not changed: {e}", file=sys.stderr)
+        return 1
+
+
+def _add_model_commands(sub):
+    p = sub.add_parser("model", help="show the model; use another one (checked first) or go back")
+    p.set_defaults(func=cmd_model)
+    actions = p.add_subparsers(dest="model_action")
+    use = actions.add_parser("use", help="change to another model after checking its route")
+    use.add_argument("model")
+    use.add_argument("--api-type", required=True, choices=MODEL_APIS)
+    use.add_argument("--base-url", help="only for a model server on another port of this computer")
+    actions.add_parser("back", help="return to the setting before the last change")
 
 
 def _proposal_status(character: str) -> str:
@@ -1567,7 +1687,7 @@ def _main() -> int:
                    ).set_defaults(func=cmd_status)
 
     for add in (_add_proposal_commands, _add_goal_commands, _add_stop_commands, _add_memory_commands,
-                _add_backup_commands, _add_panel_command, add_archive_commands):
+                _add_backup_commands, _add_panel_command, add_archive_commands, _add_model_commands):
         add(sub)
     add_files_commands(sub)
     add_project_commands(sub)

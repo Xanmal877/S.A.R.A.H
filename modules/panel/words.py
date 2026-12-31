@@ -2,7 +2,9 @@
 import re
 from datetime import datetime, timedelta
 
+from modules import recovery
 from modules.inbox.store import OPERATOR, one_line
+from modules.llmClient import LLMClient
 from modules.memory.semantic_memory import _person_label
 
 VALUE_CHARS = 80
@@ -142,7 +144,13 @@ def model_name(model: str) -> str:
 def model_line(client, cloud_folders: bool) -> str:
     name = model_name(client.model)
     if client.route == "unsupported":
-        return f"{name}: this route is not supported, so nothing is sent to it."
+        return f"{name}: {recovery.say('blocked' if client.model.strip() else 'no_model')}"
+    line = _route_line(client, name, cloud_folders)
+    kind = recovery.state(client) if isinstance(client, LLMClient) else None
+    return f"{line} {recovery.say(kind)}" if kind else line
+
+
+def _route_line(client, name: str, cloud_folders: bool) -> str:
     if client.route == "local":
         return f"{name} on this computer. Its thinking happens here."
     where = {"hermes": " from OpenAI, through Hermes's sign-in",

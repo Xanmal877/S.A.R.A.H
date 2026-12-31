@@ -11,7 +11,7 @@ import sys
 import time
 
 from agents.sarah import SarahAgent
-from modules import operator_stop, quiet_hours, usage
+from modules import operator_stop, quiet_hours, recovery, usage
 from modules.audio import private_audio
 from modules.audio.keys import KeyPress
 from modules.audio.notes import InboxNotes
@@ -34,17 +34,19 @@ MIC_RETRY_S = 5.0
 
 def build_session() -> Session:
     agent = SarahAgent()
-    llm_client = LLMClient.from_node_config()
+    llm_client = recovery.watch(LLMClient.from_node_config())
     orchestrator = ToolOrchestrator(llm_client, agent=agent)
     register_all_tools()
     stt = SpeechToText()
 
     async def think(text):
         active_person_id.set("local:operator")
+        recovery.forget()
         with usage.purpose("chat"):
-            return await orchestrator.process_request(
+            reply = await orchestrator.process_request(
                 text, system_context=assemble_character_context(
                     agent, local_model=orchestrator.local_data_allowed, request=text))
+        return recovery.explain(llm_client, reply=reply) or reply
 
     return Session(stt, stt, tts, time.monotonic, think=think, waker=WakeWordListener(),
                    stop_all=lambda reason: operator_stop.stop(reason, by="voice"),

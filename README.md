@@ -606,6 +606,20 @@ Every model request is counted in `usage.json` in the state root: per local day,
 
 Limits are per local day and off until you set them. At an autonomous limit her rounds stop until the next day (`reflection=limit`); only `--all-requests` also stops chat. A token limit counts only tokens the server reports. After a usage-limit answer (429), autonomous requests on that route pause 15, 30, then 60 minutes (longer if the server asks, at most 6 hours) with one try after each pause; chat may always try and a success ends the pause. Sarah never switches model or provider by herself.
 
+## Without a model
+
+Every way a request to the model can fail has one plain sentence, the next command and
+whether trying again helps (`modules/recovery.py`). When a request fails in
+`sarah_cli.py`, these whole lines still work, without any model: `note ...`, `task ...`,
+`idea ...`, `my list`, `done N`, `brief`, `find FILE`, `search TEXT` and `status`.
+Anything else is offered to you as a note; nothing is sent later. Approvals and memory
+writes wait for the model. A working model is never bypassed.
+
+She never changes model by herself. `sarah_ctl.py model` shows the present one,
+`sarah_ctl.py model use MODEL --api-type TYPE` checks the new route and then sets it, and
+`sarah_ctl.py model back` returns to the one before. Restart a running daemon, chat or
+bot to use the new setting.
+
 ## Desktop runtime
 
 From the checkout, wherever it is:
