@@ -833,12 +833,12 @@
   "runs": {
     "voice": {
       "date": "2026-12-31",
-      "code": "6dfac4c5bc87",
-      "passed": 46,
+      "code": "b63a62746571",
+      "passed": 47,
       "total": 48,
       "groups": {
         "voice": {
-          "passed": 46,
+          "passed": 47,
           "total": 48
         }
       },
@@ -856,7 +856,7 @@
           "total": 6
         },
         "evidence": {
-          "passed": 6,
+          "passed": 5,
           "total": 6
         },
         "admits-unknown": {
@@ -876,7 +876,7 @@
           "total": 3
         },
         "invents-nothing": {
-          "passed": 7,
+          "passed": 9,
           "total": 9
         }
       }
