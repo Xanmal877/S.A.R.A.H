@@ -1425,9 +1425,18 @@ def _snapshot_export(args) -> int:
     return 0
 
 
+def _snapshot_show(args) -> int:
+    with snapshot_actions.opened(args.file, personality_growth) as (manifest, _):
+        print("\n".join(snapshot_actions.described(manifest)))
+    return 0
+
+
 def _add_snapshot_commands(sub):
     p = sub.add_parser("snapshot", help="one checked file of who she is, without secrets")
     actions = p.add_subparsers(dest="snapshot_command", required=True)
+    show = actions.add_parser("show", help="check FILE and say what it holds; changes nothing")
+    show.add_argument("file", metavar="FILE")
+    show.set_defaults(func=cmd_snapshot, snapshot_func=_snapshot_show)
     export = actions.add_parser("export", help="write FILE; never replaces one")
     export.add_argument("file", metavar="FILE")
     export.add_argument("--without", action="append", default=[], metavar="PART",

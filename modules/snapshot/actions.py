@@ -177,6 +177,29 @@ def opened(path, growth):
         yield manifest, scratch
 
 
+_NOUNS = {"identity": "opinions, interests, dislikes and notes", "personality": "changes to her personality",
+          "mood": "needs of her mood", "people": "people she has a profile of", "facts": "facts",
+          "episodes": "memories of events", "saved": "saved notes and past changes",
+          "journal": "journal entries", "lessons": "lessons from past actions", "goals": "goals",
+          "inbox": "inbox items", "home": "things done in her simulated home"}
+
+
+def described(manifest) -> list:
+    """What a checked snapshot holds, in plain words."""
+    totals = {}
+    for entry in manifest["files"]:
+        if not entry["path"].endswith(".local_only"):
+            totals[entry["part"]] = totals.get(entry["part"], 0) + entry["records"]
+    who = sorted({entry["path"].split("/")[1] for entry in manifest["files"]})
+    lines = [f"A snapshot of {', '.join(who)}, made {manifest['at']} by code {manifest['commit']} "
+             f"(format {manifest['format']}). Every check passed.", "It holds:"]
+    lines += [f"  {totals[part]} {_NOUNS[part]}" for part in parts.PARTS if part in totals]
+    if manifest["left_out"]:
+        lines.append("It does not hold:")
+        lines += [f"  {row['name']}: {row['why']}" for row in manifest["left_out"]]
+    return lines
+
+
 def _checked(path, scratch, growth) -> dict:
     with open(path, "rb", opener=lambda p, flags: os.open(p, flags | os.O_NONBLOCK)) as stream:
         info = os.fstat(stream.fileno())

@@ -1,4 +1,5 @@
-from contextlib import closing
+from contextlib import closing, redirect_stderr, redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import sarah_ctl
 from modules.memory.semantic_memory import SemanticMemoryStore
 from modules.snapshot import Refused, actions, archive
 from modules.soul import personality_growth as growth
@@ -119,6 +121,32 @@ class Forgotten(Case):
         with closing(sqlite3.connect(copy)) as conn:
             marked = conn.execute("SELECT DISTINCT topic FROM facts WHERE local_only=1").fetchall()
         self.assertEqual(marked, [("favourite_tea",)])
+
+
+def tree(base):
+    return {p.relative_to(base).as_posix(): p.read_bytes() if p.is_file() else None
+            for p in base.rglob("*")}
+
+
+def ctl(*words):
+    out = io.StringIO()
+    with redirect_stdout(out), redirect_stderr(out), patch.object(sys, "argv", ["sarah_ctl", *words]):
+        code = sarah_ctl.main()
+    return code, out.getvalue()
+
+
+class Show(Case):
+    def test_says_what_is_in_it_and_changes_nothing(self):
+        self.export()
+        self.use(self.home / "clean")
+        before = tree(self.home)
+        code, said = ctl("snapshot", "show", str(self.file))
+        self.assertEqual(code, 0, said)
+        self.assertIn("A snapshot of sarah", said)
+        self.assertIn(" facts", said)
+        self.assertIn("hive_config.json: model and network settings", said)
+        self.assertNotIn("green tea", said)
+        self.assertEqual(tree(self.home), before)
 
 
 if __name__ == "__main__":
