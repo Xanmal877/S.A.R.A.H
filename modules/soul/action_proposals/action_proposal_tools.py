@@ -21,7 +21,8 @@ from modules.soul.action_proposals.action_proposals import (
     _sanitize_args,
     get_risk_category,
 )
-from modules.memory import provenance
+from modules.memory import provenance, remember
+from modules.soul.goals import asked
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.tools.tool_registry import registry
 
@@ -74,9 +75,14 @@ def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
     (int, optional proposal lifetime before expiration)."""
     if tool == "propose_action":
         return "Refused: propose the tool you want to run, not propose_action."
+    if added := asked.add(tool):
+        return added
     store = _active_store()
     args, notes = _sanitize_args(args or "{}"), []
     info = registry.get_tool(tool)
+    asking = audit_log.acting.get() == "autonomous" or remember.request.get() is not None
+    if info is None and asking:
+        return "Refused: there is no tool with this name, so nothing was filed. Use the exact name of one of your tools."
     if info and isinstance(args, dict):
         # The operator approves the provenance that will be stored, not the one she claimed (#79).
         args, notes = provenance.model_args(info["args_schema"]["properties"], args)

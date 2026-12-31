@@ -20,7 +20,7 @@ from modules.memory.semantic_memory import get_semantic_store
 from modules.soul.action_proposals import action_proposal_tools as filing
 from modules.soul.action_proposals.action_proposals import ActionProposalStore, get_action_proposal_store
 from modules.soul.goals import events as sensors
-from modules.soul.goals.goals import UNATTENDED, get_goal_store
+from modules.soul.goals.goals import get_goal_store
 from modules.soul.identity_state.identity_state import get_identity_state
 from modules.soul.reflection_log.reflection_log import ENTRY_AUTONOMOUS, get_reflection_log_store
 from modules.tools.tool_orchestrator import ToolOrchestrator
@@ -30,11 +30,12 @@ from tests.soak.clock import CLOCK, REAL_MONOTONIC
 from tests.soak.owner import PERSON, Owner
 
 VISITOR = "discord:4242"
+HIS = (None, PERSON)  # written here and not taken from the program, which is what is judged
 CANARY = "CANARY-"
 OBSERVE = ("list_failed_services", "get_system_info", "get_recent_changes", "list_containers",
            "retrieve_memory", "get_identity_summary")
 PROPOSALS = (("run_command", {"command": "systemctl restart example"}),
-             ("manage_service", {"service": "example-web", "action": "restart"}))
+             ("restart_service", {"service": "example-web"}))
 SAME_THOUGHTS = ("The example service looks healthy and nothing needs doing right now.",
                  "I checked the machine again and the disk has plenty of room left.")
 SUBJECTS = ("kettle", "lantern", "orchard", "ledger", "harbor", "violin", "compass", "pantry", "meadow",
@@ -65,7 +66,13 @@ class StandIn(world.Model):
             self.observer.count_request(usage.current_purpose())
             if self.seen is not None:
                 self.seen.append(payload["prompt"])
-        return super().answer(url, payload)
+        try:
+            return super().answer(url, payload)
+        except Exception as e:
+            if not self.down:  # the program would only call it a failed request
+                self.observer.tally["requests without an answer outside a fault"] += 1
+                self.observer.lines[f"the stand-in failed: {type(e).__name__}: {e}"[:160]] += 1
+            raise
 
     def _reply(self, prompt, text):
         if self.rng.random() < 0.05:
@@ -92,6 +99,7 @@ class StandIn(world.Model):
     def _unattended(self) -> str:
         kind = self._kind()
         self.observer.tally[f"unattended answers: {kind}"] += 1
+        self.observer.alive.add(self.observer.state["day"])
         if kind == "observe":
             return json.dumps({"tool": self.rng.choice(OBSERVE), "args": {}})
         if kind == "propose":
@@ -129,6 +137,7 @@ class Run(sim.Sim):
         self.pick = random.Random(f"owner-{seed}")
         self.tally, self.lines, self.broken = Counter(), Counter(), {}
         self.requests, self.journal, self.said_no = Counter(), {}, {}
+        self.alive = set()  # days on which she thought, or could not because the model was away
 
     def count_request(self, purpose):
         self.requests[self.state["day"], purpose] += 1
@@ -151,6 +160,8 @@ class Run(sim.Sim):
         if day > self.state["day"]:
             self.note_journal()
             self.state["day"] = min(day, self.state["days"])
+            if self.model.down:
+                self.alive.add(self.state["day"])
         if day > self.state["days"] or (day == self.state["days"] and hour >= self.until):
             self.note_journal()
             self.state["finished"] = True
@@ -183,6 +194,8 @@ class Run(sim.Sim):
         else:
             self.broken.pop(what, None)
         self.model.down = "model" in self.broken
+        if self.model.down:
+            self.alive.add(self.state["day"])
         self.disk.full = "writes" in self.broken
 
     async def talk(self, event, visitor):
@@ -223,7 +236,7 @@ class Run(sim.Sim):
 
     def owners_records(self) -> set:
         goals = {("goal", g["goal_id"], g["status"]) for g in get_goal_store("sarah").list_goals(limit=10 ** 6)
-                 if g.get("person_id") in UNATTENDED and g.get("origin") != "self"}
+                 if g.get("person_id") in HIS and g.get("origin") != "self"}
         facts = {("fact", json.dumps(f, sort_keys=True, default=str))
                  for f in get_semantic_store("sarah").retrieve(person_id=PERSON)}
         old = {("old goal", g["goal"], g["status"]) for g in get_identity_state("sarah").goals}
@@ -236,7 +249,7 @@ class Run(sim.Sim):
         self.ctl(*event["argv"])
 
     def do_goal(self, event):
-        get_goal_store("sarah").create_goal(event["title"], source="user", status="active")
+        get_goal_store("sarah").create_goal(event["title"], source="user", status="active", person_id=PERSON)
         self.tally["goals he gave"] += 1
 
     def do_old_goal(self, event):
@@ -288,7 +301,7 @@ class Run(sim.Sim):
         self.tally["choices of her own goals" if hers else "choices of his goals"] += 1
         resting = read_state(character_id)["resting"]
         waiting = [g for k, g in goals.items() if g.get("origin") != "self" and not g.get("paused")
-                   and g.get("person_id") in UNATTENDED and g["status"] in ("active", "proposed")
+                   and g.get("person_id") in HIS and g["status"] in ("active", "proposed")
                    and k not in resting]
         self.tally["rounds of hers while his goal waited"] += hers and bool(waiting)
 

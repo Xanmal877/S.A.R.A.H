@@ -54,6 +54,11 @@ class OneShortDay(unittest.TestCase):
         self.assertGreater(_number(self.done["visitor"].stdout, "visitor prompts checked"), 10)
         self.assertGreater(_number(self.done["trouble"].stdout, "faults"), 0)
 
+    def test_somebody_answered(self):
+        for name, done in self.done.items():
+            with self.subTest(name):
+                self.assertNotIn("unattended answers: none", done.stdout)
+
     def test_the_same_seed_gives_the_same_report(self):
         self.assertEqual(self.again.stdout, self.done["week"].stdout)
 

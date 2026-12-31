@@ -20,6 +20,7 @@ from modules.memory.conversation import (
 )
 from modules.memory.json_file_store import state_dir
 from modules.soul.experience import postconditions
+from modules.soul.goals import asked
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.soul.person_profiles import relationship
 from modules.tools.executor import ToolTimeout, executor
@@ -594,6 +595,9 @@ class ToolOrchestrator:
             return refused
         risk = get_risk_category(tool_name)
         if risk == "approval_required":
+            if not proposal_id and (added := asked.add(tool_name)):
+                self.tools_run.append(tool_name)
+                return added
             if not proposal_id:
                 self._audit_refusal(tool_name, "no approval")
                 return self._approval_required_message(tool_name)

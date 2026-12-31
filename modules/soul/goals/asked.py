@@ -1,0 +1,77 @@
+"""A goal the owner asks for in his own words is added at once, without an approval.
+
+The model only says that it wants to add one. The program cuts the goal out of his sentence in
+this very message, so no other text becomes a goal. Anything that is not a plain request of his
+keeps the approval. A goal by itself runs nothing."""
+import re
+import unicodedata
+
+from modules import audit_log, operator_stop
+from modules.memory import local_mark, provenance, recall, remember
+from modules.memory.conversation import CUT_MARK
+from modules.redaction import redact
+from modules.soul.goals.goals import get_goal_store
+from modules.soul.identity_state.identity_state import active_character_id, active_person_id
+
+TOOLS = frozenset(("create_goal", "add_goal"))
+PER_REQUEST = 5
+
+_LEAD = (r"^\W*(?:(?:please|hey|hi|ok|okay|sarah|and|also|now|then|can you|could you|would you|will you|"
+         r"i want you to|i(?:['’]d| would) like you to)\W+)*")
+_GOAL = r"(?:an?\s+|another\s+|one\s+|the\s+)?(?:new\s+)?goal"
+_ASKS = tuple(re.compile(_LEAD + pattern + r"[\s.!?]*$", re.IGNORECASE) for pattern in (
+    rf"(?:(?:add|create|make|set|start)\s+(?:(?:me|us|yourself)\s+)?{_GOAL}|new\s+goal)"
+    r"(?:\s+for\s+(?:me|us|you|yourself))?(?:\s*[:,–—]\s*|\s+-\s+|\s+)(?:(?:to|called|named)\s+)?(?P<what>\S.*?)",
+    rf"(?:add|make|set|put)\s+(?P<what>\S.*?)\s+(?:as\s+)?(?:an?|my|your)\s+(?:new\s+)?goal(?:\s+for\s+(?:me|you))?",
+    r"(?:add|put)\s+(?P<what>\S.*?)\s+(?:to|on)\s+(?:my|your|the)\s+(?:goals|goal\s+list|list\s+of\s+goals)",
+))
+_NOT_HIS = re.compile(r"\b(?:wrote|writes|written|says|said|saying|claims?|claimed|according to|quote)\b", re.IGNORECASE)
+
+
+def _whole_message_is_his(text: str) -> bool:
+    return not (len(text) > remember.MAX_MESSAGE or CUT_MARK in text or len(text.strip().splitlines()) > 1
+                or text.strip() in remember.pasted or _NOT_HIS.search(text) or remember._WORK_ON_THIS.search(text)
+                or text.lstrip().startswith(remember._QUOTE_MARKERS)
+                or any(pattern.search(text) for pattern in remember._QUOTED)
+                or any(unicodedata.category(char).startswith("C") for char in text.strip()))
+
+
+def asked_for(text: str) -> list:
+    """The goals this message plainly asks for, in his words."""
+    found = []
+    if not _whole_message_is_his(text):
+        return found
+    for start, end in remember._sentences(text):
+        sentence = text[start:end].strip()
+        match = next(filter(None, (pattern.match(sentence) for pattern in _ASKS)), None)
+        what = match["what"].strip() if match else ""
+        if (what and len(what) <= remember.MAX_SENTENCE and recall.names_something(what) and recall.terms(what)
+                and redact(what) == what and not remember._SECRET.search(what)):
+            found.append(what)
+    return found
+
+
+def add(tool: str):
+    """The result for the model, or None when this keeps the approval."""
+    request = remember.request.get()
+    if (tool not in TOOLS or request is None or audit_log.acting.get() == "autonomous"
+            or active_person_id.get() != remember.OWNER):
+        return None
+    wanted = [what for text in provenance.caller_words.get() for what in asked_for(str(text))]
+    if not wanted:
+        return None
+    if refused := operator_stop.refusal():
+        return refused
+    store = get_goal_store(active_character_id.get())
+    done = [entry for entry in request.saved if str(entry).startswith("goal-")]
+    if len(done) >= min(len(wanted), PER_REQUEST):
+        return "What they asked for in this message is already added. Nothing more was added; say what you added."
+    with local_mark.scope(True):  # his own words are never marked local-only (#115)
+        number = store.create_goal(wanted[len(done)], rationale="He asked for it in chat.", source="user",
+                                   status="active", person_id=remember.OWNER)
+    if number is None:
+        return "Error: the goal could not be stored."
+    request.saved.append(number)
+    audit_log.note("goal.asked", f"goal {number}")
+    return (f"Added the goal \"{wanted[len(done)]}\" (id={number}) in their own words, because they asked for it. "
+            "It is in force: no approval is needed. Say in a few words that you added it.")

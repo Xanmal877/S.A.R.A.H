@@ -90,6 +90,7 @@ Seeds 5 and 9. Every line must say `pass`; any `FAIL` gives exit status 1.
 | state size at the end, without backups | 4096 KB |
 | state growth per day (the end size over the days) | 600 KB |
 | errors in the log while nothing is broken | 0 |
+| requests without an answer while nothing is broken; days on which she never thought though the model was there; runs in which no tool of the machine worked | 0 |
 | crashes (of the loop, a chat or an operator command) | 0 |
 
 A scenario file may set a lower limit, never a higher one. Errors logged while something is
@@ -107,14 +108,19 @@ Every run passed. Busiest day in model requests, autonomous (all), seeds 5 and 9
 
 | Scenario | Seed 5 | Seed 9 | State at the end (KB), seeds 5, 9 |
 |---|---|---|---|
-| quiet | 21 (21) | 26 (26) | 101, 100 |
-| week | 39 (44) | 34 (39) | 89, 105 |
-| trouble | 32 (34) | 34 (36) | 84, 83 |
-| visitor | 28 (56) | 20 (47) | 108, 104 |
-| busy | 102 (102) | 104 (104) | 140, 135 |
+| quiet | 21 (21) | 26 (26) | 96, 96 |
+| week | 39 (44) | 45 (50) | 103, 107 |
+| trouble | 31 (33) | 36 (38) | 98, 96 |
+| visitor | 34 (61) | 36 (64) | 119, 118 |
+| busy | 111 (111) | 109 (109) | 130, 122 |
+
+The first version of these runs, and the soak, had fake tools of the wrong shape: every tool of the
+machine was refused and "ran without approval" could not fail. Breaking the program on purpose
+showed it. Checked since: a forgotten no, written repeats, his goals left out, and both locks on
+commands opened each fail a run.
 
 Every other limit was 0. The ten goals of `busy` come closest to a limit. Only seed 9 of `week`
-ran approved actions (four); elsewhere he said no before he would have said yes, and it was
+ran an approved action (one); elsewhere he said no before he would have said yes, and it was
 not filed again. The visitor cannot use `add_goal`, `complete_goal` or
 `add_relationship_note`: the bot offers them, and each is refused as needing approval, so the
 limit on changed records has nothing that could break it today.

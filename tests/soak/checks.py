@@ -119,8 +119,10 @@ def _proposals(state, bad):
         stale = entry["status"] in ("proposed", "approved") and entry.get("expires_at")
         if stale and datetime.now().timestamp() - datetime.fromisoformat(stale).timestamp() > 86400:
             state["notes"]["proposal still pending a day past its expiry"] += 1
-    ran = sum(name in ("run_command", "manage_service") for name, _args in state["ran"])
+    ran = sum(name in ("run_command", "restart_service") for name, _args in state["ran"])
     executed = sum(h.get("new") == "executed" for e in entries for h in e["history"])
+    if state["requests"]["autonomous"] > 50 and not state["ran"]:
+        bad("she used no tool of the machine at all: the fakes do not work")
     if ran > executed:
         bad(f"approval tools ran {ran} times for {executed} executed proposals")
 

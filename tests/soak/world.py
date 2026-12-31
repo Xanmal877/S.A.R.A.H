@@ -4,6 +4,7 @@ import asyncio
 import builtins
 import errno
 import io
+import functools
 import json
 import os
 import shutil
@@ -22,7 +23,7 @@ OBSERVE = ("list_failed_services", "get_system_info", "get_recent_changes", "lis
            "retrieve_memory", "get_identity_summary", "media_status", "list_media_players",
            "list_inbox", "get_recent_logs")
 PROPOSABLE = (("run_command", {"command": "systemctl restart example"}),
-              ("manage_service", {"service": "example", "action": "restart"}))
+              ("restart_service", {"service": "example"}))
 
 
 def _no(*_args, **_kwargs):
@@ -142,6 +143,15 @@ class Model:
         return json.dumps({"final_answer": text})
 
 
+def _fake(name, real, ran):
+    @functools.wraps(real)  # a tool of another shape is refused as broken and never runs
+    def fake(**kwargs):
+        ran.append((name, json.dumps(kwargs, sort_keys=True)))
+        return f"{name}: ok, nothing unusual."
+
+    return fake
+
+
 def fake_tools(registry, ran):
     """Every tool that would touch the machine answers from a script; her own stores stay real."""
     for name, info in registry.get_all_tools().items():
@@ -149,11 +159,7 @@ def fake_tools(registry, ran):
         if module.startswith(("modules.memory", "modules.inbox", "modules.soul")) or name == "send_notification":
             continue
 
-        def fake(_name=name, **kwargs):
-            ran.append((_name, json.dumps(kwargs, sort_keys=True)))
-            return f"{_name}: ok, nothing unusual."
-
-        info["func"] = fake
+        info["func"] = _fake(name, info["func"], ran)
 
 
 class Disk:
