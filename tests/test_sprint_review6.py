@@ -34,11 +34,11 @@ class DamagedFiles(Case):
             lessons.record(action(number), "sarah")
             self.assertLess(lessons.confidence("sarah"), 0.5)
 
-    def test_mood_set_works_on_a_file_with_broken_side_tables(self):
+    def test_mood_set_works_on_a_file_with_broken_revision_numbers(self):
         path = persistence._state_path("sarah")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as stream:
-            json.dump({**MentalState().to_dict(), "moved": [1], "revisions": [2]}, stream)
+            json.dump({**MentalState().to_dict(), "revisions": [2]}, stream)
         done, said = mood_owner.set_value("sarah", "morale", 0.9, "cheer up")
         self.assertTrue(done, said)
 

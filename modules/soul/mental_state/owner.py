@@ -68,7 +68,7 @@ def _kept(data, part) -> dict:
 
 
 def _was(data, name, old) -> str:
-    moved = _kept(data, "moved").get(name)
+    moved = data.get("moved", {}).get(name)
     if not isinstance(moved, dict):
         return ""
     who = "set by you" if moved.get("why") == "set by you" else "moved by her"
