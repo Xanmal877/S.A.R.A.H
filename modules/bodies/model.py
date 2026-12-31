@@ -58,6 +58,14 @@ class Registry:
     def of(self, character: str) -> list[Body]:
         return [body for body in self._bodies.values() if body.character == character]
 
+    def line(self, character: str) -> str | None:
+        """The bodies she is in now, for the context: their names, then what a robot reports."""
+        here = sorted(self.of(character), key=lambda body: body.kind != ROBOT)
+        parts = [text.split("\n", 1) for text in (body.detail() for body in here) if text]
+        if not parts:
+            return None
+        return "\n".join([", ".join(part[0] for part in parts), *(part[1] for part in parts if len(part) > 1)])
+
     def clear(self) -> None:
         self._bodies.clear()
 

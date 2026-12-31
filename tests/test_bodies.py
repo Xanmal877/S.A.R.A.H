@@ -1,6 +1,8 @@
 """One registry of her bodies, each with one owner (#137)."""
 import asyncio
+import io
 import unittest
+from contextlib import redirect_stdout
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -10,7 +12,9 @@ from modules.bodies import Body, Registry, registry, start
 from modules.bodies.model import CHAT, HOME, ROBOT, SCREEN, VOICE
 from modules.context import character_scope
 from modules.observationModule import ObservationModule
+from modules.panel import sections, views
 from modules.robotics import RoboticsRuntime, get_runtime, register_runtime
+import sarah_ctl
 
 
 class FakeWriter:
@@ -133,6 +137,51 @@ class NobodyElsesBody(Live):
         with self.assertLogs(level="WARNING"):
             self.assertFalse(register_bridge("saki", AvatarBridge("saki", port=45999)))
         self.assertIsNone(get_bridge("saki"))
+
+
+class BodyLine(Live):
+    AGENT = SimpleNamespace(character_id="sarah")
+
+    def test_the_line_names_only_bodies_she_is_in(self):
+        line = ObservationModule()._body_state
+        bridge = AvatarBridge("sarah", port=0)
+        register_bridge("sarah", bridge)
+        self.assertIsNone(line(self.AGENT))
+        bridge._writer = FakeWriter()
+        self.assertEqual(line(self.AGENT), "avatar")
+        robot = RoboticsRuntime("sarah", {"enabled": True, "mode": "sim"})
+        asyncio.run(robot.start())
+        register_runtime("sarah", robot)
+        self.assertEqual(line(self.AGENT).splitlines()[:2], ["sim robot, avatar", "Position: (3, 3)"])
+
+    def test_the_line_is_not_longer_than_it_was(self):
+        bridge = AvatarBridge("sarah", port=0)
+        bridge._writer = FakeWriter()
+        robot = RoboticsRuntime("sarah", {"enabled": True, "mode": "sim"})
+        asyncio.run(robot.start())
+        register_bridge("sarah", bridge)
+        register_runtime("sarah", robot)
+        now = "[BODY] " + ObservationModule()._body_state(self.AGENT)
+        state = robot.state
+        before = (f"[BODY] (robotics telemetry)\nPosition: {state.position}\nHeading: {state.heading}\n"
+                  f"Battery: {state.battery:.1f}%\nCharging: {state.is_charging}\nDocked: {state.docked}")
+        self.assertLessEqual(len(now), len(before))
+        self.assertEqual(len(now.splitlines()), len(before.splitlines()))
+
+
+class Views(unittest.TestCase):
+    def test_the_command_and_the_panel_list_them_and_open_nothing(self):
+        out = io.StringIO()
+        with patch("modules.robotics.config.load_robotics_config",
+                   return_value={"enabled": True, "mode": "hardware", "port": "/dev/fake7"}), \
+                patch("modules.robotics.transport.SerialTransport") as serial, redirect_stdout(out):
+            sarah_ctl.cmd_bodies(SimpleNamespace(character="sarah"))
+            items = sections.bodies(sarah_ctl, "sarah")["items"]
+        serial.assert_not_called()
+        self.assertIn("robot (real, only the program running it knows if it is there)", out.getvalue())
+        self.assertNotIn("fake7", out.getvalue() + str(items))
+        self.assertEqual([i["title"] for i in items], ["Screen avatar", "Robot", "Voice", "Chat"])
+        self.assertIn("bodies", [row[0] for row in views.SECTIONS])
 
 
 if __name__ == "__main__":

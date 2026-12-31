@@ -115,6 +115,7 @@ from modules import (  # noqa: E402
 )
 from modules.hive import config as hive_config  # noqa: E402
 from modules import snapshot  # noqa: E402
+from modules.bodies import view as body_view  # noqa: E402
 from modules.snapshot import actions as snapshot_actions  # noqa: E402
 from modules.snapshot import install as snapshot_install  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
@@ -352,6 +353,15 @@ def _add_model_commands(sub):
     use.add_argument("--api-type", required=True, choices=MODEL_APIS)
     use.add_argument("--base-url", help="only for a model server on another port of this computer")
     actions.add_parser("back", help="return to the setting before the last change")
+
+
+def cmd_bodies(args) -> int:
+    found = body_view.of(args.character)
+    for body in found:
+        print(f"{body.kind} ({body_view.state(body)}): {body.can}")
+    if not found:
+        print(f"No bodies for {args.character}.")
+    return 0
 
 
 def _proposal_status(character: str) -> str:
@@ -1842,6 +1852,8 @@ def _main() -> int:
 
     sub.add_parser("status", help="read-only overview of daemon, stop, model, proposals, memory"
                    ).set_defaults(func=cmd_status)
+    sub.add_parser("bodies", help="her bodies: what each can do, real or simulated (read-only)"
+                   ).set_defaults(func=cmd_bodies)
 
     for add in (_add_proposal_commands, _add_goal_commands, _add_stop_commands, _add_memory_commands,
                 _add_backup_commands, _add_panel_command, add_archive_commands, _add_model_commands):

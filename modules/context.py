@@ -248,7 +248,7 @@ def _add_perception(lines: list, screen_text: str, hive_summary: str, body_state
     if hive_summary:
         perception.append(f"[HIVE] (other Sarah nodes on the network)\n{_quoted(hive_summary)}")
     if body_state:
-        perception.append(f"[BODY] (robotics telemetry)\n{_quoted(body_state)}")
+        perception.append(f"[BODY] {_quoted(body_state)}")
     if perception:
         lines.append("\n[PERCEPTION]\n" + "\n\n".join(perception))
 
