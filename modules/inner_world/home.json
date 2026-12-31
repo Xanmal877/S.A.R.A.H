@@ -1,119 +1,1393 @@
 {
  "schema_version": 1,
- "grid": {"width": 17, "height": 7, "walls": [[4,0],[4,1],[4,2],[4,4],[4,5],[4,6],[9,0],[9,1],[9,2],[9,3],[9,5],[9,6]]},
- "start": [2,3],
+ "grid": {
+      "width": 17,
+      "height": 7,
+      "walls": [[4, 0], [4, 1], [4, 2], [4, 4], [4, 5], [4, 6], [9, 0], [9, 1], [9, 2], [9, 3], [9, 5], [9, 6]]
+     },
+ "start": [2, 3],
  "clock_start": 72000,
  "weather": {"period_seconds": 3600, "kinds": ["clear", "overcast", "raining"], "wet": ["raining"]},
  "lists": {
-  "flower": {"by": "garden.sowings", "items": ["daisies", "marigolds", "cornflowers", "sweet peas", "poppies", "snapdragons"]},
-  "project": {"by": "workbench.made", "items": ["clock", "birdhouse", "kite", "small boat"]},
-  "path_sight": {"by": "day", "items": ["a snail crossing the stones", "a striped feather", "a ring of small mushrooms", "a ladybird on a leaf", "beads of dew on a web", "a pebble with a white stripe", "fallen petals in a row"]},
-  "pond_find": {"by": "day", "items": ["a smooth green stone", "a dragonfly", "two water beetles", "a leaf shaped like a heart", "a young frog", "only ripples"]},
-  "hill_find": {"by": "day", "items": ["a chalky fossil shell", "a four-leaf clover", "a cloud shaped like a teapot", "a dandelion clock", "a skylark overhead", "only wind and grass"]},
-  "bird": {"by": "day", "items": ["a robin", "two blue tits", "a blackbird", "a wren", "a goldfinch", "no bird at all"]},
-  "night_visitor": {"by": "day", "items": ["a pale moth", "a green lacewing", "three fireflies", "a small brown moth", "a hedgehog snuffling past", "nothing but the glow"]}
- },
+       "flower": {
+              "by": "garden.sowings",
+              "items": {
+                    "spring": ["tulips", "primroses", "forget-me-nots", "sweet violets"],
+                    "summer": ["marigolds", "cornflowers", "sweet peas", "poppies"],
+                    "autumn": ["asters", "michaelmas daisies", "nasturtiums", "dahlias"],
+                    "winter": ["hellebores", "snowdrops", "winter pansies", "winter aconites"]
+                   }
+             },
+       "project": {"by": "workbench.made", "items": ["clock", "birdhouse", "kite", "small boat"]},
+       "path_sight": {
+                  "by": "day",
+                  "items": {
+                        "spring": [
+                               "a snail crossing the stones", "fallen blossom in a row",
+                               "a worm taking the long way", "daisies between two slabs",
+                               "a wren shouting from the hedge", "a fern unrolling",
+                               "a beetle on its back, now righted", "goose grass stuck to her sleeve",
+                               "a new molehill beside the step", "a puddle full of sky",
+                               "the first bee of the day", "a nettle, avoided", "a ladybird on a leaf",
+                               "a twig shaped like a catapult"
+                              ],
+                        "summer": [
+                               "a lizard on the warm stone", "a bee asleep in a flower",
+                               "a foxglove bell with a visitor inside", "a jay feather, blue and barred",
+                               "a blob of cuckoo spit on a stem", "a moth pretending to be bark",
+                               "poppy petals on the gravel", "ants moving house", "the smell of cut grass",
+                               "a stag beetle walking like a small tractor",
+                               "wild strawberries no bigger than a thumbnail", "a pebble with a white stripe",
+                               "a cricket in the crack by the step", "sparrow dust baths"
+                              ],
+                        "autumn": [
+                               "conkers, split and shining", "a heap of leaves, snoring",
+                               "a ring of small mushrooms", "beads of dew on a web",
+                               "a sycamore seed spinning down", "a walnut blown in from somewhere",
+                               "a slug with strong opinions", "yellow leaves stuck flat to the stones",
+                               "a squirrel losing its own nut", "seed pods that popped when touched",
+                               "a fat garden spider mid-repair", "the first cold smell of the year",
+                               "a leaf skeleton, nearly all lace", "crab apples underfoot"
+                              ],
+                        "winter": [
+                               "frost feathers on the gate", "a blackbird turning leaves over",
+                               "the path ringing hard underfoot", "a snowdrop through the crust",
+                               "a glove-shaped patch of moss", "a frozen web like wire",
+                               "paw prints going round in a circle", "a red berry on a white stone",
+                               "ivy flowers, still feeding something", "her own breath, in clouds",
+                               "a striped feather frozen to the step", "the low sun straight in her eyes",
+                               "an icicle on the fence, tasted", "a robin following her for worms"
+                              ]
+                       },
+                  "days": 3
+                 },
+       "pond_find": {
+                 "by": "day",
+                 "items": {
+                       "spring": [
+                              "a clump of frog spawn", "a newt with an orange belly", "yellow marsh marigolds",
+                              "a water boatman rowing on its back", "the first pond skater",
+                              "tadpoles all facing one way", "a caddis fly case made of grit",
+                              "a snail upside down under the surface", "fresh mint leaves at the edge",
+                              "two toads pretending not to see her", "a duck feather, still curled",
+                              "a ring of pollen on the water", "a diving beetle with a silver bubble",
+                              "new reed tips, sharp as pencils", "only ripples"
+                             ],
+                       "summer": [
+                              "a dragonfly drying its wings", "a water lily opening",
+                              "blue damselflies joined in a loop", "a frog with one stripe down its back",
+                              "a backswimmer", "a shed dragonfly skin on a reed", "a shoal of very small fish",
+                              "a ramshorn snail", "a whirligig beetle going round and round",
+                              "a skin of green duckweed, parted by something", "a water spider's air bell",
+                              "a frog sitting on a lily pad, as advertised", "warm mud full of bubbles",
+                              "a swallow dipping to drink", "only ripples"
+                             ],
+                       "autumn": [
+                              "a raft of yellow leaves", "an acorn bobbing", "a late dragonfly, moving slowly",
+                              "seed fluff from the bulrushes", "a heron footprint in the mud",
+                              "mist sitting on the water", "a red leaf spinning on its own",
+                              "a newt heading for the stones", "a conker still in its shell",
+                              "a spider line across the reeds, beaded wet", "a water snail the size of a button",
+                              "a crab apple, floating", "a whole flock of geese, reflected",
+                              "a feather striped like a barcode", "only ripples"
+                             ],
+                       "winter": [
+                              "a skin of ice as thin as paper", "a leaf frozen flat in the ice",
+                              "bubbles trapped under the surface", "frost ferns along the edge",
+                              "a water beetle still busy below the ice", "reeds standing stiff and pale",
+                              "ice cracked like old china", "one brave green weed",
+                              "a robin walking on the frozen part", "icicles on the overflow stone",
+                              "a star-shaped crack", "snow lying on the lily pads",
+                              "a pebble sunk halfway into the ice", "steam off the water on a bright morning",
+                              "only ripples"
+                             ]
+                      },
+                 "days": 3
+                },
+       "hill_find": {
+                 "by": "day",
+                 "items": {
+                       "spring": [
+                              "a lark going straight up", "violets hiding in a dip",
+                              "a hare sitting very upright", "catkins shaking out dust",
+                              "a bumblebee queen house-hunting", "sheep wool on a thorn, and no sheep",
+                              "cowslips in a row", "a cloud shadow crossing the whole garden",
+                              "a ladybird waking on a warm stone", "ants carrying one petal between them",
+                              "an empty blue eggshell", "a primrose out early", "catkins swinging in a cold wind",
+                              "a molehill, freshly made", "only wind and grass"
+                             ],
+                       "summer": [
+                              "a chalky fossil shell", "a four-leaf clover", "a cloud shaped like a teapot",
+                              "a grasshopper louder than it looks", "a small blue butterfly", "harebells nodding",
+                              "a kestrel holding still in the wind", "thyme that smells when stepped on",
+                              "a burnet moth, black and red", "a beetle like a green bead",
+                              "heat shimmer over the path", "a dandelion clock", "a snail shell bleached white",
+                              "rain a long way off, on someone else", "only wind and grass"
+                             ],
+                       "autumn": [
+                              "a fairy ring of pale mushrooms", "blackberries, mostly eaten",
+                              "a skein of geese arguing", "thistledown blowing past",
+                              "a puffball that smoked when nudged", "a jay burying an acorn and looking shifty",
+                              "rose hips bright as beads", "spider webs all over the grass",
+                              "beech nuts in tiny rough cups", "the smell of leaf mould",
+                              "a rainbow with one end in the pond", "a slow caterpillar in a fur coat",
+                              "a hollow stem that whistles", "fog so low the house stood out of it",
+                              "only wind and grass"
+                             ],
+                       "winter": [
+                              "hoar frost on every blade", "animal tracks in a straight line",
+                              "the whole pond shining like a tray", "a holly bush showing off",
+                              "a flock of fieldfares", "snow squeaking underfoot",
+                              "a thorn tree bent by years of wind", "long blue shadows at noon",
+                              "a pheasant shouting at nothing", "moss greener than anything else",
+                              "the sun sitting very low", "one seed head still standing",
+                              "puddle ice, ready to crack", "her own footprints from last time",
+                              "only wind and grass"
+                             ]
+                      },
+                 "days": 3
+                },
+       "bird": {
+            "by": "day",
+            "items": {
+                  "spring": [
+                         "a robin with a beak full of moss", "two blue tits", "a blackbird singing first",
+                         "a chaffinch in his best colours", "a dunnock flicking its wings",
+                         "a long-tailed tit collecting feathers", "no bird at all"
+                        ],
+                  "summer": [
+                         "a goldfinch", "a family of sparrows, all talking", "a young robin, still spotted",
+                         "a greenfinch", "a pigeon too large for the table", "a wren", "no bird at all"
+                        ],
+                  "autumn": [
+                         "a jay, taking more than its share", "a nuthatch coming down head first",
+                         "a coal tit hiding crumbs for later", "three starlings in speckled coats",
+                         "a magpie inspecting everything", "a woodpecker on the post", "no bird at all"
+                        ],
+                  "winter": [
+                         "a fieldfare", "a redwing", "a brambling", "a siskin",
+                         "a mistle thrush guarding the lot", "a robin puffed up to twice its size",
+                         "no bird at all"
+                        ]
+                 },
+            "days": 2
+           },
+       "night_visitor": {
+                     "by": "day",
+                     "items": {
+                           "spring": [
+                                  "a pale moth", "a toad out for a stroll", "a bat, very quick",
+                                  "an owl calling twice", "a slug silvering the bench",
+                                  "a cockchafer bumping into the glass", "the smell of blossom in the dark",
+                                  "a frog chorus from the pond"
+                                 ],
+                           "summer": [
+                                  "a green lacewing", "three fireflies", "a hawk moth, pink and green",
+                                  "a hedgehog snuffling past", "a cricket who would not stop",
+                                  "bats looping over the pond", "a glow-worm in the grass",
+                                  "a moth as big as her thumb"
+                                 ],
+                           "autumn": [
+                                  "a small brown moth", "a daddy-long-legs, all elbows",
+                                  "a hedgehog fattening up", "an owl sitting on the fence",
+                                  "leaves ticking down in the dark", "a mouse running the length of the bench",
+                                  "geese passing overhead, unseen", "a harvestman crossing her shoe"
+                                 ],
+                           "winter": [
+                                  "a winter moth on the glass", "fox breath smoking past the gate",
+                                  "frost forming while she watched", "a tawny owl, very close",
+                                  "a wood mouse in the lantern light", "snow starting, one flake at a time",
+                                  "the pond creaking as it froze", "nothing at all, very clearly"
+                                 ]
+                          },
+                     "days": 3
+                    },
+       "box_bird": {
+                "by": "day",
+                "items": {
+                      "spring": [
+                             "a nuthatch was moving in", "a blue tit was carrying in moss",
+                             "a great tit claimed the doorway"
+                            ],
+                      "summer": [
+                             "there was a row of small yellow beaks", "a parent delivered caterpillars",
+                             "a fledgling looked doubtful"
+                            ],
+                      "autumn": [
+                             "a wren used it as a spare room", "a tit inspected the roof",
+                             "nobody was home, but the door is well polished"
+                            ],
+                      "winter": [
+                             "five wrens had squeezed in together", "a robin was sheltering",
+                             "a wagtail sat out of the wind"
+                            ]
+                     }
+               },
+       "island_find": {
+                   "by": "day",
+                   "items": {
+                         "spring": [
+                                "a moorhen nest, occupied, so she backed off", "a willow just coming into leaf",
+                                "a flat stone exactly the size for sitting"
+                               ],
+                         "summer": [
+                                "a bed of wild strawberries", "a basking grass snake, which left first",
+                                "shade, and the whole house seen backwards"
+                               ],
+                         "autumn": [
+                                "hazel nuts nobody had found", "a mushroom like a small umbrella",
+                                "a boot-shaped root, now named Boot"
+                               ],
+                         "winter": [
+                                "a robin that had got there first", "the willow twigs gone orange",
+                                "one set of bird tracks, very organised"
+                               ]
+                        }
+                  },
+       "sky_event": {
+                 "by": "day",
+                 "items": {
+                       "spring": [
+                              "A thin ring stood around the moon.",
+                              "Earthshine lit the dark part of the new moon.",
+                              "A light crossed, very steady, taking its time.",
+                              "Two bright planets sat close, like buttons.", "", "", "", "", "", "", "", "", "",
+                              "", "", "", "", "", "", ""
+                             ],
+                       "summer": [
+                              "Meteors came, seven of them, and she counted out loud.",
+                              "Silvery night clouds hung in the north.",
+                              "The band of the galaxy ran from roof to hill.",
+                              "The moon rose huge and orange behind the tree.", "", "", "", "", "", "", "", "",
+                              "", "", "", "", "", "", "", ""
+                             ],
+                       "autumn": [
+                              "A meteor left a green streak that stayed a moment.",
+                              "The moon wore two coloured rings.", "A faint moonbow arched over the pond.",
+                              "The moon turned copper while a shadow crossed it.", "", "", "", "", "", "", "", "",
+                              "", "", "", "", "", "", "", ""
+                             ],
+                       "winter": [
+                              "A meteor night: twelve, then she lost count and gave in.",
+                              "A halo circled the moon, wide as a hand.",
+                              "Pale green light stirred low in the north.",
+                              "The hunter's three belt stars stood right over the chimney.", "", "", "", "", "",
+                              "", "", "", "", "", "", "", "", "", "", ""
+                             ]
+                      }
+                },
+       "lens_sight": {
+                  "by": "day",
+                  "items": [
+                        "mountains along the edge of the moon", "four small moons beside a bright planet",
+                        "a ring around a yellow planet, plain as a hat brim",
+                        "a blue star that turned out to be two", "a smudge that is apparently a great many stars",
+                        "a crater with a bright peak in the middle", "a cluster of seven stars, then thirty",
+                        "a red star that looked annoyed"
+                       ]
+                 },
+       "wind": {
+            "by": "day",
+            "items": [
+                  "from the north, and meant it", "from the south, warm and lazy",
+                  "from the west, bringing laundry weather", "from the east, thin and sharp",
+                  "round in circles, undecided", "nowhere at all"
+                 ]
+           },
+       "book": {
+            "by": "bookshelf.total",
+            "items": [
+                  "The Patient Heron. What she takes from it: standing still is also a method.",
+                  "Nests of Small Builders. What she takes from it: a good home is mostly second-hand moss.",
+                  "Why the Wren Shouts. What she takes from it: size and volume are separate matters.",
+                  "A Field Book of Beaks. What she takes from it: the shape tells you what is for dinner.",
+                  "Crows Who Count. What she takes from it: they keep score, so be polite.",
+                  "The Long Way South. What she takes from it: birds lighter than a letter cross whole seas.",
+                  "Feathers, Close Up. What she takes from it: each one fastens together with tiny hooks.",
+                  "Owls at the Kitchen Door. What she takes from it: silent flying is a matter of soft edges.",
+                  "The Magpie's Accounts. What she takes from it: shiny is not the same as useful.",
+                  "Songs Before Light. What she takes from it: the early ones have the air to themselves.",
+                  "Ducks in Order. What she takes from it: there is always one at the back.",
+                  "A Winter Table. What she takes from it: feed them when it is hard, not when it is pretty.",
+                  "The Moon's Other Face. What she takes from it: it keeps one side to itself and that is allowed.",
+                  "Counting Falling Stars. What she takes from it: look at the dark part and wait.",
+                  "Clouds and Their Names. What she takes from it: naming a cloud does not slow it down.",
+                  "The Slow Planets. What she takes from it: bright and steady usually means near.",
+                  "A Year of Sunrises. What she takes from it: the sun gets up in a different place each week.",
+                  "Halos and Other Rings. What she takes from it: high ice is worth looking for.",
+                  "How Far Is Blue. What she takes from it: distance turns hills the colour of air.",
+                  "The Night Has Seasons. What she takes from it: winter keeps the sharpest stars.",
+                  "Maps of the Dark. What she takes from it: people drew animals to remember where things were.",
+                  "Thunder at a Distance. What she takes from it: three seconds is about a kilometre.",
+                  "Rainbows From Behind. What she takes from it: there is no behind, which settles that.",
+                  "Tide and Moon. What she takes from it: something far off can still pull.",
+                  "Soil Is Not Dirt. What she takes from it: a spoonful holds more lives than a city.",
+                  "Seeds That Wait. What she takes from it: not sprouting is sometimes the plan.",
+                  "The Kitchen Orchard. What she takes from it: prune in winter and apologise in spring.",
+                  "Moss for Beginners. What she takes from it: it has no hurry and no roots.",
+                  "Weeds, Reconsidered. What she takes from it: most are flowers at the wrong meeting.",
+                  "The Bean Climbs Its Own Way. What she takes from it: not everything can be argued with.",
+                  "Keeping a Compost Heap. What she takes from it: nothing is wasted if you turn it.",
+                  "Bulbs in the Dark. What she takes from it: the work is done before anyone claps.",
+                  "Mushrooms, Carefully. What she takes from it: look closely, touch little, eat none.",
+                  "The Companion Bed. What she takes from it: some neighbours keep the flies off each other.",
+                  "Trees by Their Bark. What she takes from it: you can know someone without the leaves.",
+                  "Saving Seed. What she takes from it: dry, label, date, and do not trust memory.",
+                  "Joints Without Nails. What she takes from it: a good fit holds itself.",
+                  "The Sharp Chisel. What she takes from it: blunt tools are the dangerous ones.",
+                  "Knots Worth Knowing. What she takes from it: four are enough for most of life.",
+                  "Mending in Plain Sight. What she takes from it: a patch can be the best bit.",
+                  "Clockwork for the Curious. What she takes from it: every wheel is a small agreement.",
+                  "Paper That Folds Back. What she takes from it: crease once, on purpose.",
+                  "Glue and Its Moods. What she takes from it: clamping is waiting with a tool.",
+                  "A House for a Bird. What she takes from it: the hole size decides who moves in.",
+                  "Kites and Their Tails. What she takes from it: a little drag keeps you upright.",
+                  "Boats From Scraps. What she takes from it: float it in the bath before naming it.",
+                  "Measuring Twice. What she takes from it: the second number is often different.",
+                  "The Honest Repair. What she takes from it: leave it so the next person can open it.",
+                  "Life Under One Stone. What she takes from it: put the stone back.",
+                  "The Skin of the Pond. What she takes from it: a surface is a place to some.",
+                  "Frogs, All Stages. What she takes from it: you are allowed to change shape completely.",
+                  "Rain's Round Trip. What she takes from it: this cup has been a cloud before.",
+                  "Ice From the Top. What she takes from it: the pond freezes so the bottom need not.",
+                  "Rivers That Bend. What she takes from it: straight is rarely what water wants.",
+                  "The Dragonfly's Two Lives. What she takes from it: most of it is spent out of sight.",
+                  "Snails at Home. What she takes from it: carry less than you think you need, or all of it.",
+                  "Reeds and Rushes. What she takes from it: bend first, stand up after.",
+                  "Small Boats, Small Water. What she takes from it: a puddle is enough to practise.",
+                  "What Ripples Say. What she takes from it: rings cross and carry on unchanged.",
+                  "The Heron Again. What she takes from it: the sequel holds up.",
+                  "The Warmed Pot. What she takes from it: small courtesies change the result.",
+                  "Biscuits of Some Ambition. What she takes from it: snap is a virtue.",
+                  "Bread, Slowly. What she takes from it: the dough is working while you are not.",
+                  "Jam From Too Many Plums. What she takes from it: a glut is a problem with a lid.",
+                  "Soup From What Is Left. What she takes from it: start with an onion and confidence.",
+                  "Honey and Its Makers. What she takes from it: a spoonful is a very long errand.",
+                  "Apples, Stored. What she takes from it: keep them apart and they keep.",
+                  "The Herb Window. What she takes from it: mint will take the whole house if let.",
+                  "Porridge, a Defence. What she takes from it: plain things can be done well.",
+                  "Mint, Lemon, Nothing Else. What she takes from it: leave room.",
+                  "Pickling Days. What she takes from it: vinegar is patience in a jar.",
+                  "The Last Slice. What she takes from it: offer it, then take it.",
+                  "How a Music Box Plays. What she takes from it: a bumpy drum is a memory you can wind.",
+                  "Humming in Thirds. What she takes from it: a second line makes the first braver.",
+                  "The Quiet Between. What she takes from it: rests are part of the tune.",
+                  "Songs for Kneading. What she takes from it: work goes better with a beat.",
+                  "Whistles From Hollow Stems. What she takes from it: shorter is higher, with squeaky exceptions.",
+                  "Why Some Tunes Sound Like Evening. What she takes from it: nobody fully knows, which is nice.",
+                  "Rounds for One Voice. What she takes from it: start again before you finish.",
+                  "Bells in a Valley. What she takes from it: sound arrives late and still counts.",
+                  "The Cricket's Instrument. What she takes from it: he plays his own wings.",
+                  "Counting Time. What she takes from it: slow down and it is still the same song.",
+                  "Lullabies of No Country. What she takes from it: gentle goes down at the end.",
+                  "A Tune You Half Know. What she takes from it: the missing half can be made up.",
+                  "The Farmer and the Three Boats. What she takes from it: sometimes you take a thing back with you.",
+                  "Knights Who Always Tell the Truth. What she takes from it: ask what the other one would say.",
+                  "Mazes and the Left Hand. What she takes from it: a dull rule can still get you out.",
+                  "Weighing With Stones. What she takes from it: three weighings go further than they look.",
+                  "Patterns in Pinecones. What she takes from it: the spirals come in neighbouring numbers.",
+                  "The Unfinished Square. What she takes from it: some gaps are the point.",
+                  "Codes for Beginners and Others. What she takes from it: the commonest letter gives itself away.",
+                  "Shadow Arithmetic. What she takes from it: a stick can measure a tree.",
+                  "Ways to Be Wrong. What she takes from it: the confident way is the slowest to fix.",
+                  "Guessing Jars. What she takes from it: ask many, then take the middle.",
+                  "The Map With No North. What she takes from it: find the fixed thing first.",
+                  "Five Theories Before Breakfast. What she takes from it: two will be silly, keep the third.",
+                  "The Lamp That Kept Hours. What she takes from it: being reliable is a kind of company.",
+                  "A Door in the Hedge. What she takes from it: it is fine to look and come home.",
+                  "The Snail Who Was Early. What she takes from it: early is relative.",
+                  "Mrs Thimble's Weather. What she takes from it: complaining is also a forecast.",
+                  "The Kettle and the Comet. What she takes from it: one of them comes back more often.",
+                  "The Small Giant. What she takes from it: he ducked anyway, out of habit.",
+                  "The Borrowed Moon. What she takes from it: give things back rounder.",
+                  "Three Hats for a Scarecrow. What she takes from it: he preferred the second.",
+                  "The Cartographer's Cat. What she takes from it: every map had one paw print.",
+                  "Winter in a Jar. What she takes from it: open it only in August.",
+                  "The Last Page Missing. What she takes from it: you can write your own and like it better.",
+                  "Goodnight, Lighthouse. What she takes from it: somebody is up, so you can sleep.",
+                  "Drawing What Is There. What she takes from it: draw the leaf, not the word leaf.",
+                  "Notes From One Window. What she takes from it: the same view is never the same twice.",
+                  "The Hand Lens. What she takes from it: a stone has weather in it.",
+                  "Keeping a Daybook. What she takes from it: the date is the most useful part.",
+                  "Colour Names, Invented. What she takes from it: 'late pond' is a good one.",
+                  "Listening Walks. What she takes from it: stop, and count what is still going.",
+                  "Tracks and Signs. What she takes from it: a nibbled cone tells who had lunch.",
+                  "Frost Under Glass. What she takes from it: no two edges grow quite alike.",
+                  "The Same Tree Daily. What she takes from it: change is slow enough to miss and big enough to see.",
+                  "Asking Better Questions. What she takes from it: start with what, then why.",
+                  "How to Be Surprised. What she takes from it: expect something, and write it down.",
+                  "Enough for One Day. What she takes from it: close the book while you still like it."
+                 ]
+           },
+       "build": {
+             "by": "workbench.made",
+             "items": [
+                   "clock", "bird house", "lens holder", "raft", "kite", "small boat", "weathervane",
+                   "rain gauge", "sledge", "stool", "frog ladder", "seed drawer", "wind chime", "book stand"
+                  ]
+            },
+       "stands": {
+              "by": "workbench.made",
+              "items": [
+                    "ticks on the mantel, four minutes fast", "hangs beside the bird table",
+                    "is screwed to the telescope, holding a better lens",
+                    "is tied up at the pond, pointing at the island", "hangs by the door, waiting for wind",
+                    "sits on the window sill with one mast", "turns on the roof where the window can see it",
+                    "stands outside the window", "leans by the back door", "lives beside the kettle",
+                    "leans into the pond, for anyone with webbed feet", "sits under the garden bench, labelled",
+                    "hangs in the apple tree and has opinions", "holds a page open beside the bed"
+                   ]
+             },
+       "step": {
+            "by": "workbench.steps",
+            "items": [
+                  "looked over", "measured and cut the wood for", "sanded every edge of", "glued and clamped",
+                  "fitted the fiddly part of", "finished"
+                 ]
+           }
+      },
  "facts": {
-  "sky": {"says": "the sky was {value}", "holds": 3600},
-  "shelf": {"says": "the bookshelf is {value}", "holds": null},
-  "pond": {"says": "the pond was {value}", "holds": 21600},
-  "hill": {"says": "the hill was {value}", "holds": 28800},
-  "birds": {"says": "the bird table was {value}", "holds": 14400},
-  "apples": {"says": "the apple tree was {value}", "holds": 14400},
-  "clock": {"says": "the work on the workbench is {value}", "holds": null},
-  "flowers": {"says": "the flowers were {value}", "holds": 3600}
- },
+       "sky": {"says": "the sky was {value}", "holds": 3600},
+       "shelf": {"says": "the bookshelf is {value}", "holds": null},
+       "pond": {"says": "the pond was {value}", "holds": 21600},
+       "hill": {"says": "the hill was {value}", "holds": 28800},
+       "birds": {"says": "the bird table was {value}", "holds": 14400},
+       "apples": {"says": "the apple tree was {value}", "holds": 14400},
+       "clock": {"says": "the work on the workbench is {value}", "holds": null},
+       "flowers": {"says": "the flowers were {value}", "holds": 3600},
+       "reading": {"says": "the last book is {value}", "holds": 129600},
+       "glue": {"says": "the glue on the workbench is {value}", "holds": 216000},
+       "kettle": {"says": "the kettle was {value}", "holds": 7200}
+      },
  "objects": [
-  {"id": "bookshelf", "name": "bookshelf", "cell": [0,0], "state": {"read": 0, "box": 1, "emptied_at": null}, "renews": [
-   {"when": {"bookshelf.read": {"at_least": 12}, "bookshelf.emptied_at": null}, "changes": {"bookshelf.emptied_at": "now"}},
-   {"when": {"bookshelf.emptied_at": {"older": 259200}}, "changes": {"bookshelf.read": 0, "bookshelf.box": {"add": 1}, "bookshelf.emptied_at": null},
-    "learns": {"shelf": "filled from a new box of books"}}
-  ], "actions": [
-   {"id": "read_book", "short": "the bookshelf", "label": "read the next book", "drive": "explore", "eases": {"boredom": 0.65}, "costs": {"fatigue": 0.04},
-    "suits": {"mind": 0.5, "energy": -0.4}, "shapes": {"mind": 1}, "seconds": 900, "futile_while": {"shelf": "finished"}, "outcomes": [
-    {"if": {"bookshelf.read": {"below": 12}}, "succeeded": true, "changes": {"bookshelf.read": {"add": 1}}, "notices": "She read book {bookshelf.read} of 12 from box {bookshelf.box}."},
-    {"if": {}, "succeeded": false, "notices": "Every book on the shelf has been read.", "learns": {"shelf": "finished"}}
-   ]}
-  ]},
-  {"id": "telescope", "name": "telescope", "cell": [8,0], "state": {"nights": 0}, "actions": [
-   {"id": "stargaze", "short": "the telescope", "label": "look at the stars", "drive": "explore", "eases": {"boredom": 0.55}, "costs": {"fatigue": 0.05},
-    "suits": {"mind": 0.8}, "shapes": {"mind": 1}, "seconds": 900, "when": {"night": true}, "futile_while": {"sky": "covered"}, "outcomes": [
-    {"if": {"weather": "clear"}, "succeeded": true, "changes": {"telescope.nights": {"add": 1}}, "notices": "The sky was clear and the stars were sharp.", "learns": {"sky": "clear"}},
-    {"if": {}, "succeeded": false, "notices": "It was {weather}, so the telescope showed nothing.", "learns": {"sky": "covered"}}
-   ]}
-  ]},
-  {"id": "window", "name": "window", "cell": [8,3], "state": {}, "actions": [
-   {"id": "watch_weather", "short": "the window", "label": "watch the weather from the window", "drive": "explore", "eases": {"boredom": 0.25, "loneliness": 0.05},
-    "suits": {"nature": 0.3, "energy": -0.2}, "seconds": 300, "outcomes": [
-    {"if": {"weather": "clear"}, "succeeded": true, "notices": "The sky was clear.", "learns": {"sky": "clear"}},
-    {"if": {}, "succeeded": true, "notices": "Outside it was {weather}.", "learns": {"sky": "covered"}}
-   ]}
-  ]},
-  {"id": "garden", "name": "garden bed", "cell": [8,6], "state": {"planted_at": null, "sowings": 0}, "renews": [
-   {"when": {"garden.planted_at": {"older": 259200}}, "changes": {"garden.planted_at": null}, "learns": {"flowers": "wilted"}}
-  ], "actions": [
-   {"id": "plant_seeds", "short": "planting", "label": "plant seeds in the garden bed", "drive": "focus", "eases": {"boredom": 1.1, "loneliness": 0.1}, "costs": {"fatigue": 0.08},
-    "suits": {"tactics": -0.3, "nature": 0.3}, "shapes": {"nature": 1}, "seconds": 600, "when": {"garden.planted_at": null}, "outcomes": [
-    {"if": {}, "succeeded": true, "changes": {"garden.planted_at": "now", "garden.sowings": {"add": 1}}, "notices": "She pressed a row of seeds for {flower} into the soil."}
-   ]},
-   {"id": "visit_garden", "short": "the garden", "label": "go and see how the garden is doing", "drive": "rest", "eases": {"boredom": 0.3, "loneliness": 0.25},
-    "suits": {"nature": 0.4}, "shapes": {"nature": 1}, "seconds": 300, "when": {"garden.planted_at": {"older": 0}}, "futile_while": {"flowers": "not open yet"}, "outcomes": [
-    {"if": {"garden.planted_at": {"older": 14400}}, "succeeded": true, "notices": "The {flower} were open.", "learns": {"flowers": "open"}},
-    {"if": {}, "succeeded": false, "notices": "Only green shoots so far.", "learns": {"flowers": "not open yet"}}
-   ]}
-  ]},
-  {"id": "workbench", "name": "workbench", "cell": [6,6], "state": {"steps": 0, "made": 0, "done_at": null}, "renews": [
-   {"when": {"workbench.steps": {"at_least": 5}, "workbench.done_at": null}, "changes": {"workbench.done_at": "now"}},
-   {"when": {"workbench.done_at": {"older": 172800}}, "changes": {"workbench.steps": 0, "workbench.made": {"add": 1}, "workbench.done_at": null},
-    "learns": {"clock": "waiting with a new piece to build"}}
-  ], "actions": [
-   {"id": "build_clock", "short": "the workbench", "label": "fit the next part of the workbench project", "drive": "focus", "eases": {"boredom": 1.3}, "costs": {"fatigue": 0.07},
-    "suits": {"tactics": -0.8, "mind": -0.3}, "shapes": {"tactics": -1}, "seconds": 1200, "futile_while": {"clock": "finished"}, "outcomes": [
-    {"if": {"workbench.steps": {"below": 5}}, "succeeded": true, "changes": {"workbench.steps": {"add": 1}}, "notices": "She fitted part {workbench.steps} of 5 to the {project}."},
-    {"if": {}, "succeeded": false, "notices": "The {project} is finished.", "learns": {"clock": "finished"}}
-   ]}
-  ]},
-  {"id": "bed", "name": "bed", "cell": [0,6], "state": {}, "actions": [
-   {"id": "nap", "short": "a nap", "label": "lie down for a while", "drive": "rest", "eases": {"fatigue": 0.6, "exhaustion": 0.5},
-    "suits": {"energy": -0.3}, "seconds": 1800, "outcomes": [
-    {"if": {}, "succeeded": true, "notices": "She rested and woke lighter."}
-   ]}
-  ]},
-  {"id": "kettle", "name": "kettle", "cell": [0,3], "state": {"cups": 0}, "actions": [
-   {"id": "make_tea", "short": "tea", "label": "make tea and have a biscuit", "drive": "rest", "eases": {"thirst": 0.75, "hunger": 0.4},
-    "suits": {"energy": -0.1}, "seconds": 300, "outcomes": [
-    {"if": {}, "succeeded": true, "changes": {"kettle.cups": {"add": 1}}, "notices": "She had cup number {kettle.cups} of tea."}
-   ]}
-  ]},
-  {"id": "music_box", "name": "music box", "cell": [2,6], "state": {"winds": 0}, "actions": [
-   {"id": "play_music", "short": "the music box", "label": "wind the music box and listen", "drive": "social", "eases": {"loneliness": 0.95, "boredom": 0.15},
-    "suits": {"energy": 0.4, "nature": 0.3}, "shapes": {"energy": 1}, "seconds": 420, "outcomes": [
-    {"if": {}, "succeeded": true, "changes": {"music_box.winds": {"add": 1}}, "notices": "The little tune played through."}
-   ]}
-  ]},
-  {"id": "desk", "name": "writing desk", "cell": [2,0], "state": {"letters": 0}, "actions": [
-   {"id": "write_letter", "short": "letters", "label": "write a letter to keep in the desk", "drive": "social", "eases": {"loneliness": 0.9, "boredom": 0.1}, "costs": {"fatigue": 0.03},
-    "suits": {"energy": 0.7, "identity": 0.3}, "shapes": {"energy": 1}, "seconds": 900, "outcomes": [
-    {"if": {}, "succeeded": true, "changes": {"desk.letters": {"add": 1}}, "notices": "Letter {desk.letters} is in the drawer; nothing is ever sent."}
-   ]}
-  ]},
-  {"id": "garden_path", "name": "garden path", "cell": [11,3], "state": {}, "actions": [
-   {"id": "walk_path", "label": "walk along the garden path", "short": "the garden path", "drive": "rest", "eases": {"boredom": 0.4, "loneliness": 0.15}, "costs": {"fatigue": 0.03}, "suits": {"nature": 0.3}, "seconds": 600, "when": {"night": false, "wet": false}, "outcomes": [{"if": {}, "succeeded": true, "notices": "Along the path she noticed {path_sight}."}]}
-  ]},
-  {"id": "pond", "name": "pond", "cell": [13,5], "state": {}, "actions": [
-   {"id": "search_pond", "label": "see what is in the pond today", "short": "the pond", "drive": "explore", "eases": {"boredom": 0.65}, "costs": {"fatigue": 0.03}, "suits": {"nature": 0.3, "mind": 0.2}, "seconds": 600, "when": {"night": false, "wet": false}, "futile_while": {"pond": "searched for now"}, "outcomes": [{"if": {"pond_find": "only ripples"}, "succeeded": false, "notices": "The pond showed her only ripples.", "learns": {"pond": "searched for now"}}, {"if": {}, "succeeded": true, "notices": "In the pond she found {pond_find}.", "learns": {"pond": "searched for now"}}]}
-  ]},
-  {"id": "hill", "name": "small hill", "cell": [16,0], "state": {}, "actions": [
-   {"id": "climb_hill", "label": "climb the small hill and look around", "short": "the hill", "drive": "explore", "eases": {"boredom": 0.75, "loneliness": 0.1}, "costs": {"fatigue": 0.08}, "suits": {"energy": 0.2, "mind": 0.2}, "shapes": {"nature": 1}, "seconds": 900, "when": {"night": false, "wet": false}, "futile_while": {"hill": "explored for now"}, "outcomes": [{"if": {"hill_find": "only wind and grass"}, "succeeded": false, "notices": "On the hill there was only wind and grass.", "learns": {"hill": "explored for now"}}, {"if": {}, "succeeded": true, "notices": "From the hill: {hill_find}.", "learns": {"hill": "explored for now"}}]}
-  ]},
-  {"id": "bird_table", "name": "bird table", "cell": [12,0], "state": {}, "actions": [
-   {"id": "feed_birds", "label": "put crumbs on the bird table and wait", "short": "the bird table", "drive": "social", "eases": {"loneliness": 0.95, "boredom": 0.2}, "costs": {}, "suits": {"nature": 0.3}, "seconds": 480, "when": {"night": false, "wet": false}, "futile_while": {"birds": "fed for now"}, "outcomes": [{"if": {"bird": "no bird at all"}, "succeeded": false, "notices": "She waited, and no bird came.", "learns": {"birds": "fed for now"}}, {"if": {}, "succeeded": true, "notices": "Her crumbs brought {bird}.", "learns": {"birds": "fed for now"}}]}
-  ]},
-  {"id": "apple_tree", "name": "apple tree", "cell": [15,6], "state": {}, "actions": [
-   {"id": "pick_apple", "label": "pick an apple and eat it under the tree", "short": "the apple tree", "drive": "rest", "eases": {"hunger": 0.45, "thirst": 0.45}, "costs": {}, "suits": {}, "seconds": 420, "when": {"night": false, "wet": false}, "futile_while": {"apples": "picked for now"}, "outcomes": [{"if": {}, "succeeded": true, "notices": "The apple was crisp and sweet.", "learns": {"apples": "picked for now"}}]}
-  ]},
-  {"id": "lantern_bench", "name": "lantern bench", "cell": [10,6], "state": {}, "actions": [
-   {"id": "lantern_watch", "label": "sit by the lantern and watch the night", "short": "the lantern bench", "drive": "social", "eases": {"loneliness": 0.9, "boredom": 0.35}, "costs": {}, "suits": {"nature": 0.2, "energy": -0.2}, "seconds": 600, "when": {"night": true, "wet": false}, "outcomes": [{"if": {}, "succeeded": true, "notices": "By the lantern: {night_visitor}."}]}
-  ]}
- ]
+         {
+          "id": "bookshelf",
+          "name": "bookshelf",
+          "cell": [0, 0],
+          "state": {"read": 0, "box": 1, "emptied_at": null, "total": 0},
+          "renews": [
+                 {
+                  "when": {"bookshelf.read": {"at_least": 12}, "bookshelf.emptied_at": null},
+                  "changes": {"bookshelf.emptied_at": "now"}
+                 },
+                 {
+                  "when": {"bookshelf.emptied_at": {"older": 259200}},
+                  "changes": {"bookshelf.read": 0, "bookshelf.box": {"add": 1}, "bookshelf.emptied_at": null},
+                  "learns": {"shelf": "filled from a new box of books"}
+                 }
+                ],
+          "actions": [
+                  {
+                   "id": "read_book",
+                   "short": "the bookshelf",
+                   "label": "read the next book",
+                   "drive": "explore",
+                   "eases": {"boredom": 0.65},
+                   "costs": {"fatigue": 0.04},
+                   "suits": {"mind": 0.5, "energy": -0.4},
+                   "shapes": {"mind": 1},
+                   "seconds": 900,
+                   "futile_while": {"shelf": "finished", "reading": "still going round her head"},
+                   "outcomes": [
+                            {
+                             "if": {"bookshelf.read": {"below": 12}},
+                             "succeeded": true,
+                             "changes": {"bookshelf.read": {"add": 1}, "bookshelf.total": {"add": 1}},
+                             "notices": "She read book {bookshelf.read} of 12 from box {bookshelf.box}: {book}",
+                             "learns": {"reading": "still going round her head"}
+                            },
+                            {
+                             "if": {},
+                             "succeeded": false,
+                             "notices": "Every book on the shelf has been read.",
+                             "learns": {"shelf": "finished"}
+                            }
+                           ]
+                  }
+                 ]
+         },
+         {
+          "id": "telescope",
+          "name": "telescope",
+          "cell": [8, 0],
+          "state": {"nights": 0},
+          "actions": [
+                  {
+                   "id": "stargaze",
+                   "short": "the telescope",
+                   "label": "look at the stars",
+                   "drive": "explore",
+                   "eases": {"boredom": 0.55},
+                   "costs": {"fatigue": 0.05},
+                   "suits": {"mind": 0.8},
+                   "shapes": {"mind": 1},
+                   "seconds": 900,
+                   "when": {"night": true},
+                   "futile_while": {"sky": "covered"},
+                   "outcomes": [
+                            {
+                             "if": {
+                                "weather": "clear",
+                                "sky_event": [
+                                          "A thin ring stood around the moon.",
+                                          "Earthshine lit the dark part of the new moon.",
+                                          "A light crossed, very steady, taking its time.",
+                                          "Two bright planets sat close, like buttons.",
+                                          "Meteors came, seven of them, and she counted out loud.",
+                                          "Silvery night clouds hung in the north.",
+                                          "The band of the galaxy ran from roof to hill.",
+                                          "The moon rose huge and orange behind the tree.",
+                                          "A meteor left a green streak that stayed a moment.",
+                                          "The moon wore two coloured rings.",
+                                          "A faint moonbow arched over the pond.",
+                                          "The moon turned copper while a shadow crossed it.",
+                                          "A meteor night: twelve, then she lost count and gave in.",
+                                          "A halo circled the moon, wide as a hand.",
+                                          "Pale green light stirred low in the north.",
+                                          "The hunter's three belt stars stood right over the chimney."
+                                         ]
+                               },
+                             "succeeded": true,
+                             "notices": "{sky_event}",
+                             "changes": {"telescope.nights": {"add": 1}},
+                             "learns": {"sky": "clear"}
+                            },
+                            {
+                             "if": {"workbench.made": {"at_least": 3}, "weather": "clear"},
+                             "succeeded": true,
+                             "notices": "Through the new lens: {lens_sight}.",
+                             "changes": {"telescope.nights": {"add": 1}},
+                             "learns": {"sky": "clear"}
+                            },
+                            {
+                             "if": {"weather": "clear"},
+                             "succeeded": true,
+                             "changes": {"telescope.nights": {"add": 1}},
+                             "notices": "The sky was clear and the stars were sharp.",
+                             "learns": {"sky": "clear"}
+                            },
+                            {
+                             "if": {},
+                             "succeeded": false,
+                             "notices": "It was {weather}, so the telescope showed nothing.",
+                             "learns": {"sky": "covered"}
+                            }
+                           ]
+                  }
+                 ]
+         },
+         {
+          "id": "window",
+          "name": "window",
+          "cell": [8, 3],
+          "state": {},
+          "actions": [
+                  {
+                   "id": "watch_weather",
+                   "short": "the window",
+                   "label": "watch the weather from the window",
+                   "drive": "explore",
+                   "eases": {"boredom": 0.25, "loneliness": 0.05},
+                   "suits": {"nature": 0.3, "energy": -0.2},
+                   "seconds": 300,
+                   "outcomes": [
+                            {
+                             "if": {"workbench.made": {"at_least": 8}, "wet": true},
+                             "succeeded": true,
+                             "notices": "It was raining, and the gauge was filling nicely.",
+                             "learns": {"sky": "covered"}
+                            },
+                            {
+                             "if": {"workbench.made": {"at_least": 7}, "weather": "overcast"},
+                             "succeeded": true,
+                             "notices": "Overcast, and the weathervane put the wind {wind}.",
+                             "learns": {"sky": "covered"}
+                            },
+                            {
+                             "if": {"weather": "clear"},
+                             "succeeded": true,
+                             "notices": "The sky was clear.",
+                             "learns": {"sky": "clear"}
+                            },
+                            {
+                             "if": {},
+                             "succeeded": true,
+                             "notices": "Outside it was {weather}.",
+                             "learns": {"sky": "covered"}
+                            }
+                           ]
+                  }
+                 ]
+         },
+         {
+          "id": "garden",
+          "name": "garden bed",
+          "cell": [8, 6],
+          "state": {"planted_at": null, "sowings": 0, "kind": "flowers", "seeded": false, "seeds": 0},
+          "renews": [
+                 {
+                  "when": {"garden.planted_at": {"older": 259200}},
+                  "changes": {"garden.planted_at": null},
+                  "learns": {"flowers": "wilted"}
+                 }
+                ],
+          "actions": [
+                  {
+                   "id": "plant_seeds",
+                   "short": "planting",
+                   "label": "plant seeds in the garden bed",
+                   "drive": "focus",
+                   "eases": {"boredom": 1.1, "loneliness": 0.1},
+                   "costs": {"fatigue": 0.08},
+                   "suits": {"tactics": -0.3, "nature": 0.3},
+                   "shapes": {"nature": 1},
+                   "seconds": 600,
+                   "when": {"garden.planted_at": null},
+                   "outcomes": [
+                            {
+                             "if": {"day": {"at_least": 112}, "garden.seeds": {"at_least": 1}},
+                             "succeeded": true,
+                             "notices": "She sowed seed saved from last year: {garden.kind}, again.",
+                             "changes": {
+                                     "garden.planted_at": "now",
+                                     "garden.sowings": {"add": 1},
+                                     "garden.seeded": false,
+                                     "garden.kind": {"take": "flower"}
+                                    }
+                            },
+                            {
+                             "if": {},
+                             "succeeded": true,
+                             "notices": "She pressed a row of seeds into the soil.",
+                             "changes": {
+                                     "garden.planted_at": "now",
+                                     "garden.sowings": {"add": 1},
+                                     "garden.seeded": false,
+                                     "garden.kind": {"take": "flower"}
+                                    }
+                            }
+                           ]
+                  },
+                  {
+                   "id": "visit_garden",
+                   "short": "the garden",
+                   "label": "go and see how the garden is doing",
+                   "drive": "rest",
+                   "eases": {"boredom": 0.3, "loneliness": 0.25},
+                   "suits": {"nature": 0.4},
+                   "shapes": {"nature": 1},
+                   "seconds": 300,
+                   "when": {"garden.planted_at": {"older": 0}},
+                   "futile_while": {"flowers": "not open yet"},
+                   "outcomes": [
+                            {
+                             "if": {"garden.planted_at": {"older": 14400}, "garden.seeded": false},
+                             "succeeded": true,
+                             "notices": "The {garden.kind} were open. She shook a few seeds into a paper twist for next year.",
+                             "changes": {"garden.seeded": true, "garden.seeds": {"add": 1}},
+                             "learns": {"flowers": "open"}
+                            },
+                            {
+                             "if": {"garden.planted_at": {"older": 14400}},
+                             "succeeded": true,
+                             "notices": "The flowers were still open.",
+                             "learns": {"flowers": "open"}
+                            },
+                            {
+                             "if": {},
+                             "succeeded": false,
+                             "notices": "Only green shoots so far.",
+                             "learns": {"flowers": "not open yet"}
+                            }
+                           ]
+                  }
+                 ]
+         },
+         {
+          "id": "workbench",
+          "name": "workbench",
+          "cell": [6, 6],
+          "state": {"steps": 0, "made": 0, "done_at": null},
+          "renews": [
+                 {
+                  "when": {"workbench.steps": {"at_least": 5}, "workbench.done_at": null},
+                  "changes": {"workbench.done_at": "now"}
+                 },
+                 {
+                  "when": {"workbench.done_at": {"older": 172800}},
+                  "changes": {"workbench.steps": 0, "workbench.made": {"add": 1}, "workbench.done_at": null},
+                  "learns": {"clock": "waiting with a new piece to build"}
+                 }
+                ],
+          "actions": [
+                  {
+                   "id": "build_clock",
+                   "short": "the workbench",
+                   "label": "fit the next part of the workbench project",
+                   "drive": "focus",
+                   "eases": {"boredom": 1.3},
+                   "costs": {"fatigue": 0.07},
+                   "suits": {"tactics": -0.8, "mind": -0.3},
+                   "shapes": {"tactics": -1},
+                   "seconds": 1200,
+                   "futile_while": {"clock": "finished", "glue": "still drying"},
+                   "outcomes": [
+                            {
+                             "if": {"workbench.steps": 4},
+                             "succeeded": true,
+                             "notices": "She put the last touch to the {build}. It {stands} now.",
+                             "changes": {"workbench.steps": {"add": 1}},
+                             "learns": {"glue": "still drying"}
+                            },
+                            {
+                             "if": {"workbench.steps": {"below": 4}},
+                             "succeeded": true,
+                             "notices": "She {step} the {build}: part {workbench.steps} of 5.",
+                             "changes": {"workbench.steps": {"add": 1}},
+                             "learns": {"glue": "still drying"}
+                            },
+                            {
+                             "if": {},
+                             "succeeded": false,
+                             "notices": "The {build} is finished and {stands}.",
+                             "learns": {"clock": "finished"}
+                            }
+                           ]
+                  }
+                 ]
+         },
+         {
+          "id": "bed",
+          "name": "bed",
+          "cell": [0, 6],
+          "state": {},
+          "actions": [
+                  {
+                   "id": "nap",
+                   "short": "a nap",
+                   "label": "lie down for a while",
+                   "drive": "rest",
+                   "eases": {"fatigue": 0.6, "exhaustion": 0.5},
+                   "suits": {"energy": -0.3},
+                   "seconds": 1800,
+                   "outcomes": [{"if": {}, "succeeded": true, "notices": "She rested and woke lighter."}]
+                  }
+                 ]
+         },
+         {
+          "id": "kettle",
+          "name": "kettle",
+          "cell": [0, 3],
+          "state": {"cups": 0},
+          "actions": [
+                  {
+                   "id": "make_tea",
+                   "short": "tea",
+                   "label": "make tea and have a biscuit",
+                   "drive": "rest",
+                   "eases": {"thirst": 0.75, "hunger": 0.4},
+                   "suits": {"energy": -0.1},
+                   "seconds": 300,
+                   "outcomes": [
+                            {
+                             "if": {},
+                             "succeeded": true,
+                             "changes": {"kettle.cups": {"add": 1}},
+                             "notices": "She had cup number {kettle.cups} of tea.",
+                             "learns": {"kettle": "only just used"}
+                            }
+                           ],
+                   "futile_while": {"kettle": "only just used"}
+                  }
+                 ]
+         },
+         {
+          "id": "music_box",
+          "name": "music box",
+          "cell": [2, 6],
+          "state": {"winds": 0},
+          "actions": [
+                  {
+                   "id": "play_music",
+                   "short": "the music box",
+                   "label": "wind the music box and listen",
+                   "drive": "social",
+                   "eases": {"loneliness": 0.95, "boredom": 0.15},
+                   "suits": {"energy": 0.4, "nature": 0.3},
+                   "shapes": {"energy": 1},
+                   "seconds": 420,
+                   "outcomes": [
+                            {
+                             "if": {},
+                             "succeeded": true,
+                             "changes": {"music_box.winds": {"add": 1}},
+                             "notices": "The little tune played through."
+                            }
+                           ]
+                  }
+                 ]
+         },
+         {
+          "id": "desk",
+          "name": "writing desk",
+          "cell": [2, 0],
+          "state": {"letters": 0},
+          "actions": [
+                  {
+                   "id": "write_letter",
+                   "short": "letters",
+                   "label": "write a letter to keep in the desk",
+                   "drive": "social",
+                   "eases": {"loneliness": 0.9, "boredom": 0.1},
+                   "costs": {"fatigue": 0.03},
+                   "suits": {"energy": 0.7, "identity": 0.3},
+                   "shapes": {"energy": 1},
+                   "seconds": 900,
+                   "outcomes": [
+                            {
+                             "if": {},
+                             "succeeded": true,
+                             "changes": {"desk.letters": {"add": 1}},
+                             "notices": "Letter {desk.letters} is in the drawer; nothing is ever sent."
+                            }
+                           ]
+                  }
+                 ]
+         },
+         {
+          "id": "garden_path",
+          "name": "garden path",
+          "cell": [11, 3],
+          "state": {},
+          "actions": [
+                  {
+                   "id": "walk_path",
+                   "label": "walk along the garden path",
+                   "short": "the garden path",
+                   "drive": "rest",
+                   "eases": {"boredom": 0.4, "loneliness": 0.15},
+                   "costs": {"fatigue": 0.03},
+                   "suits": {"nature": 0.3},
+                   "seconds": 600,
+                   "when": {"night": false, "wet": false},
+                   "outcomes": [
+                            {"if": {}, "succeeded": true, "notices": "Along the path she noticed {path_sight}."}
+                           ]
+                  }
+                 ]
+         },
+         {
+          "id": "pond",
+          "name": "pond",
+          "cell": [13, 5],
+          "state": {},
+          "actions": [
+                  {
+                   "id": "search_pond",
+                   "label": "see what is in the pond today",
+                   "short": "the pond",
+                   "drive": "explore",
+                   "eases": {"boredom": 0.65},
+                   "costs": {"fatigue": 0.03},
+                   "suits": {"nature": 0.3, "mind": 0.2},
+                   "seconds": 600,
+                   "when": {"night": false, "wet": false},
+                   "futile_while": {"pond": "searched for now"},
+                   "outcomes": [
+                            {
+                             "if": {"pond_find": "only ripples"},
+                             "succeeded": false,
+                             "notices": "The pond showed her only ripples.",
+                             "learns": {"pond": "searched for now"}
+                            },
+                            {
+                             "if": {},
+                             "succeeded": true,
+                             "notices": "In the pond she found {pond_find}.",
+                             "learns": {"pond": "searched for now"}
+                            }
+                           ]
+                  },
+                  {
+                   "id": "raft_island",
+                   "label": "take the raft across to the island",
+                   "short": "the island",
+                   "drive": "explore",
+                   "eases": {"boredom": 0.8, "loneliness": 0.1},
+                   "costs": {"fatigue": 0.08},
+                   "suits": {"nature": 0.3, "mind": 0.2},
+                   "shapes": {"nature": 1},
+                   "seconds": 900,
+                   "when": {
+                        "workbench.made": {"at_least": 4},
+                        "night": false,
+                        "wet": false,
+                        "season": ["spring", "summer", "autumn"]
+                       },
+                   "futile_while": {"pond": "searched for now"},
+                   "outcomes": [
+                            {
+                             "if": {},
+                             "succeeded": true,
+                             "notices": "On the island she found {island_find}.",
+                             "learns": {"pond": "searched for now"}
+                            }
+                           ]
+                  }
+                 ]
+         },
+         {
+          "id": "hill",
+          "name": "small hill",
+          "cell": [16, 0],
+          "state": {},
+          "actions": [
+                  {
+                   "id": "climb_hill",
+                   "label": "climb the small hill and look around",
+                   "short": "the hill",
+                   "drive": "explore",
+                   "eases": {"boredom": 0.75, "loneliness": 0.1},
+                   "costs": {"fatigue": 0.08},
+                   "suits": {"energy": 0.2, "mind": 0.2},
+                   "shapes": {"nature": 1},
+                   "seconds": 900,
+                   "when": {"night": false, "wet": false},
+                   "futile_while": {"hill": "explored for now"},
+                   "outcomes": [
+                            {
+                             "if": {"workbench.made": {"at_least": 9}, "season": "winter"},
+                             "succeeded": true,
+                             "notices": "She took the sledge up and came down much faster.",
+                             "learns": {"hill": "explored for now"}
+                            },
+                            {
+                             "if": {"hill_find": "only wind and grass"},
+                             "succeeded": false,
+                             "notices": "On the hill there was only wind and grass.",
+                             "learns": {"hill": "explored for now"}
+                            },
+                            {
+                             "if": {},
+                             "succeeded": true,
+                             "notices": "From the hill: {hill_find}.",
+                             "learns": {"hill": "explored for now"}
+                            }
+                           ]
+                  }
+                 ]
+         },
+         {
+          "id": "bird_table",
+          "name": "bird table",
+          "cell": [12, 0],
+          "state": {},
+          "actions": [
+                  {
+                   "id": "feed_birds",
+                   "label": "put crumbs on the bird table and wait",
+                   "short": "the bird table",
+                   "drive": "social",
+                   "eases": {"loneliness": 0.95, "boredom": 0.2},
+                   "costs": {},
+                   "suits": {"nature": 0.3},
+                   "seconds": 480,
+                   "when": {"night": false, "wet": false},
+                   "futile_while": {"birds": "fed for now"},
+                   "outcomes": [
+                            {
+                             "if": {"bird": "no bird at all"},
+                             "succeeded": false,
+                             "notices": "She waited, and no bird came.",
+                             "learns": {"birds": "fed for now"}
+                            },
+                            {
+                             "if": {"workbench.made": {"at_least": 2}},
+                             "succeeded": true,
+                             "notices": "Her crumbs brought {bird}. At the bird house, {box_bird}.",
+                             "learns": {"birds": "fed for now"}
+                            },
+                            {
+                             "if": {},
+                             "succeeded": true,
+                             "notices": "Her crumbs brought {bird}.",
+                             "learns": {"birds": "fed for now"}
+                            }
+                           ]
+                  }
+                 ]
+         },
+         {
+          "id": "apple_tree",
+          "name": "apple tree",
+          "cell": [15, 6],
+          "state": {},
+          "actions": [
+                  {
+                   "id": "pick_apple",
+                   "label": "pick an apple and eat it under the tree",
+                   "short": "the apple tree",
+                   "drive": "rest",
+                   "eases": {"thirst": 0.9, "hunger": 0.8},
+                   "costs": {},
+                   "suits": {},
+                   "seconds": 420,
+                   "when": {"night": false, "wet": false},
+                   "futile_while": {"apples": "picked for now"},
+                   "outcomes": [
+                            {
+                             "if": {"season": "spring"},
+                             "succeeded": true,
+                             "notices": "Under the blossom she ate one of last year's apples, wrinkled and sweet.",
+                             "learns": {"apples": "picked for now"}
+                            },
+                            {
+                             "if": {"season": "winter"},
+                             "succeeded": true,
+                             "notices": "She ate a stored apple beside the bare tree.",
+                             "learns": {"apples": "picked for now"}
+                            },
+                            {
+                             "if": {"season": "summer"},
+                             "succeeded": true,
+                             "notices": "An early apple, sharp enough to close one eye.",
+                             "learns": {"apples": "picked for now"}
+                            },
+                            {
+                             "if": {},
+                             "succeeded": true,
+                             "notices": "The apple was crisp and sweet.",
+                             "learns": {"apples": "picked for now"}
+                            }
+                           ]
+                  }
+                 ]
+         },
+         {
+          "id": "lantern_bench",
+          "name": "lantern bench",
+          "cell": [10, 6],
+          "state": {},
+          "actions": [
+                  {
+                   "id": "lantern_watch",
+                   "label": "sit by the lantern and watch the night",
+                   "short": "the lantern bench",
+                   "drive": "social",
+                   "eases": {"loneliness": 0.9, "boredom": 0.35},
+                   "costs": {},
+                   "suits": {"nature": 0.2, "energy": -0.2},
+                   "seconds": 600,
+                   "when": {"night": true, "wet": false},
+                   "outcomes": [{"if": {}, "succeeded": true, "notices": "By the lantern: {night_visitor}."}]
+                  }
+                 ]
+         }
+        ],
+ "seasons": {"days": 28, "names": ["spring", "summer", "autumn", "winter"]},
+ "stories": [
+         {
+          "id": "fox",
+          "on": ["lantern_watch"],
+          "keeps": "The fox slept under the porch in winter.",
+          "stages": [
+                 {"after": 9, "says": "Two green eyes stayed just past the light, then went."},
+                 {"after": 10, "says": "The fox came as far as the path and sat down facing the other way."},
+                 {"after": 14, "says": "He lay at the edge of the lantern light and yawned, very thoroughly."},
+                 {
+                  "after": 14,
+                  "says": "The fox took a crust, carried it off, and came back to check for another."
+                 },
+                 {
+                  "after": 14,
+                  "says": "He has a way in under the porch now. She pretended not to know.",
+                  "if": {"season": "autumn"},
+                  "waits": "No fox tonight. Too early for him to think about porches.",
+                  "passes": "The fox kept to the hedge all autumn and kept his own counsel.",
+                  "late": 40
+                 },
+                 {
+                  "after": 10,
+                  "says": "Under the porch: one red tail over one black nose, breathing.",
+                  "if": {"season": "winter"},
+                  "passes": "Snow prints led past the porch and on. He had found somewhere else warm.",
+                  "late": 40
+                 }
+                ]
+         },
+         {
+          "id": "letters",
+          "on": ["write_letter"],
+          "keeps": "She wrote to her later self four times, and answered.",
+          "stages": [
+                 {"after": 5, "says": "She sealed a letter to open in a season. It mostly asks about the fox."},
+                 {"after": 28, "says": "She opened the first letter. It was very sure about several things."},
+                 {"after": 3, "says": "She sealed a second one: fewer questions, one drawing of a frog."},
+                 {
+                  "after": 28,
+                  "says": "The second letter wanted to know if the frog drawing improved. It had not."
+                 },
+                 {"after": 3, "says": "The third letter is a list of things that are fine today."},
+                 {"after": 28, "says": "She read the list. Most of it was still fine. She added two."},
+                 {"after": 3, "says": "The fourth says: whoever you are by now, have a biscuit."},
+                 {"after": 28, "says": "She had the biscuit, and wrote 'done' underneath."}
+                ]
+         },
+         {
+          "id": "stones",
+          "on": ["climb_hill"],
+          "keeps": "The stones on the hill point at the midsummer sunrise.",
+          "stages": [
+                 {"after": 10, "says": "A flat stone with a notch cut in it. Clue one, she decided."},
+                 {"after": 9, "says": "Twenty paces down, a second notched stone. Its notch faces the first."},
+                 {"after": 9, "says": "A third, buried to its chin. Three in a row is not an accident."},
+                 {"after": 9, "says": "The line runs north-east, past the tree, at nothing in particular. Yet."},
+                 {
+                  "after": 9,
+                  "says": "Sunrise came up the line of stones, near enough to make her sit down.",
+                  "if": {"season": "summer"},
+                  "waits": "The line points at a bare bit of sky. Perhaps it is the wrong time of year.",
+                  "passes": "She worked it out from shadows: the stones point where midsummer sun rises.",
+                  "late": 90
+                 },
+                 {"after": 7, "says": "She set a fourth stone, to keep the line going. Case closed."}
+                ]
+         },
+         {
+          "id": "tree",
+          "on": ["pick_apple"],
+          "keeps": "She watched the apple tree through a whole year.",
+          "stages": [
+                 {
+                  "after": 0,
+                  "says": "She tied a blue thread to one branch, to watch that one.",
+                  "if": {"season": "spring"},
+                  "passes": "She tied a blue thread to one branch, late in the day of the year.",
+                  "late": 20
+                 },
+                 {
+                  "after": 20,
+                  "says": "On her branch: apples the size of marbles.",
+                  "if": {"season": "summer"},
+                  "passes": "The marbles stage went by unseen.",
+                  "late": 40
+                 },
+                 {"after": 20, "says": "The threaded apples have one red cheek each."},
+                 {
+                  "after": 12,
+                  "says": "Her branch is heavy and she propped it with a stick.",
+                  "if": {"season": "autumn"},
+                  "passes": "The branch managed without help.",
+                  "late": 40
+                 },
+                 {
+                  "after": 14,
+                  "says": "The threaded leaves turned yellow from the tip inward.",
+                  "if": {"season": "autumn"},
+                  "passes": "The leaves went while she was busy.",
+                  "late": 30
+                 },
+                 {
+                  "after": 10,
+                  "says": "Bare branch, blue thread, and one apple that refuses to fall.",
+                  "if": {"season": "winter"},
+                  "passes": "The last apple had gone before she looked.",
+                  "late": 40
+                 },
+                 {
+                  "after": 20,
+                  "says": "Fat buds on the threaded branch. It has been planning.",
+                  "if": {"season": "winter"},
+                  "passes": "The buds swelled quietly without an audience.",
+                  "late": 30
+                 },
+                 {
+                  "after": 8,
+                  "says": "Blossom on the blue-thread branch again. A full year of it.",
+                  "if": {"season": "spring"},
+                  "passes": "The year came round. The thread has faded to grey.",
+                  "late": 60
+                 }
+                ]
+         },
+         {
+          "id": "ducks",
+          "on": ["search_pond"],
+          "keeps": "Five ducklings grew up on the pond and flew.",
+          "stages": [
+                 {"after": 7, "says": "A brown duck was pushing reeds into a heap and looking private."},
+                 {"after": 8, "says": "Seven eggs, glimpsed once. She did not go back for a second look."},
+                 {"after": 10, "says": "Five ducklings, following in a line that would not stay a line."},
+                 {"after": 12, "says": "One duckling tried to stand on a lily pad. The pad disagreed."},
+                 {"after": 14, "says": "The ducklings are gawky now, mostly neck."},
+                 {"after": 14, "says": "Flying practice: much splashing, one short success."},
+                 {
+                  "after": 14,
+                  "says": "All five went up over the house and did not come back down. That is the job."
+                 }
+                ]
+         },
+         {
+          "id": "toad",
+          "on": ["visit_garden"],
+          "keeps": "A toad wintered under the blue pot.",
+          "stages": [
+                 {"after": 15, "says": "Someone lives under the upturned blue pot. Someone with knuckles."},
+                 {"after": 14, "says": "The toad came out at her feet, considered her, and went back in."},
+                 {"after": 20, "says": "She gave the toad a saucer of water. He sat in all of it."},
+                 {"after": 25, "says": "The toad is banking the soil up around his doorway."},
+                 {
+                  "after": 20,
+                  "says": "The pot is quiet. She put a leaf over the gap and left him to it.",
+                  "if": {"season": "winter"},
+                  "waits": "The toad is still up and about.",
+                  "passes": "The toad wintered somewhere private.",
+                  "late": 60
+                 },
+                 {
+                  "after": 30,
+                  "says": "The leaf has been pushed aside. Good morning, toad.",
+                  "if": {"season": "spring"},
+                  "passes": "By the time she checked, the toad had been up for weeks.",
+                  "late": 60
+                 }
+                ]
+         },
+         {
+          "id": "swallows",
+          "on": ["watch_weather"],
+          "keeps": "The swallows came back to the same nest.",
+          "stages": [
+                 {"after": 20, "says": "Swallows are daubing mud under the eave above the window."},
+                 {"after": 12, "says": "Three small heads at the rim of the nest, all mouth."},
+                 {"after": 16, "says": "The young ones line up on the sill, fatter than their parents."},
+                 {
+                  "after": 30,
+                  "says": "The swallows gathered on the roof, argued, and left.",
+                  "if": {"season": "autumn"},
+                  "passes": "The nest is empty. She missed the goodbye.",
+                  "late": 50
+                 },
+                 {"after": 20, "says": "She checked the nest. Still sound. Vacancy."},
+                 {
+                  "after": 20,
+                  "says": "A swallow swung in under the eave as if it had only nipped out.",
+                  "if": {"season": "spring"},
+                  "waits": "No swallows yet. It is not their season.",
+                  "passes": "Somebody has patched the old nest.",
+                  "late": 80
+                 }
+                ]
+         },
+         {
+          "id": "tune",
+          "on": ["play_music"],
+          "keeps": "She mended the missing note in the music box.",
+          "stages": [
+                 {"after": 12, "says": "There is a gap in the tune, just before the end. She heard it twice."},
+                 {"after": 8, "says": "Lid off, winding slowly: one pin on the drum is bent flat."},
+                 {
+                  "after": 10,
+                  "says": "She has hummed the missing note in the gap so often it sounds official."
+                 },
+                 {
+                  "after": 10,
+                  "says": "With a finished clock behind her, small pins seem possible. She bent it back.",
+                  "if": {"workbench.made": {"at_least": 1}},
+                  "waits": "Not yet. She wants steadier hands for that pin."
+                 },
+                 {"after": 3, "says": "The whole tune, every note. She played it again to be sure."},
+                 {"after": 20, "says": "She can hum a second part under it now."}
+                ]
+         },
+         {
+          "id": "robin",
+          "on": ["feed_birds"],
+          "keeps": "The robin with the white feather ate from her hand.",
+          "stages": [
+                 {"after": 24, "says": "One robin has a single white feather. Noted."},
+                 {"after": 15, "says": "White Feather waited on the post before the crumbs were down."},
+                 {"after": 20, "says": "He came to the near end of the table and kept one eye on her."},
+                 {"after": 25, "says": "She held a crumb flat on her palm. He thought about it for ages."},
+                 {"after": 20, "says": "He took the crumb from her hand. Two small cold feet, then gone."},
+                 {"after": 30, "says": "White Feather brought a friend and showed off."}
+                ]
+         },
+         {
+          "id": "chart",
+          "on": ["stargaze"],
+          "keeps": "She drew her own sky chart, a season round.",
+          "stages": [
+                 {"after": 16, "says": "She started a chart: the chimney, and the stars just above it."},
+                 {"after": 10, "says": "She named a crooked group of five the Teaspoon."},
+                 {"after": 12, "says": "The Teaspoon has moved west. She drew it again, not crossly."},
+                 {"after": 14, "says": "Added: the Lopsided Gate, four stars and an argument."},
+                 {"after": 18, "says": "New stars over the hill tonight, ones the chart has never met."},
+                 {"after": 18, "says": "The Hedgehog joined the chart: one bright nose, many faint spines."},
+                 {"after": 20, "says": "She turned the chart to fit the sky. So it goes round."},
+                 {
+                  "after": 20,
+                  "says": "The Teaspoon is back where it started, more or less. She signed the chart."
+                 }
+                ]
+         },
+         {
+          "id": "map",
+          "on": ["walk_path"],
+          "keeps": "She made a map of the home, snail included.",
+          "stages": [
+                 {"after": 8, "says": "She paced out the path for a map: forty-one steps."},
+                 {"after": 14, "says": "The map gained the pond, drawn too round."},
+                 {"after": 18, "says": "She marked where the frost lies longest."},
+                 {"after": 18, "says": "The hill is on the map now, with a small flag."},
+                 {"after": 20, "says": "She added the hedge gap that only hedgehogs use."},
+                 {
+                  "after": 20,
+                  "says": "Recounted the path: forty-three steps. Shorter legs that first day, clearly."
+                 },
+                 {"after": 22, "says": "She coloured the map with beetroot and moss."},
+                 {"after": 22, "says": "In one corner she drew a snail, to scale. The map is done."}
+                ]
+         },
+         {
+          "id": "island",
+          "on": ["raft_island"],
+          "keeps": "She has a sitting stone on the island.",
+          "stages": [
+                 {"after": 0, "says": "First landing. She stood very still and claimed nothing."},
+                 {"after": 7, "says": "Behind the willow there is a stone with a dip in it, seat-sized."},
+                 {"after": 10, "says": "She left a jar with a lid on the island, for emergencies of biscuit."},
+                 {
+                  "after": 14,
+                  "says": "From the sitting stone the house looks like somewhere nice to go back to."
+                 }
+                ]
+         },
+         {
+          "id": "second_spring",
+          "on": ["plant_seeds"],
+          "keeps": "Last year's seeds came up.",
+          "stages": [
+                 {"after": 112, "says": "She laid last year's paper twists in a row and read her own labels."},
+                 {"after": 6, "says": "One twist says only 'good ones'. They went in by the step."},
+                 {"after": 10, "says": "The good ones are up. Still no idea what they are."},
+                 {"after": 14, "says": "The good ones turned out to be poppies. Fair label."}
+                ]
+         },
+         {
+          "id": "jar",
+          "on": ["make_tea"],
+          "keeps": "The button in the biscuit tin was from the old scarecrow.",
+          "stages": [
+                 {"after": 60, "says": "At the bottom of the biscuit tin: one horn button."},
+                 {"after": 14, "says": "The button does not match anything indoors."},
+                 {"after": 14, "says": "She tried it against the coat on the hook. No."},
+                 {"after": 14, "says": "An old straw hat in the shed has the same thread on it."},
+                 {
+                  "after": 14,
+                  "says": "Scarecrow. It was the scarecrow. She put the button on the sill in his honour."
+                 }
+                ]
+         }
+        ]
 }

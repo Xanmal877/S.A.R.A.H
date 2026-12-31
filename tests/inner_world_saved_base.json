@@ -1,0 +1,848 @@
+{
+  "version": 1,
+  "paused": false,
+  "seed": 3526583101,
+  "world_seconds": 1728000.0,
+  "position": [
+    12,
+    0
+  ],
+  "activity": {
+    "action": "feed_birds",
+    "phase": "doing",
+    "walked": 0.0,
+    "progress": 473.0,
+    "started": 1727510.0,
+    "reason": "She chose to put crumbs on the bird table and wait (a change from letters; she no longer knows how it stands): it answers loneliness 0.37, boredom 0.23, her social drive is 0.00, her personality weighs it x1.06 and she gives it 68% to work, so it pulls 0.40; next was to write a letter to keep in the desk at 0.39.",
+    "numbers": {
+      "pull": 0.4015481102109262,
+      "eased": 0.39792000000000116,
+      "drive_value": 0.0009103999999999612,
+      "factor": 1.06,
+      "walk": 0.034,
+      "recent": 0.0,
+      "curiosity": 0.05489999999999735,
+      "expected": 0.6818181818181818
+    }
+  },
+  "decision": {
+    "at": 1727510.0,
+    "action": "feed_birds",
+    "reason": "She chose to put crumbs on the bird table and wait (a change from letters; she no longer knows how it stands): it answers loneliness 0.37, boredom 0.23, her social drive is 0.00, her personality weighs it x1.06 and she gives it 68% to work, so it pulls 0.40; next was to write a letter to keep in the desk at 0.39.",
+    "ranked": [
+      {
+        "id": "feed_birds",
+        "label": "put crumbs on the bird table and wait",
+        "drive": "social",
+        "eased": 0.39792000000000116,
+        "drive_value": 0.0009103999999999612,
+        "factor": 1.06,
+        "expected": 0.6818181818181818,
+        "familiarity": 0.868795159329935,
+        "dulled": 0.05748521284361791,
+        "walk": 0.034,
+        "recent": 0.0,
+        "curious": "she no longer knows how it stands",
+        "curiosity": 0.05489999999999735,
+        "blocked": null,
+        "pull": 0.4015481102109262
+      },
+      {
+        "id": "write_letter",
+        "label": "write a letter to keep in the desk",
+        "drive": "social",
+        "eased": 0.3560400000000012,
+        "drive_value": 0.0009103999999999612,
+        "factor": 1.23,
+        "expected": 0.9545454545454546,
+        "familiarity": 0.8404156672340168,
+        "dulled": 0.07643491684352477,
+        "walk": 0.01,
+        "recent": 0.0,
+        "curious": null,
+        "curiosity": 0.0,
+        "blocked": null,
+        "pull": 0.39252761988374946
+      },
+      {
+        "id": "play_music",
+        "label": "wind the music box and listen",
+        "drive": "social",
+        "eased": 0.3862200000000012,
+        "drive_value": 0.0009103999999999612,
+        "factor": 1.11,
+        "expected": 0.9545454545454546,
+        "familiarity": 0.7905303570996906,
+        "dulled": 0.0981951206996489,
+        "walk": 0.01,
+        "recent": 0.0,
+        "curious": null,
+        "curiosity": 0.0,
+        "blocked": null,
+        "pull": 0.3605846000276252
+      },
+      {
+        "id": "walk_path",
+        "label": "walk along the garden path",
+        "drive": "rest",
+        "eased": 0.14904000000000014,
+        "drive_value": 0.16117000000007436,
+        "factor": 1.06,
+        "expected": 0.875,
+        "familiarity": 0.984669789239433,
+        "dulled": 0.005418988742901725,
+        "walk": 0.026000000000000002,
+        "recent": 0.0,
+        "curious": null,
+        "curiosity": 0.0,
+        "blocked": null,
+        "pull": 0.32206530625718316
+      }
+    ]
+  },
+  "next_decision": 1727510.0,
+  "facts": {
+    "sky": {
+      "value": "clear",
+      "at": 1716084.0
+    },
+    "hill": {
+      "value": "explored for now",
+      "at": 1714567.0
+    },
+    "apples": {
+      "value": "picked for now",
+      "at": 1715054.0
+    },
+    "flowers": {
+      "value": "open",
+      "at": 1718247.0
+    },
+    "pond": {
+      "value": "searched for now",
+      "at": 1715717.0
+    },
+    "birds": {
+      "value": "fed for now",
+      "at": 1702091.0
+    },
+    "clock": {
+      "value": "finished",
+      "at": 1582711.0
+    },
+    "shelf": {
+      "value": "filled from a new box of books",
+      "at": 1631297.0
+    }
+  },
+  "history": [
+    {
+      "at": 1710397.0,
+      "action": "nap",
+      "label": "lie down for a while",
+      "succeeded": true,
+      "noticed": "She rested and woke lighter.",
+      "expected": 0.9545454545454546,
+      "surprise": 0.045454545454545414,
+      "learned": {},
+      "reason": "She chose to lie down for a while: it answers fatigue 0.74, exhaustion 0.18, her rest drive is 0.24, her personality weighs it x0.88 and she gives it 95% to work, so it pulls 0.41; next was to walk along the garden path at 0.35.",
+      "numbers": {
+        "pull": 0.4069241583663674,
+        "eased": 0.534000000000013,
+        "drive_value": 0.23548000000007344,
+        "factor": 0.88,
+        "walk": 0.012,
+        "recent": 0.22499999999999998,
+        "curiosity": 0.0,
+        "expected": 0.9545454545454546
+      }
+    },
+    {
+      "at": 1710760.0,
+      "action": "make_tea",
+      "label": "make tea and have a biscuit",
+      "succeeded": true,
+      "noticed": "She had cup number 266 of tea.",
+      "expected": 0.9545454545454546,
+      "surprise": 0.045454545454545414,
+      "learned": {},
+      "reason": "She chose to make tea and have a biscuit: it answers thirst 0.70, hunger 0.74, her rest drive is 0.15, her personality weighs it x0.96 and she gives it 95% to work, so it pulls 0.51; next was to wind the music box and listen at 0.37.",
+      "numbers": {
+        "pull": 0.5103260884236274,
+        "eased": 0.8191600000002803,
+        "drive_value": 0.14971000000007334,
+        "factor": 0.96,
+        "walk": 0.006,
+        "recent": 0.35712499999999997,
+        "curiosity": 0.0,
+        "expected": 0.9545454545454546
+      }
+    },
+    {
+      "at": 1711665.0,
+      "action": "play_music",
+      "label": "wind the music box and listen",
+      "succeeded": true,
+      "noticed": "The little tune played through.",
+      "expected": 0.9545454545454546,
+      "surprise": 0.045454545454545414,
+      "learned": {},
+      "reason": "She chose to wind the music box and listen (a change from letters): it answers loneliness 0.36, boredom 0.34, her social drive is 0.00, her personality weighs it x1.11 and she gives it 95% to work, so it pulls 0.40; next was to write a letter to keep in the desk at 0.38.",
+      "numbers": {
+        "pull": 0.4000122532652778,
+        "eased": 0.3973200000000011,
+        "drive_value": 0.0019303999999999617,
+        "factor": 1.11,
+        "walk": 0.01,
+        "recent": 0.0,
+        "curiosity": 0.0,
+        "expected": 0.9545454545454546
+      }
+    },
+    {
+      "at": 1714567.0,
+      "action": "climb_hill",
+      "label": "climb the small hill and look around",
+      "succeeded": false,
+      "noticed": "On the hill there was only wind and grass. That surprised her: she had given it 73%.",
+      "expected": 0.7272727272727273,
+      "surprise": 0.7272727272727273,
+      "learned": {
+        "hill": "explored for now"
+      },
+      "reason": "She chose to climb the small hill and look around (she no longer knows how it stands): it answers boredom 0.33, loneliness 0.08, her explore drive is 0.29, her personality weighs it x1.12 and she gives it 73% to work, so it pulls 0.60; next was to see what is in the pond today at 0.55.",
+      "numbers": {
+        "pull": 0.5973119176152852,
+        "eased": 0.2572199999999995,
+        "drive_value": 0.2861999999999997,
+        "factor": 1.12,
+        "walk": 0.044,
+        "recent": 0.0,
+        "curiosity": 0.0858599999999999,
+        "expected": 0.7272727272727273
+      }
+    },
+    {
+      "at": 1715054.0,
+      "action": "pick_apple",
+      "label": "pick an apple and eat it under the tree",
+      "succeeded": true,
+      "noticed": "The apple was crisp and sweet.",
+      "expected": 0.9545454545454546,
+      "surprise": 0.045454545454545414,
+      "learned": {
+        "apples": "picked for now"
+      },
+      "reason": "She chose to pick an apple and eat it under the tree (she no longer knows how it stands): it answers hunger 0.67, thirst 0.47, her rest drive is 0.17, her personality weighs it x1.00 and she gives it 95% to work, so it pulls 0.70; next was to see what is in the pond today at 0.63.",
+      "numbers": {
+        "pull": 0.7045742443621088,
+        "eased": 0.5140800000003167,
+        "drive_value": 0.1703700000000737,
+        "factor": 1.0,
+        "walk": 0.014,
+        "recent": 0.0,
+        "curiosity": 0.09227999999999732,
+        "expected": 0.9545454545454546
+      }
+    },
+    {
+      "at": 1715717.0,
+      "action": "search_pond",
+      "label": "see what is in the pond today",
+      "succeeded": false,
+      "noticed": "The pond showed her only ripples.",
+      "expected": 0.5909090909090909,
+      "surprise": 0.5909090909090909,
+      "learned": {
+        "pond": "searched for now"
+      },
+      "reason": "She chose to see what is in the pond today (she no longer knows how it stands): it answers boredom 0.42, her explore drive is 0.31, her personality weighs it x1.11 and she gives it 59% to work, so it pulls 0.67; next was to watch the weather from the window at 0.41.",
+      "numbers": {
+        "pull": 0.6665104427925989,
+        "eased": 0.27455999999999947,
+        "drive_value": 0.3123999999999911,
+        "factor": 1.11,
+        "walk": 0.006,
+        "recent": 0.0,
+        "curiosity": 0.09371999999999732,
+        "expected": 0.5909090909090909
+      }
+    },
+    {
+      "at": 1716084.0,
+      "action": "watch_weather",
+      "label": "watch the weather from the window",
+      "succeeded": true,
+      "noticed": "The sky was clear.",
+      "expected": 0.9545454545454546,
+      "surprise": 0.045454545454545414,
+      "learned": {
+        "sky": "clear"
+      },
+      "reason": "She chose to watch the weather from the window (she no longer knows how it stands): it answers boredom 0.46, loneliness 0.17, her explore drive is 0.31, her personality weighs it x0.99 and she gives it 95% to work, so it pulls 0.42; next was to go and see how the garden is doing at 0.37.",
+      "numbers": {
+        "pull": 0.42049297342641206,
+        "eased": 0.12377999999999978,
+        "drive_value": 0.30699999999999095,
+        "factor": 0.99,
+        "walk": 0.014,
+        "recent": 0.0,
+        "curiosity": 0.09209999999999728,
+        "expected": 0.9545454545454546
+      }
+    },
+    {
+      "at": 1718247.0,
+      "action": "visit_garden",
+      "label": "go and see how the garden is doing",
+      "succeeded": true,
+      "noticed": "The marigolds were open.",
+      "expected": 0.9545454545454546,
+      "surprise": 0.045454545454545414,
+      "learned": {
+        "flowers": "open"
+      },
+      "reason": "She chose to go and see how the garden is doing (she no longer knows how it stands): it answers boredom 0.34, loneliness 0.20, her rest drive is 0.19, her personality weighs it x1.08 and she gives it 95% to work, so it pulls 0.40; next was to lie down for a while at 0.24.",
+      "numbers": {
+        "pull": 0.4005864714741271,
+        "eased": 0.1529799999999998,
+        "drive_value": 0.19402000000007394,
+        "factor": 1.08,
+        "walk": 0.006,
+        "recent": 0.0,
+        "curiosity": 0.061079999999997234,
+        "expected": 0.9545454545454546
+      }
+    },
+    {
+      "at": 1720601.0,
+      "action": "nap",
+      "label": "lie down for a while",
+      "succeeded": true,
+      "noticed": "She rested and woke lighter.",
+      "expected": 0.9545454545454546,
+      "surprise": 0.045454545454545414,
+      "learned": {},
+      "reason": "She chose to lie down for a while (a change from tea): it answers fatigue 0.76, exhaustion 0.17, her rest drive is 0.25, her personality weighs it x0.88 and she gives it 95% to work, so it pulls 0.41; next was to make tea and have a biscuit at 0.22.",
+      "numbers": {
+        "pull": 0.41042413072240624,
+        "eased": 0.5400000000000131,
+        "drive_value": 0.245440000000074,
+        "factor": 0.88,
+        "walk": 0.028,
+        "recent": 0.2504166666666666,
+        "curiosity": 0.0,
+        "expected": 0.9545454545454546
+      }
+    },
+    {
+      "at": 1720964.0,
+      "action": "make_tea",
+      "label": "make tea and have a biscuit",
+      "succeeded": true,
+      "noticed": "She had cup number 267 of tea.",
+      "expected": 0.9545454545454546,
+      "surprise": 0.045454545454545414,
+      "learned": {},
+      "reason": "She chose to make tea and have a biscuit: it answers thirst 0.74, hunger 0.70, her rest drive is 0.16, her personality weighs it x0.96 and she gives it 95% to work, so it pulls 0.71; next was to read the next book at 0.28.",
+      "numbers": {
+        "pull": 0.7146922451105775,
+        "eased": 0.8352600000002818,
+        "drive_value": 0.1620700000000739,
+        "factor": 0.96,
+        "walk": 0.006,
+        "recent": 0.1874583333333333,
+        "curiosity": 0.0,
+        "expected": 0.9545454545454546
+      }
+    },
+    {
+      "at": 1723607.0,
+      "action": "read_book",
+      "label": "read the next book",
+      "succeeded": true,
+      "noticed": "She read book 7 of 12 from box 4.",
+      "expected": 0.8636363636363636,
+      "surprise": 0.13636363636363635,
+      "learned": {},
+      "reason": "She chose to read the next book: it answers boredom 0.33, her explore drive is 0.28, her personality weighs it x1.12 and she gives it 86% to work, so it pulls 0.40; next was to write a letter to keep in the desk at 0.20.",
+      "numbers": {
+        "pull": 0.400395351622276,
+        "eased": 0.211899999999999,
+        "drive_value": 0.28299999999999925,
+        "factor": 1.12,
+        "walk": 0.006,
+        "recent": 0.0,
+        "curiosity": 0.0,
+        "expected": 0.8636363636363636
+      }
+    },
+    {
+      "at": 1726130.0,
+      "action": "make_tea",
+      "label": "make tea and have a biscuit",
+      "succeeded": true,
+      "noticed": "She had cup number 268 of tea.",
+      "expected": 0.9545454545454546,
+      "surprise": 0.045454545454545414,
+      "learned": {},
+      "reason": "She chose to make tea and have a biscuit: it answers thirst 0.61, hunger 0.72, her rest drive is 0.22, her personality weighs it x0.96 and she gives it 95% to work, so it pulls 0.41; next was to walk along the garden path at 0.33.",
+      "numbers": {
+        "pull": 0.4149228016584732,
+        "eased": 0.7422800000002822,
+        "drive_value": 0.222650000000074,
+        "factor": 0.96,
+        "walk": 0.006,
+        "recent": 0.39737500000000003,
+        "curiosity": 0.0,
+        "expected": 0.9545454545454546
+      }
+    }
+  ],
+  "last_done": {
+    "make_tea": 1726130.0,
+    "nap": 1720601.0,
+    "stargaze": 1589839.0,
+    "read_book": 1723607.0,
+    "write_letter": 1693523.0,
+    "build_clock": 1559931.0,
+    "play_music": 1711665.0,
+    "plant_seeds": 1620099.0,
+    "lantern_watch": 1650265.0,
+    "climb_hill": 1539101.0,
+    "pick_apple": 1715054.0,
+    "visit_garden": 1718247.0,
+    "search_pond": 1455989.0,
+    "feed_birds": 1702091.0,
+    "watch_weather": 1716084.0,
+    "walk_path": 1606635.0
+  },
+  "tries": {
+    "make_tea": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "nap": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "stargaze": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ],
+    "read_book": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "write_letter": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "build_clock": [
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    "play_music": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "plant_seeds": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "lantern_watch": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "climb_hill": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ],
+    "pick_apple": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "visit_garden": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "search_pond": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "feed_birds": [
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true
+    ],
+    "watch_weather": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "walk_path": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "familiar": {
+    "make_tea": {
+      "level": 1.0,
+      "at": 1726130.0
+    },
+    "nap": {
+      "level": 1.0,
+      "at": 1720601.0
+    },
+    "stargaze": {
+      "level": 1.0,
+      "at": 1670205.0
+    },
+    "read_book": {
+      "level": 0.8731989834648601,
+      "at": 1723607.0
+    },
+    "write_letter": {
+      "level": 0.5758065643219115,
+      "at": 1693523.0
+    },
+    "build_clock": {
+      "level": 0.7151501998735836,
+      "at": 1582711.0
+    },
+    "play_music": {
+      "level": 0.5515943000351763,
+      "at": 1711665.0
+    },
+    "plant_seeds": {
+      "level": 0.25265738706465074,
+      "at": 1620099.0
+    },
+    "lantern_watch": {
+      "level": 0.3342060185426374,
+      "at": 1650265.0
+    },
+    "climb_hill": {
+      "level": 0.500071720722488,
+      "at": 1714567.0
+    },
+    "pick_apple": {
+      "level": 0.7596469382925207,
+      "at": 1715054.0
+    },
+    "visit_garden": {
+      "level": 0.5581502372020535,
+      "at": 1718247.0
+    },
+    "search_pond": {
+      "level": 0.5023479987324118,
+      "at": 1715717.0
+    },
+    "feed_birds": {
+      "level": 0.40797627984273793,
+      "at": 1702091.0
+    },
+    "watch_weather": {
+      "level": 0.7753020705508653,
+      "at": 1716084.0
+    },
+    "walk_path": {
+      "level": 0.2500090024834822,
+      "at": 1606635.0
+    }
+  },
+  "objects": {
+    "bookshelf": {
+      "read": 7,
+      "box": 4,
+      "emptied_at": null
+    },
+    "telescope": {
+      "nights": 25
+    },
+    "window": {},
+    "garden": {
+      "planted_at": 1620099.0,
+      "sowings": 7
+    },
+    "workbench": {
+      "steps": 5,
+      "made": 5,
+      "done_at": 1559991.0
+    },
+    "bed": {},
+    "kettle": {
+      "cups": 268
+    },
+    "music_box": {
+      "winds": 43
+    },
+    "desk": {
+      "letters": 45
+    },
+    "garden_path": {},
+    "pond": {},
+    "hill": {},
+    "bird_table": {},
+    "apple_tree": {},
+    "lantern_bench": {}
+  }
+}

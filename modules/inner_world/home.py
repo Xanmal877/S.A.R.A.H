@@ -10,6 +10,7 @@ NEEDS = ("hunger", "thirst", "fatigue", "bladder", "pain", "boredom", "lonelines
 DRIVES = ("explore", "rest", "social", "focus")
 TRAITS = ("energy", "mind", "nature", "tactics", "identity")
 OPERATORS = ("below", "at_least", "older", "younger")
+AROUND = ("night", "weather", "wet", "day", "season")
 
 
 class HomeError(ValueError):
@@ -51,24 +52,41 @@ def _build(data):
                  f"fact {key} needs says and holds")
     state = _initial_state(data["objects"])
     lists = data.get("lists", {})
+    seasons = _check_seasons(data.get("seasons"))
     for name, rule in lists.items():
-        _check_list(name, rule, state)
-    names = {"night", "weather", "wet", *lists}
+        _check_list(name, rule, state, seasons)
+    names = {*AROUND, *lists}
     actions, renewals = {}, []
     for item in data["objects"]:
         cell = tuple(item["cell"])
         _require(world.path_to(start, cell) is not None, f"unreachable cell {list(cell)} for {item['id']}")
         for rule in item.get("renews", []):
             _check_condition(item["id"], rule["when"], state, names)
-            _check_effects(item["id"], rule, state, data["facts"])
+            _check_effects(item["id"], rule, state, data["facts"], names)
             renewals.append(rule)
         for action in item["actions"]:
             _require(action["id"] not in actions, f"duplicate action id {action['id']}")
             _check_action(action, state, data["facts"], names)
             actions[action["id"]] = {**action, "object": item["id"], "cell": cell}
     _require(actions, "the home has no actions")
+    _check_stories(data.get("stories", []), actions, state, names)
     return {**data, "world": world, "start": start, "actions": actions, "state": state,
             "renewals": renewals}
+
+
+def _check_stories(stories, actions, state, names):
+    _require(len({story["id"] for story in stories}) == len(stories), "duplicate story id")
+    for story in stories:
+        name = f"story {story['id']}"
+        _require(isinstance(story["keeps"], str) and story["stages"], f"{name}: needs keeps and stages")
+        _require(story["on"] and all(action in actions for action in story["on"]),
+                 f"{name}: unknown action")
+        for stage in story["stages"]:
+            _require(type(stage["after"]) is int and stage["after"] >= 0, f"{name}: bad after")
+            _require(all(isinstance(stage.get(key, ""), str) for key in ("says", "waits", "passes"))
+                     and stage["says"], f"{name}: a stage needs texts")
+            _require("passes" not in stage or type(stage["late"]) is int, f"{name}: passing needs late")
+            _check_condition(name, stage.get("if", {}), state, names)
 
 
 def _initial_state(objects):
@@ -83,10 +101,24 @@ def _initial_state(objects):
     return state
 
 
-def _check_list(name, rule, state):
-    _require("." not in name and name not in ("night", "weather", "wet"), f"bad list name {name}")
-    _require(isinstance(rule["items"], list) and rule["items"]
-             and all(isinstance(entry, str) for entry in rule["items"]), f"list {name} needs texts")
+def _check_seasons(rule):
+    if rule is None:
+        return []
+    names = rule["names"]
+    _require(type(rule["days"]) is int and rule["days"] > 0 and isinstance(names, list) and names
+             and all(isinstance(entry, str) for entry in names), "seasons need days and names")
+    return names
+
+
+def _check_list(name, rule, state, seasons):
+    _require("." not in name and name not in AROUND, f"bad list name {name}")
+    _require(type(rule.get("days", 1)) is int and rule.get("days", 1) > 0, f"list {name}: bad days")
+    items = rule["items"]
+    if isinstance(items, dict):
+        _require(set(items) == set(seasons), f"list {name} needs every season")
+    for texts in items.values() if isinstance(items, dict) else [items]:
+        _require(isinstance(texts, list) and texts and all(isinstance(entry, str) for entry in texts),
+                 f"list {name} needs texts")
     _require(rule["by"] == "day" or type(_state_value(name, rule["by"], state)) is int,
              f"list {name} is picked by day or by a counter")
 
@@ -119,16 +151,18 @@ def _check_outcome(name, outcome, state, facts, names):
     _require(type(outcome["succeeded"]) is bool and isinstance(outcome["notices"], str),
              f"{name}: an outcome needs succeeded and notices")
     _check_condition(name, outcome["if"], state, names)
-    _check_effects(name, outcome, state, facts)
+    _check_effects(name, outcome, state, facts, names)
 
 
-def _check_effects(name, outcome, state, facts):
+def _check_effects(name, outcome, state, facts, names):
     for key, change in outcome.get("changes", {}).items():
         initial = _state_value(name, key, state)
         if change is None:
             _require(initial is None, f"{name}: {key} cannot be cleared")
         elif change == "now":
             _require(initial is None, f"{name}: {key} cannot hold a time")
+        elif isinstance(change, dict) and set(change) == {"take"}:
+            _require(isinstance(initial, str) and change["take"] in names, f"{name}: cannot take into {key}")
         elif isinstance(change, dict):
             _require(set(change) == {"add"} and type(initial) is int and type(change["add"]) is int,
                      f"{name}: cannot add to {key}")
@@ -148,7 +182,7 @@ def _check_condition(name, condition, state, names):
     for key, expected in condition.items():
         if key in ("night", "wet"):
             _require(type(expected) is bool, f"{name}: {key} must be true or false")
-        elif key not in names:
+        elif key not in names and key not in AROUND:
             _state_value(name, key, state)
         if isinstance(expected, dict):
             _require(all(op in OPERATORS and _number(v) for op, v in expected.items()),
