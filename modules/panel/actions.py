@@ -12,7 +12,8 @@ from modules.panel import sections, views
 from modules.panel.words import when
 from modules.soul.goals import controls as goal_controls
 from modules.soul.identity_state import owner as identity_owner
-from modules.soul.identity_state.identity_state import get_identity_state
+from modules.soul.identity_state.identity_state import get_identity_state, of_someone_else
+from modules.soul.person_profiles import get_person_profile_store
 
 _CHANGED = "This changed or expired since you saw it. Nothing was done; look again."
 
@@ -103,6 +104,21 @@ def _opinion(verb, ctl, character, body) -> tuple:
                                  text=text, reason=reason)
 
 
+def _profile(verb, ctl, character, body) -> tuple:
+    number = body.get("id", "")
+    for person, profile in get_person_profile_store(character).to_dict()["people"].items():
+        row = next((w for w in profile.get("waiting", []) if w["id"] == number), None)
+        if row is None or of_someone_else(person):
+            continue
+        if sections.profile_change_seen(profile, row) != body.get("seen"):
+            break
+        said = []
+        code = ctl.cmd_profile_change(Namespace(character=character, change=verb, name=number, person=person),
+                                      lambda text, error=False: said.append(str(text)))
+        return code == 0, "\n".join(said)
+    return False, _CHANGED
+
+
 def _inbox_add(ctl, character, body) -> tuple:
     try:
         _, added = inbox_store.add(character, inbox_store.OPERATOR, body.get("text", ""), source="operator")
@@ -175,6 +191,7 @@ ACTIONS = {
     "resume": _resume,
     **{f"goal.{name}": _bind(_goal, name) for name in ("focus", "unfocus", "pause", "resume", "drop")},
     **{f"opinion.{verb}": _bind(_opinion, verb) for verb in ("correct", "remove", "accept", "decline")},
+    **{f"profile.{verb}": _bind(_profile, verb) for verb in ("accept", "decline")},
     "personality.undo": _undo,
     "personality.freeze": _freeze,
     "personality.unfreeze": _unfreeze,

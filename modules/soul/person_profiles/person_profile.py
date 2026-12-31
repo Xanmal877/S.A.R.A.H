@@ -28,7 +28,7 @@ from typing import Optional
 from modules.memory import local_mark
 from modules.memory.json_file_store import edit_json, load_json, state_dir
 from modules.memory.semantic_memory import require_source_kind, source_kind_label
-from modules.soul.person_profiles import waiting
+from modules.soul.person_profiles import notes, waiting
 
 # Schema version for a person profile file. Bump and add a migration path
 # (don't silently rewrite) if the on-disk shape ever changes.
@@ -116,9 +116,11 @@ class PersonProfileStore:
         require_source_kind(source_kind)
         with self._edit(person_id) as profile:
             if display_name is not None and display_name.strip():
-                marked = local_mark.stamp({local_mark.FIELD: profile.get("name_local_only")})
-                profile["display_name"] = display_name.strip()
-                profile["name_local_only"] = marked
+                record = {"value": display_name.strip(), "source": source, "source_kind": source_kind,
+                          "confidence": self._clamp_confidence(confidence),
+                          "recorded_at": datetime.now().isoformat()}
+                previous = {local_mark.FIELD: profile.get("name_local_only")}
+                waiting.set_name(profile, local_mark.mark(record, previous))
             self._provenance(profile, source, source_kind, confidence,
                              datetime.now().isoformat())
         return profile
@@ -176,11 +178,17 @@ class PersonProfileStore:
             "source_kind": source_kind,
             "confidence": self._clamp_confidence(confidence),
             "recorded_at": datetime.now().isoformat(),
+            "id": notes.new_id(),
         }
         with self._edit(person_id) as profile:
             profile["relationship_notes"].append(local_mark.mark(record))
             self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
+
+    def change_note(self, number: str, text: str = None) -> bool:
+        """The operator corrects one note, or removes it when `text` is None."""
+        with edit_json(self.storage_path, _empty()) as state:
+            return notes.change(state["people"], number, text)
 
     # ── preferences / consent boundaries ─────────────────────────────
     def set_preference(
@@ -236,30 +244,36 @@ class PersonProfileStore:
     # ── a model's changes ─────────────────────────────────────────────
     def offer(self, person_id: str, section: str, key: str, value: str, *, source: str,
               confidence: float, source_kind: str, said: bool) -> str:
-        """A model's write to a preference or boundary. "" when it is in force, else why not yet.
-        `said`: the runtime found the value in what the person said in this talk."""
+        """A model's write to a preference, boundary or name (waiting.NAME). "" when it is in force,
+        else why not yet. `said`: the runtime found the value in what the person said in this talk."""
         require_source_kind(source_kind)
         record = {"value": value, "source": source, "source_kind": source_kind,
                   "confidence": self._clamp_confidence(confidence),
                   "recorded_at": datetime.now().isoformat()}
         with self._edit(person_id) as profile:
+            if section == waiting.NAME[0]:
+                profile.setdefault(section, {})
             happened = waiting.write(profile, section, key, record, said)
+            if section == waiting.NAME[0]:
+                waiting.show_name(profile)
             if not happened:
                 self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return happened
 
-    def decide(self, action: str, number: str) -> bool:
-        """The owner's accept or decline of a waiting change."""
+    def decide(self, action: str, number: str, person_id: str = None) -> bool:
+        """The owner's accept or decline of a waiting change, of that person's profile if named."""
         with edit_json(self.storage_path, _empty()) as state:
-            return any(waiting.decide(profile, action, number) for profile in state["people"].values())
+            return any(waiting.decide(profile, action, number) for person, profile in state["people"].items()
+                       if person_id in (None, person))
 
     def get_preference(self, person_id: str, pref_key: str):
         profile = self._people.get(person_id, {})
         return dict(profile.get("preferences", {}).get(pref_key, {}))
 
     def get_consent_boundary(self, person_id: str, boundary_key: str):
-        profile = self._people.get(person_id, {})
-        return dict(profile.get("consent_boundaries", {}).get(boundary_key, {}))
+        """A refusal under another name of this boundary holds."""
+        rows = self._people.get(person_id, {}).get("consent_boundaries", {})
+        return dict(rows.get(waiting.refused_as(rows, boundary_key) or boundary_key, {}))
 
     # ── helpers ───────────────────────────────────────────────────────
     @staticmethod
@@ -299,15 +313,15 @@ class PersonProfileStore:
             lines = [f"Profile for {named}{local_mark.label({local_mark.FIELD: profile.get('name_local_only')})}"]
         else:
             lines = [f"Profile (no display name set)"]
-        notes = local_mark.visible(profile.get("relationship_notes", []))
-        if notes:
-            lines.append(_note_line(notes[-1]))
-        kept = notes.kept
+        shown = local_mark.visible(profile.get("relationship_notes", []))
+        if shown:
+            lines.append(_note_line(shown[-1]))
+        kept = shown.kept
         for field, heading in (("preferences", "Preferences"), ("consent_boundaries", "Consent boundaries")):
             held = {k: v if isinstance(v, dict) and "value" in v else {"value": "no (the record is not readable)"}
                     for k, v in profile.get(field, {}).items()}
             if field == "consent_boundaries":
-                held = {**waiting.not_yet(profile), **held}
+                held = waiting.in_force({**waiting.not_yet(profile), **held})
             rows = local_mark.visible(held.items(), lambda item: item[1].get(local_mark.FIELD))
             kept += rows.kept
             if rows:

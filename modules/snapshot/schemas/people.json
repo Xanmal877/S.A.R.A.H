@@ -28,11 +28,18 @@
     "name_local_only": {
      "type": "boolean"
     },
+    "name": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/record"
+     }
+    },
     "relationship_notes": {
      "type": "array",
      "items": {
       "properties": {
        "note": {},
+       "id": {},
        "source": {},
        "source_kind": {},
        "confidence": {},

@@ -6,12 +6,14 @@ at once. Whatever is replaced is kept as history.
 
 The functions take one profile inside a locked edit."""
 from datetime import datetime
+import re
 import secrets
 
 from modules.memory import local_mark
 from modules.soul.identity_state import opinions as rules
 
-SECTIONS = {"preferences": "preference", "consent_boundaries": "consent boundary"}
+SECTIONS = {"preferences": "preference", "consent_boundaries": "consent boundary", "name": "display name"}
+NAME = ("name", "display_name")  # the display name is kept like a preference, under this section and key
 # Only an exact refusal is known to be the stricter value; anything else cannot be judged.
 REFUSALS = frozenset(("no", "never", "none", "declined", "refused", "denied", "forbidden",
                       "not allowed", "do not", "don't", "no consent"))
@@ -34,17 +36,113 @@ def _may_replace(section, present, value, said) -> bool:
     return not _protected(present)
 
 
+def _number_of(one, other) -> bool:
+    """The same word, singular or plural. Strict: a match lets a permission replace a refusal."""
+    short, long = sorted((one, other), key=len)
+    return (long in (short, short + "s") or (long == short + "es" and short.endswith(("s", "x", "z", "ch", "sh", "o")))
+            or (short.endswith("y") and long == short[:-1] + "ies"))
+
+
+def same_name(one, other) -> bool:
+    """One boundary under two names: the same words, whatever their case, plural or order."""
+    first, second = (set(re.findall(r"[^\W_]+", str(key).casefold())) - {"s"}  # of "bob's"
+                     for key in (one, other))
+    if one == other or not (first and second):
+        return one == other
+    return all(any(_number_of(word, match) for match in b) for a, b in ((first, second), (second, first))
+               for word in a)
+
+
+def same_boundary(rows, key) -> list:
+    """The names in `rows` that are this boundary."""
+    return [other for other in rows if same_name(other, key)]
+
+
+def refused_as(rows, key):
+    """The name under which this boundary is refused, or None."""
+    return next((other for other in same_boundary(rows, key)
+                 if isinstance(rows[other], dict) and _refusal(rows[other].get("value"))), None)
+
+
+def _held_as(rows, key) -> str:
+    """Where a write goes: a refusal first, then this name, then another name of it."""
+    names = same_boundary(rows, key)
+    return refused_as(rows, key) or (key if key in rows or not names else names[0])
+
+
+def in_force(rows) -> dict:
+    """Without what is permitted under one name and refused under another."""
+    return {key: row for key, row in rows.items() if refused_as(rows, key) is None or _refusal(row.get("value"))}
+
+
+def label(section, key) -> str:
+    return SECTIONS[section] if section == NAME[0] else f"{SECTIONS[section]} {key}"
+
+
+def named(profile):
+    """The record of the display name now, or None without a name. A name from before records
+    counts as stated when anything in this profile was, so that a guess waits."""
+    name = profile.get("display_name")
+    if not name:
+        return None
+    rows = profile.get(NAME[0])
+    record = rows.get(NAME[1]) if isinstance(rows, dict) else None
+    if isinstance(record, dict) and record.get("value") == name:
+        return record
+    known = next((row for row in reversed(profile.get("provenance", [])) if _protected(row)), {})
+    record = {k: known[k] for k in ("source", "source_kind", "confidence", "recorded_at") if k in known}
+    record["value"] = name
+    if profile.get("name_local_only"):
+        record[local_mark.FIELD] = True
+    return record
+
+
+def _load_name(profile):
+    present = named(profile)
+    profile[NAME[0]] = {NAME[1]: present} if present else {}
+
+
+def show_name(profile):
+    """Make `display_name` follow its record."""
+    record = profile.get(NAME[0], {}).get(NAME[1])
+    if record:
+        profile["display_name"] = record["value"]
+        profile["name_local_only"] = bool(record.get(local_mark.FIELD))
+    else:
+        profile.pop(NAME[0], None)
+
+
+def set_name(profile, record):
+    """A write by the runtime or the operator. The same name again keeps the stronger record."""
+    _load_name(profile)
+    present = profile[NAME[0]].get(NAME[1])
+    if not present or rules.words(present["value"]) != rules.words(record["value"]):
+        replace(profile, *NAME, record)
+    elif _protected(record) or not _protected(present):
+        profile[NAME[0]][NAME[1]] = record
+    show_name(profile)
+
+
 def replace(profile, section, key, record):
+    if section == NAME[0]:
+        _load_name(profile)
     present = profile[section].get(key)
-    if present:
+    others = [k for k in same_boundary(profile[section], key) if k != key] if section == "consent_boundaries" else []
+    if present or others:
         past = profile.setdefault("history", {}).setdefault(f"{section}:{key}", [])
-        past.append(dict(present, ended_at=datetime.now().isoformat()))
+        ended = [present] if present else []
+        ended += [profile[section].pop(other) for other in others]
+        past.extend(dict(row, ended_at=datetime.now().isoformat()) for row in ended)
         del past[:-rules.MAX_HISTORY]
     profile[section][key] = record
 
 
 def write(profile, section, key, record, said) -> str:
     """"" when the value is in force, else what happened to it."""
+    if section == NAME[0]:
+        _load_name(profile)
+    elif section == "consent_boundaries":
+        key = _held_as(profile[section], key)
     present = profile[section].get(key)
     if present is None:
         if section == "consent_boundaries" and not said and not _refusal(record["value"]):
@@ -62,8 +160,9 @@ def write(profile, section, key, record, said) -> str:
 
 def _wait(profile, section, key, record) -> str:
     waiting = profile.get("waiting", [])
-    what = f"the {SECTIONS[section]} '{key}'"
-    if any(w["section"] == section and w["key"] == key
+    what = "the display name" if section == NAME[0] else f"the {SECTIONS[section]} '{key}'"
+    if any(w["section"] == section
+           and (w["key"] == key or (section == "consent_boundaries" and same_name(w["key"], key)))
            and rules.words(w["value"]) == rules.words(record["value"]) for w in waiting):
         return f"That change to {what} is already waiting for the owner."
     if len(waiting) >= rules.MAX_WAITING:
@@ -92,6 +191,8 @@ def decide(profile, action, number) -> bool:
         record = {k: v for k, v in row.items() if k not in ("section", "key", "id")}
         record.update(by=rules.OWNER, recorded_at=datetime.now().isoformat())
         replace(profile, row["section"], row["key"], record)
+        if row["section"] == NAME[0]:
+            show_name(profile)
     return True
 
 

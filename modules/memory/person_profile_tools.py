@@ -25,7 +25,7 @@ import re
 from modules.memory import local_mark, provenance, recall, remember
 from modules.memory.provenance import caller_words, said_by_caller
 from modules.soul.identity_state import active_person_id
-from modules.soul.person_profiles import _active_store
+from modules.soul.person_profiles import _active_store, waiting
 
 _HOLDS_BACK = frozenset("no not never dont don t cannot won without unless except only but if stop "
                         "nicht kein keine nie niemals ohne nur aber wenn".split())
@@ -55,12 +55,16 @@ def upsert_person_profile(person_id: str, display_name: str = "", source: str = 
     if _not_the_caller(person_id):
         return OTHERS
     store = _active_store()
-    profile = store.upsert_profile(
-        person_id, display_name=display_name or None, source=source, confidence=confidence,
-        source_kind=source_kind,
-    )
-    name = store.shown_name(person_id) or person_id
-    return f"Profile for '{name}' (id: {person_id}) recorded."
+    given, person = str(display_name or "").strip(), str(person_id).strip()
+    happened = ""
+    if given and person:
+        said = source_kind == "user_stated" and said_by_caller(given)
+        happened = store.offer(person, *waiting.NAME, given, source=source, confidence=confidence,
+                               source_kind=source_kind, said=said)
+    else:
+        store.upsert_profile(person_id, source=source, confidence=confidence, source_kind=source_kind)
+    name = store.shown_name(person) or person_id
+    return happened or f"Profile for '{name}' (id: {person_id}) recorded."
 
 
 def current_person_profile(person_id: str = None):

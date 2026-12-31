@@ -136,6 +136,7 @@ from modules.soul import personality_growth  # noqa: E402
 from modules.soul.goals import controls as goal_controls  # noqa: E402
 from modules.soul.goals import step_edits  # noqa: E402
 from modules.soul.person_profiles import get_person_profile_store, relationship  # noqa: E402
+from modules.soul.person_profiles import notes as profile_notes  # noqa: E402
 from modules.soul.person_profiles import waiting as profile_waiting  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
@@ -880,17 +881,37 @@ def _forget_person(character: str, person_id: str) -> int:
     return 0
 
 
-def cmd_profile_change(args) -> int:
+def cmd_profile_change(args, say=_say) -> int:
     try:
-        found = get_person_profile_store(args.character).decide(args.change, args.name)
+        found = get_person_profile_store(args.character).decide(args.change, args.name,
+                                                                getattr(args, "person", None))
+    except (OSError, ValueError, KeyError) as e:
+        say(f"Could not change the profile: {e}", error=True)
+        return 1
+    if not found:
+        say(f"No waiting change '{args.name}'.", error=True)
+        return 1
+    audit_log.note("profile.changed", "waiting change", args.change, "operator")
+    say(identity_owner.DONE[args.change])
+    return 0
+
+
+def cmd_profile_note(args) -> int:
+    text = None if args.remove else args.text.strip()
+    if text == "":
+        print("Nothing changed: the new text is empty. To take the note away use --remove.", file=sys.stderr)
+        return 1
+    try:
+        found = get_person_profile_store(args.character).change_note(args.name, text)
     except (OSError, ValueError, KeyError) as e:
         print(f"Could not change the profile: {e}", file=sys.stderr)
         return 1
     if not found:
-        print(f"No waiting change '{args.name}'.", file=sys.stderr)
+        print(f"No note '{args.name}'.", file=sys.stderr)
         return 1
-    audit_log.note("profile.changed", "waiting change", args.change, "operator")
-    print(identity_owner.DONE[args.change])
+    done = "removed" if text is None else "corrected"
+    audit_log.note("profile.changed", "relationship note", done, "operator")
+    print(f"The note was {done}.")
     return 0
 
 
@@ -911,18 +932,18 @@ def cmd_profiles(args) -> int:
         print(f"{profile.get('display_name') or '(no display name)'}  [{pid}]")
         for line in relationship.described(profile):
             print(f"  {line}")
-        for note in profile.get("relationship_notes", []):
-            print(_profile_line("note", note.get("note"), note))
+        for note in profile_notes.with_ids(pid, profile.get("relationship_notes", [])):
+            print(f"{_profile_line('note', note.get('note'), note)}  [note {note['id']}]")
         for section, label in (("preferences", "preference"), ("consent_boundaries", "consent")):
             for key, entry in sorted(profile.get(section, {}).items()):
                 print(_profile_line(f"{label} {key}", entry.get("value"), entry))
         for row in profile.get("waiting", []):
-            label = profile_waiting.SECTIONS[row["section"]]
-            print(_profile_line(f"waiting {row['id']}, {label} {row['key']}", row.get("value"), row))
+            label = profile_waiting.label(row["section"], row["key"])
+            print(_profile_line(f"waiting {row['id']}, {label}", row.get("value"), row))
         for name, past in sorted(profile.get("history", {}).items()):
             section, _, key = name.partition(":")
             for row in past:
-                print(_profile_line(f"earlier {profile_waiting.SECTIONS[section]} {key}", row.get("value"), row))
+                print(_profile_line(f"earlier {profile_waiting.label(section, key)}", row.get("value"), row))
     return 0
 
 
@@ -1502,6 +1523,12 @@ def _add_memory_commands(sub):
         change = changes.add_parser(name, help=text)
         change.add_argument("name", help="waiting change id")
         change.set_defaults(func=cmd_profile_change)
+    note = changes.add_parser("note", help="correct or remove one relationship note")
+    note.add_argument("name", help="note id, as `profiles` lists it")
+    how = note.add_mutually_exclusive_group(required=True)
+    how.add_argument("--text", help="what the note should say instead")
+    how.add_argument("--remove", action="store_true", help="take the note away")
+    note.set_defaults(func=cmd_profile_note)
 
     p = sub.add_parser("expire", help="forget memories and finished proposals older than N days")
     p.add_argument("--older-than", type=int, required=True, metavar="DAYS")
