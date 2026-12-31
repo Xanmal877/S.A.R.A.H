@@ -1,5 +1,6 @@
 """A months-long run: the scenario world with a faster harness, and a record of each day for the judge.
 Only the harness is made faster; no rule of the program is changed."""
+import asyncio
 import functools
 import os
 
@@ -9,6 +10,7 @@ from modules.inner_world import daemon as home_daemon
 from modules.inner_world.life import InnerLife
 from modules.memory import json_file_store
 from modules.memory.episodic_memory import get_episodic_store
+from modules.soul.action_proposals import get_action_proposal_store
 from modules.robotics.navigation import FakeWorld
 from modules.soul.goals.goals import get_goal_store
 from modules.soul.identity_state.identity_state import get_identity_state
@@ -18,6 +20,13 @@ from tests.soak import sim
 
 # simulated seconds per tick by day and by night; she lives the whole of each tick at home
 DAY_STEP, NIGHT_STEP = 600, 600
+NEEDS_HIS_YES = ("form_opinion", "add_interest", "add_dislike", "add_relationship_note")
+
+
+def _proposed(call):
+    if call["tool"] not in NEEDS_HIS_YES:
+        return call
+    return {"tool": "propose_action", "args": {"tool": call["tool"], "args": call["args"]}}
 
 
 def speed_up():
@@ -81,8 +90,20 @@ class Months(scenario_world.Run):
 
     async def talk(self, event, visitor):
         if not visitor:
-            self.log.extend((self.state["day"], call["tool"], call["args"]) for call in event.get("calls", ()))
+            calls = event.get("calls", ())
+            self.log.extend((self.state["day"], call["tool"], call["args"]) for call in calls)
+            event = {**event, "calls": [_proposed(call) for call in calls]}
         await super().talk(event, visitor)
+        if not visitor:
+            await asyncio.to_thread(self.approve_views)
+
+    def approve_views(self):
+        """What a talk gives her to keep needs his yes: he gives it at once, as at the command line."""
+        for entry in get_action_proposal_store("sarah").list(status="proposed"):
+            if entry["tool"] in NEEDS_HIS_YES:
+                self.ctl("approve", entry["id"])
+                self.ctl("run", entry["id"])
+                self.tally["things of hers he allowed"] += 1
 
     def do_end_goal(self, event):
         for goal in get_goal_store("sarah").list_active(limit=None):

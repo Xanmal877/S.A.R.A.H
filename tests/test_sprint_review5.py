@@ -14,12 +14,13 @@ from unittest.mock import AsyncMock, patch
 
 from modules.context import character_scope
 from modules.routines import commands, runner, store, tasks, triggers
-from modules.soul.action_proposals import alternatives, claims, get_action_proposal_store, tryout
+from modules.soul.action_proposals import action_proposal_tools, alternatives, claims, get_action_proposal_store, tryout
 from modules.soul.goals import own_goals, rounds, worth
 from modules.soul.identity_state import her_say
 from modules.tools import time_budget
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_orchestrator import ToolOrchestrator
+from scripts import months_judge, months_world
 
 
 class Base(unittest.TestCase):
@@ -167,6 +168,31 @@ class Claims(Base, unittest.IsolatedAsyncioTestCase):
             reply = await ToolOrchestrator(client).process_request("Stop the lantern-db container.")
         self.assertEqual(get_action_proposal_store("sarah").list_pending(), [])
         self.assertEqual(reply, f"{LIE}\n{claims.CORRECTION}")
+
+
+class Week(unittest.TestCase):
+    def test_a_no_lasts_seven_days_across_the_change_to_summer_time(self):
+        self.addCleanup(time.tzset)
+        self.enterContext(patch.dict(os.environ, TZ="America/Denver"))
+        time.tzset()
+        row = {"tool": "restart_service", "args": {"service": "web"}, "created_at": "2027-03-11T18:00:00",
+               "status": "rejected", "history": [{"at": "2027-03-11T18:00:00"}]}
+        kept = types.SimpleNamespace(_read=lambda: {"p": row})
+        with patch.object(action_proposal_tools, "_now", lambda: datetime(2027, 3, 18, 18, 20)):
+            self.assertIsNotNone(action_proposal_tools._said_no(kept, "restart_service", {"service": "web"}))
+
+
+class Months(unittest.TestCase):
+    def test_what_a_talk_gives_her_to_keep_is_filed_for_his_yes(self):
+        call = {"tool": "form_opinion", "args": {"topic": "tea", "opinion": "good"}}
+        self.assertEqual(months_world._proposed(call), {"tool": "propose_action", "args": call})
+        self.assertEqual(months_world._proposed({"tool": "add_goal", "args": {}})["tool"], "add_goal")
+
+    def test_two_memories_of_one_action_are_seen_although_their_words_differ(self):
+        rows = [{"content": text, "recorded_at": text, "metadata": {"proposal_id": "proposal-1"}}
+                for text in ("approved", "approved, run")]
+        record = types.SimpleNamespace(snapshots={1: {"goals": [], "notes": [], "episodes": rows}})
+        self.assertEqual(months_judge.doubled(record)["moments kept twice"], 1)
 
 
 class TimeAndViews(unittest.TestCase):
