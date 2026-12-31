@@ -616,6 +616,32 @@ python sarah_ctl.py inbox snooze 1 30m        # or 2h, tomorrow
 
 The daemon sends one notification for the briefing (the first lines only) and one per timed item of yours, once each, in local time. After sleep or downtime it catches up within 4 hours (also when you set a time that has just passed); later an item is only listed as overdue in the next briefing. Quiet hours and focus hold them like other notifications, and an operator stop holds them back. They go to this desktop only and are never read aloud; other people's items are never included.
 
+## Routines
+
+Only you make, change and remove routines (`sarah_ctl.py routines add|list|show|on|off|remove|run`;
+the panel has on, off and run now). No model tool does. At most 20.
+
+```
+sarah_ctl.py routines add updates --at 09:00 --days mon-fri --tool check_machine --args '{"what": "updates"}' --notify
+sarah_ctl.py routines add images --every 60 --tool list_failed_services
+sarah_ctl.py routines add digest --once 2027-01-02T18:00 --digest
+sarah_ctl.py routines add broken --on-event service-failed --briefing
+```
+
+- Triggers: a time on chosen weekdays, an interval of 15 minutes or more, once, or one runtime event.
+  Times are in your IANA time zone (`--zone`); a clock change runs a time once.
+- Tasks, a closed list: one of a few read-only machine tools with fixed arguments (with `--want` it
+  speaks only when that does not hold), the digest, the briefing, or one unattended round on your goal.
+  Nothing that needs an approval can be a task.
+- Limits: a run ends after `--max-runtime` (60 s, at most 600; a round's model answer also ends after
+  120 s); a failure is retried (`--retries`, 2) with growing pauses, not past `--deadline` (60 minutes
+  after it was due). One run at a time. One missed while she was off runs if still inside the
+  deadline, else it is noted as missed; one cut off by a crash is noted and not run again.
+- Each run leaves one line in `routines show` (last 20) and in the digest; `--notify` also sends it,
+  held by quiet hours and focus like any notification.
+- `routines off` stops one, also mid-run; a started tool finishes on its own. The operator stop and
+  quiet time hold all of them.
+
 ## Game-System Heritage
 
 Parts of `modules/soul/` descend from the NPC Soul/stat architecture in **Autumn's Dungeoneering**.

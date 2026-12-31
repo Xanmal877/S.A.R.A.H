@@ -14,6 +14,7 @@ from modules.memory.json_file_store import _read_json, state_root
 from modules.memory.semantic_memory import get_semantic_store, source_kind_label
 from modules.memory.sqlite_reader import read_rows
 from modules.reflection import reasons
+from modules.routines import store as routine_store, view as routine_view
 from modules.soul.action_proposals.action_proposals import ActionProposalStore, _interrupted
 from modules.soul.goals import controls, family
 from modules.soul.goals import steps
@@ -284,6 +285,15 @@ _PARTS = (
 )
 
 
+def _routines(character, window):
+    """Only what has something to say: a comparison that held is left out."""
+    ran = sorted(((run["at"], row["name"], run) for row in routine_store.load(character)["routines"]
+                  for run in row["runs"] if run["at"] in window and not run["quiet"]),
+                 key=lambda found: found[0], reverse=True)
+    return (_tally(Counter(run["outcome"] for _, _, run in ran)),
+            [f"{name}: {routine_view.run_line(run)}" for _, name, run in ran])
+
+
 def _part(name, read, character, window) -> list:
     try:
         counts, lines = read(character, window)
@@ -301,6 +311,7 @@ def build(character: str, shift_history, day: date = None, days: int = 1) -> str
         raise ValueError(f"a digest covers 1 to {MAX_DAYS} days")
     window = _Window(day or date.today(), days)
     lines = [f"Digest for {character}, {window.title()}"]
-    for name, read in (*_PARTS, ("personality", partial(_personality, shift_history))):
+    routines = (("routines", _routines),) if routine_store.exists(character) else ()
+    for name, read in (*_PARTS, *routines, ("personality", partial(_personality, shift_history))):
         lines += _part(name, read, character, window)
     return "\n".join(lines)

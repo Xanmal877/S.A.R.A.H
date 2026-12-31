@@ -243,6 +243,16 @@ class ReflectionScheduler:
     
     # ===== Reflection
     
+    def run_now(self, fn) -> Optional[asyncio.Task]:
+        """Take the one reflection slot for `fn` (a routine's round); None while it is taken or held."""
+        if (self._shutdown or operator_stop.is_stopped() or self._quiet()
+                or (self._reflection_task is not None and not self._reflection_task.done())):
+            return None
+        self._record_cancellations()
+        self._reflection_last_s = self._now()
+        self._reflection_task = asyncio.create_task(fn())
+        return self._reflection_task
+
     async def maybe_reflect(self) -> bool:
         """Invoke reflection if interval gate and no task in flight. Returns True if called.
         Safe to call every tick; returns False if gated or task is in flight."""
