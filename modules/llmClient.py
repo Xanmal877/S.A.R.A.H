@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import requests
 
+from modules import hermes_sign_in
 from modules.model_capabilities import capabilities_for
 
 logging.basicConfig(level=logging.INFO)
@@ -33,11 +34,15 @@ UNAUTHORIZED = ("Error: the model server refused the request as unauthorized. Fo
                 "model, this machine's Ollama is not signed in (run `ollama signin`).")
 CODEX_SIGNED_OUT = ("Error: OpenAI refused the request: this machine's Codex sign-in is "
                     "missing or expired (run `codex login`).")
+HERMES_SIGNED_OUT = ("Error: OpenAI refused the request: Hermes on this machine has no working "
+                     "OpenAI sign-in (run `hermes auth add openai-codex`).")
 USAGE_LIMIT = "Error: the model's usage limit was reached. Try again later."
-NAMED_ERRORS = (UNAUTHORIZED, CODEX_SIGNED_OUT, USAGE_LIMIT)
+NAMED_ERRORS = (UNAUTHORIZED, CODEX_SIGNED_OUT, HERMES_SIGNED_OUT, USAGE_LIMIT)
+# Both reach OpenAI; they differ in whose sign-in is used.
+OPENAI_APIS = ("openai-codex", "hermes")
 
 # Owner, 2026-12-24: "Just use Luna 6.1 or the latest Luna from OpenAI". The
-# endpoint is fixed: the Codex sign-in only ever goes to OpenAI.
+# endpoint is fixed: the sign-in only ever goes to OpenAI.
 CODEX_URL = "https://chatgpt.com/backend-api/codex"
 
 
@@ -65,16 +70,30 @@ def _claims(token: str) -> dict:
     return claims if isinstance(claims, dict) else {}
 
 
-def codex_sign_in() -> str:
-    """How long this machine's Codex sign-in lasts, read offline from the token."""
-    token = _codex_token()
-    if token is None:
-        return "missing (run `codex login`)"
+def _expiry(token: str) -> float | None:
     expires = _claims(token).get("exp")
-    if type(expires) not in (int, float):
+    return expires if type(expires) in (int, float) else None
+
+
+def _lasts(token: str | None, missing: str, expired: str) -> str:
+    if token is None:
+        return missing
+    expires = _expiry(token)
+    if expires is None:
         return "present, expiry unknown"
     hours = (expires - time.time()) / 3600
-    return "expired (run `codex login`)" if hours <= 0 else f"valid for {hours:.0f} h"
+    return expired if hours <= 0 else f"valid for {hours:.0f} h"
+
+
+def codex_sign_in() -> str:
+    """How long this machine's Codex sign-in lasts, read offline from the token."""
+    return _lasts(_codex_token(), "missing (run `codex login`)", "expired (run `codex login`)")
+
+
+def hermes_sign_in_status() -> str:
+    """The same for Hermes's sign-in, without renewing it."""
+    return _lasts(hermes_sign_in.ask(CODEX_URL, look=True),
+                  "missing (run `hermes auth add openai-codex`)", "expired; Hermes renews it when it is used")
 
 
 def _codex_headers(token: str) -> dict:
@@ -172,7 +191,7 @@ class LLMClient:
         """
         if self._local_endpoint():
             return "local"
-        if self.api_type == "openai-codex":
+        if self.api_type in OPENAI_APIS:
             return "cloud" if self.model.strip() else "unsupported"
         return "cloud" if self._cloud_endpoint() else "unsupported"
 
@@ -215,19 +234,23 @@ class LLMClient:
             response.raise_for_status()
             return response.json()
 
-    @staticmethod
-    def _request_codex(method, path, timeout, payload=None):
+    def _openai_token(self) -> str | None:
+        return hermes_sign_in.token(CODEX_URL, _expiry) if self.api_type == "hermes" else _codex_token()
+
+    def _request_codex(self, method, path, timeout, payload=None):
         """Lines of a streamed response, or JSON for a GET; only ever to CODEX_URL.
         `timeout` bounds each wait and the whole streamed reply."""
-        token = _codex_token()
+        token = self._openai_token()
         if token is None:
-            raise PermissionError("no Codex sign-in")
+            raise PermissionError("no OpenAI sign-in")
         with requests.Session() as session:
             session.trust_env = False
             response = session.request(method, CODEX_URL + path, json=payload, headers=_codex_headers(token),
                                        timeout=timeout, allow_redirects=False, stream=payload is not None)
             if 300 <= response.status_code < 400:
                 raise requests.exceptions.RequestException("Redirect refused.")
+            if response.status_code == 401:
+                hermes_sign_in.refused(token)
             response.raise_for_status()
             if payload is None:
                 return response.json()
@@ -265,8 +288,9 @@ class LLMClient:
             "unsupported": "unsupported route; blocked",
         }[self.route]
         endpoint = self.base_url
-        if self.api_type == "openai-codex" and self.route == "cloud":
-            route = ("OpenAI through this machine's Codex sign-in; chat and goals only, "
+        if self.api_type in OPENAI_APIS and self.route == "cloud":
+            owner = "Hermes" if self.api_type == "hermes" else "Codex"
+            route = (f"OpenAI through this machine's {owner} sign-in; chat and goals only, "
                      "screen, clipboard, files and logs stay local")
             endpoint = CODEX_URL
         return (
@@ -291,7 +315,7 @@ class LLMClient:
         """Whether the configured model could answer, without running it: ok,
         blocked (unsupported route), missing (not installed), signed_out (an
         Ollama cloud tag on an Ollama that is not signed in) or failed."""
-        if self.api_type == "openai-codex" and self.route == "cloud":
+        if self.api_type in OPENAI_APIS and self.route == "cloud":
             try:
                 rows = self._request_codex("GET", "/models?client_version=99.0.0", timeout=10)["models"]
                 return "ok" if self.model.strip() in {row["slug"] for row in rows} else "missing"
@@ -327,12 +351,13 @@ class LLMClient:
                    "stream": True, "input": [{"role": "user", "content": [{"type": "input_text", "text": prompt}]}]}
         if decision and self.capabilities["structured_output"]:
             payload["text"] = {"format": {"type": "json_object"}}
+        signed_out = HERMES_SIGNED_OUT if self.api_type == "hermes" else CODEX_SIGNED_OUT
         try:
             return _codex_text(self._request_codex("POST", "/responses", timeout=120, payload=payload))
         except PermissionError:
-            return CODEX_SIGNED_OUT
+            return signed_out
         except requests.exceptions.HTTPError as e:
-            return _http_error(e, unauthorized=CODEX_SIGNED_OUT)
+            return _http_error(e, unauthorized=signed_out)
         except requests.exceptions.Timeout:
             return "Error: LLM request timed out."
         except requests.exceptions.ConnectionError:
@@ -341,7 +366,7 @@ class LLMClient:
             return f"Error: HTTP request failed: {e!s}"
 
     def _sync_generate(self, prompt: str, decision: bool = False) -> str:
-        if self.api_type == "openai-codex" and self.route == "cloud":
+        if self.api_type in OPENAI_APIS and self.route == "cloud":
             return self._codex_generate(prompt, decision)
         base = self._text_endpoint()
         if base is None:

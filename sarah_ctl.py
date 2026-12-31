@@ -78,7 +78,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from modules import backup, operator_stop, restore_drill, watchdog  # noqa: E402
-from modules.llmClient import LLMClient, codex_sign_in  # noqa: E402
+from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
 from modules.memory.json_file_store import StateBusy, daemon_lock, state_root  # noqa: E402
@@ -176,6 +176,8 @@ def _model_status() -> str:
         line += f"; cannot make structured decisions: {', '.join(gaps)}"
     if client.api_type == "openai-codex":
         line += f"; Codex sign-in: {codex_sign_in()}"
+    elif client.api_type == "hermes":
+        line += f"; Hermes sign-in: {hermes_sign_in_status()}"
     return f"{line} (configuration only; the route was not contacted)"
 
 
