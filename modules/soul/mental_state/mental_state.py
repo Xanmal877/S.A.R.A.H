@@ -2,13 +2,14 @@
 
 from contextlib import contextmanager
 from datetime import datetime
-import math
+import sys
 
 
 def _same_kind(default, value) -> bool:
     """Numbers stay finite numbers; anything else keeps its type."""
     if isinstance(default, (int, float)) and not isinstance(default, bool):
-        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+        # The comparison also refuses NaN, infinity and a whole number no float can hold.
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) <= sys.float_info.max
     return isinstance(value, type(default))
 
 
@@ -106,6 +107,11 @@ class DrivesModule(DictAttrsMixin):
     def startup(self, existing_save: dict = {}, needs=None, mbti=None):
         self.from_dict(existing_save)
         self.calculate_all(needs, mbti)
+
+    def from_dict(self, saved: dict):
+        super().from_dict(saved)
+        for key in (*self.TICK_RATES, *self.RESTS):
+            setattr(self, key, max(0.0, min(1.0, getattr(self, key))))
 
     def tick(self, delta: float, needs=None, mbti=None):
         for key, rate in self.TICK_RATES.items():

@@ -102,7 +102,8 @@ ANSWERS = {
 }
 # The questions about things she looks after, with the answers that mean all is well there (#165).
 IN_ORDER = {"failed-services": ("none",), "machine-health": ("fine",), "service-failed": ("running",),
-            "disk-low": ("fine",), "backup-failed": ("fine",), "project-problem": ("nothing open",)}
+            "disk-low": ("fine",), "backup-failed": (),  # its question reads memory and disks, not the backup
+            "project-problem": ("nothing open",)}
 _BY_ID = {**{t["id"]: t for t in TEMPLATES}, **STARTING}
 for _id, _template in _BY_ID.items():
     _template["answers"] = ANSWERS[_id]
@@ -328,7 +329,8 @@ def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_s
             drive_event(mental_state, "answered")
             if goal.get("template") in IN_ORDER:
                 well = found["answer"] in IN_ORDER[goal["template"]]
-                drive_event(mental_state, "in order" if well else "trouble")
+                if well or (goal.get("cause") or {}).get("kind") == "drive":  # an event counted when seen
+                    drive_event(mental_state, "in order" if well else "trouble")
         return
     why = _spent_out(store, question, spent, rounds, day)
     if why:

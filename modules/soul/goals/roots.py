@@ -30,14 +30,12 @@ def tend(character_id: str, mental_state, *, observe=None, now: datetime = None,
     _take_due(character_id, mental_state)
     if operator_stop.is_stopped():
         return None
-    waiting = _events(character_id, observe(character_id), now) if observe else []
+    waiting = _events(character_id, observe(character_id), mental_state) if observe else []
     if not local_model:  # she could never work on it, and it would hold her one place
         waiting = [row for row in waiting if not row[2].get(local_mark.FIELD)]
     for kind, subject, extra in _by_worth(character_id, waiting, now, mental_state.drives):
         started = _start_event(character_id, kind, subject, extra, now)
         if started:
-            if kind in own_goals.IN_ORDER:
-                drive_event(mental_state, "trouble")
             return started
     lived = _home_of(character_id)
     if lived:
@@ -140,9 +138,10 @@ def _yield_home(character_id: str) -> None:
             store.abandon_goal(goal["goal_id"], "Something real came up first.", audit_actor=own_goals.SELF)
 
 
-def _events(character_id: str, seen: dict, now: datetime) -> list:
-    """Close the goals whose condition is gone; return the conditions that have no goal yet."""
-    back = []
+def _events(character_id: str, seen: dict, mental_state) -> list:
+    """Close the goals whose condition is gone; return the conditions that have no goal yet. Trouble
+    counts when it is first seen, whether or not a question can start."""
+    back, new = [], []
     with edit_state(character_id) as state:
         saved = state.get("events")
         known = {k: v for k, v in saved.items() if "|" in k} if isinstance(saved, dict) else {}
@@ -154,9 +153,13 @@ def _events(character_id: str, seen: dict, now: datetime) -> list:
                     del known[key]
                     back.append(tuple(key.split("|", 1)))
             for subject in subjects:
+                if kind in own_goals.IN_ORDER and f"{kind}|{subject}" not in known:
+                    new.append(kind)
                 known.setdefault(f"{kind}|{subject}", False)
         if known or "events" in state:
             state["events"] = known
+    for _ in new:
+        drive_event(mental_state, "trouble")
     _close_gone(character_id, seen)
     for kind, subject in back:
         _wake(character_id, kind, subject)
