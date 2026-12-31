@@ -15,7 +15,6 @@ from test_panel import PanelCase
 
 import sarah_cli
 import sarah_ctl
-import sarah_soul_mcp
 from modules import audit_log, backup, briefing, digest, operator_stop
 from modules.audio import session
 from modules.audio.heard import Heard
@@ -202,6 +201,10 @@ class Refusals(Case):
         with character_scope("sarah", OWNER):  # sarah_ctl run, or any call outside a request
             result = asyncio.run(executor.execute("remember_said", topic="x", words="sister Ondine"))
         self.assertIn("Not saved", result)
+        try:
+            import sarah_soul_mcp
+        except ModuleNotFoundError as e:
+            self.skipTest(f"optional package not installed: {e.name}")
         names = [tool.name for tool in sarah_soul_mcp._soul_tools(True, True)]
         self.assertNotIn("remember_said", names)
         self.assertEqual(self.values(), [])
