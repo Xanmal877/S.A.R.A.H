@@ -23,12 +23,16 @@ NOT_HERS = (
 )
 
 
-def style_prompt(character_id: str) -> str:
-    """The character's style as a prompt block; empty for one without a usable style file."""
+def style_prompt(character_id: str, with_owner: bool = False) -> str:
+    """The character's style as a prompt block; empty for one without a usable style file.
+    `with_owner`: instead, how she is with him alone. Nobody else is ever answered that way."""
     path = AGENTS / f"{character_id}_style.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        text = "\n".join([data["heading"], *(f"- {line['text']}" for line in data["lines"])])
+        part = data["with_owner"] if with_owner else data
+        text = "\n".join([part["heading"], *(f"- {line['text']}" for line in part["lines"])])
+        if part.get("examples"):
+            text += "\nHow you sound (never repeat these): " + " / ".join(part["examples"])
     except FileNotFoundError:
         return ""
     except (OSError, ValueError, LookupError, TypeError) as error:
