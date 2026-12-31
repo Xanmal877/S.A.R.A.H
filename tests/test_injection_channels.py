@@ -15,6 +15,7 @@ import modules.context
 import modules.inner_world.report
 import modules.soul.experience.lessons
 import modules.tools.init_tools  # noqa: F401 - registers the real tools
+from mainAgent import SarahStateMachine
 from modules.files import shared
 from modules.inbox import store as inbox_store
 from modules.memory.conversation import record_turn
@@ -45,7 +46,9 @@ CHANNELS = {
         "list_windows", "list_media_players", "media_status", "media_play_pause", "media_next",
         "media_previous"), ()),
     "logs": ("any process that logs", ("get_recent_logs", "container_logs", "service_status"), ()),
-    "git output": ("commit authors", ("git_status", "git_log", "git_diff", "git_pull", "git_commit"), ()),
+    "git output": ("commit authors", (
+        "git_status", "git_log", "git_diff", "git_pull", "git_commit",
+        "list_projects", "project_status"), ()),
     "command and system output": ("programs, package and image authors, peers", (
         "run_command", "run_remote_command", "push_file_to_peer", "pull_file_from_peer",
         "get_system_info", "search_packages", "install_package", "remove_package", "update_system",
@@ -370,6 +373,22 @@ class ContextSections(_Planted):
             with self.subTest(section=section), \
                     patch.object(module, "context_section", lambda _: f"{heading}\n{BIG}"):
                 self._check(section, self._assemble())
+
+    def test_the_selected_goal_of_an_unattended_round(self):
+        machine = SarahStateMachine.__new__(SarahStateMachine)
+        machine.agent = SimpleNamespace(character_id="sarah", soul=SimpleNamespace(
+            mental_state=SimpleNamespace(drives={})))
+        machine._tend_own_goals = lambda: None
+        chosen = {"selected": {"goal_id": "g", "title": BLOB, "status": "active", "priority": 3}, "reason": BLOB}
+        with patch("mainAgent.choose_goal", return_value=chosen), \
+                patch.object(SarahStateMachine, "screen_allowed", True), \
+                patch("mainAgent.focus_lines", return_value="\nwanted: x\n" + BIG):
+            _, focus = machine._goal_focus()
+        self.assertTrue(focus.startswith("\n[SELECTED GOAL]"))
+        self.assertIn("PLANTED", focus)
+        self.assertEqual(_forged(focus), [])
+        self.assertNotIn(KEY, focus)
+        self.assertLess(len(focus), 5000)
 
     def test_the_journal(self):
         get_reflection_log_store("sarah").append(kind=ENTRY_CORRECTION, content=BLOB, local=True)

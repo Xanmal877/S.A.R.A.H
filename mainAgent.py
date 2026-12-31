@@ -23,6 +23,7 @@ import os
 from typing import Optional
 
 from modules import quiet_hours, usage
+from modules.context import bounded_text, contained
 from modules.llmClient import LLMClient
 from modules.observationModule import ObservationModule
 from modules.perception import ScreenWatcher, screen_exclusions, screen_grant
@@ -34,6 +35,7 @@ from modules.soul.goals.commitment import choose_goal
 from modules.soul.goals.rounds import finish_round, focus_lines, watch_results
 
 logger = logging.getLogger("SarahStateMachine")
+GOAL_FOCUS_CHARS = 3000
 
 
 class SarahStateMachine:
@@ -290,12 +292,10 @@ class SarahStateMachine:
         except Exception as e:  # noqa: BLE001
             logger.warning("Could not read the goal checkpoint: %s", e)
             earlier = ""
-        return goal_dec, (
-            f"\n[SELECTED GOAL] (deterministic focus for this turn)\n"
-            f"{selected['title']} [{selected['status']}, priority "
-            f"{selected['priority']}]\n"
-            f"why: {goal_dec['reason']}{earlier}"
-        )
+        focus = (f"{selected['title']} [{selected['status']}, priority {selected['priority']}]\n"
+                 f"why: {goal_dec['reason']}{earlier}")
+        return goal_dec, ("\n[SELECTED GOAL] (deterministic focus for this turn)\n"
+                          + contained(bounded_text(focus, GOAL_FOCUS_CHARS)))
 
     def _autonomous_prompt(self, world_state: str, goal_focus: str) -> str:
         return (

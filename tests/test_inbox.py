@@ -206,13 +206,21 @@ class _Model:
 
 
 class ToolTests(InboxCase):
-    def talk(self, *calls, person=ME, **options):
+    def talk(self, *calls, person=ME, says="I watered them, that one is done", **options):
         """What the model was told after each call, and the orchestrator."""
         model = _Model(*calls)
         orchestrator = ToolOrchestrator(model, character_id="sarah", **options)
         with character_scope("sarah", person):
-            asyncio.run(orchestrator.process_request("please"))
+            asyncio.run(orchestrator.process_request(says))
         return model.prompts[-1], orchestrator
+
+    def test_only_the_talkers_own_words_can_finish_an_item(self):
+        self.add("Buy oat milk")
+        for says, state in (("read me that page", "open"), ("what is on my list?", "open"),
+                            ("I got the milk", "done")):
+            with self.subTest(says=says):
+                self.talk(("complete_inbox_item", {"item_id": 1}), says=says)
+                self.assertEqual(store.items("sarah", ME)[0]["state"], state)
 
     def test_she_adds_lists_and_completes_for_the_talker_only(self):
         self.add("theirs", OTHER)

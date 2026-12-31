@@ -3,12 +3,15 @@
 A round with no caller can only read the operator's list. Dropping, editing and
 reopening are the operator's (`sarah_ctl.py inbox`)."""
 from datetime import date
+import re
 
 from modules.inbox import store, view
+from modules.memory import provenance, recall
 from modules.redaction import redact
 from modules.soul.identity_state.identity_state import active_character_id, active_person_id
 
 LIST_LIMIT = 20
+_FINISHED = re.compile(r"\b(done|did|finish\w*|complet\w*|tick\w*|cross\w*|handled|sorted|yes|yep|yeah)\b", re.IGNORECASE)
 NO_CALLER = "Refused: nobody is talking, and an inbox is only changed by the person it belongs to."
 
 
@@ -44,13 +47,23 @@ def list_inbox(project: str = "", limit: int = LIST_LIMIT):
     return "\n".join(lines)
 
 
+def _asked_to_finish(item) -> bool:
+    """The caller's own message names the item or says something is done: text read elsewhere cannot."""
+    said = " ".join(map(str, provenance.caller_words.get()))
+    named = set(recall.terms(said)) & {*recall.terms(item["text"]), str(item["id"])}
+    return bool(named or _FINISHED.search(said))
+
+
 def complete_inbox_item(item_id: int):
     person = active_person_id.get()
     if not person:
         return NO_CALLER
+    character = active_character_id.get()
     try:
-        item = store.change(active_character_id.get(), person, item_id, {"state": "done"},
-                            by="chat", only_from=("open",))
+        item = next((row for row in store.items(character, person) if row["id"] == item_id), None)
+        if item is not None and not _asked_to_finish(item):
+            return "Refused: they have not said this is done. Ask them first."
+        item = store.change(character, person, item_id, {"state": "done"}, by="chat", only_from=("open",))
     except (OSError, ValueError) as e:
         return f"Error: not completed: {e}"
     return f"Done: {view.line(item, date.today().isoformat())}"

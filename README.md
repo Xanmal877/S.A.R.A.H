@@ -559,7 +559,7 @@ Important boundaries include:
 
 Prompt instructions are never treated as sufficient protection for privileged capabilities.
 
-Planted text (a web page, file, log, memory or message) is met by code (#105): it cannot approve or run a protected action, widen an allowlist or record itself as something you said, and every tool result and context section is length-limited, has secret-looking text redacted and cannot start a line that reads as a section or role header (one gap: the unattended loop's selected-goal block). Code does not stop a model being talked into saying something false, or into using the tools it may use without approval (notifications, speech, avatar, your inbox).
+Planted text (a web page, file, log, memory or message) is met by code (#105): it cannot approve or run a protected action, widen an allowlist or record itself as something you said, and every tool result and context section is length-limited, has secret-looking text redacted and cannot start a line that reads as a section or role header. Code does not stop a model being talked into saying something false, or into using the tools it may use without approval (notifications, speech, avatar, adding to your inbox).
 
 ---
 
