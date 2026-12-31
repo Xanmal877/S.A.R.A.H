@@ -18,6 +18,7 @@
 # longer inherits from the deleted ``StateMachine`` base.
 
 import asyncio
+import functools
 import logging
 import os
 from typing import Optional
@@ -30,9 +31,10 @@ from modules.perception import ScreenWatcher, screen_exclusions, screen_grant
 from modules.personaMapper import PersonaMapper
 from modules.redaction import redact
 from modules.reflection import ReflectionScheduler, reasons
+from modules.routines.tasks import Busy, Failed
 from modules.soul.goals import cancel, events, roots, step_edits, step_rounds
 from modules.memory import local_mark
-from modules.soul.goals.commitment import carried, shown_decision, choose_goal
+from modules.soul.goals.commitment import carried, shown_decision, choose_goal, forced_goal
 from modules.soul.goals.rounds import cancel_round, finish_round, focus_lines, late_tool, watch_results
 
 logger = logging.getLogger("SarahStateMachine")
@@ -184,14 +186,31 @@ class SarahStateMachine:
             # rather than silently swallowed.
             logger.exception("Error in autonomous StateMachineLogic: %s", e)
 
-    async def _do_reflection(self) -> bool | None:
+    async def round_on(self, goal_id: str) -> dict:
+        """One unattended round on his goal, for a routine; never beside her own round."""
+        scheduler = self.reflection_scheduler
+        if scheduler is None or (self.agent is not None and getattr(self.agent, "isProcessingState", False)):
+            raise Busy()
+        if scheduler.reflection_interval_s == float("inf"):
+            raise Failed("unattended rounds are turned off")
+        task = scheduler.run_now(lambda: self._do_reflection(goal_id))
+        if task is None:
+            raise Busy()
+        self._tools_run = []
+        if not await task:
+            raise Failed(f"no round on {goal_id}: it cannot be worked on now, or the model did not answer")
+        return {"result": f"round on {goal_id}; tools that ran: {', '.join(sorted(set(self._tools_run))) or 'none'}"}
+
+    async def _do_reflection(self, forced: str = None) -> bool | None:
         """Report a usable reasoning result, independent of journal persistence."""
         if self._held_by_usage():
             return None
         try:
-            goal_dec, goal_focus = self._goal_focus()
+            goal_dec, goal_focus = self._goal_focus(forced) if forced else self._goal_focus()
+            if forced and not (goal_dec or {}).get("selected"):
+                return False
             character_id = getattr(self.agent, "character_id", "sarah")
-            find = getattr(self, "find_reason", None)  # injected, like observe_events
+            find = None if forced else getattr(self, "find_reason", None)  # injected, like observe_events
             reason = find(character_id, goal_dec, self.screen_allowed) if find else None
             if find:
                 self._count_round(reason.kind if reason else reasons.SAVED)
@@ -378,12 +397,13 @@ class SarahStateMachine:
             local_model=local, **recalled_by,
         )
 
-    def _goal_focus(self):
+    def _goal_focus(self, forced: str = None):
         """Deterministic goal for this turn; selection never creates or governs goals."""
         self._tend_own_goals()
         goal_dec = None
         try:
-            goal_dec = choose_goal(
+            choose = functools.partial(forced_goal, goal_id=forced) if forced else choose_goal
+            goal_dec = choose(
                 getattr(self.agent, "character_id", "sarah"),
                 drives=self.agent.soul.mental_state.drives,
             )

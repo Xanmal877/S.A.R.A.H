@@ -128,6 +128,17 @@ def choose_goal(character_id: str, *, drives=None, now: datetime = None) -> dict
     return {**decision, "focus": focus, "started": now.isoformat(timespec="microseconds")}
 
 
+def forced_goal(character_id: str, *, goal_id: str, drives=None) -> dict:
+    """The decision for a round the operator asked for on one goal; nothing when it cannot be worked."""
+    decision = goal_selection.select_goal(character_id, drives=drives, person_id=UNATTENDED) or {}
+    chosen = next((c for c in decision.get("candidates", []) if c["goal_id"] == goal_id), None)
+    if chosen is None or operator_stop.is_stopped():
+        return {**decision, "selected": None}
+    return {**decision, "selected": chosen, "reason": "a routine of the operator's",
+            "focus": read_state(character_id)["focus"],
+            "started": datetime.now().isoformat(timespec="microseconds")}
+
+
 def _goal_of(character_id: str, decision: dict) -> dict:
     selected = (decision or {}).get("selected")
     return (get_goal_store(character_id).get_goal(selected["goal_id"]) or {}) if selected else {}

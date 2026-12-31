@@ -57,6 +57,15 @@ def _entry_ok(row):
             and isinstance(row.get("why"), str) and isinstance(row.get("source"), str))
 
 
+def shift_history(character_id) -> list:
+    """The saved changes, read without setting an unreadable file aside."""
+    try:
+        data = json.loads(path_of(character_id).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    return _checked(data)["history"]
+
+
 def _checked(data):
     if not (isinstance(data, dict) and data.get("version") == 1 and type(data.get("frozen")) is bool
             and isinstance(data.get("shifts"), dict) and isinstance(data.get("history"), list)):
