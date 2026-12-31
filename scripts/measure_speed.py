@@ -224,7 +224,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", nargs="?")
     parser.add_argument("--daemon-seconds", type=float, default=150,
-                        help="measured after the first 30 s; 0 skips the daemon"))
+                        help="measured after the first 30 s; 0 skips the daemon")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--child", choices=("calls", "chat", "backup", "daemon"))
     args = parser.parse_args()
