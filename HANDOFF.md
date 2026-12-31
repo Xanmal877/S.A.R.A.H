@@ -25,15 +25,19 @@ The owner asked for a sprint until about 3 am. Everything below is built, review
 | #122 | One recovery table, fixed phrases without a model, `model use` and `model back` | `modules/recovery.py` |
 | #124 | 81 packages locked with hashes and reviewed; lock again with `scripts/lock_requirements.py` | `docs/dependencies.md` |
 | #125 | `remember_said`: his own sentence is saved without approval (his yes, December 30) | `modules/memory/remember.py` |
+| #129 | A round asks a model only with a reason; repeated thoughts are not journaled (28 to 12 requests a simulated day) | `modules/reflection/reasons.py` |
+| #130 | Goals with up to 12 checked steps; a round in flight can be cancelled; checkpoints | `modules/soul/goals/{steps,step_rounds,cancel}.py` |
+| #131 | `snapshot export, show, import`: one checked file of who she is, not encrypted | `modules/snapshot/` |
+| #132 | Plans tried in a copy of what she believes, confidence, `world ask`, "she would rather" | `modules/inner_world/{plan,asking}.py` |
 | #127 | Opinions with a kind and source; he corrects them; a different one waits | `modules/soul/identity_state/` |
 
-**Owner's rulings that evening:** she may save what he tells her himself without asking, only his own words, visible and deletable; two pinned backup tests may include the audit log.
+**Owner's rulings that evening:** she may save what he tells her himself without asking, only his own words, visible and deletable; two pinned backup tests may include the audit log; one correction of a tool mistake per request (five older test files changed: nested contract, registration drift, argument types, transport contract, model decisions).
 
 **Evidence:** Gemma on KDXDesktop in throwaway homes (`~/XT/notes/sarah-1230/`): `eval-live.sh` 47 of 47 in talks, 37 of 38 in tasks (one garbled reply); `live-sprint.sh`: daemon, own goal, remember, a proposal rejected, hard kill, quiet time, stop and resume, brief, digest, audit chain; `live-forget.sh`: a forgotten fact is really gone. Real `~/.sarah` unchanged each time. The soak ran 14 simulated days without findings, before #122 to #127.
 
-**Open:** #128 (prompt time and disk writes with years of data). Waiting for his word: one correction of a tool mistake per request (`~/XT/notes/sarah-1230/one-correction.patch`; five older test files pin the present behaviour).
+**Open:** #128 (prompt time and disk writes with years of data).
 
-**Known weak spots:** paraphrases of a forgotten fact survive outside the recent conversation; the "backup failed" goal cannot read the reason; her unattended notes about her simulated home repeat themselves; finished goals and inbox items are kept forever; a statement he types in jest can be saved.
+**Known weak spots:** paraphrases of a forgotten fact survive outside the recent conversation; the "backup failed" goal cannot read the reason; goal titles and inbox items are not touched by forgetting; finished goals and inbox items are kept forever; a statement he types in jest can be saved.
 
 ## Earlier on December 30
 

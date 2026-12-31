@@ -11,6 +11,9 @@ December 30, 2026.
 - Live a small simulated home on her own, set herself small read-only goals from what happens, and change personality very slowly. [AUTO-07, AUTO-14, SOUL-11]
 - Keep your task inbox and respect quiet hours; send reminders and a morning briefing once you turn them on.
 - Find and read folders you share, and say how your git projects stand.
+- Work through a goal in checked steps, stop at once when you say so, and pick it up again.
+- Move to another computer in one checked file.
+- Try a plan out in her simulated home before acting, and say what she would rather do without refusing you.
 - Hold opinions you can correct, and keep both when she would change her mind.
 - Say plainly what is wrong when her model or the internet is gone, and still take notes, show your list and find files.
 - Show all of it in a local control panel, keep checked backups and an audit log, and check her own set-up.
@@ -24,7 +27,7 @@ First:
 - Connect Hermes to her one memory and identity. [BRAIN-01, MEM-01]
 
 Next:
-- Finish Phase 2: plans with steps, trying a plan out before acting, preference against duty. [AUTO-09, AUTO-18, AUTO-20]
+- Finish Phase 2: the rows still marked "not met" in docs/phase-2-acceptance.md, and an independent second check of the ones built on December 30.
 - Voice on a real microphone, and an avatar that shows her rather than Tama. [DESK-12, BODY-01]
 - Seeing and acting on the desktop: chosen-window sharing, controlled mouse and keyboard. [DESK-01, DESK-02]
 - A model that runs on your own machine for everyday talk, and a spare-machine restore. [BRAIN-05, OPS-20]
