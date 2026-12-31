@@ -2,8 +2,8 @@
 these entries with the live ones."""
 import logging
 
-from modules.bodies import registry as bodies
-from modules.bodies.registry import CHAT, HOME, ROBOT, SCREEN, VOICE, Body
+from modules.bodies import model as bodies
+from modules.bodies.model import CHAT, HOME, ROBOT, SCREEN, VOICE, Body
 
 DAEMON_CHARACTER = "sarah"  # voice, the robot and the simulated home are started for her only
 

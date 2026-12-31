@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from modules.bodies import Body, Registry, start
-from modules.bodies.registry import CHAT, HOME, ROBOT, SCREEN, VOICE
+from modules.bodies.model import CHAT, HOME, ROBOT, SCREEN, VOICE
 
 
 def settings(character, *, home=False, robot=None):
