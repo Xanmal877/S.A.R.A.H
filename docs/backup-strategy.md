@@ -107,8 +107,16 @@ A snapshot is not a backup. It is one file of who she is, for a clean installati
 In it: identity, personality with its history, mood, opinions, profiles, facts, episodes, saved notes,
 journal, lessons, goals, inbox and her simulated home. Local-only marks stay. Keys, model, screen and
 shared folder settings, usage, conversations, proposals, approvals, the audit log and backups are not;
-`show` lists what was left out. `--without people` leaves out profiles, relationship notes, and the
+`show` lists what a snapshot leaves out. `--without people` leaves out profiles, relationship notes, and the
 facts, episodes, goals and inbox items of anyone but you; the journal is not filtered.
+
+The file is a tar of plain text (format 2): one JSON file per store, facts and episodes as JSON lines,
+`schema/` with one JSON Schema per part and a `README.txt`. No database is inside. Import checks each file
+against the schemas in `modules/snapshot/schemas/`, never against the ones in the file, and builds new
+databases from the rows. A field no schema knows is refused, at export too: a store that gains a field
+needs it in its schema. A format 1 file is still imported; export writes only format 2. Export, import
+into a clean installation and export again gives the same file apart from its time and the seal over it;
+an unpaused goal of her own also differs, because it arrives paused.
 
 The file is not encrypted and holds private memories. It is written 0600 and never over an existing file.
 Import checks it with her own loaders, then puts `state/` in place in one step. Her own goals arrive
