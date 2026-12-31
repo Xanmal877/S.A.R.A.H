@@ -4,6 +4,8 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 import wave
 
 logger = logging.getLogger("TTS")
@@ -12,6 +14,7 @@ VOICES_DIR = os.path.expanduser("~/.sarah/piper_voices")
 DEFAULT_VOICE = "en_US-lessac-medium"
 
 _PLAYERS = ["paplay", "aplay", "ffplay"]
+PLAYBACK_LIMIT_S = 60
 
 
 class TextToSpeech:
@@ -30,6 +33,7 @@ class TextToSpeech:
     def __init__(self, voice: str = DEFAULT_VOICE):
         self.voice_name = voice
         self._voice = None  # lazy-loaded piper.PiperVoice
+        self._speaking = set()  # one cancel event per speech in progress
         self.player = next((p for p in _PLAYERS if shutil.which(p)), None)
         if not self.player:
             logger.warning("No audio player found (tried paplay/aplay/ffplay) - speech will be synthesized but not played.")
@@ -48,31 +52,56 @@ class TextToSpeech:
         self._voice = PiperVoice.load(model_path)
         return self._voice
 
-    def _speak_sync(self, text: str):
+    def _play(self, wav_path: str, cancelled: threading.Event):
+        process = subprocess.Popen([self.player, wav_path], stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL)
+        deadline = time.monotonic() + PLAYBACK_LIMIT_S
+        try:
+            while process.poll() is None and time.monotonic() < deadline:
+                if cancelled.wait(0.05):
+                    break
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+
+    def _speak_sync(self, text: str, cancelled: threading.Event):
         voice = self._load_voice()
         if voice is None:
             return
+        wav_path = None
         try:
             with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
                 wav_path = f.name
             with wave.open(wav_path, "wb") as wav_file:
                 voice.synthesize_wav(text, wav_file)
 
-            if self.player:
-                subprocess.run([self.player, wav_path], timeout=60,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if self.player and not cancelled.is_set():
+                self._play(wav_path, cancelled)
         except Exception as e:
             logger.warning(f"TTS playback failed: {e}")
         finally:
-            try:
-                os.remove(wav_path)
-            except Exception:
-                pass
+            if wav_path:
+                try:
+                    os.remove(wav_path)
+                except OSError:
+                    pass
+
+    def stop(self):
+        """End whatever is being said, at once."""
+        for cancelled in list(self._speaking):
+            cancelled.set()
 
     async def speak(self, text: str):
         if not text:
             return
-        await asyncio.to_thread(self._speak_sync, text)
+        cancelled = threading.Event()
+        self._speaking.add(cancelled)
+        try:
+            await asyncio.to_thread(self._speak_sync, text, cancelled)
+        finally:
+            cancelled.set()
+            self._speaking.discard(cancelled)
 
 
 tts = TextToSpeech()
