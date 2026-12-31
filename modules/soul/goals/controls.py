@@ -8,7 +8,7 @@ from modules.memory import local_mark
 from modules.soul.action_proposals import get_action_proposal_store
 from modules.soul.goals import outlook, step_edits
 from modules.soul.goals.commitment import edit_state, is_overdue, read_state
-from modules.soul.goals.goals import get_goal_store
+from modules.soul.goals.goals import UNATTENDED, get_goal_store
 
 ACTOR = "operator"
 _ENDED = ("completed", "abandoned")
@@ -63,9 +63,10 @@ def listing(character_id: str) -> list:
 def _focus(store, state: dict, goal: dict, reason: str) -> str:
     if goal.get("template") == "home-novelty":
         raise ValueError("That goal lives in her simulated home; no round works on it.")
-    if goal.get("person_id"):
-        raise ValueError("That goal belongs to a person; she only works on general goals herself.")
+    if goal.get("person_id") not in UNATTENDED:
+        raise ValueError("That goal belongs to another person; she does not work on it by herself.")
     state["focus"] = goal["goal_id"]
+    state["resting"].pop(goal["goal_id"], None)
     waits = " It is paused or blocked, so it goes first once it is not." if (
         goal.get("paused") or goal["status"] not in ("active", "proposed")) else ""
     return f"Focused on {goal['goal_id']}.{waits}"
@@ -79,6 +80,7 @@ def _pause(store, state: dict, goal: dict, reason: str) -> str:
 
 def _resume(store, state: dict, goal: dict, reason: str) -> str:
     store.set_fields(goal["goal_id"], audit_actor=ACTOR, paused=False)
+    state["resting"].pop(goal["goal_id"], None)
     return f"Resumed {goal['goal_id']}."
 
 

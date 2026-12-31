@@ -24,9 +24,11 @@ def held_back(character_id: str) -> dict:
 def would_rather(character_id: str) -> dict:
     """{goal_id: her own goal's title}, where hers would rank above his if his did not come first."""
     from modules.soul.goals import goal_selection  # it imports this module
+    from modules.soul.goals.goals import UNATTENDED
 
     try:
-        scored = goal_selection.select_goal(character_id, drives=_saved_drives(character_id))["candidates"]
+        scored = goal_selection.select_goal(
+            character_id, drives=_saved_drives(character_id), person_id=UNATTENDED)["candidates"]
     except (OSError, ValueError):
         return {}
 

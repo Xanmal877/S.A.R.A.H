@@ -231,7 +231,7 @@ class SarahStateMachine:
             with local_mark.after(orchestrator):
                 self._report_reflection(step_edits.without_proposal(response_text), goal_dec)
                 self._finish_goal_round(goal_dec, response_text, succeeded)
-            self._thought_about(reason)
+            self._thought_about(reason, goal_dec)
             return True
         except asyncio.TimeoutError:
             logger.warning(f"Reflection timeout after {self.orchestrator_timeout_s}s")
@@ -262,18 +262,25 @@ class SarahStateMachine:
         self._count_round(reasons.REPEATED)
         reason = getattr(self, "_reason", None)
         try:
-            if reason and not ((goal_dec or {}).get("verdict") or (None, False))[1]:
+            if reason and not self._moved(goal_dec):
                 reasons.rest(character_id, reason)
         except (OSError, ValueError) as e:
             logger.warning("Could not rest the reason: %s", e)
         logger.debug("Suppressed a repeated reflection: %s...", response_text[:80])
         return True
 
-    def _thought_about(self, reason) -> None:
+    @staticmethod
+    def _moved(goal_dec) -> bool:
+        """Whether this round's step passed its check."""
+        return bool(((goal_dec or {}).get("verdict") or (None, False))[1])
+
+    def _thought_about(self, reason, goal_dec=None) -> None:
         if reason is None:
             return
         try:
-            reasons.thought(getattr(self.agent, "character_id", "sarah"), reason)
+            reasons.thought(getattr(self.agent, "character_id", "sarah"), reason,
+                            goal_id=((goal_dec or {}).get("selected") or {}).get("goal_id", ""),
+                            moved=self._moved(goal_dec))
         except (OSError, ValueError) as e:
             logger.warning("Could not note the round: %s", e)
 

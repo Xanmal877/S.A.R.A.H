@@ -82,6 +82,9 @@ OPTIONAL_FIELDS = ("origin", "template", "desired_outcome", "deadline", "paused"
                    "checkpoint", "local_only", "cause",
                    "question", "steps")
 
+# Whose goals she works on by herself: general ones and the owner's. Nobody else's enter a round.
+UNATTENDED = (None, "local:operator")
+
 # Bound for context / model-visible goal recall.
 ACTIVE_GOALS_LIMIT = 6
 
@@ -452,11 +455,12 @@ class GoalStore:
         excluding terminal (completed/abandoned) ones. When `person_id` is
         given, results are restricted to that person's goals; None selects only
         general goals. Omitting the filter lists all scopes for local inspection."""
+        people = person_id if isinstance(person_id, tuple) else (person_id,)
         result = []
         for g in self._ordered():
             if g["status"] in ("completed", "abandoned"):
                 continue
-            if person_id is not ALL_PEOPLE and g.get("person_id") != person_id:
+            if person_id is not ALL_PEOPLE and g.get("person_id") not in people:
                 continue
             result.append(dict(g))
             if limit is not None and len(result) >= limit:
@@ -573,7 +577,8 @@ def active_goals_summary(character_id: str, *, person_id: str = None,
                          limit: int = ACTIVE_GOALS_LIMIT, for_round: bool = False) -> str:
     """A bounded summary of the store's live (non-terminal) goals for the given
     character/person scope, for the [ACTIVE GOALS] context section."""
-    goals = get_goal_store(character_id).list_active(person_id=person_id, limit=limit)
+    people = UNATTENDED if for_round and person_id is None else person_id
+    goals = get_goal_store(character_id).list_active(person_id=people, limit=limit)
     if for_round:  # a goal of her home is done there; listed as work, a model round takes it up
         goals = [g for g in goals if g.get("template") != "home-novelty"]
     return render_goals(character_id, goals)

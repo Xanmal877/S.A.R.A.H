@@ -11,7 +11,7 @@ from modules.context import bounded_text, contained
 from modules.inbox import store as inbox
 from modules.memory import conversation, local_mark, recall
 from modules.memory.json_file_store import _read_json, state_dir
-from modules.soul.goals.commitment import edit_state, read_state
+from modules.soul.goals.commitment import MAX_ROUNDS_IN_A_ROW, edit_state, read_state
 from modules.soul.reflection_log import reflection_log
 
 logger = logging.getLogger("Reasons")
@@ -153,11 +153,24 @@ def decide(character_id: str, goal_dec: Optional[dict], local: bool, now: dateti
     return reason and reason._replace(seen=tuple(present))
 
 
-def thought(character_id: str, reason: Reason, now: datetime = None) -> None:
+def _worked(state: dict, memory: dict, goal_id: str, moved: bool, now: datetime) -> None:
+    """A goal that had its rounds in a row without a step passing rests, also when it is the only one."""
+    before = memory.get("worked") or {}
+    rounds = 0 if moved else 1 + (before.get("rounds", 0) if before.get("goal") == goal_id else 0)
+    if rounds >= MAX_ROUNDS_IN_A_ROW:
+        state["resting"][goal_id], rounds = (now + REST).isoformat(), 0
+    memory["worked"] = {"goal": goal_id, "rounds": rounds}
+
+
+def thought(character_id: str, reason: Reason, now: datetime = None, *, goal_id: str = "",
+            moved: bool = False) -> None:
     """A round answered: what it was about is no longer new."""
+    now = now or datetime.now()
     with edit_state(character_id) as state:
         memory = state.setdefault("thinking", {})
-        memory["last"] = (now or datetime.now()).timestamp()
+        if goal_id:
+            _worked(state, memory, goal_id, moved, now)
+        memory["last"] = now.timestamp()
         memory["seen"] = sorted(reason.seen)
 
 

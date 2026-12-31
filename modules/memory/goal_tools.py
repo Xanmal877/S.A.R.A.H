@@ -24,9 +24,11 @@ caller binding (a trusted autonomous system), the model may optionally supply a
 person_id for a new goal.
 """
 
+from modules import audit_log
 from modules.memory.provenance import model_actor
 from modules.soul.goals import _active_store
 from modules.soul.goals.goals import (
+    UNATTENDED,
     ACTIVE_GOALS_LIMIT,
     render_goals,
 )
@@ -104,7 +106,8 @@ def visible_goals(limit: int = ACTIVE_GOALS_LIMIT, person_id: str = None):
     if person_id not in (None, caller):
         return "Refused: the current caller identity cannot be overridden."
     store = _active_store()
-    goals = store.list_active(person_id=caller, limit=limit)
+    alone = caller is None and audit_log.acting.get() == "autonomous"
+    goals = store.list_active(person_id=UNATTENDED if alone else caller, limit=limit)
     return render_goals(store.character_id, goals) or "No active goals."
 
 

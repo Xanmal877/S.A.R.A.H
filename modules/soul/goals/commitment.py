@@ -10,7 +10,7 @@ from modules import operator_stop
 from modules.memory import local_mark
 from modules.memory.json_file_store import _read_json, edit_json, load_json, locked_json, state_dir
 from modules.soul.goals import goal_selection
-from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
+from modules.soul.goals.goals import NON_TERMINAL_STATUSES, UNATTENDED, get_goal_store
 
 logger = logging.getLogger("Commitment")
 
@@ -116,11 +116,11 @@ def _commit(state: dict, decision: dict, goals: dict, now: datetime) -> dict:
 
 def choose_goal(character_id: str, *, drives=None, now: datetime = None) -> dict:
     """select_goal, held to what she is already doing."""
-    decision = goal_selection.select_goal(character_id, drives=drives)
+    decision = goal_selection.select_goal(character_id, drives=drives, person_id=UNATTENDED)
     if not decision or operator_stop.is_stopped():
         return decision
     now = now or datetime.now()
-    live = get_goal_store(character_id).list_active(person_id=None, limit=None)
+    live = get_goal_store(character_id).list_active(person_id=UNATTENDED, limit=None)
     goals = {g["goal_id"]: g for g in live if g["status"] in NON_TERMINAL_STATUSES}
     with edit_state(character_id) as state:
         decision = _commit(state, decision, goals, now)

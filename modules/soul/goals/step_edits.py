@@ -81,9 +81,10 @@ def apply(character_id: str, action: str, goal_id: str, **given) -> str:
         said.append(_CHANGES[action](goal, **given))
         _unblock(goal)
 
-    with edit_state(character_id):
+    with edit_state(character_id) as state:
         if get_goal_store(character_id).edit_steps(goal_id, change, audit_actor=ACTOR) is None:
             raise ValueError(f"No open goal with id '{goal_id}'.")
+        state["resting"].pop(goal_id, None)
     audit_log.note(f"goal.step_{action}", goal_id, actor=ACTOR)
     return said[0]
 

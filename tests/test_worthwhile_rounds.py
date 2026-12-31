@@ -10,15 +10,16 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from mainAgent import SarahStateMachine
 from modules import digest, operator_stop, watchdog
-from modules.context import assemble_autonomous_context
+from modules.context import assemble_autonomous_context, character_scope
 from modules.evals.voice import voice_misses
 from modules.inbox import store as inbox
 from modules.memory import conversation
 from modules.reflection import ReflectionScheduler
 from modules.soul.goals import controls, own_goals, step_edits
-from modules.soul.goals.commitment import read_state
+from modules.soul.goals.commitment import choose_goal, read_state
 from modules.soul.mental_state.mental_state import MentalState
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store
+from modules.tools.executor import executor
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_registry import registry
 
@@ -182,6 +183,66 @@ class RepeatTests(Rounds):
         await self.ticks(machine, 4)
         self.assertIn("rounds by reason: 1 free; 3 request(s) saved with nothing to think about; "
                       "0 repeated thought(s) not journaled", digest.build("sarah", lambda _: []))
+
+
+class HisGoalTests(Rounds):
+    """Live on December 30: a goal given in chat belongs to him, and no round ever worked on it."""
+    async def given(self, person, title="Check that the clock is right"):
+        register_all_tools()
+        with character_scope("sarah", person):
+            await executor.execute("create_goal", title=title)
+        return next(g["goal_id"] for g in self.store.list_active(limit=None) if g["title"] == title)
+
+    async def test_a_goal_he_gave_in_chat_is_worked_on(self):
+        gid = await self.given("local:operator")
+        step_edits.apply("sarah", "add", gid, text="look at it")
+        await self.ticks(self.machine())
+        self.assertIn("a goal can move, one he gave you: Check that the clock", self.prompt())
+        self.assertEqual(self.store.get_goal(gid)["steps"][0]["state"], "doing")
+
+    async def test_he_can_focus_it_and_it_comes_before_hers(self):
+        self.store.create_goal("Study the moon", status="active", priority=5, origin="self")
+        gid = await self.given("local:operator")
+        self.assertEqual(choose_goal("sarah")["selected"]["goal_id"], gid)
+        controls.apply("sarah", "focus", gid)
+        self.assertEqual(read_state("sarah")["focus"], gid)
+
+    async def test_one_goal_alone_rests_after_six_rounds_unless_it_moves(self):
+        words = "amber birch cobalt dune ember fjord grove heron iris jade kelp lotus maple nectar onyx pine".split()
+        replies = [" ".join(word + str(i) for word in words[i % 8:i % 8 + 6]) for i in range(60)]
+        for focused in (False, True):
+            with self.subTest(focused=focused):
+                gid = await self.given("local:operator", f"Watch the sky {focused}")
+                if focused:
+                    controls.apply("sarah", "focus", gid)
+                machine = self.machine(*replies[30 * focused:])
+                first = await self.ticks(machine, 20)
+                self.assertLessEqual(first, 7)  # one of them is a free thought or what he did
+                step_edits.apply("sarah", "add", gid, text="look at it")
+                self.assertGreater(await self.ticks(machine, 3), first + 1)
+                controls.apply("sarah", "drop", gid, "done")
+
+    async def test_a_step_that_passes_keeps_it_awake(self):
+        with character_scope("sarah", "local:operator"):
+            gid = self.store.create_goal("Many steps", status="active")
+        for passed in (False, True, *[False] * 5):
+            reasons.thought("sarah", reasons.Reason("goal", gid, ""), goal_id=gid, moved=passed)
+            self.assertNotIn(gid, read_state("sarah")["resting"])
+        reasons.thought("sarah", reasons.Reason("goal", gid, ""), goal_id=gid)
+        self.assertIn(gid, read_state("sarah")["resting"])
+
+    async def test_somebody_elses_goal_stays_out(self):
+        await self.given("discord:7", "Buy the secret present")
+        machine = self.machine()
+        await self.ticks(machine)
+        self.assertNotIn("secret present", self.prompt())
+        with character_scope("sarah", None):
+            self.assertNotIn("secret present", assemble_autonomous_context(None, local_model=True))
+
+    async def test_a_person_on_discord_does_not_see_his(self):
+        await self.given("local:operator")
+        with character_scope("sarah", "discord:7"):
+            self.assertNotIn("clock", await executor.execute("list_active_goals"))
 
 
 class StepTests(Rounds):

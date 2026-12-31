@@ -6,7 +6,7 @@ import asyncio
 from modules import operator_stop, quiet_hours
 from modules.soul.goals.commitment import read_state
 from modules.soul.goals.goal_selection import ACTIONABLE_STATUSES
-from modules.soul.goals.goals import get_goal_store
+from modules.soul.goals.goals import UNATTENDED, get_goal_store
 
 POLL_S = 0.25
 
@@ -31,7 +31,7 @@ class Guard:
         if self.goal_id is None:
             return set()
         try:
-            goals = get_goal_store(self.character_id).list_active(person_id=None, limit=None)
+            goals = get_goal_store(self.character_id).list_active(person_id=UNATTENDED, limit=None)
         except (OSError, ValueError):
             return set()
         mine = next((g for g in goals if g["goal_id"] == self.goal_id), {})

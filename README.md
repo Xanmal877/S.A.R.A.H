@@ -323,7 +323,7 @@ The character runtime currently schedules:
 
 Autonomous reflection is intentionally restricted.
 
-An unattended round asks a model only when there is a reason, decided from stored state (#129): a goal that can move (yours or hers), a new event, something you said or did since the last round, a due item, or one free thought every 4 hours. Otherwise no request is made and the status reads `nothing to think about`. A thought that repeats one of the last ten is counted instead of journaled, and what led to it rests for 6 hours. `digest` shows rounds by reason and the requests saved.
+An unattended round asks a model only when there is a reason, decided from stored state (#129): a goal that can move (yours or hers), a new event, something you said or did since the last round, a due item, or one free thought every 4 hours. Otherwise no request is made and the status reads `nothing to think about`. A thought that repeats one of the last ten is counted instead of journaled, and what led to it rests for 6 hours. A goal also rests for 6 hours after six rounds in which no step passed, unless you focus or resume it or change its steps. She works on general goals and yours, never on another person's, and does not file again within a week what you rejected. `digest` shows rounds by reason and the requests saved.
 
 Sarah may inspect state, reason, choose goals, and suggest actions, but unattended reasoning does not receive unrestricted mutation privileges.
 
