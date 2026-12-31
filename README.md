@@ -131,6 +131,8 @@ State may be partitioned by identifiers for implementation and child isolation, 
 
 Typed operations such as `form_opinion` and `add_interest` mutate this state. The model does not own or rewrite the entire identity blob.
 
+Each opinion is a `fact`, `view`, `taste` or `unsure` and may rest on a stored fact or episode; without such a source a `fact` is kept as a `view`. A different opinion on the same subject waits instead of overwriting, unless she gives a reason and a newer source; one you set yourself is never replaced by her. `sarah_ctl.py identity` lists them, and `identity correct`, `remove`, `accept` and `decline` (also buttons in the panel) change them.
+
 #### `mental_state/`
 
 A live needs/drives simulation including values such as hunger, fatigue, boredom, stress, and curiosity.

@@ -10,10 +10,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from test_old_states import unpack
 from test_panel import PanelCase
 
 import sarah_ctl
-from modules import audit_log
+from modules import audit_log, restore_drill
 from modules.memory import local_mark, local_records
 from modules.memory.episodic_memory import _clear_episodic_store_cache, get_episodic_store
 from modules.memory.forget_quotes import erase_quotes
@@ -271,6 +272,20 @@ class Panel(PanelCase):
         self.assertEqual(state.get_opinion("tea")["opinion"], "green only")
         self.assertEqual(self.press("tides", "Remove", "not true")[2][0], 200)
         self.assertEqual(state.interests, [])
+
+
+class OldStates(unittest.TestCase):
+    def test_the_newest_fixture_loads_and_the_drill_counts_it_the_same(self):
+        home = self.enterContext(tempfile.TemporaryDirectory())
+        root = unpack("42b8cae", home)
+        self.enterContext(patch.dict(os.environ, SARAH_STATE_DIR=str(root), HOME=home))
+        _clear_identity_state_cache()
+        self.addCleanup(_clear_identity_state_cache)
+        self.assertEqual(restore_drill._identity("sarah"), 5)
+        state = get_identity_state("sarah")
+        self.assertIn("rain: good for thinking (unsure)", state.summary())
+        self.assertTrue(owner.change("sarah", "correct", "rain", text="wet", reason="r")[0])
+        self.assertEqual(state.get_opinion("rain")["opinion"], "wet")
 
 
 if __name__ == "__main__":
