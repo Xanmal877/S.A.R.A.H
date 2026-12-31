@@ -174,8 +174,10 @@ class SarahStateMachine:
             # rather than silently swallowed.
             logger.exception("Error in autonomous StateMachineLogic: %s", e)
 
-    async def _do_reflection(self) -> bool:
+    async def _do_reflection(self) -> bool | None:
         """Report a usable reasoning result, independent of journal persistence."""
+        if self._held_by_usage():
+            return None
         try:
             goal_dec, goal_focus = self._goal_focus()
             selected = goal_dec.get("selected") if goal_dec else None
@@ -198,6 +200,8 @@ class SarahStateMachine:
 
             if (not isinstance(response_text, str) or not response_text.strip()
                     or response_text.lstrip().startswith(('Error:', 'Stopped by operator: '))):
+                if self._held_by_usage():
+                    return None
                 logger.warning('Autonomous reasoning returned no usable answer')
                 return False
             ran = getattr(orchestrator, "tools_run", None)
@@ -211,6 +215,14 @@ class SarahStateMachine:
         except Exception as e:
             logger.exception("Error in reflection task: %s", e)
         return False
+
+    def _held_by_usage(self) -> bool:
+        """A usage limit or pause is known, not broken: the round reports `limit`."""
+        if not usage.held(getattr(self, "llm_client", None)):
+            return False
+        if self.reflection_scheduler is not None:
+            self.reflection_scheduler._reflection_status = "limit"
+        return True
 
     @property
     def screen_allowed(self) -> bool:

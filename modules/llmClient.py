@@ -39,7 +39,8 @@ HERMES_SIGNED_OUT = ("Error: OpenAI refused the request: Hermes on this machine 
 OLLAMA_KEY_REFUSED = ("Error: Ollama Cloud refused the request: the saved key is missing or no longer "
                       "valid (run `sarah_ctl.py ollama-key`).")
 USAGE_LIMIT = "Error: the model's usage limit was reached. Try again later."
-NAMED_ERRORS = (UNAUTHORIZED, CODEX_SIGNED_OUT, HERMES_SIGNED_OUT, OLLAMA_KEY_REFUSED, USAGE_LIMIT)
+NAMED_ERRORS = (UNAUTHORIZED, CODEX_SIGNED_OUT, HERMES_SIGNED_OUT, OLLAMA_KEY_REFUSED, USAGE_LIMIT,
+                *usage.REFUSALS)
 # Both reach OpenAI; they differ in whose sign-in is used.
 OPENAI_APIS = ("openai-codex", "hermes")
 
@@ -52,7 +53,10 @@ OLLAMA_CLOUD_URL = "https://ollama.com"
 
 def _http_error(error, unauthorized=UNAUTHORIZED) -> str:
     known = {401: unauthorized, 429: USAGE_LIMIT}
-    return known.get(getattr(error.response, "status_code", None), f"Error: HTTP request failed: {error!s}")
+    status = getattr(error.response, "status_code", None)
+    if status == 429:
+        usage.note_retry_after((getattr(error.response, "headers", None) or {}).get("Retry-After"))
+    return known.get(status, f"Error: HTTP request failed: {error!s}")
 
 
 _FAILURE_KINDS = {USAGE_LIMIT: "limit", UNAUTHORIZED: "auth", CODEX_SIGNED_OUT: "auth",
@@ -545,6 +549,8 @@ class LLMClient:
             return "Error: Vision request timed out."
         except requests.exceptions.ConnectionError:
             return "Error: Failed to connect to the local vision model."
+        except requests.exceptions.HTTPError as e:
+            return _http_error(e)
         except requests.exceptions.RequestException as e:
             return f"Error: HTTP request failed: {e!s}"
         except Exception as e:
