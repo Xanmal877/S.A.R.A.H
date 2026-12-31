@@ -75,7 +75,26 @@ PROJECT_TEMPLATES = {row[0]: dict(zip(("id", "title", "rationale", "desired_outc
      "I know what is still open there.", "Read its status.", ("project_status",)),
 )}
 STARTING = {**EVENT_TEMPLATES, **PROJECT_TEMPLATES}
+# The closed list of answers to each question (#159); modules/soul/goals/answers.py reads them.
+ANSWERS = {
+    "failed-services": ("none", "the same as before", "new ones"),
+    "machine-health": ("fine", "filling", "nearly full"),
+    "recent-changes": ("none", "nothing new", "new ones"),
+    "containers": ("all running", "some stopped"),
+    "remember": ("nothing found", "the same as before", "something else"),
+    "who-i-am": ("the same as before", "changed"),
+    "what-plays": ("nothing", "playing", "a player, not playing"),
+    "quiet-check": ("fine", "filling", "nearly full"),
+    "service-failed": ("running", "stopped", "failed"),
+    "disk-low": ("fine", "filling", "nearly full"),
+    "backup-failed": ("fine", "filling", "nearly full"),
+    "action-contradicted": ("running", "not running"),
+    "project-problem": ("nothing open", "open work", "half done"),
+    "deadline-near": ("nothing open", "open work"),
+}
 _BY_ID = {**{t["id"]: t for t in TEMPLATES}, **STARTING}
+for _id, _template in _BY_ID.items():
+    _template["answers"] = ANSWERS[_id]
 # The one goal that lives in her simulated home: no real tool can satisfy or serve it.
 HOME_TEMPLATE = {"id": "home-novelty", "title": "(Simulated) Try to {subject} in my home",
                  "rationale": "Something in my simulated home is new or has changed.",
