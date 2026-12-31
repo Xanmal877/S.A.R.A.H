@@ -57,6 +57,7 @@ ROOT_FILES = (
     ("screen_exclusions.json", None, None, dict),
     ("screen_grant.json", None, None, dict),
     ("shared_folders.json", None, None, dict),
+    ("tool_counts.json", "version", 1, dict),
     ("usage.json", None, None, dict),
     ("usage_limits.json", None, None, dict),
 )
