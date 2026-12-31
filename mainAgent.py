@@ -364,12 +364,11 @@ class SarahStateMachine:
         local = self.screen_allowed
         screen_text = self.screen_watcher.get_summary() if local else None
         hive_summary = self.hive_core.get_hive_summary(include_screens=local) if self.hive_core else None
-        body_state = self.observation_module._body_state(self.agent)
         from modules.context import assemble_autonomous_context
         recalled_by = {} if request is None else {"request": request}
         return assemble_autonomous_context(
             self.agent, screen_text=screen_text, hive_summary=hive_summary,
-            body_state=body_state, local_model=local, **recalled_by,
+            local_model=local, **recalled_by,
         )
 
     def _goal_focus(self):

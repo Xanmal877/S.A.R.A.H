@@ -5,7 +5,7 @@ import math
 import os
 import re
 
-from modules import audit_log, operator_stop
+from modules import audit_log, observation, operator_stop
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
 from modules.context import UNSEEN, bounded_text, character_scope, contained
@@ -345,8 +345,13 @@ class ToolOrchestrator:
             user_request = _caller_request(user_request)
         return [
             {"role": "system", "content": self._system_prompt(identity, tool_defs, approval)},
-            {"role": "user", "content": f"Context: {system_context}\n\nRequest: {user_request}"}
+            {"role": "user", "content": f"Context: {system_context}\n\n{self._observed()}"
+                                        f"\n\nRequest: {user_request}"}
         ]
+
+    def _observed(self):
+        task = getattr(self.agent, "currentTask", None)
+        return observation.lines(observation.observe(self.character_id, task, self.observe_only))
 
     def _identity_manifest(self):
         agents_dir = os.path.join(
