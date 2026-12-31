@@ -207,7 +207,7 @@ class StoresAndSchemas(unittest.TestCase):
 
     def test_goal_fields(self):
         store = GoalStore.__new__(GoalStore)
-        made = set(store._new_entry("t")) | set(goal_rules.OPTIONAL_FIELDS)
+        made = set(store._new_entry("t")) | set(goal_rules.OPTIONAL_FIELDS) | {"parent"}
         self.assertLessEqual(made, properties("goals", inside="goal"))
 
     def test_mood_home_inbox_and_growth_fields(self):

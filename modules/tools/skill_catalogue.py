@@ -16,6 +16,7 @@ from modules.tools.tool_groups import group_of
 from modules.tools.tool_registry import registry
 
 DATA = Path(__file__).with_name("skills.json")
+CODE = Path(__file__).resolve().parents[2]
 # (what the asking request may use, whether its model is local): set by the orchestrator.
 ASKER = ContextVar("skill_asker", default=None)
 _PERMISSION = {"readonly": "read-only: runs without approval", "ordinary": "runs without approval",
@@ -60,6 +61,46 @@ def permissions(name) -> list:
     if name in gate.COMMAND_TOOLS:
         found.append("its output is withheld from a cloud model")
     return found
+
+
+def origin(func) -> str:
+    """The file its code is in. Tools are registered by that code; none is loaded from anywhere else."""
+    path = Path(inspect.getsourcefile(inspect.unwrap(func))).resolve()
+    return path.relative_to(CODE).as_posix() if path.is_relative_to(CODE) else f"outside her code: {path}"
+
+
+def route_kinds() -> tuple:
+    """(routes on this computer, cloud routes): each API she knows, asked as the client routes it."""
+    from modules import model_capabilities
+    from modules.llmClient import LLMClient
+
+    local, cloud = [], []
+    for api in model_capabilities.load()["api_types"]:
+        plain, tagged = (LLMClient(api_type=api, model=model).route for model in ("any", "any:cloud"))
+        if plain == "local":
+            local.append(api)
+        if "cloud" in (plain, tagged):
+            cloud.append(f"{api} (:cloud tags)" if plain == "local" else api)
+    return local, cloud
+
+
+def routes(name, kinds=None) -> str:
+    """Which model routes may use it here, by the rules the orchestrator enforces."""
+    from modules.files import shared
+    from modules.tools import tool_orchestrator as gate
+
+    local, cloud = (", ".join(found) for found in (kinds or route_kinds()))
+    every = f"every model route: {local} on this computer; {cloud} in the cloud"
+    if name in gate.SHARED_FILE_TOOLS:
+        marked = "" if shared.any_cloud_folder() else ", and you marked none"
+        return f"on this computer ({local}); cloud ({cloud}) only for folders you marked cloud{marked}"
+    if name in gate.LOCAL_ONLY_TOOLS:
+        return f"only a model on this computer ({local}); no cloud route"
+    if name in gate.COMMAND_TOOLS:
+        return f"{every}, which gets none of its output"
+    if name == "browser_navigate" or name in gate.BROWSER_PAGE_TOOLS:
+        return f"{every}, which is refused pages of this computer or its network"
+    return every
 
 
 def version(info) -> str:
@@ -145,7 +186,8 @@ def entry(name) -> dict:
     info = registry.get_tool(name)
     extra = data().get(name, {})
     return {"name": name, "description": info["description"], "input": info["args_schema"],
-            "output": _output(info["func"]), "group": group_of(name), "permission": permissions(name),
+            "output": _output(info["func"]), "from": origin(info["func"]),
+            "routes": routes(name), "group": group_of(name), "permission": permissions(name),
             "check": ("its effect is read back afterwards" if name in postconditions.TABLE
                       else "its effect is not checked"),
             "version": version(info), "needs": needs(name), "example": extra.get("example")}

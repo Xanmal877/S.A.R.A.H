@@ -25,7 +25,8 @@ from modules.redaction import redact
 from modules.soul.action_proposals.action_proposals import PENDING_STATUSES
 from modules.soul.experience import postconditions
 from modules.soul.goals.commitment import is_overdue, read_state
-from modules.soul.goals.goals import get_goal_store
+from modules.soul.goals import family
+from modules.soul.goals.goals import UNATTENDED, get_goal_store
 from modules.soul.identity_state.identity_state import of_someone_else
 from modules.soul.goals import steps as goal_steps
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store
@@ -138,7 +139,7 @@ def _goal_actions(goal, focus) -> list:
     goal_id, actions = goal["goal_id"], []
     if goal_id == focus:
         actions.append(_action("Stop focusing", "goal.unfocus", id=goal_id))
-    elif not goal.get("person_id"):
+    elif goal.get("person_id") in UNATTENDED and not goal.get("parts"):
         actions.append(_action("Focus", "goal.focus", id=goal_id))
     if goal.get("paused"):
         actions.append(_action("Resume", "goal.resume", id=goal_id))
@@ -168,6 +169,7 @@ def _goal(character, goal, focus) -> dict:
                      ("Steps", _steps(goal), any(step.get("proposed") for step in goal.get("steps") or [])),
                      ("Her inference", checkpoint.get("inference"), True)], facts=[
                      ("Progress", goal.get("steps") and goal_steps.progress(goal["steps"])),
+                     ("Goals under it", goal.get("parts") and family.progress(goal)),
                      ("Deadline", goal.get("deadline") and date_word(goal["deadline"])),
                      ("Priority", f"{goal.get('priority', 3)} of 5"),
                      ("For", "her own idea" if own else person(character, goal.get("person_id")))])

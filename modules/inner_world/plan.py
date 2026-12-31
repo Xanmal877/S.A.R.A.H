@@ -4,24 +4,33 @@ She believes the facts she still trusts, the clock, the weather she sees now, an
 sight that decide what can be done. Everything else she can only expect from what usually happened."""
 from modules.inner_world import experience
 from modules.inner_world.choice import THRESHOLD, WALK_SECONDS, rank_actions, steps_to
-from modules.inner_world.world import apply_changes, is_night, season_of
+from modules.inner_world.world import apply_changes, confidence, current_facts, is_night, season_of
 
 PLANS = 6
 DEPTH = 3
 LATER = 0.3  # each further step counts this much of the one before
+CLOSE = 0.05  # scores this near count as equal, and the surer plan is taken
+CANNOT_TELL = 0.5  # how sure she is of something she relies on and holds no current fact about
 TIME_COST = 0.00002  # per second of walking and doing
 MENTAL_PER_WORLD_SECOND = 0.1  # the daemon ages her needs at this rate
 
 
 def think(home, state, mental_state, ranked, around) -> list[dict]:
-    """The plans worth trying, best first; on a tie the one she already had in mind."""
+    """The plans worth trying, the one to take first: the best score, or a surer one close to it.
+    On a tie the one she already had in mind."""
     firsts = [row for row in ranked if _calls(row)][:PLANS]
     kept = state["plan"][:1]
     held = next((row for row in ranked if row["id"] in kept and _calls(row)), None)
     if held and held not in firsts:
         firsts[-1:] = [held]
     plans = [play(home, state, mental_state, row, around) for row in firsts]
-    return sorted(plans, key=lambda plan: (-plan["score"], plan["steps"][:1] != kept))
+    plans.sort(key=lambda plan: (-plan["score"], plan["steps"][:1] != kept))
+    near = [plan for plan in plans if plans[0]["score"] - plan["score"] <= CLOSE]
+    if near:
+        surest = min(near, key=lambda plan: plan["spread"])
+        plans.remove(surest)
+        plans.insert(0, surest)
+    return plans
 
 
 def _calls(row) -> bool:
@@ -32,17 +41,29 @@ def play(home, state, mental_state, row, around) -> dict:
     """One plan from this first step on, tried only in copies."""
     belief, mind = _believed(home, state), _imagined(mental_state)
     steps, score, weight = [], 0.0, 1.0
+    unsure, weights = 0.0, 0.0
     while row:
         action = home["actions"][row["id"]]
         seconds = steps_to(home, belief["position"], action["cell"]) * WALK_SECONDS + action["seconds"]
         steps.append(row["id"])
         score += weight * (row["pull"] - TIME_COST * seconds)
+        unsure += weight * (1.0 - _sureness(home, belief, action))
+        weights += weight
         weight *= LATER
         if len(steps) == DEPTH:
             break
         _expect(home, belief, mind, action, seconds, around)
         row = next((r for r in _rank(home, belief, mind, around) if _calls(r)), None)
-    return {"steps": steps, "score": score}
+    return {"steps": steps, "score": score, "spread": unsure / weights if weights else 0.0}
+
+
+def _sureness(home, belief, action) -> float:
+    """How often it worked for her, times how sure she is of the facts that decide it."""
+    relied = {*action.get("futile_while", {}), *usual(action).get("learns", {})}
+    current = current_facts(home, belief["facts"], belief["now"], belief["doubt"])
+    facts = min((confidence(home, belief["facts"], key, belief["now"], belief["doubt"])
+                 if key in current else CANNOT_TELL for key in relied), default=1.0)
+    return experience.chance(belief["tries"].get(action["id"])) * facts
 
 
 def _believed(home, state) -> dict:
@@ -120,5 +141,9 @@ def sentence(home, plans) -> str:
     best = plans[0]
     if len(plans) == 1:
         return f"She thought ahead: the one plan that calls her is to {told(best)} ({best['score']:.2f})."
-    return (f"She thought ahead: the plan to {told(best)} comes to {best['score']:.2f}, ahead of the plan "
-            f"to {told(plans[1])} at {plans[1]['score']:.2f}.")
+    other = plans[1]
+    sure = ("surer" if best["spread"] < other["spread"]
+            else "less sure" if best["spread"] > other["spread"] else "as sure")
+    ahead = "ahead of" if best["score"] >= other["score"] else "close behind"
+    return (f"She thought ahead: the plan to {told(best)} comes to {best['score']:.2f}, {ahead} the plan "
+            f"to {told(other)} at {other['score']:.2f}, and she is {sure} of it.")

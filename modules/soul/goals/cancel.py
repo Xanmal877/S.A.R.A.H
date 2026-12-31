@@ -38,6 +38,7 @@ class Guard:
         hers = mine.get("origin") == "self"
         return {g["goal_id"] for g in goals
                 if g.get("origin") != "self" and not g.get("paused") and g["status"] in ACTIONABLE_STATUSES
+                and not g.get("parts")
                 and g["goal_id"] != self.goal_id and (hers or g.get("priority", 3) > mine.get("priority", 3))}
 
     def _goal_reason(self):

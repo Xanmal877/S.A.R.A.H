@@ -33,6 +33,7 @@
     "linked_episode_ids": {},
     "linked_fact_ids": {},
     "origin": {},
+    "parent": {},
     "template": {},
     "desired_outcome": {},
     "deadline": {},

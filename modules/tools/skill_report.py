@@ -83,6 +83,8 @@ def _page(entry, rows, failure) -> str:
              f"takes: {_inputs(entry['input'])}",
              f"gives: {entry['output']}",
              f"permission: {'; '.join(entry['permission'])}",
+             f"comes from: built in, {entry['from']}; nothing is loaded from elsewhere",
+             f"models here: {entry['routes']}",
              "needs:", *needs,
              f"example: {json.dumps(entry['example'])}",
              f"afterwards: {entry['check']}",
@@ -103,19 +105,34 @@ def _state_word(found) -> str:
     return "not checkable here" if any(there is None for _, there in found) else "ready"
 
 
+def _models(routes) -> str:
+    """The list's short word for `routes`; one tool's page has the whole sentence."""
+    if routes.startswith("only a model"):
+        return "local only"
+    if routes.startswith("on this computer"):
+        return "local, cloud for folders marked cloud"
+    if "gets none of its output" in routes:
+        return "any, cloud sees no output"
+    return "any"
+
+
 def listing(character, missing_only=False) -> str:
     runs, rows, lines = history.runs(character), catalogue.data(), []
+    kinds = catalogue.route_kinds()
     for name in sorted(registry.list_tools()):
         found = catalogue.needs(name, rows=rows)
         if missing_only and not catalogue.missing(found):
             continue
-        line = f"{name}: {catalogue.permissions(name)[0]}; {_state_word(found)}"
+        line = (f"{name}: {catalogue.permissions(name)[0]}; {_state_word(found)}; "
+                f"from {catalogue.origin(registry.get_tool(name)['func'])}; "
+                f"models: {_models(catalogue.routes(name, kinds))}")
         if name in runs:
             line += f"; {history.summary(runs[name])}"
         lines.append(line)
     if not lines:
         return "No tool is missing anything that can be checked here."
-    return "\n".join(lines)
+    head = "Every tool is built in, from the file named; nothing is loaded from elsewhere."
+    return "\n".join([head, *lines])
 
 
 def cmd_skills(args) -> int:
