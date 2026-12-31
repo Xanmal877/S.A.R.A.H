@@ -787,6 +787,8 @@ class ActionProposalStore:
                 clean = {field: scrub(entry.get(field)) for field in fields}
                 if all(clean[field] == entry.get(field) for field in fields):
                     continue
+                if clean["args"] != entry.get("args"):
+                    entry.pop("rehearsal", None)  # it describes the target the arguments named
                 entry.update({field: clean[field] for field in fields if field in entry})
                 if entry["status"] in PENDING_STATUSES:
                     entry["history"].append({

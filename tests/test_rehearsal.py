@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from modules import audit_log
 from modules.context import character_scope
+from modules.memory import local_mark
 from modules.panel import views
 from modules.soul.action_proposals import get_action_proposal_store, rehearsal, render_proposals
 from modules.soul.action_proposals import action_proposal_tools as tools
@@ -213,6 +214,31 @@ class Rather(Base):
         self.history("stop_service", 5)
         self.history("restart_service", 1)
         self.assertNotIn("would rather", self.ask())
+
+
+class Kept(Base):
+    def test_forgetting_the_target_takes_the_rehearsal_with_it(self):
+        self.ask()
+        self.ask(service="cups")
+        self.assertEqual(self.store.erase_quotes(lambda value: value == "bluetooth"), 1)
+        rows = {row["args"]["service"]: row for row in self.store.list(limit=10)}
+        self.assertNotIn("rehearsal", rows["[forgotten]"])
+        self.assertIn("rehearsal", rows["cups"])
+
+    def test_it_goes_with_its_proposal_and_the_audit_log_never_has_it(self):
+        self.ask()
+        self.store.reject(self.only()["id"])
+        self.assertNotIn("bluetooth", json.dumps(list(audit_log.records())))
+        self.assertEqual(self.store.remove_finished((datetime.now() + timedelta(days=1)).isoformat()), 1)
+        self.assertEqual(self.store.peek(), [])
+
+    def test_local_only_stays_marked(self):
+        with local_mark.scope(True, True):
+            self.ask()
+        with character_scope("sarah", OWNER):
+            self.assertIn("[local only]", tools.list_pending_actions())
+        with local_mark.scope(False):
+            self.assertNotIn("bluetooth", tools.list_pending_actions())
 
 
 if __name__ == "__main__":

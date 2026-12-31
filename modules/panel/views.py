@@ -70,11 +70,11 @@ def _proposal(character, entry, tag, actions=()) -> dict:
     title = f"She wants to use {said}" if said == entry["tool"] else f"She wants to: {said}"
     return _item(entry["id"], title, tag=tag, ref=entry["id"], tool=entry["tool"],
                  code=_args(entry), actions=actions, fields=[
-                     ("Tried out", _tried(entry), True),
                      ("Her reason", entry.get("rationale"), True),
                      ("Her evidence", entry.get("evidence"), True)], facts=[
                      ("For", person(character, entry.get("person_id"))),
                      ("Risk", str(entry.get("risk_category") or "").replace("_", " ")),
+                     ("Tried out", _tried(entry)),
                      ("Expires", time_left(entry.get("expires_at")))])
 
 
