@@ -114,7 +114,10 @@ The file is a tar of plain text (format 2): one JSON file per store, facts and e
 `schema/` with one JSON Schema per part and a `README.txt`. No database is inside. Import checks each file
 against the schemas in `modules/snapshot/schemas/`, never against the ones in the file, and builds new
 databases from the rows. A field no schema knows is refused, at export too: a store that gains a field
-needs it in its schema. A format 1 file is still imported; export writes only format 2. Export, import
+needs it in its schema. The talk passages that episodes point to travel as `passages.jsonl`, checked against their sha256;
+links to talks, proposals and archive messages survive, links to files do not. Proposals themselves stay
+behind, so such a passage reads as gone elsewhere. A file that holds a passage is refused by versions
+from before #157. A format 1 file is still imported; export writes only format 2. Export, import
 into a clean installation and export again gives the same file apart from its time and the seal over it;
 an unpaused goal of her own also differs, because it arrives paused.
 

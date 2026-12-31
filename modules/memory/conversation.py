@@ -224,7 +224,12 @@ def erase_turns_where(character_id, doomed):
 
 
 def forget_conversation(character_id, person_id=None):
-    """Erase one person's turns, or everyone's; returns how many were removed."""
+    """Erase one person's turns, or everyone's, and the words kept for their memories (#157);
+    returns how many turns were removed."""
+    from modules.memory import passages
+    from modules.memory.episodic_memory import get_episodic_store
+
+    passages.forget(get_episodic_store(character_id), person_id)
     path = _path(character_id)
     if not path.exists():
         return 0

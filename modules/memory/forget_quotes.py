@@ -107,12 +107,18 @@ def retelling(texts):
     return tells
 
 
-def _unlink_quoting(character_id, quoted) -> None:
-    """A memory whose original passage says the forgotten words no longer leads to it."""
+def _unlink_quoting(character_id, quoted, retells) -> None:
+    """A memory whose original passage says the forgotten words no longer leads to it, and a kept
+    passage that tells them in other words goes like the turn it copies."""
     store = get_episodic_store(character_id)
+
+    def holds(episode) -> bool:
+        text = episode_source.passage(character_id, episode)[0]
+        return quoted(text) or bool(text and episode["origin_kind"] == "talk"
+                                    and retells({"user": text, "reply": ""}))
+
     try:
-        store.drop_sources([episode["id"] for episode in store.linked()
-                            if quoted(episode_source.passage(character_id, episode)[0])])
+        store.drop_sources([episode["id"] for episode in store.linked() if holds(episode)])
     except sqlite3.Error:
         raise ValueError("the memories' sources could not be checked") from None
 
@@ -136,7 +142,7 @@ def erase_quotes(character_id, texts) -> dict:
     _close_hers(character_id, texts, quoted)
     erased["goals"] = get_goal_store(character_id).erase_checkpoints(quoted)
     get_person_profile_store(character_id).erase_where(quoted)
-    _unlink_quoting(character_id, quoted)
+    _unlink_quoting(character_id, quoted, retells)
     PersistentMemory(character_id=character_id).erase_where(quoted)
     ChangeHistory(character_id=character_id).erase_where(quoted)
     return erased

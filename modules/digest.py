@@ -156,6 +156,8 @@ def _facts(character, window):
 def _episodes(character, window):
     rows = _new_rows(get_episodic_store(character), "episodes", "recorded_at", _NOT_FORGOTTEN,
                      character, window)
+    # The memory of an action is its proposal once more, which has its own section.
+    rows = [r for r in rows if r["source"] != "action_proposals" or r["goal_id"]]  # as NOT_ACTION_ONLY
     return _by_source(rows), [f"{r['kind']}: {r['content']} [{source_kind_label(r.get('source_kind'))}]{local_mark.label(r)}"
                               for r in rows]
 

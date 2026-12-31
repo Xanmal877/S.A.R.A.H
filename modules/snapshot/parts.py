@@ -13,6 +13,8 @@ IN = {
     "person_profiles.json": "people",
     "semantic_memory.sqlite": "facts",
     "episodes.sqlite": "episodes",
+    # Never a file of the state: the table of kept talk passages travels under this name.
+    "passages.jsonl": "episodes",
     "memory.json": "saved",
     "memory.json.local_only": "saved",
     "history.json": "saved",

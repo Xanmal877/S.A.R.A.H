@@ -126,11 +126,12 @@ from modules.snapshot import kept as snapshot_kept  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory import remember  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
+from modules.memory import passages  # noqa: E402
 from modules.memory import forget_left  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
 from modules.memory.json_file_store import StateBusy, daemon_lock, state_root, write_json_atomic  # noqa: E402
 from modules.memory import episode_source  # noqa: E402
-from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store  # noqa: E402
+from modules.memory.episodic_memory import NOT_ACTION_ONLY, _NOT_FORGOTTEN, get_episodic_store  # noqa: E402
 from modules.memory.semantic_memory import (  # noqa: E402
     _person_label,
     get_semantic_store,
@@ -451,7 +452,7 @@ def _memory_status(character: str) -> str:
                 [character], strict=True))
             for store, table, wanted in (
                 (get_semantic_store(character), "facts", "status = 'active'"),
-                (get_episodic_store(character), "episodes", _NOT_FORGOTTEN)))
+                (get_episodic_store(character), "episodes", f"{_NOT_FORGOTTEN} AND {NOT_ACTION_ONLY}")))
     except ValueError as e:
         return f"unreadable ({e})"
     return f"{facts} active facts, {episodes} episodes" if facts or episodes else "none stored"
@@ -965,16 +966,18 @@ def _forget_person(character: str, person_id: str) -> int:
         print("Nothing forgotten: --forget needs --person ID.", file=sys.stderr)
         return 1
     try:
+        kept = passages.forget(get_episodic_store(character), person_id)
         turns = forget_conversation(character, person_id)
         found = get_person_profile_store(character).forget_person(person_id)
     except (OSError, ValueError, KeyError) as e:
         print(f"Nothing forgotten: {e}", file=sys.stderr)
         return 1
-    if not (found or turns):
+    if not (found or turns or kept):
         print(f"No profile for {person_id}.", file=sys.stderr)
         return 1
     audit_log.note("memory.forgotten", "person profile", f"rows={int(found)} turns={turns}", "operator")
-    print(f"Forgot the profile of {person_id}, its events and familiarity, and {turns} conversation turn(s). "
+    print(f"Forgot the profile of {person_id}, its events and familiarity, {turns} conversation turn(s) "
+          f"and {kept} kept passage(s). "
           "Facts, episodes, goals and inbox items are separate; backups keep theirs.")
     return 0
 

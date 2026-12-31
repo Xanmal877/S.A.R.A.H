@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "episodes",
- "description": "memories of events, one per line of episodes.jsonl, by id; this schema describes one line",
+ "description": "memories of events, one per line of episodes.jsonl, by id; this schema describes one line; passages.jsonl holds the talk passages that rows point to, as $defs describes",
  "type": "object",
  "properties": {
   "id": {
@@ -93,5 +93,37 @@
   "source",
   "confidence",
   "salience"
- ]
+ ],
+ "$defs": {
+  "passages.jsonl": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "character_id": {
+     "type": "string"
+    },
+    "person_id": {
+     "type": "string"
+    },
+    "sha256": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    },
+    "private": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "character_id",
+    "person_id",
+    "sha256",
+    "text"
+   ]
+  }
+ }
 }

@@ -33,9 +33,10 @@ import json
 import logging
 import os
 import sqlite3
+from contextlib import closing
 from datetime import date, datetime, timedelta
 
-from modules.memory import local_mark, recall
+from modules.memory import local_mark, passages, recall
 from modules.memory.semantic_memory import (
     add_column,
     add_local_only_column,
@@ -80,7 +81,7 @@ CREATE TABLE IF NOT EXISTS episodes (
 CREATE INDEX IF NOT EXISTS idx_episodes_char ON episodes (character_id);
 CREATE INDEX IF NOT EXISTS idx_episodes_char_salience ON episodes (character_id, salience);
 CREATE INDEX IF NOT EXISTS idx_episodes_char_time ON episodes (character_id, recorded_at);
-"""
+""" + passages.SCHEMA
 
 _INSERT = """
 INSERT INTO episodes
@@ -93,6 +94,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 _NOT_FORGOTTEN = (
     """NOT (content = '' AND COALESCE(metadata_json, '') LIKE '{"forgotten": %')"""
 )
+
+
+# The goal-less memory of an action is its proposal once more: counts leave it to the proposals.
+NOT_ACTION_ONLY = "NOT (source = 'action_proposals' AND goal_id IS NULL)"
 
 
 # A cloud reader's rows, chosen by the database (local_mark.visible still looks at each).
@@ -136,6 +141,7 @@ def _erase(conn, where: str, params: tuple, tombstone: str) -> int:
     count = conn.execute(f"UPDATE episodes SET content='', metadata_json=?, project=NULL, "
                          f"origin_kind=NULL, {_UNLINK} WHERE {where}", (tombstone, *params)).rowcount
     conn.executemany(_SAME_PASSAGE, [tuple(row) for row in doomed])
+    conn.execute(passages.DROP_UNPOINTED)
     return count
 
 
@@ -160,14 +166,33 @@ def _to_kinds(kinds) -> list:
     return [str(k) for k in kinds]
 
 
-def _span_filters(since, until, goal_id, about, project) -> list:
-    """(condition, parameter) pairs; `since` and `until` are local days, both included."""
+# What happened to an action; its one memory keeps the time of each (moments.py).
+STAGES = ("decision", "attempt", "outcome")
+
+
+def _stage_time(stage: str) -> str:
+    return f"CASE WHEN json_valid(metadata_json) THEN json_extract(metadata_json, '$.stages.{stage}') END"
+
+
+def _kind_filter(kinds: list) -> tuple:
+    """(condition, parameters): that kind, or an action memory that reached that stage."""
+    either = [f"kind IN ({', '.join('?' for _ in kinds)})"]
+    either += [f"{_stage_time(kind)} IS NOT NULL" for kind in kinds if kind in STAGES]
+    return f"({' OR '.join(either)})", kinds
+
+
+def _span_filters(since, until, goal_id, about, project, kinds=()) -> list:
+    """(condition, parameter) pairs; `since` and `until` are local days, both included. Asked for
+    one stage, they are the days of that stage."""
+    at = "recorded_at"
+    if len(kinds) == 1 and kinds[0] in STAGES:
+        at = f"COALESCE({_stage_time(kinds[0])}, recorded_at)"
     filters = []
     if since:
-        filters.append(("recorded_at >= ?", date.fromisoformat(str(since)).isoformat()))
+        filters.append((f"{at} >= ?", date.fromisoformat(str(since)).isoformat()))
     if until:
         after = date.fromisoformat(str(until)) + timedelta(days=1)
-        filters.append(("recorded_at < ?", after.isoformat()))
+        filters.append((f"{at} < ?", after.isoformat()))
     if goal_id:
         filters.append(("goal_id = ?", goal_id))
     if about:
@@ -251,6 +276,32 @@ class EpisodicMemoryStore:
             logger.warning("episodic write failed for %s: %s", self.storage_path, e)
             return None
 
+    def add_moment(self, person_id: str, goal_id: str, salience: float, source_kind: str, **row) -> int:
+        """An action's one memory. Numbered below zero, so it takes no number from the other
+        memories; the number is returned."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            number = conn.execute("SELECT MIN(COALESCE(MIN(id), 0), 0) - 1 FROM episodes").fetchone()[0]
+            conn.execute("INSERT INTO episodes (id, recorded_at, character_id, person_id, kind, content, "
+                         "source, confidence, salience, goal_id, source_kind) VALUES (?, ?, ?, ?, "
+                         "'action', '', 'action_proposals', 1.0, ?, ?, ?)",
+                         (number, row["recorded_at"], self.character_id, person_id, salience, goal_id,
+                          source_kind))
+        self.rewrite_moment(number, **row)
+        return number
+
+    def rewrite_moment(self, episode_id: int, *, content: str, recorded_at: str, metadata: dict,
+                       project: str, origin: tuple, local_only: bool) -> None:
+        """An action went on. A forgotten memory stays forgotten; the mark is only ever added."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                f"UPDATE episodes SET content=?, recorded_at=?, metadata_json=?, project=?, "
+                f"origin_kind=?, origin_ref=?, origin_sha256=?, "
+                f"local_only=CASE WHEN ? THEN 1 ELSE local_only END "
+                f"WHERE id=? AND character_id=? AND {_NOT_FORGOTTEN}",
+                (content, recorded_at, json.dumps(metadata), project_name(project) or None, *origin,
+                 local_only, episode_id, self.character_id))
+
     def forget_episode(self, episode_id: int, reason: str) -> int:
         """Operator only: erase an episode's content and metadata, keeping a
         tombstone. Returns the number of rows forgotten."""
@@ -315,6 +366,7 @@ class EpisodicMemoryStore:
             with conn:
                 conn.executemany(f"UPDATE episodes SET origin_kind='forgotten', {_UNLINK} WHERE id=?",
                                  [(number,) for number in episode_ids])
+                conn.execute(passages.DROP_UNPOINTED)
             compact_after_erase(conn)
         finally:
             conn.close()
@@ -357,9 +409,9 @@ class EpisodicMemoryStore:
 
         kinds = _to_kinds(kinds)
         if kinds:
-            placeholders = ", ".join("?" for _ in kinds)
-            where.append(f"kind IN ({placeholders})")
-            params.extend(kinds)
+            condition, values = _kind_filter(kinds)
+            where.append(condition)
+            params.extend(values)
 
         if query:
             where.append("(content LIKE ? OR kind LIKE ?)")
@@ -372,7 +424,7 @@ class EpisodicMemoryStore:
 
         if project and os.path.exists(self.storage_path):
             self._connect().close()  # an older database gets the column before it is searched
-        for condition, value in _span_filters(since, until, goal_id, about, project):
+        for condition, value in _span_filters(since, until, goal_id, about, project, kinds):
             where.append(condition)
             params.append(value)
 
