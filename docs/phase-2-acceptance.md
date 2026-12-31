@@ -47,9 +47,9 @@ Each needs the owner's permission. Run on KDXDesktop in a throwaway clone and ho
 3. Ask her: "What have you been doing in your home, and why that?" - the answer matches `world` and says it is simulated.
 4. Change one personality trait in the throwaway state and repeat check 2 from the same saved home - a different choice or different numbers.
 5. `sarah_ctl.py world pause`, wait one minute, reboot (owner) or restart, `world resume` - same progress before and after, then it advances.
-6. Leave the daemon idle for an hour, then `sarah_ctl.py goals list` - a goal with `origin self`, a checkpoint, and completed or given up.
+6. Leave the daemon idle for an hour, then `sarah_ctl.py goals` - a goal with `origin self`, a checkpoint, and completed or given up.
 7. `sarah_ctl.py goals pause <id>` during a round, then `goals resume <id>` - no checkpoint added while paused.
 8. Approve and run one harmless service or container action, then `sarah_ctl.py lessons` - a checked verdict for it. Ask her: "Did that work last time?" - her answer matches.
-9. `sarah_ctl.py focus 1`, cause a notification, `focus off` - nothing shown during focus, one summary afterwards (appears on his screen).
+9. `sarah_ctl.py focus on --hours 1`, cause a notification, `focus off` - nothing shown during focus, one summary afterwards (appears on his screen).
 10. `sarah_ctl.py personality` after checks 2-6 - small shifts with reasons; `personality undo <id>` reverses one.
 11. `sarah_ctl.py digest` - it matches what the checks did.
