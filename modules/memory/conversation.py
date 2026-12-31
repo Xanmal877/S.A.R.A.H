@@ -17,6 +17,10 @@ def _path(character_id):
     return Path(state_dir(character_id)) / "conversations.json"
 
 
+def now():
+    return time.time()
+
+
 def _empty():
     return {"version": 1, "people": {}}
 
@@ -52,10 +56,10 @@ def record_turn(character_id, person_id, user_text, reply, *, local=None):
     """`local`: whether a local model wrote the reply (None = unknown)."""
     with edit_json(_path(character_id), _empty()) as data:
         people = _checked(data)["people"]
-        now = time.time()
+        at = now()
         people.setdefault(person_id, []).append(
-            {"at": now, "user": _stored_text(user_text), "reply": _stored_text(reply), "local": local})
-        _prune(people, now)
+            {"at": at, "user": _stored_text(user_text), "reply": _stored_text(reply), "local": local})
+        _prune(people, at)
 
 
 def recent_turns(character_id, person_id, limit=8, max_chars=4000, *, local_model=None):
@@ -72,7 +76,7 @@ def recent_turns(character_id, person_id, limit=8, max_chars=4000, *, local_mode
     turns = people.get(person_id, [])
     if local_model is False:
         turns = [turn for turn in turns if turn.get("local") is False]
-    for turn in reversed(_fresh(turns, time.time())):
+    for turn in reversed(_fresh(turns, now())):
         max_chars -= len(turn["user"]) + len(turn["reply"])
         if len(picked) >= limit or max_chars < 0:
             break
