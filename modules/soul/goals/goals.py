@@ -80,7 +80,7 @@ PRIORITY_DEFAULT = 3
 
 OPTIONAL_FIELDS = ("origin", "template", "desired_outcome", "deadline", "paused", "paused_at",
                    "checkpoint", "local_only", "cause",
-                   "question")
+                   "question", "steps")
 
 # Bound for context / model-visible goal recall.
 ACTIVE_GOALS_LIMIT = 6
@@ -224,6 +224,23 @@ class GoalStore:
             self._save(goals)
             return dict(g)
 
+    def edit_steps(self, goal_id: str, change, *, audit_actor: str) -> Optional[dict]:
+        """`change(goal)` edits goal["steps"] under the lock; None when the goal is gone or ended."""
+        with locked_json(self.storage_path):
+            goals = self._load()
+            g = goals.get(goal_id)
+            if g is None or g["status"] in ("completed", "abandoned"):
+                return None
+            g.setdefault("steps", [])
+            change(g)
+            now = _now_iso()
+            g["updated_at"] = now
+            if local_mark.stamp():
+                g[local_mark.FIELD] = True
+            g["history"].append({"at": now, "action": "steps", "source": audit_actor})
+            self._save(goals)
+            return dict(g)
+
     def erase_checkpoints(self, quoted) -> int:
         """Operator forgot a memory: blank her round notes that quote it, ended goals too."""
         with locked_json(self.storage_path):
@@ -232,6 +249,16 @@ class GoalStore:
                      if quoted((g.get("checkpoint") or {}).get("inference"))]
             for checkpoint in found:
                 checkpoint["inference"] = ""
+            for stopped in (g["checkpoint"]["cancelled"] for g in goals.values()
+                            if (g.get("checkpoint") or {}).get("cancelled")):
+                if quoted(stopped["next"]):
+                    stopped["next"] = "[forgotten]"
+                    found.append(stopped)
+            for step in (s for g in goals.values() for s in g.get("steps") or []):
+                for key, blank in (("text", "[forgotten]"), ("reason", "")):
+                    if quoted(step[key]):
+                        step[key] = blank
+                        found.append(step)
             if found:
                 self._save(goals)
         return len(found)

@@ -30,10 +30,10 @@ from modules.perception import ScreenWatcher, screen_exclusions, screen_grant
 from modules.personaMapper import PersonaMapper
 from modules.redaction import redact
 from modules.reflection import ReflectionScheduler
-from modules.soul.goals import events, roots
+from modules.soul.goals import cancel, events, roots, step_edits, step_rounds
 from modules.memory import local_mark
 from modules.soul.goals.commitment import carried, shown_decision, choose_goal
-from modules.soul.goals.rounds import finish_round, focus_lines, watch_results
+from modules.soul.goals.rounds import cancel_round, finish_round, focus_lines, late_tool, watch_results
 
 logger = logging.getLogger("SarahStateMachine")
 GOAL_FOCUS_CHARS = 3000
@@ -201,14 +201,9 @@ class SarahStateMachine:
                 self.llm_client, agent=self.agent, observe_only=True,
             )
             succeeded = watch_results(orchestrator)
-            with usage.purpose("autonomous"):
-                response_text = await asyncio.wait_for(
-                    orchestrator.process_request(
-                        self._autonomous_prompt(world_state, goal_focus),
-                        system_context=world_state,
-                    ),
-                    timeout=self.orchestrator_timeout_s,
-                )
+            response_text = await self._guarded_round(orchestrator, goal_dec, world_state, goal_focus)
+            if response_text is None:
+                return None
 
             if (not isinstance(response_text, str) or not response_text.strip()
                     or response_text.lstrip().startswith(('Error:', 'Stopped by operator: '))):
@@ -221,7 +216,7 @@ class SarahStateMachine:
             refused = getattr(orchestrator, "tools_refused", None)
             self._tools_refused = list(refused) if isinstance(refused, list) else []
             with local_mark.after(orchestrator):
-                self._report_reflection(response_text, goal_dec)
+                self._report_reflection(step_edits.without_proposal(response_text), goal_dec)
                 self._finish_goal_round(goal_dec, response_text, succeeded)
             return True
         except asyncio.TimeoutError:
@@ -229,6 +224,54 @@ class SarahStateMachine:
         except Exception as e:
             logger.exception("Error in reflection task: %s", e)
         return False
+
+    def _begin_step(self, goal_id: str):
+        try:
+            return step_rounds.begin(getattr(self.agent, "character_id", "sarah"), goal_id)
+        except Exception as e:  # noqa: BLE001 - a step must never break the loop
+            logger.warning("Could not begin the goal step: %s", e)
+            return None
+
+    async def _check_step(self, goal_dec):
+        try:
+            return await step_rounds.check(getattr(self.agent, "character_id", "sarah"), goal_dec, self.screen_allowed)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Could not check the goal step: %s", e)
+            return None
+
+    async def _guarded_round(self, orchestrator, goal_dec, world_state, goal_focus):
+        """The model's answer and the step's check; None when the round was cancelled."""
+        character_id = getattr(self.agent, "character_id", "sarah")
+        guard = orchestrator.guard = cancel.Guard(character_id, goal_dec)
+        try:
+            with usage.purpose("autonomous"):
+                response = await asyncio.wait_for(
+                    orchestrator.process_request(self._autonomous_prompt(world_state, goal_focus),
+                                                 system_context=world_state),
+                    timeout=self.orchestrator_timeout_s)
+            guard.check()
+            if goal_dec and goal_dec.get("selected"):
+                goal_dec["verdict"] = await self._check_step(goal_dec)
+                guard.check()
+            return response
+        except cancel.RoundCancelled as e:
+            logger.info("Autonomous round cancelled: %s", e)
+            self._keep_place(orchestrator, goal_dec, guard, str(e))
+            return None
+        except (asyncio.CancelledError, asyncio.TimeoutError):
+            self._keep_place(orchestrator, goal_dec, guard, guard.reason() or "it was interrupted")
+            raise
+
+    def _keep_place(self, orchestrator, goal_dec, guard, why: str) -> None:
+        if not (goal_dec and goal_dec.get("selected")):
+            return
+        character_id, goal_id = guard.character_id, goal_dec["selected"]["goal_id"]
+        try:
+            with local_mark.after(orchestrator):
+                cancel_round(character_id, goal_dec, why, guard.finished, guard.running, self.screen_allowed)
+            guard.on_late = lambda tool: late_tool(character_id, goal_id, tool)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Could not keep the round's place: %s", e)
 
     def _finish_goal_round(self, goal_dec, response_text, succeeded) -> None:
         """Best-effort: goal bookkeeping must never fail a usable round."""
@@ -295,6 +338,7 @@ class SarahStateMachine:
         selected = goal_dec["selected"] if goal_dec else None
         if not selected:
             return goal_dec, ""
+        goal_dec["step"] = self._begin_step(selected["goal_id"])
         try:
             earlier = focus_lines(getattr(self.agent, "character_id", "sarah"),
                                   selected["goal_id"], self.screen_allowed)
