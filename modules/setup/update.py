@@ -11,7 +11,7 @@ NOT_RUNNING = "She was not running before, so she is not started."
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(timezone.utc).isoformat()
 
 
 def _checks(host) -> dict:
@@ -29,7 +29,17 @@ def _checks(host) -> dict:
 
 
 def _freeze(host) -> str:
-    return env.pip(host, "freeze", what="pip freeze", timeout=120) if host.python.exists() else ""
+    if not host.python.exists():
+        return ""
+    env.ensure(host)  # a .venv made by uv has no pip yet
+    return env.pip(host, "freeze", what="pip freeze", timeout=120)
+
+
+def _upstream(host) -> str:
+    code, output = host.run(["git", "-C", host.checkout, "rev-parse", "--abbrev-ref", "@{u}"])
+    if code:
+        raise Failed("This branch follows no remote branch, so there is nothing to update from.")
+    return output.strip()
 
 
 def _was_running(host, pending) -> bool:
@@ -70,7 +80,7 @@ def _state_written_since(host, moment) -> bool:
 
 def _data_notice(host, commit, moment) -> list:
     """Says whether the newer version has written her data; nothing is ever restored here."""
-    if not _state_written_since(host, moment):
+    if not moment or not _state_written_since(host, moment):
         return []
     stamp = f"{datetime.fromisoformat(moment):%Y%m%dT%H%M%SZ}"
     made = sorted(path for path in (host.sarah_home / "backups").glob("*-before-upgrade")
@@ -139,7 +149,7 @@ def _fetch(host, pending) -> bool:
 
 def update(host, yes) -> int:
     record = _checks(host)
-    upstream = env.git(host, "rev-parse", "--abbrev-ref", "@{u}")
+    upstream = _upstream(host)
     if not host.confirmed(_update_plan(host, record, upstream), yes):
         return 1
     earlier = record.get("pending")
@@ -148,10 +158,13 @@ def update(host, yes) -> int:
         return 0
     resume = earlier if earlier and earlier["step"] == "update" else None
     record["pending"] = resume or {
-        "step": "update", "from": env.head(host), "freeze": _freeze(host), "started": _utc_now(),
+        "step": "update", "from": env.head(host), "freeze": _freeze(host), "started": None,
         "was_running": _was_running(host, earlier)}
     env.save(host, record)
     _stop_if_running(host)
+    # Only now: what she wrote while shutting down is not the newer version's.
+    record["pending"]["started"] = record["pending"]["started"] or _utc_now()
+    env.save(host, record)
     try:
         _apply(host, record)
     except Failed as e:
