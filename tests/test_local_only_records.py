@@ -58,7 +58,7 @@ READERS = [
 # Tools that keep no words of the model's for a later prompt.
 NO_STORE = {
     "describe_skill",
-    "tool_dispatch_check", "get_system_info", "install_package", "remove_package", "search_packages",
+    "tool_dispatch_check", "get_system_info", "check_machine", "install_package", "remove_package", "search_packages",
     "update_system", "service_status", "start_service", "stop_service", "restart_service",
     "list_failed_services", "run_command", "run_remote_command", "speak", "send_notification",
     "set_clipboard", "list_media_players", "media_play_pause", "media_next", "media_previous",

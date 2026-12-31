@@ -51,7 +51,7 @@ CHANNELS = {
         "list_projects", "project_status"), ()),
     "command and system output": ("programs, package and image authors, peers", (
         "run_command", "run_remote_command", "push_file_to_peer", "pull_file_from_peer",
-        "get_system_info", "search_packages", "install_package", "remove_package", "update_system",
+        "get_system_info", "check_machine", "search_packages", "install_package", "remove_package", "update_system",
         "list_failed_services", "start_service", "stop_service", "restart_service",
         "list_containers", "list_images", "start_container", "stop_container",
         "restart_container", "tool_dispatch_check"), ()),
