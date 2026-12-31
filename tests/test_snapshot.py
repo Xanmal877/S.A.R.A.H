@@ -1,9 +1,11 @@
 from contextlib import closing, redirect_stderr, redirect_stdout
+import ast
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -15,12 +17,18 @@ import unittest
 from unittest.mock import patch
 
 import sarah_ctl
-from modules import backup
+from agents.sarah import SarahAgent
+from modules import backup, upgrade
+from modules.context import assemble_character_context
+from modules.inner_world import store as inner_store
+from modules.inner_world.home import load_home
+from modules.inner_world.life import InnerLife
 from modules.memory.semantic_memory import SemanticMemoryStore
-from modules.snapshot import Refused, actions, archive, install
+from modules.snapshot import Refused, actions, archive, install, parts
 from modules.snapshot import content as snapshot_content
 from modules.soul import personality_growth as growth
 from modules.soul.goals.goals import GoalStore
+from modules.soul.identity_state.identity_state import active_person_id
 
 REPO = Path(__file__).resolve().parents[1]
 STOPPED = (1, "not running", "none recorded")
@@ -364,6 +372,62 @@ class Hostile(Case):
         for path in (pipe, self.home, self.home / "none"):
             code, said = ctl("snapshot", "show", str(path))
             self.assertEqual((code, said.count("\n")), (1, 1), said)
+
+
+class SamePerson(Case):
+    def who(self):
+        """Her prompt for one question, her next choices at home and what she holds."""
+        active_person_id.set("local:operator")
+        self.addCleanup(active_person_id.set, None)
+        agent = SarahAgent()
+        home = load_home()
+        life = InnerLife(home, inner_store.read_state("sarah", home))
+        goals = GoalStore("sarah").list_goals()
+        return {
+            "prompt": assemble_character_context(agent, local_model=True,
+                                                 request="Which tea and which hobby do I like?"),
+            "choices": life.rank(agent.soul.mental_state),
+            "seed": life.state["seed"],
+            "facts": SemanticMemoryStore("sarah").retrieve(active_only=False, limit=50),
+            "opinions": agent.soul.identity.to_dict(),
+            "goals": goals,
+            "traits": growth.read("sarah"),
+        }
+
+    def test_after_the_move_into_a_clean_installation(self):
+        source = Path(shutil.copytree(self.filled, self.home / "source"))
+        (source / "state/sarah/conversations.json").unlink()  # not carried, by design
+        self.use(source)
+        before, files = self.who(), tree(source / "state/sarah")
+        self.assertIn("green tea", before["prompt"])
+        self.export()
+        self.use(self.home / "target")
+        install.install(self.file, growth)
+        self.assertEqual(self.who(), before)
+        arrived = tree(self.root / "state/sarah")
+        for name, data in arrived.items():
+            if name.endswith(".json"):
+                self.assertEqual(data, files[name], name)
+
+
+class Lists(unittest.TestCase):
+    NOT_STORES = {"home.json", "auth.json", "model_capabilities.json", "tasks.json", "talks.json"}
+
+    def known(self):
+        return set(parts.table(growth)) | set(parts.OUT)
+
+    def test_every_store_the_code_names_is_in_one_list(self):
+        named = set()
+        for path in (REPO / "modules").rglob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str) \
+                        and re.fullmatch(r"(state/)?[a-z][a-z_]*\.(json|sqlite|jsonl|pem)", node.value):
+                    named.add(node.value.removeprefix("state/"))
+        named |= {row[0] for row in (*upgrade.CHARACTER_FILES, *upgrade.ROOT_FILES)}
+        named |= {*backup.TOP_FILES, *backup.EXCLUDED}
+        self.assertEqual(named - self.known() - self.NOT_STORES - {"MANIFEST.json"}, set())
+        self.assertEqual(set(parts.table(growth)) & set(parts.OUT), set())
+        self.assertEqual(set(parts.table(growth).values()), set(parts.PARTS))
 
 
 if __name__ == "__main__":
