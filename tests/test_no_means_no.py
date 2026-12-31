@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from modules import audit_log
 from modules.context import character_scope
-from modules.soul.action_proposals import get_action_proposal_store
+from modules.soul.action_proposals import get_action_proposal_store, rehearsal
 from modules.soul.action_proposals import action_proposal_tools as tools
 from modules.tools.init_tools import register_all_tools
 
@@ -29,6 +29,8 @@ class NoMeansNo(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, {"SARAH_STATE_DIR": self.enterContext(tempfile.TemporaryDirectory())}))
         register_all_tools()
+        # What runs on this machine must not decide the result.
+        self.enterContext(patch.object(rehearsal, "look", return_value={"states": [], "missing": []}))
         self.store = get_action_proposal_store("sarah")
 
     def chat(self, tool="restart_service", **args):

@@ -533,7 +533,7 @@ def _show_rehearsal(entry) -> None:
     from modules.soul.action_proposals import rehearsal
 
     if tried := rehearsal.line(entry):
-        print(f"{'tried out':14}: {tried}{local_mark.label(entry)}")
+        print(f"{'as it is now':14}: {tried}{local_mark.label(entry)}")
         if entry["status"] in ("proposed", "approved") and rehearsal.stale(entry["rehearsal"]):
             again = rehearsal.line(entry, rehearsal.look(entry["tool"], entry["args"]))
             print(f"{'looked again':14}: {again}{local_mark.label(entry)}")

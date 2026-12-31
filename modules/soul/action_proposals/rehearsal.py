@@ -14,7 +14,7 @@ STALE = timedelta(minutes=10)
 ENOUGH = 5
 MARGIN = 0.3
 NAMED_AGAIN = timedelta(days=7)
-UNTRIABLE = "cannot be tried out beforehand"
+UNTRIABLE = "its effect cannot be checked beforehand"
 _now = datetime.now
 # tool -> (how a target reads when it is there or running, when it is not)
 WORDS = {tool: ("installed", "not installed") if tool.endswith("_package") else ("running", "not running")
@@ -61,7 +61,7 @@ def _record(rows, tool, subject) -> tuple:
 
 def _named_lately(proposals, other, subject) -> bool:
     since = (_now() - NAMED_AGAIN).isoformat()
-    return any((row.get(FIELD) or {}).get("rather") == other and row["created_at"] > since
+    return any(isinstance(row.get(FIELD), dict) and row[FIELD].get("rather") == other and row["created_at"] > since
                and _subject(row["tool"], row["args"]) == subject for row in proposals)
 
 
@@ -120,7 +120,8 @@ def _age(found) -> str:
         at = datetime.fromisoformat(found["at"])
     except (KeyError, TypeError, ValueError):
         return ""
-    return f" (looked {at:%Y-%m-%d %H:%M}, may be out of date)" if _now() - at > STALE else ""
+    old = _now() - at.replace(tzinfo=None) > STALE
+    return f" (looked {at:%Y-%m-%d %H:%M}, may be out of date)" if old else ""
 
 
 def stale(found) -> bool:
@@ -130,7 +131,7 @@ def stale(found) -> bool:
 def line(entry, found=None) -> str:
     """One plain line; empty for a proposal that was never rehearsed."""
     found = found or entry.get(FIELD)
-    if not isinstance(found, dict):
+    if not isinstance(found, dict) or not all(isinstance(found.get(key) or [], list) for key in ("states", "missing")):
         return ""
     tool = entry.get("tool")
     parts = _target(tool, entry.get("args"), found) + _history(entry.get("expectation"))

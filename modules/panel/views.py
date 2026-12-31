@@ -74,7 +74,7 @@ def _proposal(character, entry, tag, actions=()) -> dict:
                      ("Her evidence", entry.get("evidence"), True)], facts=[
                      ("For", person(character, entry.get("person_id"))),
                      ("Risk", str(entry.get("risk_category") or "").replace("_", " ")),
-                     ("Tried out", _tried(entry)),
+                     ("Before you decide", _tried(entry)),
                      ("Expires", time_left(entry.get("expires_at")))])
 
 

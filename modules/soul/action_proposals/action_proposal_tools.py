@@ -108,7 +108,7 @@ def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
         return "Failed to create action proposal (empty tool or storage error)."
     note = "".join(f" Filed with a change: {n}" for n in notes)
     if tried := rehearsal.line(store.get(pid)):
-        note += f" Tried out: {tried}."
+        note += f" Looked first, nothing was run: {tried}."
     note += notes_after
     return (f"Proposed action id={pid} tool='{tool}' (risk: {risk}). It has not run.{note} The operator "
             "decides later, so do not run or propose it now. Finish anything else, then give final_answer.")

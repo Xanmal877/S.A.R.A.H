@@ -39,6 +39,7 @@ The owner asked for a sprint until about 3 am. Everything below is built, review
 | #140 | Snapshot format 2: JSON with schemas; old unknown fields are left out and named. A new stored field needs its schema | `modules/snapshot/{form,schema}.py`, `modules/snapshot/schemas/` |
 | #141 | Trouble in shared projects, near deadlines, returned resources; the most useful question first | `modules/soul/goals/{project_events,worth}.py` |
 | #142 | Goals under goals; the surer of two close plans; where a tool comes from | `modules/soul/goals/family.py` |
+| #144 | Beside every proposal: how the target is now, what should change, how often it worked; read only, nothing is run | `modules/soul/action_proposals/rehearsal.py` |
 | #127 | Opinions with a kind and source; he corrects them; a different one waits | `modules/soul/identity_state/` |
 
 **Owner's rulings that evening:** she may save what he tells her himself without asking, only his own words, visible and deletable; two pinned backup tests may include the audit log; one correction of a tool mistake per request (five older test files changed: nested contract, registration drift, argument types, transport contract, model decisions).

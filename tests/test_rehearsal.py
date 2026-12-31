@@ -119,7 +119,7 @@ class Shown(Base):
         with character_scope("sarah", OWNER):
             self.assertIn(self.LINE, tools.list_pending_actions())
         shown = self.shown()
-        self.assertIn(f"tried out     : {self.LINE}", shown)
+        self.assertIn(f"as it is now  : {self.LINE}", shown)
         self.assertNotIn("looked again", shown)
         panel = views._proposal("sarah", self.only(), "tag")
         self.assertIn(self.LINE, json.dumps(panel))
@@ -134,8 +134,16 @@ class Shown(Base):
         self.assertIn("looked again  : bluetooth is not running now; afterwards it should be running", shown)
         self.assertEqual(self.only()["rehearsal"]["states"], [True])
 
+    def test_a_damaged_look_stops_nothing(self):
+        self.ask()
+        entry = self.only()
+        for bad in ([1], {"states": "yes"}, {"missing": 3}, {"at": "2026-12-30T10:00:00+00:00", "states": [True]}):
+            with self.subTest(bad=bad):
+                self.assertIsInstance(rehearsal.line({**entry, "rehearsal": bad}), str)
+                self.assertFalse(rehearsal._named_lately([{**entry, "rehearsal": bad}], "start_service", "bluetooth"))
+
     def test_an_action_without_a_check_and_an_old_proposal(self):
-        self.assertIn("cannot be tried out beforehand", self.ask("run_command", command="true"))
+        self.assertIn("its effect cannot be checked beforehand", self.ask("run_command", command="true"))
         entry = dict(self.only())
         del entry["rehearsal"]
         self.assertEqual(rehearsal.line(entry), "")
