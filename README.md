@@ -581,6 +581,21 @@ The project is no longer primarily a design document.
 
 ---
 
+## Audit log
+
+`audit.jsonl` in the state root (mode 0600) records permissions, actions and settings: proposals from creation to
+the check's verdict, refused tool calls, operator stop, screen grants, shared folders, the saved key, forgotten
+memory, personality and goal controls, restores and a changed model route. It never holds arguments, texts, outputs,
+paths, keys or person ids. An approved action does not run if its "started" line cannot be written.
+
+    sarah_ctl.py audit [--limit N] [--event E] [--since YYYY-MM-DD]
+    sarah_ctl.py audit --verify
+
+Each line carries the previous line's hash, so `--verify` names the first line that was changed, removed or moved.
+This shows accidental or careless changes only: lines cut off the end go unnoticed, and someone with full access to
+the account could rebuild the whole chain. At 5 MB the file is kept as `audit-<first>-<last>.jsonl` (newest 12).
+Retention and the forget commands never touch it. Backups do not include it yet.
+
 ## Soul state
 
 `SARAH_STATE_DIR` points at the storage root for identity, memory, goals, and mental-state snapshots. It defaults to `~/.sarah`. A local character's `identity_state.json` is authoritative: reads see the latest committed snapshot; typed writes take a per-file lock, preserve old fields, and atomically replace the file with the next `revision`. Older unversioned identity files are read without changes until the first successful write. Malformed or unsupported identity data is not overwritten. Goals, action proposals, person profiles, key/value memory, change history and the reflection journal are written the same way, without a revision number. This contract is for local processes using the same storage root, not cross-host replication. Only one daemon should own the mental-state tick for a character.
