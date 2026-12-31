@@ -14,6 +14,7 @@ from modules.panel.words import when
 from modules.routines import store as routine_store
 from modules.soul.goals import controls as goal_controls
 from modules.soul.identity_state import notes as identity_notes
+from modules.soul.identity_state import opinions as opinion_rules
 from modules.soul.identity_state import owner as identity_owner
 from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, get_identity_state, of_someone_else
 from modules.soul.person_profiles import get_person_profile_store
@@ -107,15 +108,20 @@ def _identity_row(state, verb, body):
 
 
 def _opinion(verb, ctl, character, body) -> tuple:
-    row = _identity_row(get_identity_state(character).to_dict(), verb, body)
-    if row is None or sections.identity_seen(row) != body.get("seen"):
-        return False, _CHANGED
+    state, expect = get_identity_state(character).to_dict(), _seen_revision(body)
+    field = body.get("field", "opinion")
+    # An older revision goes on to the store, which refuses it under its lock and says both values.
+    stale = expect is not None and expect != opinion_rules.revision(state, field, body.get("id", ""))
+    if not (stale and verb in identity_owner.NEEDS_REASON):
+        row = _identity_row(state, verb, body)
+        if row is None or sections.identity_seen(row) != body.get("seen"):
+            return False, _CHANGED
     said = body.get("reason", "")  # the one text box: the new wording, or why
     text, reason = (said, "corrected in the panel") if verb == "correct" else ("", said)
     if verb in ("accept", "decline"):
         reason = f"{verb}ed in the panel"
-    return identity_owner.change(character, verb, body.get("id", ""), field=body.get("field", "opinion"),
-                                 text=text, reason=reason)
+    return identity_owner.change(character, verb, body.get("id", ""), field=field,
+                                 text=text, reason=reason, expect=expect)
 
 
 def _profile(verb, ctl, character, body) -> tuple:

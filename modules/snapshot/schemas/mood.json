@@ -156,6 +156,12 @@
     "additionalProperties": false
    }
   },
+  "revisions": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "integer"
+   }
+  },
   "corrected": {
    "type": "integer"
   },

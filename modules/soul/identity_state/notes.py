@@ -49,6 +49,7 @@ def change(state, action, number, text, reason):
     _end(state, number, old, **({} if action == "correct" else {"ended_why": reason}))
     if rules.words(text) != rules.words(old.get("note")):
         rules.forbid(state, "note", old.get("note"), "")
+    rules.bump(state, "note", number)
     rows[at:at + 1] = [_corrected(old, number, text, reason)] if action == "correct" else []
     if action == "correct":
         rules.allow(state, "note", text)

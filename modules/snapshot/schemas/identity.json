@@ -73,6 +73,12 @@
     "additionalProperties": false
    }
   },
+  "entry_revisions": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "integer"
+   }
+  },
   "schema_version": {
    "type": "integer"
   },

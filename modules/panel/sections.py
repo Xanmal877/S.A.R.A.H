@@ -133,18 +133,19 @@ def _waiting_change(state, row) -> dict:
                                 confirm=f"Decline the new opinion on {topic}?", **known)])
 
 
-def _buttons(field, name, row) -> list:
-    known = {"field": field, "id": name, "seen": identity_seen(row)}
+def _buttons(state, field, name, row) -> list:
+    known = {"field": field, "id": name, "seen": identity_seen(row),
+             "revision": str(opinion_rules.revision(state, field, name))}
     return [action("Correct", "opinion.correct", ask=f"New wording for {name}?", **known),
             action("Remove", "opinion.remove", ask=f"Why remove {name}?", danger=True, **known)]
 
 
-def _opinion(topic, row) -> dict:
+def _opinion(state, topic, row) -> dict:
     hers = row.get("by") != opinion_rules.OWNER
     return item(f"opinion-{topic}", topic, hers=hers, facts=_opinion_facts(row),
                 fields=[("Opinion", row.get("opinion"), hers), ("Why", row.get("reasoning"), hers),
                         ("Your reason", row.get("owner_reason"), False)],
-                actions=_buttons("opinion", topic, row))
+                actions=_buttons(state, "opinion", topic, row))
 
 
 def _listed(state, field) -> list:
@@ -156,24 +157,24 @@ def _listed(state, field) -> list:
         found.append(item(f"{field}-{value}", value, hers=hers, facts=[
             ("Kind", field), ("Source", f"{known['who']}, {known['basis'].replace(':', ' ')}"),
             ("Age", when(row["at"]) if row.get("at") else "unknown")],
-            fields=[("Why", known["why"], hers)], actions=_buttons(field, value, [value, row])))
+            fields=[("Why", known["why"], hers)], actions=_buttons(state, field, value, [value, row])))
     return found
 
 
-def _note(number, row) -> dict:
+def _note(state, number, row) -> dict:
     hers = row.get("by") != opinion_rules.OWNER
     return item(f"note-{number}", "Note about you", hers=hers,
                 facts=[("Source", "hers" if hers else "set by you"),
                        ("Age", when(row["timestamp"]) if row.get("timestamp") else "unknown")],
                 fields=[("Note", row.get("note"), hers), ("Your reason", row.get("owner_reason"), False)],
-                actions=_buttons("note", number, [number, row]))
+                actions=_buttons(state, "note", number, [number, row]))
 
 
 def opinions(ctl, character) -> dict:
     state = get_identity_state(character).to_dict()
     items = [_waiting_change(state, row) for row in state.get("waiting", [])]
-    items += [_opinion(topic, row) for topic, row in state["opinions"].items()]
-    items += [_note(number, row) for number, row in identity_notes.with_ids(state["relationship_notes"])]
+    items += [_opinion(state, topic, row) for topic, row in state["opinions"].items()]
+    items += [_note(state, number, row) for number, row in identity_notes.with_ids(state["relationship_notes"])]
     return {"items": items + _listed(state, "interest") + _listed(state, "dislike")}
 
 

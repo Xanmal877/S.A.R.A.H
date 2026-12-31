@@ -1153,10 +1153,14 @@ def _opinion_line(row) -> str:
             f"  [{opinion_rules.kind_of(row)}, {who}, source: {row.get('basis') or 'none'}]")
 
 
+def _numbered(state, field, name) -> str:
+    return _revision({"revision": opinion_rules.revision(state, field, name)})
+
+
 def _listed_line(state, field, value) -> str:
     row = opinion_rules.provenance_of(state, field, value)
     return (f"  {value}  ({str(row['at'] or 'unknown')[:19]}; why: {row['why']})"
-            f"  [{row['who']}, source: {row['basis']}]")
+            f"  [{row['who']}, source: {row['basis']}]{_numbered(state, field[:-1], value)}")
 
 
 def cmd_identity_change(args) -> int:
@@ -1165,7 +1169,7 @@ def cmd_identity_change(args) -> int:
     try:
         done, said = identity_owner.change(
             args.character, args.change, args.name, field=field, text=text,
-            reason=args.reason, kind=getattr(args, "kind", ""))
+            reason=args.reason, kind=getattr(args, "kind", ""), expect=getattr(args, "if_revision", None))
     except (OSError, ValueError) as e:
         done, said = False, f"Could not change the identity: {e}"
     print(said, file=sys.stdout if done else sys.stderr)
@@ -1189,6 +1193,7 @@ def _add_identity_commands(sub):
             for field in identity_owner.FIELDS:
                 p.add_argument(f"--{field}", dest="field", action="store_const", const=field)
             p.add_argument("--field", dest="field", choices=("opinion", *identity_owner.FIELDS, "note"))
+            _add_if_revision(actions, (name,))
         p.add_argument("--reason", default="", required=name in identity_owner.NEEDS_REASON)
         p.set_defaults(func=cmd_identity_change)
 
@@ -1207,10 +1212,10 @@ def cmd_identity(args) -> int:
         for value in state[field]:
             print(_listed_line(state, field, value))
     for topic, data in state["opinions"].items():
-        print(f"opinion {topic}: {_opinion_line(data)}")
+        print(f"opinion {topic}: {_opinion_line(data)}{_numbered(state, 'opinion', topic)}")
     for number, row in identity_notes.with_ids(state["relationship_notes"]):
         who = ", set by you" if row.get("by") == opinion_rules.OWNER else ""
-        print(f"note: {row.get('note')}  ({str(row.get('timestamp') or '?')[:19]}{who})  [note {number}]")
+        print(f"note: {row.get('note')}  ({str(row.get('timestamp') or '?')[:19]}{who})  [note {number}]{_numbered(state, 'note', number)}")
     goals = [row for row in state["goals"] if isinstance(row, dict)]
     if goals:
         active = sum(row.get("status") == "active" for row in goals)
@@ -1777,7 +1782,8 @@ def _add_memory_commands(sub):
 def cmd_mood(args) -> int:
     try:
         if args.mood == "set":
-            done, said = mood_owner.set_value(args.character, args.name, args.value, args.reason)
+            done, said = mood_owner.set_value(args.character, args.name, args.value, args.reason,
+                                              args.if_revision)
             print(said, file=sys.stdout if done else sys.stderr)
             return 0 if done else 1
         print("\n".join(mood_owner.view(args.character)))
@@ -1794,6 +1800,7 @@ def _add_mood_commands(sub):
     change.add_argument("name")
     change.add_argument("value", type=float)
     change.add_argument("--reason", required=True)
+    change.add_argument("--if-revision", type=int, metavar="N", help="only if unchanged since revision N")
 
 
 def cmd_lessons(args) -> int:

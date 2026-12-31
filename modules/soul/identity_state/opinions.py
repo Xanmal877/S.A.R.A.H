@@ -83,6 +83,16 @@ def _key(field, name) -> str:
     return hashlib.sha256(f"{field}:{words(name)}".encode()).hexdigest()[:24]
 
 
+def revision(state, field, name) -> int:
+    """How often this entry was changed; kept by hash, so it survives a removal without its text."""
+    return state.get("entry_revisions", {}).get(_key(field, name), 0)
+
+
+def bump(state, field, name, at_least=0):
+    number = max(revision(state, field, name), at_least) + 1
+    state.setdefault("entry_revisions", {})[_key(field, name)] = number
+
+
 def was_removed(state, field, name) -> bool:
     return _key(field, name) in state.get("removed", {})
 
@@ -136,6 +146,7 @@ def replace(state, topic, row):
     if old:
         remember(state, topic, old)
     state["opinions"][topic] = row
+    bump(state, "opinion", topic)
 
 
 def remember(state, topic, old):

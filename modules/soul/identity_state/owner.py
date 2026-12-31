@@ -38,6 +38,7 @@ def _remove_opinion(state, topic, reason):
     if old is None:
         return f"No opinion on '{topic}'."
     rules.remember(state, topic, dict(old, ended_why=reason))
+    rules.bump(state, "opinion", topic)
     rules.forbid(state, "opinion", topic, old.get("basis", ""))
     if "waiting" in state:
         rules.drop_waiting(state, lambda w: w["topic"] != topic)
@@ -54,6 +55,10 @@ def _change_listed(state, field, value, text, reason):
     values[at:at + 1] = [text] if text and (text == value or text not in values) else []
     marks[:] = [mark for mark in marks if mark != value]
     rules.undate(state, FIELDS[field], value)
+    before = rules.revision(state, field, value)
+    rules.bump(state, field, value)
+    if text and rules.words(text) != rules.words(value):
+        rules.bump(state, field, text, before)
     if rules.words(text) != rules.words(value):
         rules.forbid(state, field, value, "")
     if text:
@@ -90,10 +95,35 @@ def _apply(state, action, field, name, text, reason, kind):
     return _remove_opinion(state, name, reason)
 
 
+def _held(state, field, name):
+    """The wording in force, or None."""
+    if field == "note":
+        row = notes.find(state, name)
+        return None if row is None else row.get("note")
+    if field == "opinion":
+        return state["opinions"].get(name, {}).get("opinion")
+    return name if name in state[FIELDS[field]] else None
+
+
+def _stale(state, action, field, name, text, expect):
+    """The refusal of an edit made from an older revision, with both values, or None."""
+    if expect is None or action not in NEEDS_REASON:
+        return None
+    now = rules.revision(state, field, name)
+    if now == expect:
+        return None
+    held = _held(state, field, name)
+    is_now = "removed" if held is None else f"'{held}'"
+    yours = f"'{text}'" if action == "correct" else "remove it"
+    return (f"Changed since you saw it (you saw revision {expect}). It is now revision {now}: {is_now}. "
+            f"Yours: {yours}. Nothing was changed.")
+
+
 DONE = {"correct": "Corrected.", "remove": "Removed.", "accept": "Accepted.", "decline": "Declined."}
 
 
-def change(character, action, name, *, field="opinion", text="", reason="", kind="") -> tuple:
+def change(character, action, name, *, field="opinion", text="", reason="", kind="",
+           expect=None) -> tuple:
     """(done, sentence). `name` is the topic or value; for accept and decline the waiting id."""
     text, reason = text.strip(), reason.strip()
     if action in NEEDS_REASON and not reason:
@@ -101,7 +131,8 @@ def change(character, action, name, *, field="opinion", text="", reason="", kind
     if action == "correct" and not text:
         return False, "Give the new wording. Nothing was changed."
     with get_identity_state(character)._edit() as state:
-        refused = _apply(state, action, field, name, text if action == "correct" else "", reason, kind)
+        refused = _stale(state, action, field, name, text, expect) or _apply(
+            state, action, field, name, text if action == "correct" else "", reason, kind)
     if refused:
         return False, refused
     subject = "waiting change" if action in ("accept", "decline") else field
