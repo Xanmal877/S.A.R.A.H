@@ -1,5 +1,42 @@
 # S.A.R.A.H. handoff | 2026-12-30 MST
 
+## Evening sprint, December 30 (`task/sarah-sprint-1230`): read this first
+
+The owner asked for a sprint until about 3 am. Everything below is built, reviewed by the lead and merged. **Her service is still not installed on KDXDesktop and her simulated home is off there; he said on December 30 "We arent even finishe dyet", so do not ask again before Phase 2 is done.** What is left, in plain words: `docs/what-is-left.md`. Phase 2 row by row: `docs/phase-2-acceptance.md`.
+
+| Issue | What it is | Where |
+|---|---|---|
+| #94, #126 | Goals of her own: read-only, below his; from drives, trusted events and her home; ranked with lessons; budget and end | `modules/soul/goals/` |
+| #95, #116 | Simulated home: outdoors, seasons, books, projects, 14 stories, content for half a year | `modules/inner_world/` |
+| #96 | Lessons from checked results; never change what needs approval | `modules/soul/experience/lessons.py` |
+| #97 | Quiet hours, focus switch, held notices, `digest` | `modules/quiet_hours.py`, `modules/digest.py` |
+| #98, #117 | Memory by date, contradictions; follow-ups and corrections in a talk | `modules/memory/` |
+| #99, #108 | Shared folders and git projects, read-only; cloud models see only folders marked `cloud` | `modules/files/`, `modules/projects/` |
+| #100, #112 | Inbox, reminders, daily briefing (reminders and briefing off until he turns them on) | `modules/inbox/`, `modules/briefing.py` |
+| #103, #109 | Local control panel, `sarah_ctl.py panel` | `modules/panel/` |
+| #104, #111 | Checked automatic backups; a checked backup before newer code writes; old states load | `modules/auto_backup.py`, `modules/upgrade.py` |
+| #105, #106 | Planted-instruction tests and fixes; hash-chained audit log | `tests/test_injection_channels.py`, `modules/audit_log.py` |
+| #107, #118 | `doctor`; `service plan, install, update, back, remove` (never run for real) | `modules/doctor/`, `modules/setup/` |
+| #110, #119, #123 | Soak (`scripts/soak.sh`), two years of data (`scripts/measure_speed.py`), parallel tests (`scripts/run_tests.py`) | `scripts/`, `tests/soak/` |
+| #113 | Voice: confirms uncertain speech, can be interrupted, notes to the inbox, no approval by voice (fake audio only) | `modules/audio/` |
+| #114 | Only the tools that fit are described in full: a cloud prompt fell from about 34,500 to 12,000 characters | `modules/tools/tool_groups.py` |
+| #115 | What a local model made from local-only data is marked and withheld from cloud models | `modules/memory/local_mark.py` |
+| #120, #121 | All 272 requirements checked; independent review | `docs/`, `tests/test_sprint_review.py` |
+| #122 | One recovery table, fixed phrases without a model, `model use` and `model back` | `modules/recovery.py` |
+| #124 | 81 packages locked with hashes and reviewed; lock again with `scripts/lock_requirements.py` | `docs/dependencies.md` |
+| #125 | `remember_said`: his own sentence is saved without approval (his yes, December 30) | `modules/memory/remember.py` |
+| #127 | Opinions with a kind and source; he corrects them; a different one waits | `modules/soul/identity_state/` |
+
+**Owner's rulings that evening:** she may save what he tells her himself without asking, only his own words, visible and deletable; two pinned backup tests may include the audit log.
+
+**Evidence:** Gemma on KDXDesktop in throwaway homes (`~/XT/notes/sarah-1230/`): `eval-live.sh` 47 of 47 in talks, 37 of 38 in tasks (one garbled reply); `live-sprint.sh`: daemon, own goal, remember, a proposal rejected, hard kill, quiet time, stop and resume, brief, digest, audit chain; `live-forget.sh`: a forgotten fact is really gone. Real `~/.sarah` unchanged each time. The soak ran 14 simulated days without findings, before #122 to #127.
+
+**Open:** #128 (prompt time and disk writes with years of data). Waiting for his word: one correction of a tool mistake per request (`~/XT/notes/sarah-1230/one-correction.patch`; five older test files pin the present behaviour).
+
+**Known weak spots:** paraphrases of a forgotten fact survive outside the recent conversation; the "backup failed" goal cannot read the reason; her unattended notes about her simulated home repeat themselves; finished goals and inbox items are kept forever; a statement he types in jest can be saved.
+
+## Earlier on December 30
+
 **Phase 1 is accepted by the owner (December 30). Phase 2 has started:** its first demonstration (#88, `modules/inner_world/`, off by default) is built and passes in the simulator; `ROADMAP.md` says what it does not prove. #89 (names starting with a dash reached `systemctl`/`pacman` as options) is fixed. Full suite with both: `Ran 833 tests` / `OK`. **Live test, December 30 (KDXDesktop, owner's permission, throwaway copy, `~/XT/notes/sarah-1230/live-phase2.sh`):** the daemon ran with the simulated home on; she chose an action by herself, progress survived a hard kill, the stated fact stood against her own guess, and his real `~/.sarah` was unchanged. **Every model request failed:** the Codex sign-in there expired on December 27, so no chat, recall or reflection was tested in that run. **Repeated the same evening through Hermes (#92, `live-hermes.sh`): passed.** She answered from the one low-importance fact among twelve others and named her own conflicting guess as unconfirmed, described her simulated home as simulated, ran four reflection rounds, and finishing a letter moved a trait by 0.01; no sign-in was found in her state or logs. The test also showed `world` lagging behind a stop (#91, fixed); stop and pause were then each watched for 40 s on a real daemon on the Mini and held (`mini-halt.sh`). The reboot test (#16) passed on December 25; its service, files and cron job are gone. His real `~/.sarah` is untouched and `sarah.service` is not installed on KDXDesktop. Known gaps carried out of Phase 1 are listed in `ROADMAP.md`.
 
 ## December 30 batch (`task/sarah-batch-1230`)
