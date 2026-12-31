@@ -50,7 +50,7 @@ The owner asked for a sprint until about 3 am. Everything below is built, review
 
 **Evidence:** Gemma on KDXDesktop in throwaway homes (`~/XT/notes/sarah-1230/`): `eval-live.sh` 47 of 47 in talks, 37 of 38 in tasks (one garbled reply); `live-sprint.sh`: daemon, own goal, remember, a proposal rejected, hard kill, quiet time, stop and resume, brief, digest, audit chain; `live-forget.sh`: a forgotten fact is really gone. Real `~/.sarah` unchanged each time. The soak ran 14 simulated days without findings, before #122 to #127.
 
-**Open:** #128 (prompt time and disk writes with years of data).
+**Open:** #128: with years of data a chat prompt now takes about 150 ms (was 300 to 450), but an idle hour still writes about 31 MB (target 20), because every round rewrites the whole `goals.json` to save its checkpoint. #148 (questions that only read need an approval) and #149 (forgetting leaves goals and inbox items) are being built.
 
 **Found live that evening and fixed:** an unattended round filed a rejected action again (now refused for a week, `tests/test_no_means_no.py`); goals he gave in chat belonged to him and no round worked on them (`goals.UNATTENDED`); one open goal would have asked a model 1440 times a day (rests after six rounds without a passed step).
 
