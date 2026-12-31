@@ -19,6 +19,7 @@ from modules.soul.goals import get_goal_store
 from modules.soul.identity_state.identity_state import get_identity_state
 from modules.soul.person_profiles import get_person_profile_store
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store
+from modules import place
 from modules.system import notifications
 
 MIN_CHARS = 8
@@ -130,6 +131,7 @@ def erase_quotes(character_id, texts) -> dict:
     }
     # Last: a damaged file here must not leave the copies above in place.
     notifications.erase_held(quoted)
+    place.erase_quoting(quoted)
     get_identity_state(character_id).forget_quoting(quoted)
     _close_hers(character_id, texts, quoted)
     erased["goals"] = get_goal_store(character_id).erase_checkpoints(quoted)

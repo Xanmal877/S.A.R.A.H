@@ -39,6 +39,7 @@ OUT = {
     "hive_config.json": "model and network settings",
     "remember.json": "settings of this installation",
     "quiet_hours.json": "settings of this installation",
+    "place.json": "where this computer is",
     "auto_backup.json": "settings of this installation",
     "shared_folders.json": "shared folder paths",
     "screen_exclusions.json": "screen settings",

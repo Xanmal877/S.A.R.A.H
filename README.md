@@ -353,6 +353,10 @@ Sarah may inspect state, reason, choose goals, and suggest actions, but unattend
 
 This is a code-level policy, not merely a sentence in the system prompt.
 
+### The device and the place
+
+`check_machine` answers `device` (desktop or laptop, system, processor, memory, screens, and what it can do now) and `place`. The place is only what you type: `python sarah_ctl.py place set "home office"`, `place show`, `place clear`. It is never read from the network or the time zone, stays on this computer and reaches only a local model. A slow reading (updates, folders) is reused for 10 minutes and then says its age.
+
 ### Quiet hours, focus and the daily digest
 
 Only the operator sets these; there are no quiet hours by default and nothing is guessed from activity, the screen or the microphone.

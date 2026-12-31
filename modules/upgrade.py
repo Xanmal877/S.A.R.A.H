@@ -52,6 +52,7 @@ ROOT_FILES = (
     ("held_notifications.json", "version", 1, dict),
     ("hive_config.json", None, None, dict),
     ("operator_stop.json", None, None, dict),
+    ("place.json", "version", 1, dict),
     ("quiet_hours.json", "version", 1, dict),
     ("remember.json", "version", 1, dict),
     ("screen_exclusions.json", None, None, dict),

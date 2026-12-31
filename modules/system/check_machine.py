@@ -10,6 +10,7 @@ from typing import NamedTuple
 
 import psutil
 
+from modules import place
 from modules.memory.json_file_store import state_root
 from modules.observation import Observation
 from modules.system import device
@@ -152,6 +153,7 @@ TOPICS = {
     "folders": Topic(False, "du", 600,
                      programs=((("du", "-x", "-k", "-0", "--max-depth=1", "--", HOME), _folders),)),
     "device": Topic(True, "psutil, /sys and /proc", 0, read=_device),
+    "place": Topic(False, place.SOURCE, 0, read=place.answer),
 }
 _read_before = {}
 

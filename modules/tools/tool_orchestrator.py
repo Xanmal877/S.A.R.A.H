@@ -108,7 +108,7 @@ SHARED_FILE_TOOLS = frozenset({"find_files", "search_files", "read_shared_file",
 COMMAND_TOOLS = frozenset({"run_command", "run_remote_command", "push_file_to_peer", "pull_file_from_peer"})
 # Pages on this machine or its network (Gitea, Nextcloud, routers) stay local too.
 BROWSER_PAGE_TOOLS = frozenset({"browser_read_page", "browser_accessibility_tree", "browser_network_log"})
-PRIVATE_TOPIC_REFUSAL = ("Refused: folder names stay on this machine: only a local model sees them, "
+PRIVATE_TOPIC_REFUSAL = ("Refused: folder names and the place stay on this machine: only a local model sees them, "
                          "and never unattended.")
 LOCAL_PAGE_REFUSAL = ("Refused: that page is on this machine or its network, which stays local, "
                       "and the reasoning model is cloud-routed.")

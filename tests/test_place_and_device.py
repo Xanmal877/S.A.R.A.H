@@ -1,6 +1,10 @@
 """#155, AUTO-04: the computer record says what the device is and can do, what check_machine
 reads is a typed record with an age, and the place is only what the owner typed. Files of the
 machine, programs and the state folder are stand-ins."""
+import ast
+import contextlib
+import io
+import json
 import os
 import subprocess
 import tempfile
@@ -9,7 +13,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from modules import observation
+import sarah_ctl
+from modules import backup, observation, place
 from modules.system import check_machine as machine, device
 
 NOON = datetime(2027, 3, 4, 12, 30)
@@ -94,6 +99,57 @@ class Readings(Case):
         machine.reading("updates", datetime.now() - timedelta(seconds=700))
         self.pending = None
         self.assertEqual(machine.check_machine("updates"), "Error: what pacman answered could not be read.")
+
+
+class Place(Case):
+    def ctl(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), \
+                patch("sys.argv", ["sarah_ctl.py", "place", *argv]):
+            return sarah_ctl.main(), out.getvalue().strip()
+
+    def test_unset_is_not_known(self):
+        self.assertEqual(machine.check_machine("place"), {"place": "not known"})
+        self.assertEqual(self.ctl("show"), (0, "not known"))
+        self.assertEqual(place.record().text(datetime.now()), "not known")
+
+    def test_he_sets_it_and_it_is_a_dated_record_then_clears_it(self):
+        self.assertEqual(self.ctl("set", " home   office ")[0], 0)
+        found = machine.check_machine("place")
+        self.assertEqual((found["place"], found["source"]), ("home office", "he said so"))
+        self.assertEqual(found["said_on"], datetime.now().strftime("%Y-%m-%d"))
+        saved = json.loads((self.state / "place.json").read_text())
+        self.assertEqual(saved["source"], "he said so")
+        self.assertIn("home office (he said so, ", self.ctl("show")[1])
+        self.assertNotIn("home office", observation.lines(observation.observe("sarah")))
+        self.assertEqual(self.ctl("clear")[0], 0)
+        self.assertEqual(machine.check_machine("place"), {"place": "not known"})
+
+    def test_nonsense_is_refused_and_an_unreadable_file_is_not_known(self):
+        for text in ("", "x" * 101, "a\x1bb"):
+            with self.subTest(text=text):
+                self.assertEqual(self.ctl("set", text)[0], 1)
+        (self.state / "place.json").write_text("{broken")
+        self.assertEqual(machine.check_machine("place"), {"place": "not known"})
+        self.assertEqual(self.ctl("clear")[0], 0)
+        self.assertFalse((self.state / "place.json").exists())
+
+    def test_it_is_kept_from_a_cloud_model_and_backed_up(self):
+        self.assertTrue(machine.private(machine.TOOL, {"what": "place"}))
+        self.assertFalse(machine.private(machine.TOOL, {"what": "device"}))
+        self.assertIn("place.json", backup.TOP_FILES)
+
+    def test_forgetting_what_it_quotes_removes_it(self):
+        place.set_place("the cabin at Elk Lake")
+        place.erase_quoting(lambda text: "Elk Lake" in text)
+        self.assertEqual(machine.check_machine("place"), {"place": "not known"})
+
+    def test_it_comes_from_nothing_but_his_words(self):
+        tree = ast.parse(Path(place.__file__).read_bytes())
+        modules = {node.module if isinstance(node, ast.ImportFrom) else node.names[0].name
+                   for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))}
+        self.assertEqual(modules, {"datetime", "modules", "modules.memory.json_file_store",
+                                   "modules.observation"})
 
 
 if __name__ == "__main__":

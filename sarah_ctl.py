@@ -1806,6 +1806,26 @@ def cmd_focus(args) -> int:
     return 0
 
 
+def cmd_place(args) -> int:
+    from modules import place
+    if (args.action == "set") != bool(args.text):
+        print('Use: place set "home office" | place show | place clear', file=sys.stderr)
+        return 1
+    try:
+        if args.action == "set":
+            print(f"Place of this computer: {place.set_place(args.text)}")
+        elif args.action == "clear":
+            print("The place is cleared." if place.clear() else "No place was set.")
+        else:
+            found = place.answer()
+            print(f"{found['place']} ({found['source']}, {found['said_on']})" if "source" in found
+                  else found["place"])
+    except (OSError, ValueError) as e:
+        print(f"Place unchanged: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def _shift_history(character: str) -> list:
     """Her personality changes, read without the store's rename of an unreadable file."""
     try:
@@ -1838,6 +1858,11 @@ def _add_quiet_commands(sub):
                    help=f"1 to {quiet_hours.MAX_FOCUS_HOURS} (default 1); game and meeting are shorter")
     p.add_argument("--mode", choices=tuple(quiet_hours.MODES), default="focus")
     p.set_defaults(func=cmd_focus)
+
+    p = sub.add_parser("place", help="where this computer is, in your words: set, show, clear")
+    p.add_argument("action", choices=("set", "show", "clear"))
+    p.add_argument("text", nargs="?", help='set: for example "home office"')
+    p.set_defaults(func=cmd_place)
 
     p = sub.add_parser("digest", help="summary of a day from existing records, without a model")
     p.add_argument("--day", help="YYYY-MM-DD, the last day covered (default: today)")
