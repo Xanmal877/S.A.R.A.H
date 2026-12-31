@@ -13,6 +13,7 @@ from modules import operator_stop
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.goals import steps
 from modules.system import check_machine as machine
+from modules.tools import skill_catalogue
 from modules.tools.executor import executor
 from modules.tools.init_tools import registry
 from modules.tools.tool_groups import group_of
@@ -253,6 +254,9 @@ class GoalSteps(Case):
             self.assertEqual(asyncio.run(steps.run_check("sarah", check, local)), (True, ""))
         self.says("timedatectl", CLOCK.replace("Synchronized=yes", "Synchronized=no"))
         self.assertFalse(asyncio.run(steps.run_check("sarah", check, True))[0])
+
+    def test_the_skill_page_says_which_topic_stays_here(self):
+        self.assertIn("; folders only on this computer, and never unattended", skill_catalogue.routes("check_machine"))
 
     def test_a_step_may_not_look_at_folder_names(self):
         check = dict(self.CHECK, args={"what": "folders"}, path="", want="contains", value="a")

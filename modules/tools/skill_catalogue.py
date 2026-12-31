@@ -87,6 +87,7 @@ def route_kinds() -> tuple:
 def routes(name, kinds=None) -> str:
     """Which model routes may use it here, by the rules the orchestrator enforces."""
     from modules.files import shared
+    from modules.system import check_machine
     from modules.tools import tool_orchestrator as gate
 
     local, cloud = (", ".join(found) for found in (kinds or route_kinds()))
@@ -98,6 +99,9 @@ def routes(name, kinds=None) -> str:
         return f"only a model on this computer ({local}); no cloud route"
     if name in gate.COMMAND_TOOLS:
         return f"{every}, which gets none of its output"
+    if name == check_machine.TOOL:
+        kept = ", ".join(topic for topic, row in check_machine.TOPICS.items() if not row.cloud)
+        return f"{every}; {kept} only on this computer, and never unattended"
     if name == "browser_navigate" or name in gate.BROWSER_PAGE_TOOLS:
         return f"{every}, which is refused pages of this computer or its network"
     return every
