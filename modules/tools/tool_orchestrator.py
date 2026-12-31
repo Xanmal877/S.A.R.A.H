@@ -506,6 +506,8 @@ class ToolOrchestrator:
                 self.guard.check()
             if refused := operator_stop.refusal():
                 return refused
+            if i and i + 1 == self.max_iterations:  # she was told: nothing would read the result
+                break
             tool_name = decision["tool"]
             args = decision["args"]
             ran_before = len(self.tools_run)

@@ -283,7 +283,7 @@ class MentalState:
         rows = saved.get("corrections")
         for row in rows if isinstance(rows, list) else []:
             name, value, seq = (row.get(k) for k in ("name", "value", "seq")) if isinstance(row, dict) else (None,) * 3
-            if name not in SETTABLE or type(seq) is not int or seq <= self.corrected \
+            if not isinstance(name, str) or name not in SETTABLE or type(seq) is not int or seq <= self.corrected \
                     or not isinstance(value, (int, float)) or not 0.0 <= value <= 1.0:
                 continue
             setattr(getattr(self, SETTABLE[name]), name, float(value))

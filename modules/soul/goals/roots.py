@@ -122,7 +122,8 @@ def _events(character_id: str, seen: dict, now: datetime) -> list:
     """Close the goals whose condition is gone; return the conditions that have no goal yet."""
     back = []
     with edit_state(character_id) as state:
-        known = dict(state.get("events") or {})
+        saved = state.get("events")
+        known = {k: v for k, v in saved.items() if "|" in k} if isinstance(saved, dict) else {}
         for kind, subjects in seen.items():
             if subjects is None:
                 continue

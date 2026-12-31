@@ -28,8 +28,36 @@ WORDS = ((0.2, "you hardly know each other yet"), (0.5, "you know each other a l
          (0.8, "you know each other well"), (1.01, "you know each other very well"))
 
 
+def _sound_contact(contact) -> bool:
+    if not contact:
+        return isinstance(contact, dict)
+    try:
+        date.fromisoformat(contact["day"])
+        return type(contact["familiarity"]) in (int, float) and type(contact.get("days", 0)) is int
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def _sound(history) -> bool:
+    return (isinstance(history, dict) and isinstance(history.get("events"), list)
+            and all(isinstance(row, dict) and all(isinstance(row.get(k), str) for k in ("kind", "day", "at"))
+                    for row in history["events"])
+            and isinstance(history.get("older"), dict)
+            and all(type(count) is int for count in history["older"].values())
+            and _sound_contact(history.get("contact")))
+
+
+def _read(profile) -> dict:
+    """The history, or {} when there is none or it is damaged."""
+    history = (profile or {}).get("relationship")
+    return history if _sound(history) else {}
+
+
 def _history(profile: dict) -> dict:
-    return profile.setdefault("relationship", {"events": [], "older": {}, "contact": {}})
+    """For writing: a damaged history starts again."""
+    if not _sound(profile.get("relationship")):
+        profile["relationship"] = {"events": [], "older": {}, "contact": {}}
+    return profile["relationship"]
 
 
 def _days_since(day: str, today: date) -> int:
@@ -37,7 +65,7 @@ def _days_since(day: str, today: date) -> int:
 
 
 def familiarity(profile: dict, today: date = None) -> float:
-    contact = (profile or {}).get("relationship", {}).get("contact")
+    contact = _read(profile).get("contact")
     if not contact:
         return 0.0
     gone = _days_since(contact["day"], today or date.today()) - GRACE_DAYS
@@ -102,7 +130,7 @@ def _last_talked(contact: dict, today: date) -> str:
 
 
 def tone_line(profile: dict, today: date = None) -> str:
-    contact = (profile or {}).get("relationship", {}).get("contact")
+    contact = _read(profile).get("contact")
     if not contact:
         return ""
     today = today or date.today()
@@ -113,7 +141,7 @@ def tone_line(profile: dict, today: date = None) -> str:
 
 def described(profile: dict, today: date = None) -> list:
     """Lines for the operator."""
-    history = profile.get("relationship")
+    history = _read(profile)
     if not history:
         return []
     contact = history["contact"]

@@ -120,7 +120,8 @@ def _sound_check(check) -> bool:
 def sound_work(goal: dict) -> bool:
     """Whether steps and checkpoint have the types their readers expect; both may be absent."""
     rows, checkpoint = goal.get("steps", []), goal.get("checkpoint") or {}
-    if not (isinstance(rows, list) and isinstance(checkpoint, dict) and isinstance(goal.get("parent", ""), str)):
+    if not (isinstance(rows, list) and isinstance(checkpoint, dict) and isinstance(goal.get("parent", ""), str)
+            and all(isinstance(goal.get(key) or {}, dict) for key in ("cause", "question", "worth"))):
         return False
     stopped = checkpoint.get("cancelled")
     if stopped and not (isinstance(stopped, dict) and isinstance(stopped.get("why"), str)
