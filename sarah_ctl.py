@@ -120,6 +120,7 @@ from modules import snapshot  # noqa: E402
 from modules.bodies import view as body_view  # noqa: E402
 from modules.snapshot import actions as snapshot_actions  # noqa: E402
 from modules.snapshot import install as snapshot_install  # noqa: E402
+from modules.snapshot import kept as snapshot_kept  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory import remember  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
@@ -1659,6 +1660,11 @@ def _snapshot_show(args) -> int:
     return 0
 
 
+def _snapshot_kept(args) -> int:
+    print(snapshot_kept.remove(args.remove) if args.remove is not None else "\n".join(snapshot_kept.lines()))
+    return 0
+
+
 def _snapshot_import(args) -> int:
     code, daemon, _ = _daemon_status()
     if code != 1:
@@ -1688,6 +1694,9 @@ def _add_snapshot_commands(sub):
     export.add_argument("--without", action="append", default=[], metavar="PART",
                         help="memories, people, home, ... (repeat or separate with commas)")
     export.set_defaults(func=cmd_snapshot, snapshot_func=_snapshot_export)
+    kept = actions.add_parser("kept", help="folders from before an import, with age and size")
+    kept.add_argument("--remove", metavar="NAME", help="delete this one (irreversible)")
+    kept.set_defaults(func=cmd_snapshot, snapshot_func=_snapshot_kept)
 
 
 def _add_backup_commands(sub):

@@ -138,5 +138,26 @@ class Everywhere(Case):
         self.assertEqual(inbox.get("sarah", "discord:7", item["id"])["text"], f"Tell Bo {CANARY}")
 
 
+class Kept(Case):
+    NAME = "state.before-import-20260101T000000000000Z"
+
+    def test_folders_are_listed_and_only_a_named_one_is_removed(self):
+        folder = self.root / self.NAME / "sarah"
+        folder.mkdir(parents=True)
+        (folder / "a.json").write_text("x" * 2048)
+        other = self.root / "state"
+        other.mkdir(exist_ok=True)
+        code, out = self.ctl("snapshot", "kept")
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, rf"{self.NAME}  \d+ day\(s\) old  2 KiB")
+        for bad in ("state", "../x", self.NAME + "/sarah", "state.before-import-nope", ""):
+            self.assertEqual(self.ctl("snapshot", "kept", "--remove", bad)[0], 1, bad)
+        self.assertTrue(folder.exists() and other.exists())
+        code, out = self.ctl("snapshot", "kept", "--remove", self.NAME)
+        self.assertEqual(code, 0, out)
+        self.assertFalse((self.root / self.NAME).exists())
+        self.assertIn("No folder", self.ctl("snapshot", "kept")[1])
+
+
 if __name__ == "__main__":
     unittest.main()
