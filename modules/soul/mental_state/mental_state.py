@@ -84,6 +84,7 @@ class DrivesModule(DictAttrsMixin):
         self.purpose = 0.5
         self.spirituality = 0.5
         self.competence = 0.5
+        self.wonder = 0.5  # how much there was to find out lately; the part of explore that events move
         self.aggression = 0.5
         self.retreat = 0.5
         self.social = 0.5
@@ -102,7 +103,8 @@ class DrivesModule(DictAttrsMixin):
     }
     # Where a drive comes to rest and how many hours half of the way there takes. Time alone never fills
     # one of these: how far it is from its rest says what happened lately (#165).
-    RESTS = {"purpose": (0.85, 12.0), "competence": (0.5, 72.0)}
+    RESTS = {"purpose": (0.85, 12.0), "competence": (0.5, 72.0), "wonder": (0.5, 24.0)}
+    TICKED_PER_HOUR = 360.0  # the daemon ticks 0.1 for each second it runs; the hours above are real ones
 
     def startup(self, existing_save: dict = {}, needs=None, mbti=None):
         self.from_dict(existing_save)
@@ -118,7 +120,7 @@ class DrivesModule(DictAttrsMixin):
             value = getattr(self, key) + rate * delta
             setattr(self, key, max(0.0, min(1.0, value)))
         for key, (rest, hours) in self.RESTS.items():
-            left = 0.5 ** (max(0.0, delta) / 3600 / hours)
+            left = 0.5 ** (max(0.0, delta) / self.TICKED_PER_HOUR / hours)
             setattr(self, key, rest + (getattr(self, key) - rest) * left)
         self.calculate_all(needs, mbti)
 
@@ -176,7 +178,7 @@ class DrivesModule(DictAttrsMixin):
         """Curiosity/exploration drive. `mbti.mind` (intuition) is Sarah's
         chaos-mind associative-thinking trait - the more intuitive she is,
         the more this drive pulls her toward investigating on her own."""
-        pos = needs.boredom * 0.5
+        pos = needs.boredom * 0.5 + (self.wonder - 0.5) * 0.4
         if mbti is not None:
             curiosity = (mbti.mind - 50) / 50.0
             if curiosity > 0:
@@ -268,8 +270,8 @@ def noting(mental_state, why):
             moved[name] = {"why": str(why), "at": at}
 
 
-# What an event does to the wish to do things well and the wish to keep things in order. Nothing else
-# moves these two besides the slow way back to where they rest.
+# What an event does to the wish to do things well, to keep things in order and to find things out. Nothing else
+# moves these besides the slow way back to where they rest.
 EVENT_STEPS = {
     "confirmed": ({"competence": -0.05, "purpose": -0.05}, "an action that a check confirmed"),
     "contradicted": ({"competence": 0.1, "purpose": 0.05}, "an action that a check contradicted"),
@@ -278,6 +280,8 @@ EVENT_STEPS = {
     "spent": ({"competence": 0.03}, "a question of her own that ended on its budget"),
     "trouble": ({"purpose": 0.1}, "something she looks after that is not in order"),
     "in order": ({"purpose": -0.3}, "a look that found things in order"),
+    "news": ({"wonder": 0.15}, "something she did not know yet"),
+    "nothing new": ({"wonder": -0.15}, "a look that found nothing new"),
 }
 
 

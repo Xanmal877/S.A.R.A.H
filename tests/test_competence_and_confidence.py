@@ -60,13 +60,13 @@ class DriveTests(Case):
         self.assertEqual((old.drives.competence, old.drives.purpose), (0.5, 0.3))
 
     def live(self, days, *events, step=300):
-        """A mind after so many days, with these events once a day."""
+        """A mind after so many days of the daemon running, with these events once a day."""
         mind = MentalState()
         for _ in range(days):
             for event in events:
                 drive_event(mind, event)
             for _ in range(24 * 3600 // step):
-                mind.tick(step)
+                mind.tick(step / 10)  # the daemon ticks 0.1 for each second it runs
         return mind.drives
 
     def test_time_alone_fills_neither_and_what_happens_each_day_tells_after_a_month(self):
@@ -78,6 +78,14 @@ class DriveTests(Case):
         self.assertLess(good.competence, 0.35)
         self.assertGreater(bad.competence, 0.8)
         self.assertLess(good.purpose, bad.purpose)
+
+    def test_half_of_the_way_back_takes_the_hours_it_names(self):
+        for name, (rest, hours) in MentalState().drives.RESTS.items():
+            mind = MentalState()
+            setattr(mind.drives, name, rest - 0.4)
+            for _ in range(int(hours * 60)):
+                mind.tick(6.0)  # one minute of the daemon
+            self.assertAlmostEqual(getattr(mind.drives, name), rest - 0.2, places=6)
 
     def test_the_way_back_does_not_depend_on_how_often_she_ticks(self):
         self.assertAlmostEqual(self.live(1, "failed", step=1800).competence,
@@ -123,6 +131,67 @@ class MaintenanceTests(Case):
         said = "\n".join(mood_owner.view("sarah"))
         self.assertRegex(said, r"purpose: .*comes back to 0\.85 with time")
         self.assertRegex(said, r"competence: .*comes back to 0\.50 with time")
+
+
+class CuriosityTests(Case):
+    """How curious she is follows what there was to find out (#168)."""
+
+    class Looked(list):
+        requests = 1
+
+        def __init__(self, result):
+            super().__init__(["get_recent_changes"])
+            self.calls, self.results = [("get_recent_changes", {})], [result]
+
+    def ask(self, result, now):
+        wants = {"explore": 1.0}
+        gid = own_goals.consider("sarah", wants, now)
+        goal = gid and get_goal_store("sarah").get_goal(gid)
+        if goal and goal["template"] == "recent-changes":
+            own_goals.settle("sarah", goal, self.Looked(result), 1, self.mind, now)
+            return get_goal_store("sarah").get_goal(gid)["question"]["answer"]
+        if gid:
+            get_goal_store("sarah").abandon_goal(gid, "not this one", audit_actor="self")
+        return None
+
+    def test_a_week_with_news_and_a_week_without_end_in_other_curiosity_and_another_choice(self):
+        ends = {}
+        for story in ("news", "nothing new"):
+            mind = MentalState()
+            mind.needs.boredom = 1.0
+            for _ in range(7):
+                drive_event(mind, story)
+                for _ in range(24 * 60):
+                    mind.tick(6.0)
+            drive_event(mind, story)
+            mind.needs.fatigue = 0.4
+            mind.tick(0.0)
+            ends[story] = mind.drives.explore
+            with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"SARAH_STATE_DIR": root}):
+                gid = own_goals.consider("sarah", {"explore": mind.drives.explore}, NOW)
+                ends[story, "asks"] = gid and get_goal_store("sarah").get_goal(gid)["template"]
+        self.assertGreater(ends["news"] - ends["nothing new"], 0.15)
+        self.assertIn(ends["news", "asks"], ("recent-changes", "containers"))
+        self.assertIsNone(ends["nothing new", "asks"])
+
+    def test_what_her_own_look_finds_moves_it(self):
+        seen = []
+        for day, result in enumerate(("[]", "[]", "[]")):
+            before = self.mind.drives.wonder
+            if self.ask(result, NOW + timedelta(days=3 * day)):
+                seen.append(round(self.mind.drives.wonder - before, 2))
+        self.assertTrue(seen)
+        self.assertEqual(seen[-1], -0.15)
+
+    def test_something_that_happens_makes_her_curious_once(self):
+        for _ in range(3):
+            roots.tend("sarah", self.mind, observe=lambda _: {"service-failed": {"web.service": {}}}, now=NOW)
+        self.assertAlmostEqual(self.mind.drives.wonder, 0.65)
+
+    def test_an_old_file_leaves_her_as_curious_as_she_was(self):
+        old = MentalState()
+        old.startup(False, {"needs": {"boredom": 0.8}, "drives": {"purpose": 0.3}})
+        self.assertAlmostEqual(old.drives.explore, 0.8 * 0.5)
 
 
 class MoodTests(Case):

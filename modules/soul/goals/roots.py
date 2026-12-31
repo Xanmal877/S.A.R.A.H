@@ -153,13 +153,15 @@ def _events(character_id: str, seen: dict, mental_state) -> list:
                     del known[key]
                     back.append(tuple(key.split("|", 1)))
             for subject in subjects:
-                if kind in own_goals.IN_ORDER and f"{kind}|{subject}" not in known:
+                if f"{kind}|{subject}" not in known:
                     new.append(kind)
                 known.setdefault(f"{kind}|{subject}", False)
         if known or "events" in state:
             state["events"] = known
-    for _ in new:
-        drive_event(mental_state, "trouble")
+    for kind in new:
+        drive_event(mental_state, "news")
+        if kind in own_goals.IN_ORDER:
+            drive_event(mental_state, "trouble")
     _close_gone(character_id, seen)
     for kind, subject in back:
         _wake(character_id, kind, subject)

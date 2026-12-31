@@ -82,6 +82,9 @@
     "competence": {
      "type": "number"
     },
+    "wonder": {
+     "type": "number"
+    },
     "aggression": {
      "type": "number"
     },

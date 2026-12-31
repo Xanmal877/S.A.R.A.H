@@ -100,7 +100,8 @@ def view(character) -> list:
                              f"{_moved(mind, name, rate)}" + (f"  [revision {number}]" if number else ""))
             else:
                 lines.append(f"  {name}: {_word(value, PUSHES, 'strongly')} ({value:.2f}), "
-                             "worked out from needs and personality")
+                             "worked out from needs and personality"
+                             + (", and from what there was to find out lately (wonder)" if name == "explore" else ""))
     return lines + _motives(mind.drives) + [lessons.confidence_words(character)]
 
 
