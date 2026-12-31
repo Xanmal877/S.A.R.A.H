@@ -97,6 +97,22 @@ def line(step: dict) -> str:
     return f"{step['id']}. [{state}] {step['text']}{after} [{how_checked(step)}]{reason}"
 
 
+def plain(step: dict, finished=()) -> str:
+    """The step for the panel, without tool names."""
+    waits = [str(number) for number in step["after"] if number not in finished]
+    if step.get("proposed"):
+        state = "her proposal, waits for you"
+    elif step["state"] in FINISHED:
+        state = step["state"]
+    elif step["failures"]:
+        state = f"failed: {step['reason']}" if step["reason"] else "failed"
+    elif waits:
+        state = f"after step {' and '.join(waits)}"
+    else:
+        state = "you decide when it is done" if step["check"] == OWNER else "next, she checks it herself"
+    return f"{step['id']}. {step['text']} - {state}"
+
+
 def _dig(result, path: str):
     if not path:
         return result

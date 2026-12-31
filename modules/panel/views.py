@@ -26,7 +26,7 @@ from modules.soul.action_proposals.action_proposals import PENDING_STATUSES
 from modules.soul.experience import postconditions
 from modules.soul.goals.commitment import is_overdue, read_state
 from modules.soul.goals.goals import get_goal_store
-from modules.soul.goals.step_edits import lines as step_lines
+from modules.soul.goals import steps as goal_steps
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store
 
 _VERBATIM = ("code", "args")  # exact arguments stay exact; they are already plain ASCII
@@ -147,6 +147,12 @@ def _goal_actions(goal, focus) -> list:
     return actions
 
 
+def _steps(goal) -> str:
+    rows = goal.get("steps") or []
+    finished = {step["id"] for step in rows if step["state"] in goal_steps.FINISHED}
+    return "\n".join(goal_steps.plain(step, finished) for step in rows)
+
+
 def _goal(character, goal, focus) -> dict:
     own = goal.get("origin") == "self"  # her own goals are fixed texts of the runtime
     checkpoint = goal.get("checkpoint") or {}
@@ -158,9 +164,9 @@ def _goal(character, goal, focus) -> dict:
                      ("Why", goal.get("rationale"), not own),
                      ("Next step", goal.get("next_action"), not own),
                      ("Blocked by", "; ".join(goal.get("blockers") or []), True),
-                     ("Steps", "\n".join(step_lines(goal)[1:]), True),
+                     ("Steps", _steps(goal), any(step.get("proposed") for step in goal.get("steps") or [])),
                      ("Her inference", checkpoint.get("inference"), True)], facts=[
-                     ("Progress", next(iter(step_lines(goal)), None)),
+                     ("Progress", goal.get("steps") and goal_steps.progress(goal["steps"])),
                      ("Deadline", goal.get("deadline") and date_word(goal["deadline"])),
                      ("Priority", f"{goal.get('priority', 3)} of 5"),
                      ("For", "her own idea" if own else person(character, goal.get("person_id")))])

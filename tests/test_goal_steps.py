@@ -87,6 +87,17 @@ class OperatorSteps(Base):
         with self.assertRaises(ValueError):
             self.edit("tick", number=9)
 
+    def test_the_panel_says_steps_without_tool_names(self):
+        from modules.panel import views
+        check = {"tool": "get_system_info", "want": "contains", "value": "ok"}
+        for given in ({"text": "look", "check": check}, {"text": "copy", "after": [1]}, {"text": "compare", "after": [2]}):
+            step_edits.apply("sarah", "add", self.goal, **given)
+        self.assertEqual(views._steps(self.store.get_goal(self.goal)).splitlines(), [
+            "1. look - next, she checks it herself", "2. copy - after step 1", "3. compare - after step 2"])
+        step_edits.apply("sarah", "tick", self.goal, number=1)
+        self.assertEqual(views._steps(self.store.get_goal(self.goal)).splitlines()[:2],
+                         ["1. look - done", "2. copy - you decide when it is done"])
+
     def test_her_steps_for_his_goal_wait_for_him(self):
         answer = 'Looked.\nSTEPS: [{"text": "count"}, {"text": "report", "after": [1]}]'
         step_edits.take_proposal("sarah", self.goal, answer, True)
