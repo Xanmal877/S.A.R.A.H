@@ -13,6 +13,8 @@ from modules.memory import local_mark
 from modules.soul.goals import events, own_goals, worth
 from modules.soul.goals.commitment import edit_state
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
+from modules.soul.experience import lessons, sureness
+from modules.soul.mental_state.mental_state import COMPETENCE_STEPS, competence_event
 
 logger = logging.getLogger("GoalRoots")
 
@@ -25,12 +27,13 @@ def tend(character_id: str, mental_state, *, observe=None, now: datetime = None,
     """One look per round: end what is over, then start at most one goal; returns its id."""
     now = now or datetime.now()
     own_goals.expire(character_id, now)
+    _take_due(character_id, mental_state)
     if operator_stop.is_stopped():
         return None
     waiting = _events(character_id, observe(character_id), now) if observe else []
     if not local_model:  # she could never work on it, and it would hold her one place
         waiting = [row for row in waiting if not row[2].get(local_mark.FIELD)]
-    for kind, subject, extra in _by_worth(character_id, waiting, now):
+    for kind, subject, extra in _by_worth(character_id, waiting, now, mental_state.drives):
         started = _start_event(character_id, kind, subject, extra, now)
         if started:
             return started
@@ -38,17 +41,34 @@ def tend(character_id: str, mental_state, *, observe=None, now: datetime = None,
     if lived:
         _finish_home(character_id, lived[1])
     started = lived and _start_home(character_id, *lived, mental_state, now)
-    return started or own_goals.consider(character_id, mental_state.drives, now)
+    return started or own_goals.consider(character_id, mental_state.drives, now, mental_state)
 
 
-def _by_worth(character_id: str, waiting: list, now: datetime) -> list:
+def _take_due(character_id: str, mental_state) -> None:
+    try:
+        due = lessons.take_due(character_id)
+    except (OSError, ValueError) as e:
+        logger.warning("Could not take what waited for her mood: %s", e)
+        return
+    for event in due:
+        if event in COMPETENCE_STEPS:
+            competence_event(mental_state, event)
+
+
+def _by_worth(character_id: str, waiting: list, now: datetime, drives) -> list:
     """The event questions worth asking, best first; equals keep their order."""
     if not waiting:
         return []
     goals = {g["goal_id"]: g for g in get_goal_store(character_id).list_goals()}
     items = worth.his_items(character_id)
-    scored = [(worth.estimate(goals, items, own_goals.STARTING[kind], {"kind": kind, "subject": subject}, now),
-               kind, subject, extra) for kind, subject, extra in waiting]
+    competence = getattr(drives, "competence", 0.0)
+    unsure = lessons.confidence(character_id) < sureness.LOW
+    scored = []
+    for kind, subject, extra in waiting:
+        cause = {"kind": kind, "subject": subject}
+        numbers = worth.estimate(goals, items, own_goals.STARTING[kind], cause, now)
+        again = unsure and worth.second_look(goals, kind, cause)
+        scored.append((worth.lean(numbers, kind, competence, again), kind, subject, extra))
     return [(kind, subject, {**extra, "worth": numbers})
             for numbers, kind, subject, extra in sorted(scored, key=lambda row: -row[0]["value"])
             if numbers["value"] >= worth.MIN_WORTH]

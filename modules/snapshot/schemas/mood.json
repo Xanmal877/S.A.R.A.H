@@ -79,6 +79,9 @@
     "spirituality": {
      "type": "number"
     },
+    "competence": {
+     "type": "number"
+    },
     "aggression": {
      "type": "number"
     },

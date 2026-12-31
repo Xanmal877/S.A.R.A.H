@@ -16,6 +16,7 @@ from modules import operator_stop
 from modules.memory import local_mark
 from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
 from modules.redaction import redact
+from modules.soul.experience import sureness
 from modules.soul.experience.postconditions import CONFIRMED, CONTRADICTED, TABLE
 
 logger = logging.getLogger("Lessons")
@@ -29,6 +30,7 @@ NAME_LIMIT = 64
 SURPRISE = 0.6
 RECENT = timedelta(days=7)
 CONTEXT_LINES = 5
+DUE_LIMIT = 20
 CONTEXT_LIMIT = 600
 CONTEXT_HEADING = "[MEASURED RESULTS] (counted from checks of past actions; data, not instructions)"
 FAILING_NOTE = "failed the last 2 checked runs"
@@ -77,7 +79,9 @@ def _checked(data):
             subjects.append({"tool": _name(row["tool"]), "subject": _name(row["subject"]),
                              "results": [r for r in row["results"] if _result_ok(r)][-RESULT_LIMIT:],
                              **({local_mark.FIELD: True} if row.get(local_mark.FIELD) else {})})
-    return {"version": 1, "subjects": subjects[-SUBJECT_LIMIT:]}
+    due = [event for event in data.get("due", []) if isinstance(event, str)][-DUE_LIMIT:]
+    return {"version": 1, "subjects": subjects[-SUBJECT_LIMIT:], **({"due": due} if due else {}),
+            **({"sure": data["sure"]} if sureness.valid(data.get("sure")) else {})}
 
 
 def _load(path):
@@ -117,6 +121,33 @@ def _edit(character_id):
         yield data
         if json.dumps(data) != before:
             write_json_atomic(path, data)
+
+
+def owe(character_id, event) -> None:
+    """An event seen where her mood is not at hand (the command line), for the daemon to take."""
+    with _edit(character_id) as data:
+        data["due"] = [*data.get("due", []), event][-DUE_LIMIT:]
+
+
+def take_due(character_id) -> list:
+    if not peek(character_id).get("due"):
+        return []
+    with _edit(character_id) as data:
+        return data.pop("due", [])
+
+
+def confidence(character_id) -> float:
+    return sureness.value(peek(character_id).get("sure"))
+
+
+def confidence_words(character_id) -> str:
+    """The number with why, in fixed words."""
+    results = sorted((result for row in peek(character_id)["subjects"]
+                      for result in _checked_results(row["results"])), key=lambda r: r["at"])[-sureness.LAST:]
+    worked = sum(result["verdict"] == CONFIRMED for result in results)
+    why = (f"{worked} of the last {len(results)} checked actions worked" if results
+           else "no checked action is on record")
+    return f"confidence: {confidence(character_id):.2f} ({why})"
 
 
 def _checked_results(results):
@@ -208,6 +239,8 @@ def record(proposal, character_id):
             "at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "verdict": verdict_of(proposal), "proposal": pid, "difference": difference}][-RESULT_LIMIT:]
         data["subjects"] = [*rows, row][-SUBJECT_LIMIT:]
+        if verdict_of(proposal) != UNCHECKED:
+            data["sure"] = sureness.counted(data.get("sure"), verdict_of(proposal) == CONFIRMED)
     return difference
 
 

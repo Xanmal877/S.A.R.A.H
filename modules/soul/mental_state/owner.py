@@ -9,12 +9,16 @@ import json
 from modules import audit_log
 from modules.memory.json_file_store import locked_json, write_json_atomic
 from modules.soul import persistence
+from modules.soul.experience import lessons
 from modules.soul.mental_state.mental_state import SETTABLE, MentalState
 from modules.soul.reflection_log.reflection_log import (
     ENTRY_CORRECTION, SOURCE_OPERATOR, get_reflection_log_store)
 
 LEVELS = ((0.2, "very low"), (0.4, "low"), (0.6, "middling"), (0.8, "high"))
 PUSHES = ((-0.05, "against it"), (0.05, "neither way"), (0.3, "somewhat"))
+STANDS_FOR = (("curiosity", "explore", "finding out what she does not know"),
+              ("maintenance", "purpose", "keeping what she looks after in order"),
+              ("competence", "competence", "doing things well"))
 
 
 def _word(value, table, top) -> str:
@@ -42,6 +46,11 @@ def _moved(mind, name, rate) -> str:
     return f"{drift}; last moved by: {last.get('why')} ({str(last.get('at'))[:19]})"
 
 
+def _motives(drives) -> list:
+    return ["motives:", *(f"  {motive} is her {name} drive ({getattr(drives, name):.2f}): {meaning}"
+                          for motive, name, meaning in STANDS_FOR)]
+
+
 def view(character) -> list:
     """Needs and drives in words, with what last moved them. Reads only."""
     mind = MentalState()
@@ -57,7 +66,7 @@ def view(character) -> list:
             else:
                 lines.append(f"  {name}: {_word(value, PUSHES, 'strongly')} ({value:.2f}), "
                              "worked out from needs and personality")
-    return lines
+    return lines + _motives(mind.drives) + [lessons.confidence_words(character)]
 
 
 def _write(path, data, name, value) -> float:

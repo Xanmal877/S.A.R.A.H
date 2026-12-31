@@ -7,6 +7,27 @@
   "version": {
    "type": "integer"
   },
+  "sure": {
+   "type": "object",
+   "properties": {
+    "worked": {
+     "type": "number"
+    },
+    "missed": {
+     "type": "number"
+    },
+    "at": {
+     "type": "string"
+    }
+   },
+   "additionalProperties": false
+  },
+  "due": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
   "subjects": {
    "type": "array",
    "items": {
