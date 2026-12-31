@@ -61,12 +61,17 @@ def _take_due(character_id: str, mental_state) -> None:
 
 
 def _company(character_id: str, mental_state) -> None:
-    """That he talked with her, at most once for each hour of it. Only the time of a turn is read."""
+    """That he talked with her, at most once for each hour of it. Only the time of a turn is read;
+    a time ahead of the clock, left from before it was set back, is no time."""
     try:
-        last = max((turn["at"] for turn in conversation.recent_turns(character_id, OPERATOR)), default=0.0)
+        now = conversation.now()
+        turns = conversation.recent_turns(character_id, OPERATOR)
+        last = max((turn["at"] for turn in turns if turn["at"] <= now), default=0.0)
         with edit_state(character_id) as state:
             counted = state.get("company")
-            if last < (counted if type(counted) in (int, float) else 0.0) + COMPANY_SECONDS:
+            if not (type(counted) in (int, float) and counted <= now):
+                counted = 0.0
+            if last < counted + COMPANY_SECONDS:
                 return
             state["company"] = last
     except (OSError, ValueError) as e:
