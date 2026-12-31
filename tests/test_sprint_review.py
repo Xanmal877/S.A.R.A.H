@@ -161,5 +161,31 @@ class DroppingAGoal(Case):
         self.assertEqual(store.get(mine)["status"], "approved")
 
 
+class ForgettingReachesTheTalk(Case):
+    """Live on December 30: she still said "Varnholm" after the fact was forgotten."""
+    SAID = "My sister Ondine just moved to Varnholm."
+    TOLD = (("My sister Ondine just moved to Varnholm.", "Got it. I've noted that Ondine moved to Varnholm."),
+            ("Where does my sister live now?", "Your sister Ondine just moved to Varnholm."),
+            ("Is it cold there?", "Varnholm is by the sea, so it is mild."))
+    OTHER = ("What is my sister giving me?", "You did not tell me.")
+
+    def test_a_reply_that_retells_it_goes_too(self):
+        from modules.memory.conversation import recent_turns, record_turn
+        from modules.memory.forget_quotes import erase_quotes
+        for user, reply in (*self.TOLD, self.OTHER):
+            record_turn("sarah", "local:operator", user, reply, local=False)
+        self.assertEqual(erase_quotes("sarah", [self.SAID])["conversation"], len(self.TOLD))
+        self.assertEqual([turn["user"] for turn in recent_turns("sarah", "local:operator")], [self.OTHER[0]])
+
+    def test_a_fact_without_a_name_takes_only_what_retells_it(self):
+        from modules.memory.conversation import recent_turns, record_turn
+        from modules.memory.forget_quotes import erase_quotes
+        for user in ("I am allergic to walnuts and penicillin.", "Walnuts and penicillin make me ill, allergic, yes.",
+                     "Are walnuts expensive?"):
+            record_turn("sarah", "local:operator", user, "Ok.", local=False)
+        erase_quotes("sarah", ["I am allergic to walnuts and penicillin."])
+        self.assertEqual([turn["user"] for turn in recent_turns("sarah", "local:operator")], ["Are walnuts expensive?"])
+
+
 if __name__ == "__main__":
     unittest.main()

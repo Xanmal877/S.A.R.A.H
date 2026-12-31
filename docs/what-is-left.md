@@ -5,11 +5,14 @@ December 30, 2026.
 ## What she can do now
 
 - Talk and remember, with Gemma 31B on Ollama Cloud or Luna through Hermes. The screen, clipboard, files and logs are withheld from cloud models.
+- Save what you tell her about yourself without asking, in your own words; you see each one and can delete it.
 - Tell what you said apart from what she guessed, search memory by date, and forget on request.
 - Act only with your approval for anything that changes things, and check whether service and package actions worked.
-- Live a small simulated home on her own, set herself small read-only goals, and change personality very slowly. [AUTO-07, AUTO-14, SOUL-11]
+- Live a small simulated home on her own, set herself small read-only goals from what happens, and change personality very slowly. [AUTO-07, AUTO-14, SOUL-11]
 - Keep your task inbox and respect quiet hours; send reminders and a morning briefing once you turn them on.
 - Find and read folders you share, and say how your git projects stand.
+- Hold opinions you can correct, and keep both when she would change her mind.
+- Say plainly what is wrong when her model or the internet is gone, and still take notes, show your list and find files.
 - Show all of it in a local control panel, keep checked backups and an audit log, and check her own set-up.
 
 Built and tested does not mean tried: much of this has never run on your desktop or for more than a few minutes.
@@ -21,7 +24,7 @@ First:
 - Connect Hermes to her one memory and identity. [BRAIN-01, MEM-01]
 
 Next:
-- Finish Phase 2: goals that grow out of her world, plans with steps, preference against duty. [AUTO-07, AUTO-09, AUTO-18]
+- Finish Phase 2: plans with steps, trying a plan out before acting, preference against duty. [AUTO-09, AUTO-18, AUTO-20]
 - Voice on a real microphone, and an avatar that shows her rather than Tama. [DESK-12, BODY-01]
 - Seeing and acting on the desktop: chosen-window sharing, controlled mouse and keyboard. [DESK-01, DESK-02]
 - A model that runs on your own machine for everyday talk, and a spare-machine restore. [BRAIN-05, OPS-20]

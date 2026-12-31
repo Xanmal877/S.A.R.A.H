@@ -6,6 +6,9 @@ notifications can hold the same words: a fact is
 usually added through an add_semantic_fact proposal whose args carry it. Backups
 are snapshots and are left alone.
 """
+import re
+
+from modules.memory import recall
 from modules.memory.conversation import erase_turns_where
 from modules.soul.action_proposals import get_action_proposal_store
 from modules.soul.goals import get_goal_store
@@ -25,14 +28,36 @@ def quoting(texts):
     return lambda text: isinstance(text, str) and any(needle in text.casefold() for needle in needles)
 
 
+def retelling(texts):
+    """A predicate for a turn that tells one of `texts` in other words: it holds a name from it or
+    at least half of its content words. For the recent conversation only, which is gone after a day
+    anyway, so taking a turn too many costs little and leaving one tells her what was forgotten."""
+    facts = []
+    for text in filter(None, texts):
+        names = {word.casefold() for word in re.findall(r"(?<=\s)[^\W\d_]{3,}", text) if word[0].isupper()}
+        wanted = recall.terms(text)
+        facts.append((names & set(wanted), wanted))
+
+    def tells(turn) -> bool:
+        words = set(recall._words(f"{turn['user']} {turn['reply']}"))
+        for names, wanted in facts:
+            found = {term for term in wanted if any(recall._same_word(term, word) for word in words)}
+            if found & names or len(found) >= max(2, len(wanted) / 2):
+                return True
+        return False
+    return tells
+
+
 def erase_quotes(character_id, texts) -> dict:
     """Erase copies of `texts`; returns how many records each place lost or changed."""
     quoted = quoting(texts)
     if quoted is None:
         return {"journal": 0, "conversation": 0, "proposals": 0}
+    retells = retelling(texts)
     erased = {
         "journal": get_reflection_log_store(character_id).erase_where(quoted),
-        "conversation": erase_turns_where(character_id, lambda turn: quoted(turn["user"]) or quoted(turn["reply"])),
+        "conversation": erase_turns_where(
+            character_id, lambda turn: quoted(turn["user"]) or quoted(turn["reply"]) or retells(turn)),
         "proposals": get_action_proposal_store(character_id).erase_quotes(quoted),
     }
     # Last: a damaged file here must not leave the copies above in place.
