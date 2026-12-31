@@ -3,10 +3,13 @@ import logging
 import os
 import shutil
 import subprocess
-import tempfile
 import threading
 import time
 import wave
+from contextvars import ContextVar
+
+from modules import quiet_hours
+from modules.audio import private_audio
 
 logger = logging.getLogger("TTS")
 
@@ -15,6 +18,8 @@ DEFAULT_VOICE = "en_US-lessac-medium"
 
 _PLAYERS = ["paplay", "aplay", "ffplay"]
 PLAYBACK_LIMIT_S = 60
+# True when the words being answered were spoken. Otherwise quiet hours mean text only.
+spoken_to = ContextVar("spoken_to", default=False)
 
 
 class TextToSpeech:
@@ -71,8 +76,8 @@ class TextToSpeech:
             return
         wav_path = None
         try:
-            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
-                wav_path = f.name
+            private_audio.sweep()
+            wav_path = private_audio.new_file()
             with wave.open(wav_path, "wb") as wav_file:
                 voice.synthesize_wav(text, wav_file)
 
@@ -93,7 +98,7 @@ class TextToSpeech:
             cancelled.set()
 
     async def speak(self, text: str):
-        if not text:
+        if not text or (not spoken_to.get() and quiet_hours.quiet()):
             return
         cancelled = threading.Event()
         self._speaking.add(cancelled)

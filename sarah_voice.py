@@ -11,11 +11,13 @@ import sys
 import time
 
 from agents.sarah import SarahAgent
-from modules import operator_stop, usage
+from modules import operator_stop, quiet_hours, usage
+from modules.audio import private_audio
+from modules.audio.keys import KeyPress
 from modules.audio.notes import InboxNotes
 from modules.audio.session import Session
 from modules.audio.stt import SpeechToText
-from modules.audio.tts import tts
+from modules.audio.tts import spoken_to, tts
 from modules.audio.wake_word import DEFAULT_WAKE_WORD, WakeWordListener
 from modules.context import assemble_character_context
 from modules.llmClient import LLMClient
@@ -46,13 +48,16 @@ def build_session() -> Session:
 
     return Session(stt, stt, tts, time.monotonic, think=think, waker=WakeWordListener(),
                    stop_all=lambda reason: operator_stop.stop(reason, by="voice"),
-                   notes=InboxNotes(agent.character_id))
+                   notes=InboxNotes(agent.character_id), keys=KeyPress(), quiet=quiet_hours.quiet)
 
 
 async def main():
     # Redirected stdout is otherwise block-buffered, so nothing reaches a log until exit.
     sys.stdout.reconfigure(line_buffering=True)
     print(f"=== S.A.R.A.H. Voice Mode === (say \"{DEFAULT_WAKE_WORD.replace('_', ' ').title()}\" to talk, Ctrl+C to quit)")
+    print("Space or Enter interrupts her. The line '[microphone open ...]' shows when she listens.")
+    private_audio.sweep()
+    spoken_to.set(True)
     session = build_session()
     while True:
         try:
