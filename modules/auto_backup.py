@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 import fcntl
 import logging
 import os
+from pathlib import Path
 import re
 import shutil
 import time
@@ -205,6 +206,59 @@ def _record_good(base, partial, now) -> None:
     _thin(base)
     change(attempted_at=now.isoformat(), failed_since=None, reason=None)
     logger.info("Automatic backup made: %s", made.name)
+    change(copy_problem=_second_copy(made))
+
+
+def _copy_target(path, same_disk):
+    """The resolved folder for the second copy; ValueError says why it cannot be used."""
+    if not path.is_dir():
+        raise ValueError(f"{path} is not there (is the disk connected?)")
+    path, root = path.resolve(), state_root()
+    if path.is_relative_to(root):
+        raise ValueError(f"{path} is inside the state folder")
+    if not same_disk and path.stat().st_dev == root.stat().st_dev:
+        raise ValueError(f"{path} is on the same disk as the state (--same-disk allows it)")
+    return path
+
+
+def _second_copy(made) -> str | None:
+    """Copy a good backup to the second folder; what went wrong, or None."""
+    wanted = settings().get("copy")
+    if not wanted:
+        return None
+    try:
+        dest = _copy_target(Path(wanted["path"]), wanted["same_disk"])
+        _clean_partials(dest)
+        _copy_checked(made, dest)
+        _thin(dest)
+    except (OSError, ValueError) as e:
+        logger.warning("Second backup copy failed: %s", e)
+        return str(e)
+    return None
+
+
+def _copy_checked(made, dest) -> None:
+    partial = dest / f"{made.name}.partial"
+    try:
+        names = [entry["path"] for entry in backup._manifest(made)["files"]]
+        backup._stage(made, partial, names)
+        backup._copy(made / backup.MANIFEST, partial / backup.MANIFEST)
+        if problems := backup.verify_backup(partial):
+            raise ValueError("the copy does not match: " + "; ".join(problems[:5]))
+        os.replace(partial, dest / made.name)
+    finally:
+        shutil.rmtree(partial, ignore_errors=True)
+
+
+def set_copy(path, same_disk=False):
+    """Set the second copy folder, or end it with None; returns the folder."""
+    if path is None:
+        change(copy=None, copy_problem=None)
+        return None
+    private_dirs(state_root())
+    dest = _copy_target(Path(path).expanduser(), same_disk)
+    change(copy={"path": str(dest), "same_disk": bool(same_disk)}, copy_problem=None)
+    return dest
 
 
 def _week(path):
