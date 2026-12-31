@@ -45,7 +45,23 @@ TEMPLATES = tuple(dict(zip(_FIELDS, row)) for row in (
      "A light task while I am worn down.", "I know nothing obvious needs attention.",
      "Read the system information.", ("get_system_info",), 3),
 ))
-_BY_ID = {t["id"]: t for t in TEMPLATES}
+# What the runtime itself saw (#126); {subject} is only ever a name the system gave.
+EVENT_TEMPLATES = {row[0]: dict(zip(("id", "title", "rationale", "desired_outcome", "next_action",
+                                     "tools"), row)) for row in (
+    ("service-failed", "Find out why {subject} failed", "The system lists this service as newly failed.",
+     "I know what state the service is in.", "Look at its status.",
+     ("service_status", "list_failed_services")),
+    ("disk-low", "Look at why space is short on {subject}", "Free space there is under its limit.",
+     "I know how full the disks are.", "Read the system information.", ("get_system_info",)),
+    ("backup-failed", "Look into why {subject} failed", "The last automatic backup is marked failed.",
+     "I know whether the machine has room and is healthy enough for one.",
+     "Read the system information.", ("get_system_info",)),
+    ("action-contradicted", "Check why {subject} had no effect",
+     "An approved action reported no error, but its check showed no effect.",
+     "I know the present state of what that action was meant to change.", "Look at its present state.",
+     ("service_status", "list_containers", "get_system_info")),
+)}
+_BY_ID = {**{t["id"]: t for t in TEMPLATES}, **EVENT_TEMPLATES}
 
 
 def satisfying_tools(goal: dict) -> tuple:
@@ -73,11 +89,18 @@ def _qualifying(mine: list, drives, now: datetime):
     return min(found)[2] if found else None
 
 
-def _new_fields(template: dict, now: datetime) -> dict:
-    return {"title": template["title"], "rationale": template["rationale"],
+def new_fields(template: dict, now: datetime, cause: dict) -> dict:
+    return {"title": template["title"].format(subject=cause["subject"]), "cause": cause, "rationale": template["rationale"],
             "next_action": template["next_action"], "source": SELF, "priority": 1,
             "created_at": now.isoformat(timespec="microseconds"), "origin": SELF,
             "template": template["id"], "desired_outcome": template["desired_outcome"]}
+
+
+def may_start(goals: dict, mine: list, now: datetime) -> bool:
+    """The limits every goal of her own is held to."""
+    today = sum(g["created_at"][:10] == now.date().isoformat() for g in mine)
+    return (today < MAX_PER_DAY and not any(map(_is_open, mine))
+            and not any(_is_open(g) and _user_work_waits(g) for g in goals.values()))
 
 
 def consider(character_id: str, drives, now: datetime = None):
@@ -88,12 +111,12 @@ def consider(character_id: str, drives, now: datetime = None):
 
     def choose(goals):
         mine = [g for g in goals.values() if g.get("origin") == SELF]
-        today = sum(g["created_at"][:10] == now.date().isoformat() for g in mine)
-        if (today >= MAX_PER_DAY or any(map(_is_open, mine))
-                or any(_is_open(g) and _user_work_waits(g) for g in goals.values())):
+        if not may_start(goals, mine, now):
             return None
         template = _qualifying(mine, drives, now)
-        return None if template is None else _new_fields(template, now)
+        if template is None:
+            return None
+        return new_fields(template, now, {"kind": "drive", "subject": template["drive"]})
 
     return get_goal_store(character_id).create_chosen(choose)
 

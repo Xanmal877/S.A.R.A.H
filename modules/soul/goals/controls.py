@@ -23,6 +23,9 @@ def _describe(goal: dict, focus: str) -> list:
     if goal.get("deadline"):
         flags.append(f"deadline {goal['deadline']}" + (" OVERDUE" if is_overdue(goal) else ""))
     lines = [f"{goal['goal_id']}  {' '.join(flags)}{local_mark.label(goal)}", f"  {goal['title']}"]
+    cause = goal.get("cause")
+    if cause:
+        lines.append(f"  cause: {cause['kind']} {cause['subject']}")
     checkpoint = goal.get("checkpoint")
     if checkpoint:
         lines.append(f"  checkpoint: {checkpoint.get('rounds', 0)} round(s); tools that ran: "
