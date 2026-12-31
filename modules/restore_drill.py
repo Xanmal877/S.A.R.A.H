@@ -27,9 +27,9 @@ _ALL = sys.maxsize
 DRILL_TIMEOUT_S = 120
 
 
-def run(path) -> tuple[bool, str]:
+def run(path, now=None) -> tuple[bool, str]:
     """Drill a verified backup in a child process; (passed, its report)."""
-    with backup.scratch_restore(path) as scratch:
+    with backup.scratch_restore(path, now=now) as scratch:
         try:
             child = subprocess.run(
                 [sys.executable, "-m", __spec__.name], cwd=Path(__file__).resolve().parents[1],
