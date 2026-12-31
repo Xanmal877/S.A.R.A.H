@@ -545,6 +545,7 @@ S.A.R.A.H. is designed to remain self-owned and locally controlled where practic
 
 Important boundaries include:
 
+- what a local model made from that data stays local too (#115): a record it writes after reading it (fact, memory, goal, note, inbox item, proposal) is marked `local_only` and left out of a cloud model's context and read tools; a fact the caller said in their own words is not marked, records from before this have no mark, and only `sarah_ctl.py local-only list` / `local-only clear STORE ID` (no model tool) shows or lifts it;
 - the screen, the clipboard and the owner's files stay local: with a cloud reasoning model, no screenshot, screen description, peer screen description, window list, clipboard text, directory listing or git output reaches it;
 - code-enforced tool allowlists;
 - persistent action approval for privileged changes;
