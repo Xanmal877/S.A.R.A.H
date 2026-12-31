@@ -52,6 +52,11 @@ Backups of the state root (secrets and browser data are never included):
     sarah_ctl backup-copy PATH | --off
     sarah_ctl auto-backup on|off
 
+The hash-chained log of permissions, actions and settings (never their contents):
+
+    sarah_ctl audit [--limit N] [--event E] [--since DATE]
+    sarah_ctl audit --verify         # first changed, missing or out-of-order line
+
 `run` uses the same store primitives the orchestrator's gate uses
 (ActionProposalStore.validate_and_consume -> executor.execute ->
 record_outcome -> interpret_outcome), so:
@@ -72,6 +77,7 @@ ActionProposalStore. Nothing here widens the autonomous loop's authority.
 """
 import argparse
 import asyncio
+from collections import deque
 import getpass
 import json
 import os
@@ -88,6 +94,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from modules import (  # noqa: E402
     auto_backup, backup, ollama_key, operator_stop, quiet_hours, restore_drill, usage, watchdog,
 )
+from modules import audit_log, backup, ollama_key, operator_stop, restore_drill, watchdog  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
@@ -580,6 +587,7 @@ def _forget(what: str, item_id: int, forget, texts, character, derived=()) -> in
         print(f"Nothing forgotten: no {what} #{item_id}, or it is already forgotten.",
               file=sys.stderr)
         return 1
+    audit_log.note("memory.forgotten", what, f"rows={count} derived={len(derived)}", "operator")
     print(f"Forgot {count} {what} row(s). The text is erased; a tombstone keeps the reason.")
     if derived:
         print(f"Also forgot {len(derived)} fact(s) consolidated from it.")
@@ -833,6 +841,8 @@ def cmd_expire(args) -> int:
     if not args.yes:
         print(f"Older than {args.older_than} days: {what}. Nothing changed; add --yes to expire them.")
         return 0
+    audit_log.note("memory.expired", "expire", " ".join(f"{name.replace(' ', '_')}={count}"
+                                                        for name, count in counts.items()), "operator")
     print(f"Expired {what}. Erased text keeps a tombstone; active facts, goals, open proposals "
           "and backups are untouched.")
     return 0
@@ -844,6 +854,8 @@ def cmd_forget_conversation(args) -> int:
     except (ValueError, OSError) as e:
         print(f"Nothing forgotten: {e}", file=sys.stderr)
         return 1
+    if count:
+        audit_log.note("memory.forgotten", "conversation", f"rows={count}", "operator")
     print(f"Forgot {count} conversation turn(s).")
     return 0
 
@@ -1173,6 +1185,8 @@ def cmd_lessons(args) -> int:
                 print("Usage: sarah_ctl lessons forget TOOL [SUBJECT]", file=sys.stderr)
                 return 2
             removed = lessons.forget(args.character, args.tool, args.subject)
+            if removed:
+                audit_log.note("memory.forgotten", "lessons", f"subjects={removed}", "operator")
             print(f"Forgot {removed} subject(s).")
             return 0 if removed else 1
         lines = lessons.listing(args.character)
@@ -1399,6 +1413,49 @@ def _add_panel_command(sub):
     p.add_argument("--port", type=int, default=0, help="default: a random free port")
     p.add_argument("--no-open", action="store_true", help="only print the link")
     p.set_defaults(func=cmd_panel)
+def cmd_audit(args) -> int:
+    try:
+        return _verify_audit() if args.verify else _list_audit(args)
+    except (OSError, ValueError) as e:
+        print(f"Could not read the audit log: {e}", file=sys.stderr)
+        return 1
+
+
+def _verify_audit() -> int:
+    problem, torn, count = audit_log.verify()
+    for where in torn:
+        print(f"{where}: half a line, left by an interrupted writer; the chain continues after it")
+    if problem:
+        print(f"FAILED at {problem}")
+        return 1
+    print(f"OK: {count} line(s) in {len(audit_log.names())} file(s) chain correctly. {AUDIT_PROOF}")
+    return 0
+
+
+def _list_audit(args) -> int:
+    since = date.fromisoformat(args.since).isoformat() if args.since else ""
+    found = deque((r for r in audit_log.records()
+                   if r["time"][:10] >= since and args.event in (None, r["event"])), maxlen=max(0, args.limit))
+    for r in found:
+        print("  ".join(filter(None, (str(r["number"]), r["time"], r["actor"], r["event"],
+                                      r["subject"], r["result"]))))
+    if not found:
+        print("No audit lines.")
+    return 0
+
+
+AUDIT_PROOF = ("This shows accidental or careless changes, not lines cut off the end; someone with full "
+               "access to the account could rebuild the whole chain.")
+
+
+def _add_audit_commands(sub):
+    p = sub.add_parser("audit", help="what was permitted, done and set (no contents); --verify the chain",
+                       description="The audit log, oldest of the shown lines first. --verify: " + AUDIT_PROOF)
+    p.add_argument("--limit", type=int, default=50, help="newest N lines (default 50)")
+    p.add_argument("--event", help="only this event, e.g. proposal.started")
+    p.add_argument("--since", metavar="YYYY-MM-DD", help="from this local day")
+    p.add_argument("--verify", action="store_true", help="check the hash chain over all kept files")
+    p.set_defaults(func=cmd_audit)
 
 
 class _TerminalSafe:
@@ -1416,11 +1473,13 @@ class _TerminalSafe:
 
 def main() -> int:
     streams = sys.stdout, sys.stderr
+    acting = audit_log.acting.set("operator")
     sys.stdout, sys.stderr = _TerminalSafe(sys.stdout), _TerminalSafe(sys.stderr)
     try:
         return _main()
     finally:
         sys.stdout, sys.stderr = streams
+        audit_log.acting.reset(acting)
 
 
 def _main() -> int:
@@ -1450,6 +1509,7 @@ def _main() -> int:
     _add_quiet_commands(sub)
     _add_usage_commands(sub)
     _add_doctor_command(sub)
+    _add_audit_commands(sub)
     args = ap.parse_args()
     if args.func == "run":
         return asyncio.run(_run(args))

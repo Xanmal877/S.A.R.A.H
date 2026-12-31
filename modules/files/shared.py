@@ -5,6 +5,7 @@ import logging
 import os
 from pathlib import Path
 
+from modules import audit_log
 from modules.memory.json_file_store import state_root, write_json_atomic
 
 logger = logging.getLogger("SharedFolders")
@@ -68,6 +69,7 @@ def share(path: str, cloud: bool = False) -> Path:
     folders = load()
     folders[folder] = cloud is True
     _save(folders)
+    audit_log.note("folder.shared", "folder", "cloud: yes" if cloud is True else "cloud: no", "operator")
     return folder
 
 
@@ -77,8 +79,9 @@ def unshare(path: str) -> bool:
     found = [folder for folder in (named, real_path(path)) if folder in folders]
     if not found:
         return False
-    del folders[found[0]]
+    cloud = folders.pop(found[0])
     _save(folders)
+    audit_log.note("folder.unshared", "folder", "cloud: yes" if cloud else "cloud: no", "operator")
     return True
 
 

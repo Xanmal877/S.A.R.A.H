@@ -9,6 +9,7 @@ import re
 import shutil
 import sqlite3
 
+from modules import audit_log
 from modules.memory.json_file_store import locked_json, open_private_sqlite, private_dirs, state_root
 
 MANIFEST = "MANIFEST.json"
@@ -100,14 +101,19 @@ def restore_backup(path, *, now=None) -> Path:
     names = [entry["path"] for entry in _manifest(backup)["files"]]
     top = [name for name in TOP_FILES if name in names]
     staging = root / f"state.restoring-{stamp}"
+    logs = [name for name in names if audit_log.is_log(name)]
+    if logs:  # the whole current log steps aside, so the restored chain is the only one
+        top += sorted({*logs, *audit_log.names(root)})
     moves = {name: root / f"{name}.before-restore-{stamp}" for name in ["state", *top]}
     if taken := [str(p) for p in [staging, *moves.values()] if os.path.lexists(p)]:
         raise FileExistsError(f"Already exists: {', '.join(taken)}")
     try:
         _stage(backup, staging, names)
-        _swap_in(root, staging, moves)
+        with audit_log.locked(root) if logs else nullcontext():
+            _swap_in(root, staging, moves)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+    audit_log.note("state.restored", "backup", "with its log" if logs else "log kept", "operator")
     return moves["state"]
 
 
@@ -128,8 +134,9 @@ def _swap_in(root, staging, moves):
             if os.path.lexists(root / name):
                 os.rename(root / name, aside)
                 done.append((root / name, aside))
-            os.rename(staging / name, root / name)
-            done.append((staging / name, root / name))
+            if os.path.lexists(staging / name):
+                os.rename(staging / name, root / name)
+                done.append((staging / name, root / name))
     except OSError:
         for back, now in reversed(done):
             os.rename(now, back)
@@ -243,7 +250,7 @@ def _manifest(backup) -> dict:
 
 def _check(backup, name, entry) -> str | None:
     parts = PurePosixPath(name).parts
-    if not (name in TOP_FILES or (len(parts) > 1 and parts[0] == "state" and ".." not in parts)):
+    if not (name in TOP_FILES or audit_log.is_log(name) or (len(parts) > 1 and parts[0] == "state" and ".." not in parts)):
         return f"unexpected path: {name}"
     path = backup / name
     if path.resolve() != path or not path.is_file():

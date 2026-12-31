@@ -73,6 +73,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
+from modules import audit_log
 from modules.memory.json_file_store import character_store, locked_json, state_dir, write_json_atomic
 from modules.redaction import redact
 from modules.soul.identity_state.identity_state import active_character_id
@@ -337,12 +338,11 @@ class ActionProposalStore:
     def _transaction(self):
         with locked_json(self.storage_path):
             self._proposals = self._read()
-            expired = False
-            for entry in self._proposals.values():
-                if self._expire_if_needed_locked(entry):
-                    expired = True
+            expired = [pid for pid, entry in self._proposals.items() if self._expire_if_needed_locked(entry)]
             if expired:
                 self._save()
+                for pid in expired:
+                    audit_log.note("proposal.expired", pid, actor="runtime")
             yield
 
     def _read(self) -> dict:
@@ -403,6 +403,7 @@ class ActionProposalStore:
                 raise ValueError("Proposal ID already exists")
             self._proposals[pid] = entry
             self._save()
+        audit_log.note("proposal.created", pid, audit_log.known_tool(tool))
         return pid
 
     def get(self, proposal_id: str) -> "Optional[dict]":
@@ -452,6 +453,7 @@ class ActionProposalStore:
                 "actor": actor or "operator",
             })
             self._save()
+            audit_log.note("proposal.approved", proposal_id, actor="operator")
             return dict(entry)
 
     def reject(self, proposal_id: str, actor: str = "operator", decision: str = "") -> "Optional[dict]":
@@ -483,6 +485,7 @@ class ActionProposalStore:
                 "actor": actor or "operator",
             })
             self._save()
+            audit_log.note("proposal.rejected", proposal_id, actor="operator")
             return dict(entry)
 
     def _visible_to_active_person(self, entry) -> bool:
@@ -617,6 +620,9 @@ class ActionProposalStore:
         return None
 
     def _consume_locked(self, entry) -> dict:
+        if not audit_log.note("proposal.started", entry["id"], audit_log.known_tool(entry["tool"])):
+            return {"error": "Refused: the audit log could not be written, so nothing was run; "
+                             "the approval is still unused."}
         # Atomically consume: mark executed before handing back.
         entry["runner"] = _process_identity(os.getpid())
         old = entry["status"]
@@ -689,6 +695,8 @@ class ActionProposalStore:
                     "note": "execution failed",
                 })
             self._save()
+            audit_log.note("proposal.finished", proposal_id, f"{'succeeded' if success else 'failed'}, "
+                           f"check: {entry.get('verification') or 'none'}")
             link = dict(entry)
         self._link_outcome(link)
         return link
@@ -752,6 +760,7 @@ class ActionProposalStore:
                         "new": "rejected", "note": "it quoted a memory the operator forgot", "actor": "operator",
                     })
                     entry["status"] = "rejected"
+                    audit_log.note("proposal.rejected", entry["id"], "memory forgotten", "operator")
                 changed += 1
             if changed:
                 self._save()

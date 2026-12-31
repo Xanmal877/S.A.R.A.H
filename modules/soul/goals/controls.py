@@ -2,6 +2,7 @@
 
 from datetime import datetime
 
+from modules import audit_log
 from modules.soul.goals.commitment import edit_state, is_overdue, read_state
 from modules.soul.goals.goals import get_goal_store
 
@@ -72,8 +73,11 @@ def apply(character_id: str, action: str, goal_id: str = "", reason: str = "") -
     with edit_state(character_id) as state:
         if action == "unfocus":
             state["focus"] = ""
+            audit_log.note("goal.unfocus", actor=ACTOR)
             return "No goal is focused."
         goal = store.get_goal(goal_id)
         if goal is None or goal["status"] in _ENDED:
             raise ValueError(f"No open goal with id '{goal_id}'.")
-        return _ACTIONS[action](store, state, goal, reason)
+        said = _ACTIONS[action](store, state, goal, reason)
+    audit_log.note(f"goal.{action}", goal_id, actor=ACTOR)
+    return said
