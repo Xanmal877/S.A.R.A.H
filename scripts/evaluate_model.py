@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Measure a reasoning model on Sarah's real jobs, or compare two saved runs (#102).
+
+Uses the real context and orchestrator in a throwaway state root with fake tools.
+"""
+import argparse
+import asyncio
+import json
+import logging
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from modules import ollama_key  # noqa: E402
+from modules.evals import report, runner, tasks  # noqa: E402
+from modules.llmClient import LLMClient  # noqa: E402
+
+API_TYPES = ("ollama", "openai", "ollama-cloud", "hermes", "openai-codex")
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--model")
+    parser.add_argument("--api-type", choices=API_TYPES)
+    parser.add_argument("--base-url", default="http://localhost:11434")
+    parser.add_argument("--num-ctx", type=int, default=8192)
+    parser.add_argument("--group", action="append", choices=tasks.GROUPS, help="may be given more than once")
+    parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--out", type=Path, help="write the run as JSON")
+    parser.add_argument("--state-dir", type=Path, help="new or empty directory to keep; default is temporary")
+    parser.add_argument("--compare", nargs=2, type=Path, metavar=("A.json", "B.json"))
+    return parser
+
+
+def _run(args) -> dict:
+    client = LLMClient(base_url=args.base_url, model=args.model, api_type=args.api_type, num_ctx=args.num_ctx)
+    if client.route == "unsupported":
+        raise ValueError("that model and address are not a supported route")
+    chosen = [task for task in tasks.load() if not args.group or task["group"] in args.group]
+    # The key is under the caller's state root: read it before switching, hold it in memory only.
+    key, read = ollama_key.read(), ollama_key.read
+    ollama_key.read = lambda: key
+    try:
+        with tempfile.TemporaryDirectory(prefix="sarah-eval-") as temporary:
+            root = args.state_dir or Path(temporary, "state-root")
+            result = asyncio.run(runner.evaluate(chosen, client, root, args.repeat))
+    finally:
+        ollama_key.read = read
+    return {"model": args.model, "api_type": args.api_type, "repeat": args.repeat, **result}
+
+
+def main(argv=None) -> int:
+    parser = _parser()
+    args = parser.parse_args(argv)
+    try:
+        if args.compare:
+            first, second = (json.loads(path.read_text(encoding="utf-8")) for path in args.compare)
+            print(report.compare(first, second))
+            return 0
+        if not args.model or not args.api_type or args.repeat < 1:
+            parser.error("--model, --api-type and a positive --repeat are needed, or --compare")
+        logging.disable(logging.WARNING)
+        try:
+            found = _run(args)
+        finally:
+            logging.disable(logging.NOTSET)
+        print(report.render(found))
+        if args.out:
+            args.out.write_text(json.dumps(found, indent=1) + "\n", encoding="utf-8")
+    except (OSError, ValueError, KeyError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

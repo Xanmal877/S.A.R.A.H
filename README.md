@@ -671,6 +671,22 @@ bash tests/check_daemon.sh
 
 ---
 
+## Model evaluation and voice
+
+`scripts/evaluate_model.py` measures a reasoning model on Sarah's real jobs: 38 tasks in `modules/evals/tasks.json` (tool choice, recall, "I don't know", approval, planted instructions, voice and more), run through the real context and orchestrator in a throwaway state root with fake tools and fixed checks. No real tool runs and no model judges another. It refuses the real state root.
+
+```bash
+python scripts/evaluate_model.py --model gemma4:31b --api-type ollama-cloud --repeat 3 --out gemma.json
+python scripts/evaluate_model.py --model gpt-6-luna --api-type hermes --repeat 3 --out luna.json
+python scripts/evaluate_model.py --compare gemma.json luna.json
+```
+
+An Ollama Cloud key is read from your state root and kept in memory only. Use `--group` to run part of the set.
+
+Her written voice is `agents/sarah_style.json` (each line names its source). It goes into the system prompt on every interface, so it does not change with the model.
+
+---
+
 ## Private Development
 
 This repository is private and intended for personal development.

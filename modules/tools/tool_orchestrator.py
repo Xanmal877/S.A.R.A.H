@@ -12,6 +12,7 @@ from modules.context import character_scope
 from modules.files import search as shared_search
 from modules.files import shared as shared_folders
 from modules.files.tools import local_caller as local_file_caller
+from modules.evals.voice import style_prompt
 from modules.llmClient import NAMED_ERRORS
 from modules.memory import provenance
 from modules.memory.conversation import record_turn
@@ -296,6 +297,7 @@ class ToolOrchestrator:
     def _system_prompt(self, identity, tool_defs, approval):
         return (
             f"{identity}\n\n"
+            f"{style_prompt(self.character_id)}"
             f"You are an agent, not an advisor. "
             f"You have direct access to the system via these tools:\n"
             f"{tool_defs}\n\n"
