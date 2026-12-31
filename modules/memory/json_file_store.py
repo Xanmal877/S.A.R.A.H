@@ -92,7 +92,7 @@ def write_json_atomic(path, data):
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
         temp = Path(stream.name)
         try:
-            json.dump(data, stream, indent=2)
+            stream.write(json.dumps(data, indent=2))  # same bytes as dump, without a write per token
             stream.flush()
             os.fsync(stream.fileno())
             stream.close()
