@@ -6,6 +6,7 @@ import json
 import os
 import sqlite3
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -272,6 +273,25 @@ class Forgetting(Case):
         self.assertEqual(code, 1, out)
         self.assertIn("forgotten", out)
         self.assertEqual(self.row()["content"], "Something about maintenance")
+
+
+class Speed(Case):
+    def test_a_project_search_of_20000_episodes_stays_under_50_ms(self):
+        conn = self.episodes._connect()
+        with conn:
+            conn.executemany(
+                "INSERT INTO episodes (recorded_at, character_id, person_id, kind, content, source, project) "
+                "VALUES (?, 'sarah', ?, 'note', ?, 'cli', ?)",
+                [(f"2026-{i % 12 + 1:02}-{i % 28 + 1:02}T12:00:00", ME, f"made-up episode {i} " * 4,
+                  f"p{i % 10}") for i in range(20_000)])
+        conn.close()
+        times = []
+        for _ in range(5):
+            start = time.perf_counter()
+            found = self.episodes.retrieve(project="p3", since="2026-03-01", about=ME, limit=50)
+            times.append(time.perf_counter() - start)
+        self.assertEqual(len(found), 50)
+        self.assertLess(min(times), 0.05)
 
 
 if __name__ == "__main__":
