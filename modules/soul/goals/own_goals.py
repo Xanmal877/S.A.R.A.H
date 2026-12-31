@@ -106,6 +106,10 @@ HOME_COOLDOWN = timedelta(days=2)
 HOME_DRIVE_MINIMUM = 0.1
 
 
+def template_of(goal: dict) -> dict:
+    return _BY_ID.get(goal.get("template"), {})
+
+
 def satisfying_tools(goal: dict) -> tuple:
     return _BY_ID.get(goal.get("template"), {}).get("tools", ())
 

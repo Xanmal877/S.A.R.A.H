@@ -622,6 +622,8 @@ def cmd_goals(args) -> int:
     try:
         if args.action in (None, "list"):
             print("\n".join(_indented(line) for line in goal_controls.listing(args.character)))
+        elif args.action == "why":
+            print("\n".join(_indented(line) for line in goal_controls.why(args.character, args.goal_id)))
         elif args.action == "erase":
             print(forget_left.erase_goal(args.character, args.goal_id))
         elif args.action == "steps" and args.step_action == "list":
@@ -652,7 +654,8 @@ def _add_goal_commands(sub):
                        ("resume", "allow a paused goal again"), ("drop", "abandon a goal"),
                        ("done", "mark a goal done"),
                        ("under", "put a goal under a parent goal"), ("out", "take a goal out of its parent"),
-                       ("erase", "drop a goal and erase its text (irreversible)")):
+                       ("erase", "drop a goal and erase its text (irreversible)"),
+                       ("why", "why she asks one of her questions and how it ended")):
         action = actions.add_parser(name, help=text)
         if name not in ("list", "unfocus"):
             action.add_argument("goal_id")

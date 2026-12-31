@@ -164,6 +164,15 @@ def _expects(numbers: dict) -> str:
     return f"she expects to learn {numbers['gain']:.1f} bits: {before}; "
 
 
+def explain(goals: dict, template: dict, cause: dict, now: datetime) -> list:
+    """Each answer of a question, how often she got it and what she now expects."""
+    past = answered(looks(goals, template["id"], cause), template["answers"])
+    chances = probabilities(template["answers"], past, now)
+    counts = Counter(answer for _, answer, _ in past)
+    return [f"  {answer}: {counts[answer]} of {len(past)} times before, expected {chances[answer]:.0%}"
+            for answer in template["answers"]]
+
+
 def sentence(numbers: dict) -> str:
     try:
         return (f"{_expects(numbers)}worth asking {numbers['value']:.2f}: unsure {numbers['unsure']:.2f}, "
