@@ -1,15 +1,36 @@
-"""What an answer is worth (#141): how unsure she is, times what depends on it, times how often its
-tool answered before, per round it costs. A fixed rule over stored goals and his list; no model."""
+"""What an answer is worth (#159): the bits she expects to learn, per round it costs. No model.
 
+Each question has a closed list of n answers. Over the answers it got before:
+  w(i)    = sum, over the times it was i, of 0.5 ** (age in days / 30)
+  p(i)    = (w(i) + 0.5) / (sum of w + n * 0.5)
+  H       = -sum p(i) * log2 p(i), the bits one answer can tell
+  chance  = (answered + 1) / (asked + 2), for its tools over the last 30 days
+  changed = 1 - exp(-rate * days since the last look), with
+            rate = (changes seen + 1) / (days from the first answer to the last + 7);
+            1 before the first look, and for an event, which is itself a sign of change
+  gain    = H * chance * changed
+  worth   = gain * (1 + what depends on it) / cost in rounds
+What an answer in fact gave is -log2 of what was expected of it: (1 - changed) on the last answer
+plus changed * p(i).
+
+Worked example: fine, fine and filling, all 30 days ago, of (fine, filling, nearly full); the tool
+answered 3 of 3; 1 thing depends on it and it costs 2 rounds. w = 1, 0.5, 0, so p = 1/2, 1/3, 1/6
+and H = 1.459; chance = 4/5; one change over 0 days gives rate 2/7 and changed = 1.000;
+gain = 1.167 bits and worth = 1.167.
+"""
+
+from collections import Counter
 from datetime import datetime, timedelta
+import math
 import re
 
 from modules.inbox import store as inbox
 from modules.soul.goals.goals import UNATTENDED
 
-MIN_WORTH = 0.05
-FRESH_DAYS = 7
-LEAST_UNSURE = 0.1
+MIN_WORTH = 0.1
+PRIOR = 0.5
+HALF_LIFE_DAYS = 30
+CHANGE_DAYS = 7
 LOOK_BACK = timedelta(days=30)
 # The words that name what each errand is about; an event names its own subject.
 WORDS = {"failed-services": ("service", "services"), "machine-health": ("machine", "disk", "memory"),
@@ -18,38 +39,96 @@ WORDS = {"failed-services": ("service", "services"), "machine-health": ("machine
          "quiet-check": ("machine",)}
 
 
+def _days(since: str, now: datetime) -> float:
+    return max(0.0, (now - datetime.fromisoformat(since)) / timedelta(days=1))
+
+
+def _seen_at(goal: dict) -> str:
+    return (goal.get("question") or {}).get("at") or goal["created_at"]
+
+
+def looks(goals: dict, template_id: str, cause: dict) -> list:
+    """Her finished looks at this one question, oldest first."""
+    found = [g for g in goals.values()
+             if g.get("origin") == "self" and g.get("template") == template_id and g["status"] == "completed"
+             and (cause["kind"] == "drive" or g.get("cause") == cause)]
+    return sorted(found, key=_seen_at)
+
+
+def answered(seen: list, answers: tuple) -> list:
+    """(when, answer, mark) of the looks that stored one of the answers."""
+    rows = [(_seen_at(g), g.get("question") or {}) for g in seen]
+    return [(at, q["answer"], q.get("mark")) for at, q in rows if q.get("answer") in answers]
+
+
+def probabilities(answers: tuple, past: list, now: datetime) -> dict:
+    weight = dict.fromkeys(answers, PRIOR)
+    for at, answer, _ in past:
+        weight[answer] += 0.5 ** (_days(at, now) / HALF_LIFE_DAYS)
+    total = sum(weight.values())
+    return {answer: w / total for answer, w in weight.items()}
+
+
+def entropy(chances: dict) -> float:
+    return -sum(p * math.log2(p) for p in chances.values() if p > 0)
+
+
+def changed_since(seen: list, past: list, cause: dict, now: datetime) -> float:
+    if not seen or cause["kind"] != "drive":
+        return 1.0
+    changes = sum(before[2] != after[2] for before, after in zip(past, past[1:]))
+    span = _days(past[0][0], datetime.fromisoformat(past[-1][0])) if past else 0.0
+    rate = (changes + 1) / (span + CHANGE_DAYS)
+    return 1 - math.exp(-rate * _days(_seen_at(seen[-1]), now))
+
+
+def bits_of(goals: dict, template: dict, cause: dict, answer: str, now: datetime) -> float:
+    """What this answer told her, given what she expected."""
+    seen = looks(goals, template["id"], cause)
+    past = answered(seen, template["answers"])
+    changed = changed_since(seen, past, cause, now)
+    expected = changed * probabilities(template["answers"], past, now)[answer]
+    if past and past[-1][1] == answer:
+        expected += 1 - changed
+    return round(max(0.0, -math.log2(max(expected, 1e-6))), 4)
+
+
+def mark_of_last(goals: dict, template: dict, cause: dict) -> list:
+    past = answered(looks(goals, template["id"], cause), template["answers"])
+    return (past[-1][2] or []) if past else []
+
+
+def _record(goals: dict, template: dict, now: datetime) -> dict:
+    """How often its tools answered, and at what cost in rounds."""
+    since = (now - LOOK_BACK).isoformat()
+    asked = [g for g in goals.values()
+             if g.get("origin") == "self" and g["created_at"] > since
+             and (g.get("question") or {}).get("used") and _tools_of(g) == template["tools"]]
+    rounds = [(g.get("checkpoint") or {}).get("rounds") or 1 for g in asked]
+    return {"answered": sum(g["status"] == "completed" for g in asked), "asked": len(asked),
+            "cost": sum(rounds) / len(rounds) if rounds else 1.0}
+
+
 def estimate(goals: dict, items: list, template: dict, cause: dict, now: datetime) -> dict:
     """The numbers and `value` for asking this once more."""
-    mine = [g for g in goals.values() if g.get("origin") == "self"]
-    since = (now - LOOK_BACK).isoformat()
-    asked = [g for g in mine if g["created_at"] > since and (g.get("question") or {}).get("used")
-             and _tools_of(g) == template["tools"]]
-    answered = sum(g["status"] == "completed" for g in asked)
-    rounds = [(g.get("checkpoint") or {}).get("rounds") or 1 for g in asked]
-    numbers = {"unsure": _unsure(mine, template["id"], cause, now),
-               "depends": _depending(goals, items, _words(template, cause)),
-               "answered": answered, "asked": len(asked),
-               "cost": sum(rounds) / len(rounds) if rounds else 1.0}
-    rate = (answered + 1) / (len(asked) + 2)
-    value = numbers["unsure"] * (1 + numbers["depends"]) * rate / numbers["cost"]
-    return {**numbers, "value": round(value, 4)}
+    seen = looks(goals, template["id"], cause)
+    past = answered(seen, template["answers"])
+    numbers = {**_record(goals, template, now),
+               "unsure": entropy(probabilities(template["answers"], past, now)),
+               "fresh": changed_since(seen, past, cause, now),
+               "depends": _depending(goals, items, _words(template, cause))}
+    chance = (numbers["answered"] + 1) / (numbers["asked"] + 2)
+    numbers["gain"] = numbers["unsure"] * chance * numbers["fresh"]
+    numbers["value"] = numbers["gain"] * (1 + numbers["depends"]) / numbers["cost"]
+    usual = Counter(answer for _, answer, _ in past).most_common(1)
+    numbers["usual"], numbers["times"] = usual[0] if usual else ("", 0)
+    numbers["total"] = len(past)
+    return {key: round(n, 4) if isinstance(n, float) else n for key, n in numbers.items()}
 
 
 def _tools_of(goal: dict) -> tuple:
     from modules.soul.goals import own_goals  # it imports this module
     return own_goals.satisfying_tools(goal)
-
-
-def _unsure(mine: list, template_id: str, cause: dict, now: datetime) -> float:
-    """1 when the last look at it brought no answer; else it grows with the answer's age."""
-    same = [g for g in mine if g.get("template") == template_id
-            and (cause["kind"] == "drive" or g.get("cause") == cause)
-            and (g.get("question") or {}).get("used")]
-    last = max(same, key=lambda g: g["created_at"], default=None)
-    if last is None or last["status"] != "completed":
-        return 1.0
-    age = (now - datetime.fromisoformat(last["created_at"])) / timedelta(days=FRESH_DAYS)
-    return round(min(1.0, max(LEAST_UNSURE, age)), 4)
 
 
 def _words(template: dict, cause: dict) -> tuple:
@@ -77,9 +156,17 @@ def his_items(character_id: str) -> list:
         return []
 
 
+def _expects(numbers: dict) -> str:
+    if "gain" not in numbers:  # asked before #159
+        return ""
+    before = (f"it was {numbers['usual']} {numbers['times']} of {numbers['total']} times"
+              if numbers["total"] else "she has no answer to it yet")
+    return f"she expects to learn {numbers['gain']:.1f} bits: {before}; "
+
+
 def sentence(numbers: dict) -> str:
     try:
-        return (f"worth asking {numbers['value']:.2f}: unsure {numbers['unsure']:.2f}, "
+        return (f"{_expects(numbers)}worth asking {numbers['value']:.2f}: unsure {numbers['unsure']:.2f}, "
                 f"{numbers['depends']} of his goals and items depend on it, and its tool answered "
                 f"{numbers['answered']} of {numbers['asked']} times before at {numbers['cost']:.1f} round(s) each.")
     except (KeyError, TypeError, ValueError):
