@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 
-from modules import backup, restore_drill
+from modules import auto_backup, backup, restore_drill
 from modules.doctor.finding import note, ok, problem, warning
 
 PUBLIC_FILES = ("hive_cert.pem",)
@@ -109,14 +109,17 @@ def free_disk(env):
 
 def last_backup(env):
     folder = env.root / "backups"
-    stamps = sorted(path.name for path in folder.iterdir() if backup.is_stamped(path.name)
-                    and (path / backup.MANIFEST).is_file()) if folder.is_dir() else []
+    by_hand = sorted(path.name for path in folder.iterdir() if backup.is_stamped(path.name)
+                     and (path / backup.MANIFEST).is_file()) if folder.is_dir() else []
+    stamps = sorted(by_hand + [path.name[:16] for path in auto_backup.good(folder)])
+    failed = [problem("The last automatic backup failed.", "sarah_ctl.py backups")] \
+        if auto_backup.failed(folder) or auto_backup.settings().get("failed_since") else []
     if not stamps:
-        return note("There is no backup yet.", "sarah_ctl.py backup")
+        return failed or note("There is no backup yet.", "sarah_ctl.py backup")
     made = datetime.strptime(stamps[-1], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
     days = (datetime.now(timezone.utc) - made).total_seconds() / 86400
-    text = f"The last backup is {max(0, int(days))} days old."
-    return warning(text, "sarah_ctl.py backup") if days > OLD_BACKUP_DAYS else ok(text)
+    text = f"The last good backup is {max(0, int(days))} days old."
+    return [*failed, warning(text, "sarah_ctl.py backup") if days > OLD_BACKUP_DAYS else ok(text)]
 
 
 def _leftover(base, path) -> str | None:

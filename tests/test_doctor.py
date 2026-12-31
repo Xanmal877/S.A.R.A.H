@@ -145,6 +145,22 @@ class Doctor(unittest.TestCase):
         self.put(f"backups/{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}/MANIFEST.json")
         self.assertEqual(self.levels(files.last_backup), ['ok'])
 
+    def test_automatic_backups_count_only_when_good(self):
+        today = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
+        self.put('backups/20200101T000000Z/MANIFEST.json')
+        self.put(f'backups/{today}-auto/MANIFEST.json')
+        self.assertEqual(self.levels(files.last_backup), ['ok'])
+        self.put(f'backups/{today}-auto/FAILED.txt')
+        self.assertEqual(self.levels(files.last_backup), ['problem', 'warning'])
+
+    def test_status_finds_a_service_that_has_not_reported_yet(self):
+        with patch.object(sarah_ctl.watchdog, 'heartbeat_snapshot', return_value=None), \
+                patch.object(sarah_ctl, '_daemon_pid', return_value=None), \
+                patch.object(running, 'daemon_pids', return_value=[4242]):
+            code, line, _ = sarah_ctl._daemon_status()
+        self.assertEqual(code, 3)
+        self.assertIn('PID 4242 is alive', line)
+
     def test_leftovers(self):
         self.put('state/sarah/goals.json.lock')
         self.assertEqual(self.levels(files.leftovers), ['ok'])

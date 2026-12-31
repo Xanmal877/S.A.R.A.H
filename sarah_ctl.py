@@ -170,6 +170,10 @@ def _daemon_status() -> tuple[int, str, str]:
     if live is None and type(pid) is int and watchdog.heartbeat_is_from(record, pid):
         live = pid
     if live is None:
+        # The service writes no pid file; before its first heartbeat only /proc shows it.
+        from modules.doctor import Env, running
+        live = next(iter(running.daemon_pids(Env())), None)
+    if live is None:
         return 1, "not running", outcomes
     return 3, f"stale heartbeat (PID {live} is alive but has no recent core tick; {age})", outcomes
 
