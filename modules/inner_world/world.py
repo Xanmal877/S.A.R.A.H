@@ -15,16 +15,23 @@ def clock_text(home, world_seconds) -> str:
     return f"day {day + 1} {rest // 3600:02d}:{rest % 3600 // 60:02d}"
 
 
-def _lookup(objects, key, weather):
+def is_night(home, world_seconds) -> bool:
+    hour = (home["clock_start"] + world_seconds) % 86400 / 3600
+    return hour >= 20 or hour < 6
+
+
+def _lookup(objects, key, weather, night):
     if key == "weather":
         return weather
+    if key == "night":
+        return night
     item, _, field = key.partition(".")
     return objects[item][field]
 
 
-def holds(condition, objects, *, weather=None, now=0.0) -> bool:
+def holds(condition, objects, *, weather=None, night=None, now=0.0) -> bool:
     for key, expected in condition.items():
-        value = _lookup(objects, key, weather)
+        value = _lookup(objects, key, weather, night)
         if not isinstance(expected, dict):
             if value != expected:
                 return False

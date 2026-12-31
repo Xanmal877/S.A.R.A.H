@@ -1,6 +1,6 @@
 # S.A.R.A.H. handoff | 2026-12-30 MST
 
-**Phase 1 is accepted by the owner (December 30). Phase 2 is open and has not started.** The reboot test (#16) passed on December 25; its service, files and cron job are gone. His real `~/.sarah` is untouched and `sarah.service` is not installed on KDXDesktop. Known gaps carried out of Phase 1 are listed in `ROADMAP.md`.
+**Phase 1 is accepted by the owner (December 30). Phase 2 has started:** its first demonstration (#88, `modules/inner_world/`, off by default) is built and passes in the simulator; `ROADMAP.md` says what it does not prove. #89 (names starting with a dash reached `systemctl`/`pacman` as options) is fixed. Full suite with both: `Ran 833 tests` / `OK`. The reboot test (#16) passed on December 25; its service, files and cron job are gone. His real `~/.sarah` is untouched and `sarah.service` is not installed on KDXDesktop. Known gaps carried out of Phase 1 are listed in `ROADMAP.md`.
 
 ## December 30 batch (`task/sarah-batch-1230`)
 

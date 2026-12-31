@@ -1,6 +1,6 @@
 """Her life in the simulated home: choose, walk, do, find out."""
 from modules.inner_world.choice import THRESHOLD, chosen, rank_actions
-from modules.inner_world.world import apply_changes, fill, holds, weather_at
+from modules.inner_world.world import apply_changes, fill, holds, is_night, weather_at
 
 WALK_SECONDS = 1.0
 DECIDE_EVERY = 60.0
@@ -93,7 +93,8 @@ class InnerLife:
         action = self.home["actions"][activity["action"]]
         weather = weather_at(self.home, state["seed"], now)
         outcome = next(o for o in action["outcomes"]
-                       if holds(o["if"], state["objects"], weather=weather, now=now))
+                       if holds(o["if"], state["objects"], weather=weather,
+                                night=is_night(self.home, now), now=now))
         apply_changes(state["objects"], outcome.get("changes", {}), now)
         _feel(mental_state, action, outcome["succeeded"])
         learned = outcome.get("learns", {})

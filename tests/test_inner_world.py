@@ -108,6 +108,14 @@ class Choosing(Case):
         quiet = {name: 0.0 for name in CALM}
         self.assertIsNone(chosen(ranking(self.home, mind(NEUTRAL, {**quiet, "fatigue": 0.4}))))
 
+    def test_the_stars_are_only_for_the_night(self):
+        bored = mind(needs={**CALM, "boredom": 1.0})
+        for hour, open_to_her in ((20, True), (23, True), (5, True), (6, False), (12, False), (19, False)):
+            with self.subTest(hour=hour):
+                now = (hour * 3600 - self.home["clock_start"]) % 86400
+                row = next(r for r in ranking(self.home, bored, now=now) if r["id"] == "stargaze")
+                self.assertEqual(row["blocked"] is None, open_to_her)
+
     def test_knowledge_blocks_until_it_is_out_of_date(self):
         facts = {"sky": {"value": "covered", "at": 0.0}}
         bored = mind(needs={**CALM, "boredom": 1.0})

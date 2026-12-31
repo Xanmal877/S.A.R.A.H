@@ -119,7 +119,9 @@ def _state_value(name, key, state):
 
 def _check_condition(name, condition, state):
     for key, expected in condition.items():
-        if key != "weather":
+        if key == "night":
+            _require(type(expected) is bool, f"{name}: night must be true or false")
+        elif key != "weather":
             _state_value(name, key, state)
         if isinstance(expected, dict):
             _require(all(op in OPERATORS and _number(v) for op, v in expected.items()),

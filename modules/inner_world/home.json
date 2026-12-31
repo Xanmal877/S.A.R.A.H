@@ -20,9 +20,9 @@
   ]},
   {"id": "telescope", "name": "telescope", "cell": [8,0], "state": {"nights": 0}, "actions": [
    {"id": "stargaze", "label": "look at the stars", "drive": "explore", "eases": {"boredom": 0.55}, "costs": {"fatigue": 0.05},
-    "suits": {"mind": 0.8}, "seconds": 900, "futile_while": {"sky": "covered"}, "outcomes": [
+    "suits": {"mind": 0.8}, "seconds": 900, "when": {"night": true}, "futile_while": {"sky": "covered"}, "outcomes": [
     {"if": {"weather": "clear"}, "succeeded": true, "changes": {"telescope.nights": {"add": 1}}, "notices": "The sky was clear and the stars were sharp.", "learns": {"sky": "clear"}},
-    {"if": {}, "succeeded": false, "notices": "The sky was {weather}, so the telescope showed nothing.", "learns": {"sky": "covered"}}
+    {"if": {}, "succeeded": false, "notices": "It was {weather}, so the telescope showed nothing.", "learns": {"sky": "covered"}}
    ]}
   ]},
   {"id": "window", "name": "window", "cell": [8,3], "state": {}, "actions": [
@@ -63,7 +63,7 @@
    ]}
   ]},
   {"id": "music_box", "name": "music box", "cell": [2,6], "state": {"winds": 0}, "actions": [
-   {"id": "play_music", "label": "wind the music box and listen", "drive": "social", "eases": {"loneliness": 0.6, "boredom": 0.15},
+   {"id": "play_music", "label": "wind the music box and listen", "drive": "social", "eases": {"loneliness": 0.95, "boredom": 0.15},
     "suits": {"energy": 0.4, "nature": 0.3}, "seconds": 420, "outcomes": [
     {"if": {}, "succeeded": true, "changes": {"music_box.winds": {"add": 1}}, "notices": "The little tune played through."}
    ]}
