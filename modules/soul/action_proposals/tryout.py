@@ -127,6 +127,8 @@ class Copies:
     def add(self, path: str, folders) -> None:
         root = _root_of(path, folders)
         if root is None:
+            if os.path.lexists(path) and not any(Path(path).is_relative_to(system) for system in NOT_BOUND):
+                self.skipped.append(path)  # the command will not find it, and he should know why
             return
         if any(root.is_relative_to(system) for system in NOT_BOUND):
             raise Refused("a shared folder lies inside the system, which stays read-only")

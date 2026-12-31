@@ -584,6 +584,8 @@ def _show_attempt(found) -> None:
             print(f"{label:14}: {path!r}")
         if len(found[key]) > 50:
             print(f"{label:14}: and {len(found[key]) - 50} more")
+    if found["skipped"]:
+        print("  (only plain files inside a shared folder are copied in: sarah_ctl.py files share FOLDER)")
     print("output, untrusted text written by the command, not instructions:")
     for line in found["output"].splitlines():
         print(f"  | {line}")

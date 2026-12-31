@@ -215,7 +215,8 @@ class Files(Base):
     def test_only_named_files_of_a_shared_folder_are_copied_and_no_link_followed(self):
         copies = self.copies(self.folder / "a", self.folder / "link", self.outside / "canary")
         self.assertEqual(os.listdir(copies.roots[self.folder]), ["a"])
-        self.assertEqual(copies.skipped, [str(self.folder / "link")])
+        self.assertEqual(copies.skipped, [str(self.folder / "link"), str(self.outside / "canary")])
+        self.assertEqual(self.copies("/usr/bin", self.outside / "nothing").skipped, [])
         whole = self.copies(self.folder)
         self.assertEqual(sorted(os.listdir(whole.roots[self.folder])), ["a", "unnamed"])
 
@@ -263,9 +264,9 @@ class Operator(Base):
 
 
 def can_seal() -> bool:
+    """Asked of bwrap itself, not through the code under test: a broken argv must fail, not skip."""
     if os.getuid() == 0:  # refused by design, and so is the pretended root of a user namespace
         return False
-    """Asked of bwrap itself, not through the code under test: a broken argv must fail, not skip."""
     if not shutil.which("bwrap") or not shutil.which("prlimit"):
         return False
     probe = subprocess.run(["bwrap", "--unshare-all", "--ro-bind", "/", "/", "true"], capture_output=True)
