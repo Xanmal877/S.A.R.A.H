@@ -59,7 +59,8 @@ class ReasoningModels(unittest.TestCase):
         self.enterContext(patch.dict(registry.get_all_tools(), clear=True))
         register_all_tools()
         store = get_action_proposal_store('sarah')
-        for args in ({'interest': 'chess'}, '{"interest": "chess"}'):
+        # Two interests: what he rejected is not filed again by an unattended round.
+        for interest, args in (('chess', {'interest': 'chess'}), ('tea', '{"interest": "tea"}')):
             with self.subTest(args=args):
                 call = {'tool': 'propose_action', 'args': {'tool': 'add_interest', 'args': args}}
                 replies = [{'response': json.dumps(call)}, {'response': '{"final_answer": "ok"}'}]
@@ -67,7 +68,7 @@ class ReasoningModels(unittest.TestCase):
                     gate = ToolOrchestrator(LLMClient(model='local'), observe_only=True)
                     self.assertEqual(asyncio.run(gate.process_request('fixture')), 'ok')
                 (row,) = store.list_pending()
-                self.assertEqual((row['tool'], row['args']), ('add_interest', {'interest': 'chess'}))
+                self.assertEqual((row['tool'], row['args']), ('add_interest', {'interest': interest}))
                 store.reject(row['id'])
 
     def test_proposing_again_reuses_the_open_proposal(self):
