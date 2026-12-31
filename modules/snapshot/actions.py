@@ -46,13 +46,20 @@ def _collect(root, left, growth) -> tuple:
                 raise Refused(f"{name} of {folder.name} is not a plain file")
             data, records, dropped = content.packed(path, name, part, folder.name, left, growth)
             old.update(f"{name}: {field}" for field in dropped)
-            member = f"state/{folder.name}/{form.member(name)}"
-            members[member] = data
-            entries.append({"path": member, "part": part, "bytes": len(data),
-                            "sha256": hashlib.sha256(data).hexdigest(), "records": records})
+            _add(members, entries, f"state/{folder.name}/{form.member(name)}", part, data, records)
+            if name == "episodes.sqlite":
+                kept, number = content.passages_packed(path, folder.name, data)
+                if number:  # with none, the file is one an older version still reads
+                    _add(members, entries, f"state/{folder.name}/{content.PASSAGES}", part, kept, number)
     if not entries:
         raise Refused("there is nothing of hers here to export")
     return members, entries, old
+
+
+def _add(members, entries, member, part, data, records):
+    members[member] = data
+    entries.append({"path": member, "part": part, "bytes": len(data),
+                    "sha256": hashlib.sha256(data).hexdigest(), "records": records})
 
 
 def _left_out(left, old, growth) -> list:
@@ -62,7 +69,7 @@ def _left_out(left, old, growth) -> list:
     reasons.update({name: "left out with --without" for name, part in parts.table(growth).items()
                     if part in left})
     if "episodes" not in left:  # named even with none to clear: a second export must say the same
-        reasons["links from episodes to their passages"] = "where a passage is on this computer means nothing on another"
+        reasons["links from episodes to files on this computer"] = "where a file is here means nothing on another"
     if "people" in left:
         reasons["other people's records"] = "left out with --without people"
     return [{"name": name, "why": why} for name, why in sorted(reasons.items())]
@@ -163,13 +170,19 @@ def _check_entry(entry, members, table):
 
 def _unpack(members, manifest, scratch, growth):
     """Write every store file anew into the scratch root, checking its content."""
-    for entry in manifest["files"]:
+    # The passages go into the database of the episodes, so that one is built first.
+    for entry in sorted(manifest["files"], key=lambda entry: entry["path"].endswith(content.PASSAGES)):
         _, character, name = entry["path"].split("/")
         data = members[entry["path"]]
         store = name if manifest["format"] == 1 else form.stored(name)
         path = scratch / "state" / character / store
         private_dirs(path.parent)
-        if manifest["format"] != 1 and store in content.DATABASES:
+        if store == content.PASSAGES:
+            database = path.with_name("episodes.sqlite")
+            if not database.is_file():
+                raise Refused("it holds passages without the memories that point to them")
+            records = content.add_passages(database, data, character)
+        elif manifest["format"] != 1 and store in content.DATABASES:
             data, records = content.built(data, store, character, entry["part"])
             _create(path, data)
         else:
@@ -222,12 +235,15 @@ def described(manifest) -> list:
     """What a checked snapshot holds, in plain words."""
     totals = {}
     for entry in manifest["files"]:
-        if not entry["path"].endswith(".local_only"):
+        if not entry["path"].endswith((".local_only", content.PASSAGES)):
             totals[entry["part"]] = totals.get(entry["part"], 0) + entry["records"]
     who = sorted({entry["path"].split("/")[1] for entry in manifest["files"]})
     lines = [f"A snapshot of {', '.join(who)}, made {manifest['at']} by code {manifest['commit']} "
              f"(format {manifest['format']}). Every check passed.", "It holds:"]
     lines += [f"  {totals[part]} {_NOUNS[part]}" for part in parts.PARTS if part in totals]
+    passages = sum(entry["records"] for entry in manifest["files"] if entry["path"].endswith(content.PASSAGES))
+    if passages:
+        lines.append(f"  {passages} passages of talks behind those memories")
     if manifest["left_out"]:
         lines.append("It does not hold:")
         lines += [f"  {row['name']}: {row['why']}" for row in manifest["left_out"]]

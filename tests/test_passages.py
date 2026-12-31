@@ -216,5 +216,81 @@ class Moments(Case):
         self.assertNotIn(CANARY, str(self.rows()))
 
 
+class Snapshot(Case):
+    def setUp(self):
+        super().setUp()
+        from modules.memory import episode_source
+        from modules.soul import personality_growth
+
+        self.growth, self.file = personality_growth, self.root / "her.tar"
+        self.turn()
+        sha = episode_source.digest("kept elsewhere")
+        for kind, ref in (("action", "p1"), ("archive", '{"index": "/nowhere", "rowid": 1}'),
+                          ("file", '{"path": "/home/x/private.md", "start": 1, "count": 1}')):
+            self.episodes.record("note", f"from {kind}", origin=(kind, ref, sha))
+
+    def move(self):
+        from modules.snapshot import actions, install
+
+        actions.export(self.file, self.growth)
+        os.environ["SARAH_STATE_DIR"] = str(self.root / "other")
+        _clear_episodic_store_cache()
+        install.install(self.file, self.growth)
+        self.episodes = get_episodic_store("sarah")
+
+    def members(self, file=None):
+        import tarfile
+
+        with tarfile.open(file or self.file) as tar:
+            return {m.name: tar.extractfile(m).read() for m in tar.getmembers()}
+
+    def test_passages_and_links_move_and_a_file_link_is_cleared_and_named(self):
+        from modules.snapshot import actions
+
+        self.move()
+        self.assertIn(SAID, self.source()[1])
+        kinds = [row["origin_kind"] for row in sorted(self.episodes.retrieve(), key=lambda row: row["id"])]
+        self.assertEqual(kinds, ["talk", "action", "archive", None])
+        first = self.members()
+        self.assertNotIn(b"private.md", b"".join(first.values()))
+        self.assertIn(b"links from episodes to files on this computer", first["MANIFEST.json"])
+        again = self.root / "again.tar"
+        actions.export(again, self.growth)
+        second = self.members(again)
+        for name in set(first) - {"MANIFEST.json"}:
+            self.assertEqual(first[name], second[name], name)
+        with actions.opened(again, self.growth) as (manifest, _):
+            self.assertIn("  1 passages of talks behind those memories", actions.described(manifest))
+
+    def test_a_forgotten_passage_is_not_in_a_later_snapshot(self):
+        from modules.snapshot import actions
+
+        self.assertEqual(self.ctl("forget-episode", "1", "--reason", "private")[0], 0)
+        actions.export(self.file, self.growth)
+        members = self.members()
+        self.assertNotIn("state/sarah/passages.jsonl", members)
+        self.assertNotIn(CANARY.encode(), b"".join(members.values()))
+
+    def test_a_passage_that_is_not_the_hashed_one_is_refused(self):
+        import hashlib
+        import json
+        from modules.snapshot import Refused, actions, archive
+
+        actions.export(self.file, self.growth)
+        members = self.members()
+        name = "state/sarah/passages.jsonl"
+        members[name] = members[name].replace(CANARY.encode(), b"changedwords")
+        manifest = json.loads(members["MANIFEST.json"])
+        for entry in manifest["files"]:
+            if entry["path"] == name:
+                entry.update(bytes=len(members[name]), sha256=hashlib.sha256(members[name]).hexdigest())
+        manifest["seal"] = actions._seal(manifest)
+        members["MANIFEST.json"] = json.dumps(manifest).encode()
+        with open(self.root / "bad.tar", "wb") as stream:
+            archive.write(stream, members)
+        with self.assertRaisesRegex(Refused, "hash"), actions.opened(self.root / "bad.tar", self.growth):
+            pass
+
+
 if __name__ == "__main__":
     unittest.main()

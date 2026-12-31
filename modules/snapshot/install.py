@@ -7,7 +7,7 @@ import os
 
 from modules import audit_log, backup, upgrade
 from modules.memory.json_file_store import daemon_lock, private_dirs, state_root, write_json_atomic
-from modules.snapshot import Refused, actions, form
+from modules.snapshot import Refused, actions, content, form
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES
 from modules.soul.goals.own_goals import SELF
 
@@ -17,7 +17,8 @@ _AT_FDCWD, _RENAME_EXCHANGE = -100, 2
 def install(path, growth, *, replace: bool = False) -> dict:
     """{"backup": path or None, "previous": where the old state went or None}."""
     with actions.opened(path, growth) as (manifest, scratch):
-        stores = [form.stored(entry["path"]) for entry in manifest["files"]]
+        stores = [form.stored(entry["path"]) for entry in manifest["files"]
+                  if not entry["path"].endswith(content.PASSAGES)]  # inside episodes.sqlite
         for path_in in stores:
             if path_in.endswith("/goals.json"):
                 _pause_own_goals(scratch / path_in)

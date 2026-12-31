@@ -10,7 +10,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 
 from modules import upgrade
-from modules.memory import episodic_memory, semantic_memory
+from modules.memory import episode_source, episodic_memory, semantic_memory
 from modules.memory.json_file_store import open_private_sqlite
 from modules.snapshot import Refused, form
 from modules.snapshot.parts import OPERATOR
@@ -20,6 +20,45 @@ DATABASES = {"semantic_memory.sqlite": (semantic_memory, "facts", "fact_id"),
              "episodes.sqlite": (episodic_memory, "episodes", "id")}
 TYPES = {"INTEGER": (int,), "TEXT": (str,), "REAL": (float, int)}
 JSON_KINDS = {name: (field, known, kind) for name, field, known, kind in upgrade.CHARACTER_FILES if kind}
+
+
+# The kept talk passages: a table of the episodes database, a member of its own in a snapshot.
+PASSAGES = "passages.jsonl"
+_PASSAGE = ("character_id", "person_id", "sha256", "text", "private")
+
+
+def _pointed(rows) -> set:
+    return {(row.get("origin_ref"), row.get("origin_sha256")) for row in rows if row.get("origin_kind") == "talk"}
+
+
+def passages_packed(path: Path, character: str, episodes: bytes) -> tuple:
+    """(bytes, number) of the passages that the exported episodes point to, and no other."""
+    wanted = _pointed(json.loads(line) for line in episodes.split(b"\n") if line)
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+        conn.execute("PRAGMA trusted_schema=OFF")
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='passages'").fetchone():
+            return b"", 0
+        found = conn.execute(f"SELECT {', '.join(_PASSAGE)} FROM passages WHERE character_id=? "
+                             "ORDER BY person_id, sha256", (character,)).fetchall()
+    rows = [dict(zip(_PASSAGE, row)) for row in found if (row[1], row[2]) in wanted]
+    return form.to_lines(rows, _PASSAGE), len(rows)
+
+
+def add_passages(path: Path, data: bytes, character: str) -> int:
+    """Put a snapshot's passages into the database just built from its episodes."""
+    rows = form.from_lines(data, "episodes", PASSAGES)
+    if any(row["character_id"] != character or row["sha256"] != episode_source.digest(row["text"])
+           for row in rows):
+        raise Refused(f"{PASSAGES} holds a passage of another character, or not the one its hash names")
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        wanted = _pointed(dict(row) for row in conn.execute("SELECT * FROM episodes"))
+        keys = [(row["person_id"], row["sha256"]) for row in rows]
+        if len(set(keys)) != len(keys) or set(keys) - wanted:
+            raise Refused(f"{PASSAGES} holds a passage twice, or one that no memory points to")
+        conn.executemany(f"INSERT INTO passages ({', '.join(_PASSAGE)}) VALUES (?, ?, ?, ?, ?)",
+                         [[row.get(column) for column in _PASSAGE] for row in rows])
+    return len(rows)
 
 
 def _others(person) -> bool:
@@ -199,8 +238,9 @@ def packed(path: Path, name: str, part: str, character: str, left: set, growth) 
         rows = rows_of(path, name, character, sealed=False)
         if "people" in left:
             rows = [row for row in rows if not _others(row.get("person_id"))]
-        for row in rows:  # where a passage is on this computer means nothing on another
-            row.update({key: None for key in ("origin_kind", "origin_ref", "origin_sha256") if key in row})
+        for row in rows:  # where a file is on this computer means nothing on another
+            if row.get("origin_kind") == "file":
+                row.update({key: None for key in ("origin_kind", "origin_ref", "origin_sha256")})
         return form.to_lines(rows, _expected(name)[1]), len(rows), []
     raw = path.read_bytes()
     data = parse(raw, name, growth)
