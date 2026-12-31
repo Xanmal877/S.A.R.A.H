@@ -1,0 +1,85 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "facts",
+ "description": "facts she holds, one revision per line of semantic_memory.jsonl, by fact_id; this schema describes one line",
+ "type": "object",
+ "properties": {
+  "fact_id": {
+   "type": "integer"
+  },
+  "character_id": {
+   "type": "string"
+  },
+  "person_id": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "topic": {
+   "type": "string"
+  },
+  "value": {
+   "type": "string"
+  },
+  "source_episode_id": {
+   "type": [
+    "integer",
+    "null"
+   ]
+  },
+  "source_note": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "confidence": {
+   "type": "number"
+  },
+  "salience": {
+   "type": "number"
+  },
+  "status": {
+   "type": "string"
+  },
+  "created_at": {
+   "type": "string"
+  },
+  "superseded_at": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "metadata_json": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "source_kind": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "local_only": {
+   "type": [
+    "integer",
+    "null"
+   ]
+  }
+ },
+ "additionalProperties": false,
+ "required": [
+  "fact_id",
+  "character_id",
+  "topic",
+  "value",
+  "confidence",
+  "salience",
+  "status",
+  "created_at"
+ ]
+}

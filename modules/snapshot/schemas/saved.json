@@ -1,0 +1,31 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "saved",
+ "description": "saved notes (memory.json), which of them stay local (memory.json.local_only) and past changes (history.json)",
+ "$defs": {
+  "memory.json": {
+   "type": "object"
+  },
+  "memory.json.local_only": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "boolean"
+   }
+  },
+  "history.json": {
+   "type": "array",
+   "items": {
+    "properties": {
+     "timestamp": {},
+     "request": {},
+     "action": {},
+     "result": {},
+     "files_changed": {},
+     "backup_path": {},
+     "local_only": {}
+    },
+    "additionalProperties": false
+   }
+  }
+ }
+}

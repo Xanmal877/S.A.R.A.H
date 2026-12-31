@@ -1,0 +1,51 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "personality",
+ "description": "how lived experience shifted her personality, with every change (the growth file)",
+ "type": "object",
+ "properties": {
+  "version": {
+   "type": "integer"
+  },
+  "frozen": {
+   "type": "boolean"
+  },
+  "shifts": {
+   "type": "object",
+   "properties": {
+    "energy": {
+     "type": "number"
+    },
+    "mind": {
+     "type": "number"
+    },
+    "nature": {
+     "type": "number"
+    },
+    "tactics": {
+     "type": "number"
+    },
+    "identity": {
+     "type": "number"
+    }
+   },
+   "additionalProperties": false
+  },
+  "history": {
+   "type": "array",
+   "items": {
+    "properties": {
+     "id": {},
+     "at": {},
+     "trait": {},
+     "delta": {},
+     "why": {},
+     "source": {},
+     "undone": {}
+    },
+    "additionalProperties": false
+   }
+  }
+ },
+ "additionalProperties": false
+}

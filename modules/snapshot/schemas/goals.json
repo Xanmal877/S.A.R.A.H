@@ -1,0 +1,139 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "goals",
+ "description": "goals with their steps, checkpoints and history (goals.json)",
+ "type": "object",
+ "properties": {
+  "version": {
+   "type": "integer"
+  },
+  "goals": {
+   "type": "object",
+   "additionalProperties": {
+    "$ref": "#/$defs/goal"
+   }
+  }
+ },
+ "additionalProperties": false,
+ "$defs": {
+  "goal": {
+   "properties": {
+    "goal_id": {},
+    "title": {},
+    "rationale": {},
+    "source": {},
+    "priority": {},
+    "status": {},
+    "created_at": {},
+    "updated_at": {},
+    "next_action": {},
+    "blockers": {},
+    "completion_outcome": {},
+    "person_id": {},
+    "linked_episode_ids": {},
+    "linked_fact_ids": {},
+    "origin": {},
+    "template": {},
+    "desired_outcome": {},
+    "deadline": {},
+    "paused": {},
+    "paused_at": {},
+    "local_only": {},
+    "cause": {
+     "properties": {
+      "kind": {},
+      "subject": {},
+      "since": {}
+     },
+     "additionalProperties": false,
+     "type": [
+      "object",
+      "null"
+     ]
+    },
+    "question": {
+     "properties": {
+      "unknown": {},
+      "rounds": {},
+      "requests": {},
+      "used": {},
+      "evidence": {}
+     },
+     "additionalProperties": false,
+     "type": [
+      "object",
+      "null"
+     ]
+    },
+    "checkpoint": {
+     "$ref": "#/$defs/checkpoint"
+    },
+    "steps": {
+     "type": "array",
+     "items": {
+      "properties": {
+       "id": {},
+       "text": {},
+       "state": {},
+       "after": {},
+       "check": {},
+       "failures": {},
+       "reason": {},
+       "proposed": {}
+      },
+      "additionalProperties": false
+     }
+    },
+    "history": {
+     "type": "array",
+     "items": {
+      "properties": {
+       "at": {},
+       "action": {},
+       "new": {},
+       "source": {},
+       "field": {},
+       "old": {},
+       "note": {},
+       "changes": {
+        "type": "array",
+        "items": {
+         "properties": {
+          "field": {},
+          "old": {},
+          "new": {}
+         },
+         "additionalProperties": false
+        }
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   },
+   "additionalProperties": false
+  },
+  "checkpoint": {
+   "properties": {
+    "rounds": {},
+    "tools": {},
+    "inference": {},
+    "local": {},
+    "local_only": {},
+    "cancelled": {
+     "properties": {
+      "why": {},
+      "next": {},
+      "running": {}
+     },
+     "additionalProperties": false
+    }
+   },
+   "additionalProperties": false,
+   "type": [
+    "object",
+    "null"
+   ]
+  }
+ }
+}

@@ -1,0 +1,127 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "identity",
+ "description": "her opinions, interests, dislikes, notes and old identity goals (identity_state.json)",
+ "type": "object",
+ "properties": {
+  "opinions": {
+   "type": "object",
+   "additionalProperties": {
+    "$ref": "#/$defs/opinion"
+   }
+  },
+  "interests": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "dislikes": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "relationship_notes": {
+   "type": "array",
+   "items": {
+    "properties": {
+     "note": {},
+     "timestamp": {},
+     "local_only": {}
+    },
+    "additionalProperties": false
+   }
+  },
+  "goals": {
+   "type": "array",
+   "items": {
+    "properties": {
+     "goal": {},
+     "status": {},
+     "created_at": {},
+     "local_only": {}
+    },
+    "additionalProperties": false
+   }
+  },
+  "schema_version": {
+   "type": "integer"
+  },
+  "revision": {
+   "type": "integer"
+  },
+  "character_id": {
+   "type": "string"
+  },
+  "local_only": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   }
+  },
+  "removed": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   }
+  },
+  "added": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "additionalProperties": {
+     "properties": {
+      "at": {},
+      "by": {},
+      "owner_reason": {}
+     },
+     "additionalProperties": false
+    }
+   }
+  },
+  "history": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "array",
+    "items": {
+     "$ref": "#/$defs/opinion"
+    }
+   }
+  },
+  "waiting": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/opinion"
+   }
+  }
+ },
+ "additionalProperties": false,
+ "$defs": {
+  "opinion": {
+   "properties": {
+    "opinion": {
+     "type": "string"
+    },
+    "reasoning": {},
+    "updated_at": {},
+    "kind": {},
+    "basis": {},
+    "by": {},
+    "owner_reason": {},
+    "ended_at": {},
+    "ended_why": {},
+    "topic": {},
+    "id": {},
+    "local_only": {}
+   },
+   "additionalProperties": false
+  }
+ }
+}

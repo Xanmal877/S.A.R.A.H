@@ -1,0 +1,150 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "mood",
+ "description": "needs, drives and temperament as last saved (mental_state.json)",
+ "type": "object",
+ "properties": {
+  "version": {
+   "type": "integer"
+  },
+  "needs": {
+   "type": "object",
+   "properties": {
+    "hunger": {
+     "type": "number"
+    },
+    "thirst": {
+     "type": "number"
+    },
+    "fatigue": {
+     "type": "number"
+    },
+    "bladder": {
+     "type": "number"
+    },
+    "warmth": {
+     "type": "number"
+    },
+    "comfort": {
+     "type": "number"
+    },
+    "hygiene": {
+     "type": "number"
+    },
+    "pain": {
+     "type": "number"
+    },
+    "sanity": {
+     "type": "number"
+    },
+    "morale": {
+     "type": "number"
+    },
+    "boredom": {
+     "type": "number"
+    },
+    "loneliness": {
+     "type": "number"
+    },
+    "toxicity": {
+     "type": "number"
+    },
+    "corruption": {
+     "type": "number"
+    },
+    "exhaustion": {
+     "type": "number"
+    }
+   },
+   "additionalProperties": false
+  },
+  "drives": {
+   "type": "object",
+   "properties": {
+    "stress": {
+     "type": "number"
+    },
+    "anxiety": {
+     "type": "number"
+    },
+    "social_need": {
+     "type": "number"
+    },
+    "recreation": {
+     "type": "number"
+    },
+    "purpose": {
+     "type": "number"
+    },
+    "spirituality": {
+     "type": "number"
+    },
+    "aggression": {
+     "type": "number"
+    },
+    "retreat": {
+     "type": "number"
+    },
+    "social": {
+     "type": "number"
+    },
+    "rest": {
+     "type": "number"
+    },
+    "explore": {
+     "type": "number"
+    },
+    "focus": {
+     "type": "number"
+    }
+   },
+   "additionalProperties": false
+  },
+  "mbti": {
+   "type": "object",
+   "properties": {
+    "energy": {
+     "type": "number"
+    },
+    "mind": {
+     "type": "number"
+    },
+    "nature": {
+     "type": "number"
+    },
+    "tactics": {
+     "type": "number"
+    },
+    "identity": {
+     "type": "number"
+    },
+    "confidence": {
+     "type": "number"
+    },
+    "risk_tolerance": {
+     "type": "number"
+    },
+    "empathy": {
+     "type": "number"
+    },
+    "patience": {
+     "type": "number"
+    }
+   },
+   "additionalProperties": false
+  },
+  "enneagram": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "type": "string"
+    },
+    "values": {
+     "type": "object"
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ "additionalProperties": false
+}

@@ -1,0 +1,34 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "journal",
+ "description": "her reflection journal (reflection_log.json)",
+ "type": "object",
+ "properties": {
+  "version": {
+   "type": "integer"
+  },
+  "entries": {
+   "type": "array",
+   "items": {
+    "properties": {
+     "id": {},
+     "recorded_at": {},
+     "kind": {},
+     "content": {},
+     "goal_id": {},
+     "proposal_id": {},
+     "outcome": {},
+     "source": {},
+     "local": {},
+     "tools": {},
+     "refused": {},
+     "verification": {},
+     "corrects": {},
+     "local_only": {}
+    },
+    "additionalProperties": false
+   }
+  }
+ },
+ "additionalProperties": false
+}

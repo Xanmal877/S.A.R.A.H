@@ -1,0 +1,61 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "inbox",
+ "description": "each person's own tasks, ideas and notes (inbox.json)",
+ "type": "object",
+ "properties": {
+  "version": {
+   "type": "integer"
+  },
+  "people": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "count": {
+      "type": "integer"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/item"
+      }
+     }
+    },
+    "additionalProperties": false
+   }
+  }
+ },
+ "additionalProperties": false,
+ "$defs": {
+  "item": {
+   "properties": {
+    "id": {},
+    "kind": {},
+    "text": {},
+    "project": {},
+    "priority": {},
+    "due": {},
+    "at": {},
+    "next_step": {},
+    "state": {},
+    "source": {},
+    "created": {},
+    "changed": {},
+    "local_only": {},
+    "history": {
+     "type": "array",
+     "items": {
+      "properties": {
+       "at": {},
+       "by": {},
+       "changes": {}
+      },
+      "additionalProperties": false
+     }
+    }
+   },
+   "additionalProperties": false
+  }
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "lessons",
+ "description": "checked results of past actions (lessons.json)",
+ "type": "object",
+ "properties": {
+  "version": {
+   "type": "integer"
+  },
+  "subjects": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "tool": {
+      "type": "string"
+     },
+     "subject": {
+      "type": "string"
+     },
+     "results": {
+      "type": "array",
+      "items": {
+       "properties": {
+        "at": {},
+        "verdict": {},
+        "proposal": {},
+        "difference": {}
+       },
+       "additionalProperties": false
+      }
+     },
+     "local_only": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  }
+ },
+ "additionalProperties": false
+}
