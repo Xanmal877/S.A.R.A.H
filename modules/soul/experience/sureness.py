@@ -37,3 +37,14 @@ def counted(counts, worked: bool, now: datetime = None) -> dict:
 def value(counts, now: datetime = None) -> float:
     good, bad = _aged(counts, now or datetime.now())
     return (good + PRIOR) / (good + bad + 2 * PRIOR)
+
+
+def rebuilt(results):
+    """The counts of (at, worked) pairs, for a file that kept none; None when there are none."""
+    counts = None
+    for at, worked in sorted(results):
+        try:
+            counts = counted(counts, worked, datetime.fromisoformat(at))
+        except (ValueError, OverflowError, OSError):
+            continue
+    return counts

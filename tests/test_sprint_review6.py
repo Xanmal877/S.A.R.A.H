@@ -43,5 +43,27 @@ class DamagedFiles(Case):
         self.assertTrue(done, said)
 
 
+class Confidence(Case):
+    def test_forgetting_lessons_takes_them_out_of_the_confidence(self):
+        for number in range(5):
+            outcome_interpreter.interpret_outcome(action(number))
+        outcome_interpreter.interpret_outcome(action(9, "confirmed", "stop_service"))
+        lessons.forget("sarah", "restart_service")
+        self.assertGreater(lessons.confidence("sarah"), 0.5)
+        lessons.forget("sarah", "stop_service")
+        self.assertEqual(lessons.confidence("sarah"), 0.5)
+
+    def test_an_older_file_has_the_confidence_its_results_say(self):
+        outcome_interpreter.interpret_outcome(action(1))
+        outcome_interpreter.interpret_outcome(action(2))
+        path = lessons.path_of("sarah")
+        data = json.loads(path.read_text())
+        del data["sure"]
+        path.write_text(json.dumps(data))
+        self.assertLess(lessons.confidence("sarah"), 0.4)
+        outcome_interpreter.interpret_outcome(action(3))
+        self.assertAlmostEqual(lessons.confidence("sarah"), 2 / 7, places=3)
+
+
 if __name__ == "__main__":
     unittest.main()
