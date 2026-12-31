@@ -15,6 +15,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENARIOS = ROOT / "scripts" / "scenarios"
+POLICIES = ROOT / "scripts" / "policies"
 
 
 def _prepare(home, seed):
@@ -32,10 +33,25 @@ def _prepare(home, seed):
     world.isolate()
 
 
+def _run(name, args, scenario) -> tuple:
+    """(the report, whether it passed). A policies file has people with habits instead of events."""
+    months = "owner" in scenario
+    args.days = args.days or (90 if months else 7)
+    if months:
+        from scripts import months_judge, months_world, scenario_policies
+        scenario = scenario_policies.expand(scenario, args.seed, args.days)
+        found = months_world.live(scenario, args.days, args.seed, args.until)
+        return months_judge.report(name, args, scenario, found)
+    from scripts import scenario_judge, scenario_world
+    found = scenario_world.live(scenario, args.days, args.seed, args.until)
+    return scenario_judge.report(name, args, scenario, found)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("name", help=", ".join(sorted(path.stem for path in SCENARIOS.glob("*.json"))))
-    parser.add_argument("--days", type=int, default=7)
+    parser.add_argument("name", help=", ".join(sorted(path.stem for folder in (SCENARIOS, POLICIES)
+                                                      for path in folder.glob("*.json"))))
+    parser.add_argument("--days", type=int, help="7, or 90 for policies")
     parser.add_argument("--seed", type=int, default=5)
     parser.add_argument("--until", type=float, default=24.0, help="hour at which the last day ends")
     args = parser.parse_args(argv)
@@ -43,15 +59,15 @@ def main(argv=None) -> int:
         os.execve(sys.executable, [sys.executable, "-B", *sys.argv], {**os.environ, "PYTHONHASHSEED": "0"})
     sys.path.insert(0, str(ROOT))
     path = Path(args.name) if args.name.endswith(".json") else SCENARIOS / f"{args.name}.json"
+    if not path.is_file() and (POLICIES / f"{args.name}.json").is_file():
+        path = POLICIES / f"{args.name}.json"
     if not path.is_file():
         parser.error(f"no scenario {path}")
     scenario = json.loads(path.read_text(encoding="utf-8"))
     out = sys.stdout
     with tempfile.TemporaryDirectory(prefix="scenario-") as home:
         _prepare(home, args.seed)
-        from scripts import scenario_judge, scenario_world
-        found = scenario_world.live(scenario, args.days, args.seed, args.until)
-        text, passed = scenario_judge.report(path.stem, args, scenario, found)
+        text, passed = _run(path.stem, args, scenario)
     out.write(text)
     return 0 if passed else 1
 
