@@ -676,7 +676,7 @@ paths, keys or person ids. An approved action does not run if its "started" line
 Each line carries the previous line's hash, so `--verify` names the first line that was changed, removed or moved.
 This shows accidental or careless changes only: lines cut off the end go unnoticed, and someone with full access to
 the account could rebuild the whole chain. At 5 MB the file is kept as `audit-<first>-<last>.jsonl` (newest 12).
-Retention and the forget commands never touch it. The backups the daemon makes include it; ones made by hand do not. `doctor` and the restore drill check the chain.
+Retention and the forget commands never touch it. Backups include it. `doctor` and the restore drill check the chain.
 
 ## Soul state
 
