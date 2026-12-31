@@ -1,7 +1,7 @@
 """The inbox, the day, usage, quiet time, lessons, backups and shared folders: one reader each."""
 from datetime import date, datetime
 
-from modules import auto_backup, digest, quiet_hours, usage
+from modules import auto_backup, digest, quiet_hours, recovery, usage
 from modules.files import shared
 from modules.inbox import store as inbox_store
 from modules.inbox import view as inbox_view
@@ -62,7 +62,7 @@ def requests(ctl, character) -> dict:
     fields = _pauses()
     if refused := usage.held(LLMClient.from_node_config()):
         if refused != usage.PAUSED:
-            fields.append(("", refused.removeprefix("Error: "), False))
+            fields.append(("", recovery.say(recovery.NAMED[refused]), False))
     limits = usage.limit_line()
     fields.append(("", limits[0].upper() + limits[1:] + ".", False))
     return {"items": [item("usage", "Model use today", fields=fields, facts=_spent_today())],

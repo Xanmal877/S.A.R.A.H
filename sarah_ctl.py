@@ -101,7 +101,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["service"]:
     raise SystemExit(_args.func(_args))
 
 from modules import (  # noqa: E402
-    auto_backup, backup, ollama_key, operator_stop, quiet_hours, restore_drill, usage, watchdog,
+    auto_backup, backup, ollama_key, operator_stop, quiet_hours, recovery, restore_drill, usage, watchdog,
 )
 from modules import audit_log, backup, ollama_key, operator_stop, restore_drill, watchdog  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
@@ -209,12 +209,15 @@ def _model_status() -> str:
     line = client.describe_runtime()
     if gaps := client.capability_gaps("decide"):
         line += f"; cannot make structured decisions: {', '.join(gaps)}"
+    signed = ""
     if client.api_type == "openai-codex":
-        line += f"; Codex sign-in: {codex_sign_in()}"
+        line += f"; Codex sign-in: {(signed := codex_sign_in())}"
     elif client.api_type == "hermes":
-        line += f"; Hermes sign-in: {hermes_sign_in_status()}"
+        line += f"; Hermes sign-in: {(signed := hermes_sign_in_status())}"
     elif client.api_type == "ollama-cloud":
         line += f"; Ollama key: {'saved' if ollama_key.read() else 'missing (run `sarah_ctl.py ollama-key`)'}"
+    if kind := recovery.state(client, signed):
+        line += f"; problem: {recovery.say(kind)}"
     return f"{line} (configuration only; the route was not contacted)"
 
 
