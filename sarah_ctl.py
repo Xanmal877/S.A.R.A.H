@@ -917,10 +917,13 @@ def _profile_line(label: str, value, entry: dict) -> str:
             f"confidence {entry.get('confidence', '?')})")
 
 
+def _revision(row: dict) -> str:
+    return f"  [revision {row['revision']}]" if row.get("revision") else ""
+
+
 def _about(entry: dict) -> str:
     marks = f"; {profile_changes.guesses(entry)}" if entry.get("rivals") else ""
-    at = f"  [revision {entry['revision']}]" if entry.get("revision") else ""
-    return f"    why: {profile_changes.why(entry)}{'; unsure' if entry.get('unsure') else ''}{marks}{at}"
+    return f"    why: {profile_changes.why(entry)}{'; unsure' if entry.get('unsure') else ''}{marks}{_revision(entry)}"
 
 
 def cmd_profile_source(args) -> int:
@@ -1075,7 +1078,7 @@ def cmd_profiles(args) -> int:
         for line in relationship.described(profile):
             print(f"  {line}")
         for note in profile_notes.with_ids(pid, profile.get("relationship_notes", [])):
-            print(f"{_profile_line('note', note.get('note'), note)}  [note {note['id']}]")
+            print(f"{_profile_line('note', note.get('note'), note)}{_revision(note)}  [note {note['id']}]")
         for section, label in (("preferences", "preference"), ("consent_boundaries", "consent")):
             for key, entry in sorted(profile.get(section, {}).items()):
                 print(_profile_line(f"{label} {key}", entry.get("value"), entry))
