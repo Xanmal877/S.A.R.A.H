@@ -235,6 +235,12 @@ def remember_said(topic: str, words: str):
         return f"Not saved: {why}. To keep it anyway, use propose_action with add_semantic_fact."
 
 
+def saved_unasked(fact: dict) -> bool:
+    """Whether this fact is one that was saved from his words and may still be forgotten."""
+    return (fact.get("source_note") == MARK and fact.get("person_id") == OWNER
+            and fact.get("status") == "active")
+
+
 def lines(character_id: str, fact_ids: list) -> list:
     """What the CLI prints, read from the store and not from the model."""
     facts = map(get_semantic_store(character_id).get_fact, fact_ids)

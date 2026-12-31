@@ -6,6 +6,8 @@ from modules import operator_stop, quiet_hours
 from modules.inbox import store as inbox_store
 from modules.inner_world import store as inner_world_store
 from modules.inner_world.config import inner_world_enabled
+from modules.memory import remember
+from modules.memory.semantic_memory import get_semantic_store
 from modules.panel import sections, views
 from modules.panel.words import when
 from modules.soul.goals import controls as goal_controls
@@ -120,6 +122,21 @@ def _world(paused, ctl, character, body) -> tuple:
     return True, f"Inner world {'paused' if paused else 'resumed'}."
 
 
+def _memory_forget(ctl, character, body) -> tuple:
+    """Only what she saved from his words has a button; everything else stays on the command line."""
+    number = body.get("id", "")
+    fact = None
+    if number.isascii() and number.isdigit() and len(number) < 12:
+        fact = get_semantic_store(character).get_fact(int(number))
+    if fact is None or not remember.saved_unasked(fact):
+        return False, "There is no saved fact with that id."
+    said = []
+    code = ctl.cmd_forget_fact(
+        Namespace(character=character, fact_id=fact["fact_id"], reason="forgotten from the panel",
+                  whole_topic=False), lambda text, error=False: said.append(str(text)))
+    return code == 0, "\n".join(said)
+
+
 def _bind(function, *first):
     return lambda *rest: function(*first, *rest)
 
@@ -136,6 +153,7 @@ ACTIONS = {
     "personality.unfreeze": _unfreeze,
     "inbox.add": _inbox_add,
     "inbox.done": _inbox_done,
+    "memory.forget": _memory_forget,
     "focus.on": _focus_on,
     "focus.off": _focus_off,
     "world.pause": _bind(_world, True),

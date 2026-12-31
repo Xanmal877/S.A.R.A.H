@@ -104,6 +104,7 @@ from modules import (  # noqa: E402
     audit_log, auto_backup, backup, ollama_key, operator_stop, quiet_hours, restore_drill, usage, watchdog,
 )
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
+from modules.memory import remember  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
 from modules.memory.json_file_store import StateBusy, daemon_lock, state_root  # noqa: E402
@@ -586,27 +587,26 @@ def cmd_dispute(args) -> int:
     return 0
 
 
-def _forget(what: str, item_id: int, forget, texts, character, derived=()) -> int:
+def _forget(what: str, item_id: int, forget, texts, character, derived=(), say=_say) -> int:
     try:
         count = forget()
     except (ValueError, OSError, sqlite3.Error) as e:
-        print(f"Nothing forgotten: {e}", file=sys.stderr)
+        say(f"Nothing forgotten: {e}", error=True)
         return 1
     if not count and not derived:
-        print(f"Nothing forgotten: no {what} #{item_id}, or it is already forgotten.",
-              file=sys.stderr)
+        say(f"Nothing forgotten: no {what} #{item_id}, or it is already forgotten.", error=True)
         return 1
     audit_log.note("memory.forgotten", what, f"rows={count} derived={len(derived)}", "operator")
-    print(f"Forgot {count} {what} row(s). The text is erased; a tombstone keeps the reason.")
+    say(f"Forgot {count} {what} row(s). The text is erased; a tombstone keeps the reason.")
     if derived:
-        print(f"Also forgot {len(derived)} fact(s) consolidated from it.")
+        say(f"Also forgot {len(derived)} fact(s) consolidated from it.")
     try:
         copies = erase_quotes(character, texts)
     except (ValueError, OSError) as e:
-        print(f"Copies elsewhere were NOT erased: {e}", file=sys.stderr)
+        say(f"Copies elsewhere were NOT erased: {e}", error=True)
         return 1
-    print(f"Copies erased: {copies['journal']} journal entries, {copies['conversation']} conversation "
-          f"turns, {copies['proposals']} action proposals (pending ones are rejected). Backups keep theirs.")
+    say(f"Copies erased: {copies['journal']} journal entries, {copies['conversation']} conversation "
+        f"turns, {copies['proposals']} action proposals (pending ones are rejected). Backups keep theirs.")
     return 0
 
 
@@ -621,11 +621,25 @@ def _fact_texts(store, fact_id, whole_topic) -> list:
     return [fact["value"], *(row["value"] for row in rows if row.get("topic") == fact["topic"])]
 
 
-def cmd_forget_fact(args) -> int:
+def cmd_forget_fact(args, say=_say) -> int:
     store = get_semantic_store(args.character)
     texts = _fact_texts(store, args.fact_id, args.whole_topic)
     return _forget("fact", args.fact_id, lambda: store.forget_fact(
-        args.fact_id, args.reason, whole_topic=args.whole_topic), texts, args.character)
+        args.fact_id, args.reason, whole_topic=args.whole_topic), texts, args.character, say=say)
+
+
+def cmd_remember(args) -> int:
+    if args.action != "status":
+        try:
+            remember.set_enabled(args.action == "on")
+        except OSError as e:
+            print(f"Not changed: {e}", file=sys.stderr)
+            return 1
+        audit_log.note("setting.changed", "remember said", args.action)
+    print("Saving your own words without asking is on. Each one is shown to you and can be forgotten."
+          if remember.enabled() else
+          "Saving your own words without asking is off. Every fact she keeps needs your approval.")
+    return 0
 
 
 def cmd_forget_episode(args) -> int:
@@ -1117,6 +1131,10 @@ def _add_stop_commands(sub):
 
 
 def _add_memory_commands(sub):
+    p = sub.add_parser("remember", help="save your own words without asking: on, off or status")
+    p.add_argument("action", choices=("on", "off", "status"))
+    p.set_defaults(func=cmd_remember)
+
     p = sub.add_parser("facts", help="list stored facts")
     p.add_argument("--topic")
     p.add_argument("--history", action="store_true",
