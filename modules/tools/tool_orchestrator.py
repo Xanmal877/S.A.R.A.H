@@ -20,6 +20,7 @@ from modules.memory.json_file_store import state_dir
 from modules.soul.experience import postconditions
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.tools.executor import ToolTimeout, executor
+from modules.tools import skill_catalogue
 from modules.tools.tool_groups import SHOW_TOOLS, ToolView
 from modules.tools.tool_registry import registry, validate_arguments
 
@@ -573,12 +574,14 @@ class ToolOrchestrator:
         # no proposal required - preserve normal behavior.
         self.tools_run.append(tool_name)
         caller = local_file_caller.set(self.local_data_allowed)
+        asker = skill_catalogue.ASKER.set((self._permitted_tools, self.local_data_allowed))
         try:
             return await executor.execute(tool_name, **args)
         except ToolTimeout as e:
             return str(e)
         finally:
             local_file_caller.reset(caller)
+            skill_catalogue.ASKER.reset(asker)
             if reads_local_data(tool_name, args):
                 local_mark.turn_on()
 

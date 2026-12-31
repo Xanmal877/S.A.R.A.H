@@ -1,0 +1,151 @@
+"""One view over the tools she has (#136): nothing here is a second registry or store."""
+import ast
+from contextvars import ContextVar
+import hashlib
+from importlib.util import find_spec
+import inspect
+import json
+import os
+from pathlib import Path
+import shutil
+import textwrap
+
+from modules.soul.action_proposals.action_proposals import get_risk_category
+from modules.soul.experience import postconditions
+from modules.tools.tool_groups import group_of
+from modules.tools.tool_registry import registry
+
+DATA = Path(__file__).with_name("skills.json")
+# (what the asking request may use, whether its model is local): set by the orchestrator.
+ASKER = ContextVar("skill_asker", default=None)
+_PERMISSION = {"readonly": "read-only: runs without approval", "ordinary": "runs without approval",
+               "approval_required": "needs your approval for each run"}
+_STRUCTURED = ("bool", "dict", "list", "tuple")
+
+
+def data() -> dict:
+    """What cannot be derived: {tool: {"needs": [...], "example": {...}}}."""
+    return json.loads(DATA.read_text(encoding="utf-8"))
+
+
+def _source(func) -> str:
+    try:
+        return textwrap.dedent(inspect.getsource(func))
+    except (OSError, TypeError):
+        return getattr(func, "__qualname__", "")
+
+
+def _output(func) -> str:
+    hint = inspect.signature(func).return_annotation
+    if getattr(hint, "__name__", hint) in _STRUCTURED:
+        return "structured"
+    try:
+        returns = [node.value for node in ast.walk(ast.parse(_source(func))) if isinstance(node, ast.Return)]
+    except SyntaxError:
+        returns = []
+    return "structured" if any(isinstance(value, (ast.Dict, ast.List)) for value in returns) else "text"
+
+
+def permissions(name) -> list:
+    """Read from the tables the orchestrator enforces."""
+    from modules.tools import tool_orchestrator as gate
+
+    found = [_PERMISSION[get_risk_category(name)]]
+    if name not in gate._OBSERVE_ALLOWLIST:
+        found.append("never unattended")
+    if name in gate.SHARED_FILE_TOOLS:
+        found.append("local model only, except folders you marked cloud")
+    elif name in gate.LOCAL_ONLY_TOOLS:
+        found.append("local model only")
+    if name in gate.COMMAND_TOOLS:
+        found.append("its output is withheld from a cloud model")
+    return found
+
+
+def version(info) -> str:
+    text = _source(info["func"]) + json.dumps(info["args_schema"], sort_keys=True)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
+
+
+def _piper_voice():
+    from modules.audio.tts import DEFAULT_VOICE, VOICES_DIR
+
+    return Path(VOICES_DIR, f"{DEFAULT_VOICE}.onnx").exists()
+
+
+def _remember_on():
+    from modules.memory import remember
+
+    return remember.enabled()
+
+
+def _shared_folder():
+    from modules.files import shared
+
+    return bool(shared.load())
+
+
+_SETTINGS = {
+    "piper_voice": ("a downloaded Piper voice", _piper_voice),
+    "remember_on": ("saving your own words turned on (sarah_ctl.py remember on)", _remember_on),
+    "shared_folder": ("a shared folder (sarah_ctl.py files share)", _shared_folder),
+}
+
+
+def _display():
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def _session_bus():
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    return bool(os.environ.get("DBUS_SESSION_BUS_ADDRESS")
+                or (runtime and os.path.exists(os.path.join(runtime, "bus"))))
+
+
+_SESSIONS = {"display": ("a graphical display", _display), "bus": ("a desktop session bus", _session_bus)}
+
+
+def _installed(module) -> bool:
+    return find_spec(module) is not None
+
+
+def _need(need, installed):
+    """(what it is, whether it is there; None when only running it could tell)."""
+    ((kind, value),) = need.items()
+    if kind == "program":
+        return f"program {' or '.join(value)}", any(map(shutil.which, value))
+    if kind == "module":
+        return f"Python package {value}", installed(value)
+    if kind == "service":
+        return f"a running {value}", None
+    what, present = (_SETTINGS if kind == "setting" else _SESSIONS)[value]
+    return what, present()
+
+
+def needs(name, installed=_installed, rows=None) -> list:
+    """[(what, True, False or None)] for one tool, without running it or any process."""
+    row = (data() if rows is None else rows).get(name, {})
+    return [_need(need, installed) for need in row.get("needs", [])]
+
+
+def missing(found) -> list:
+    return [what for what, there in found if there is False]
+
+
+def unusable(installed=_installed) -> dict:
+    """{what is missing: [tools that cannot work here without it]}."""
+    rows, found = data(), {}
+    for name in rows:
+        for what in missing(needs(name, installed, rows)):
+            found.setdefault(what, []).append(name)
+    return found
+
+
+def entry(name) -> dict:
+    info = registry.get_tool(name)
+    extra = data().get(name, {})
+    return {"name": name, "description": info["description"], "input": info["args_schema"],
+            "output": _output(info["func"]), "group": group_of(name), "permission": permissions(name),
+            "check": ("its effect is read back afterwards" if name in postconditions.TABLE
+                      else "its effect is not checked"),
+            "version": version(info), "needs": needs(name), "example": extra.get("example")}

@@ -114,6 +114,17 @@ def optional_features(env):
     return found
 
 
+def tool_needs(env):
+    """Says which tools cannot work here (#136); a precondition never grants anything."""
+    from modules.tools import skill_catalogue
+
+    found = skill_catalogue.unusable(lambda name: _installed(env, name))
+    if not found:
+        return ok("No tool is missing anything that can be checked from here.")
+    return [note(f"Tools that cannot work here, missing {what}: {', '.join(names)}.",
+                 f"sarah_ctl.py skills {names[0]}") for what, names in found.items()]
+
+
 def _listed(path) -> set:
     lines = path.read_text(encoding="utf-8").splitlines()
     return {canonical(found[0]) for line in lines if (found := re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", line))}
@@ -210,4 +221,4 @@ def config_file(env):
     return found or ok("The config file is valid.")
 
 
-CHECKS = (python_version, required_packages, optional_features, locked_versions, config_file)
+CHECKS = (python_version, required_packages, optional_features, locked_versions, config_file, tool_needs)
