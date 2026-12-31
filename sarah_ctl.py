@@ -120,6 +120,7 @@ from modules.memory.semantic_memory import (  # noqa: E402
 )
 from modules.soul import personality_growth  # noqa: E402
 from modules.soul.goals import controls as goal_controls  # noqa: E402
+from modules.soul.goals import step_edits  # noqa: E402
 from modules.soul.person_profiles import get_person_profile_store  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
@@ -564,6 +565,11 @@ def cmd_goals(args) -> int:
     try:
         if args.action in (None, "list"):
             print("\n".join(_indented(line) for line in goal_controls.listing(args.character)))
+        elif args.action == "steps" and args.step_action == "list":
+            print("\n".join(_indented(line) for line in step_edits.listing(args.character, args.goal_id)))
+        elif args.action == "steps":
+            print(step_edits.apply(args.character, args.step_action, args.goal_id,
+                                   **step_edits.given_on_command_line(args)))
         else:
             print(goal_controls.apply(args.character, args.action, getattr(args, "goal_id", ""),
                                       getattr(args, "reason", "")))
@@ -585,6 +591,7 @@ def _add_goal_commands(sub):
             action.add_argument("goal_id")
         if name == "drop":
             action.add_argument("--reason", required=True)
+    step_edits.add_commands(actions)
 
 
 def cmd_stop(args) -> int:
