@@ -38,7 +38,6 @@ CHARACTER_FILES = (
     ("memory.json", None, None, dict),
     ("mental_state.json", "version", 1, dict),
     ("person_profiles.json", "version", PERSON_PROFILES_VERSION, dict),
-    ("personality_growth.json", "version", 1, dict),
     ("reflection_log.json", "version", REFLECTION_LOG_VERSION, dict),
     ("semantic_memory.sqlite", "user_version", 0, None),
 )
@@ -123,10 +122,19 @@ def _look_sqlite(path) -> tuple:
         return None, [], f"unreadable ({e})"
 
 
+def _unjudged(root, known) -> list:
+    """Character files whose versions their own loaders judge; listed, so nothing is left out."""
+    names = sorted(path.relative_to(root).as_posix() for path in (root / "state").glob("*/*")
+                   if path.is_file() and path.suffix in (".json", ".sqlite")
+                   and not path.name.startswith("."))
+    return [{"name": name, "version": None, "added": [], "problem": None, "newer": False}
+            for name in names if name not in known]
+
+
 def survey() -> list:
     """What is there, changing nothing."""
-    found = []
-    for name, path, (_, field, known, kind) in _present(state_root()):
+    root, found = state_root(), []
+    for name, path, (_, field, known, kind) in _present(root):
         version, added, problem = _look_sqlite(path) if kind is None else _look_json(path, field, kind)
         newer = version is not None and known is not None and (type(version) is int and version > known)
         if not problem and version is not None and known is not None and version != known:
@@ -134,7 +142,7 @@ def survey() -> list:
                        if newer else f"unsupported version {version!r}")
         found.append({"name": name, "version": version, "added": added, "problem": problem,
                       "newer": newer})
-    return found
+    return found + _unjudged(root, {row["name"] for row in found})
 
 
 def written_by() -> dict | None:

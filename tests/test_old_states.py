@@ -184,7 +184,7 @@ class NewerStates(Probing):
 
     def test_one_newer_store_stops_the_start(self):
         for name in ("mental_state.json", "goals.json", "semantic_memory.sqlite",
-                     "personality_growth.json", "inner_world.json", "identity_state.json"):
+                     "inner_world.json", "identity_state.json"):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as home:
                 root = unpack("42b8cae", home)
                 self.make_newer(root / "state" / "sarah" / name)
