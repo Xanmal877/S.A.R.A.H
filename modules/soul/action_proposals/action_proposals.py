@@ -78,7 +78,7 @@ from modules.memory.json_file_store import character_store, locked_json, state_d
 from modules.memory import local_mark
 from modules.redaction import redact
 from modules.soul.identity_state.identity_state import active_character_id
-from modules.soul.identity_state.identity_state import active_person_id
+from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, active_person_id
 from modules.watchdog import _process_identity
 
 logger = logging.getLogger("ActionProposalStore")
@@ -606,6 +606,15 @@ class ActionProposalStore:
             f"Run `sarah_ctl.py goals resume {goal_id}` first; the approval is still unused."
         )}
 
+    def _what_was_approved(self, proposal_id: str, entry) -> str:
+        """The exact arguments, for the one who may see them: a guess is refused, never adjusted."""
+        person = active_person_id.get()
+        if person not in (None, OWNER_PERSON_ID, entry.get("person_id")) or not local_mark.visible([entry]):
+            return (f"It is still unused: the operator can run it with sarah_ctl.py run {proposal_id}; "
+                    "do not propose it again.")
+        return ("It is still unused. To run what was approved, call the tool once more with exactly these args and "
+                f"this proposal_id; do not propose it again: {json.dumps(entry['args'], ensure_ascii=False)}")
+
     def _match_refusal_locked(self, proposal_id: str, entry, tool: str, args) -> "Optional[dict]":
         """Refusal when the approved grant does not cover exactly this request,
         or the same action was interrupted earlier."""
@@ -620,7 +629,7 @@ class ActionProposalStore:
             return {"error": (
                 f"Approval required: proposal '{proposal_id}' approves a "
                 "specific set of arguments that does not match this request. "
-                "The approved proposal is exact to the requested args."
+                "The approved proposal is exact to the requested args. " + self._what_was_approved(proposal_id, entry)
             )}
         for other in self._proposals.values():
             if (_interrupted(other) and other["tool"] == tool

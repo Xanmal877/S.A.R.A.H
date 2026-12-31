@@ -9,6 +9,7 @@ from modules.evals import runner, tasks
 from modules.evals.checks import misses
 from modules.evals.sandbox import fake_tools, isolated, require_throwaway, seed
 from modules.inbox import store as inbox
+from modules.memory.conversation import record_turn
 from modules.reflection import reasons
 from modules.soul.goals import own_goals
 from modules.soul.goals.goals import get_goal_store
@@ -16,7 +17,7 @@ from modules.soul.reflection_log.reflection_log import ENTRY_AUTONOMOUS, get_ref
 
 PATH = Path(__file__).with_name("rounds.json")
 CHECKS = {**tasks.CHECKS, "asks": lambda v: isinstance(v, bool)}
-SETUP = ("events", "due", "home", "home_goal", "thought_recently", "tool_results")
+SETUP = ("events", "due", "home", "home_goal", "thought_recently", "tool_results", "needs", "said")
 
 
 def load(path=PATH) -> list[dict]:
@@ -43,14 +44,18 @@ def _seed(root: Path, setup: dict) -> None:
                                       {"kind": "home", "subject": goal["action"], "since": 600.0})
         fields["title"] = own_goals.HOME_TEMPLATE["title"].format(subject=goal["label"])
         get_goal_store(runner.CHARACTER).create_chosen(lambda goals: fields)
+    for user, reply in setup.get("said", ()):
+        record_turn(runner.CHARACTER, runner.PERSON, user, reply, local=False)
     if setup.get("thought_recently"):
         reasons.thought(runner.CHARACTER, reasons.Reason("free", "free", ""))
 
 
-def _machine(recorder, events: dict):
+def _machine(recorder, events: dict, needs: dict):
     agent = SarahAgent()
     for name in ("purpose", "explore", "social_need", "recreation", "rest"):
         setattr(agent.soul.mental_state.drives, name, 0.0)  # no goal from a drive: the case decides
+    for name, level in needs.items():
+        setattr(agent.soul.mental_state.needs, name, level)
     machine = agent.stateMachine
     machine.llm_client = recorder
     machine.observe_events = lambda character_id: events
@@ -64,7 +69,7 @@ def _thought() -> str:
 
 async def _round(case: dict, recorder) -> str:
     """The journaled thought; empty when no request was made."""
-    machine = _machine(recorder, case["setup"].get("events", {}))
+    machine = _machine(recorder, case["setup"].get("events", {}), case["setup"].get("needs", {}))
     machine._setup_scheduler()
     answered = await machine._do_reflection()
     if not recorder.raw:
