@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 import fcntl
+from io import StringIO
 import json
 import logging
 import os
@@ -92,7 +93,9 @@ def write_json_atomic(path, data):
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
         temp = Path(stream.name)
         try:
-            stream.write(json.dumps(data, indent=2))  # same bytes as dump, without a write per token
+            text = StringIO()  # one write to the file, not one per JSON token
+            json.dump(data, text, indent=2)
+            stream.write(text.getvalue())
             stream.flush()
             os.fsync(stream.fileno())
             stream.close()

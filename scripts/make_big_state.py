@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fill a throwaway state root with made-up data (#119): make_big_state.py DIR [--years 2].
 
-DIR becomes the state root. It must be empty or absent, and is never the real one."""
+DIR becomes the state root. It must be empty or absent, and is never the real one.
+The personality history is not filled: only the runtime and the operator reach that store."""
 import argparse
 from datetime import date, datetime, timedelta
 import json
@@ -19,8 +20,7 @@ WORDS = ("garden tide lamp heron disk backup music kettle window train letter se
          "printer server battery recipe bicycle doctor invoice camera piano forest cable").split()
 # (count at two years, count in the small state)
 SIZES = {"episodes": (20_000, 20), "facts": (5_000, 10), "inbox": (1_000, 5), "goals": (500, 3),
-         "proposals": (450, 3), "changes": (2_000, 3), "journal": (200, 3), "shifts": (500, 3),
-         "usage_days": (60, 2), "audit_bytes": (62 * 1024 * 1024, 2_000), "lessons": (200, 2),
+         "proposals": (450, 3), "changes": (2_000, 3), "journal": (200, 3), "usage_days": (60, 2), "audit_bytes": (62 * 1024 * 1024, 2_000), "lessons": (200, 2),
          "people": (50, 1), "turns": (20, 2)}
 
 
@@ -135,17 +135,6 @@ def journal(rng, years, count):
 
     write_json_atomic(module.ReflectionLogStore(WHO).storage_path,
                       {"version": module.REFLECTION_LOG_VERSION, "entries": entries})
-
-
-def shifts(rng, years, count):
-    from modules.memory.json_file_store import write_json_atomic
-    from modules.soul import personality_growth as module
-
-    history = [{"id": i + 1, "at": moment(rng, years, i, count), "trait": rng.choice(module.TRAITS),
-                "delta": 0.001, "why": sentence(rng), "source": f"made:{i}", "undone": False}
-               for i in range(count)]
-    write_json_atomic(module.path_of(WHO), {"version": 1, "frozen": False,
-                                            "shifts": {"energy": 0.8}, "history": history})
 
 
 def usage_days(rng, years, count):
