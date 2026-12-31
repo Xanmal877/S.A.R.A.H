@@ -137,6 +137,8 @@ Interests and dislikes keep when, why, what they rest on and who set them; older
 
 `sarah_ctl.py mood` shows her needs and drives in words with what last moved them; `mood set NAME VALUE --reason R` corrects one.
 
+`sarah_ctl.py me` is one page of who she is and who you are to her; `me --changes` lists the last 30 changes (#156). Each change of a name, preference or boundary keeps old and new value, when, who, why and its event: `profiles source ID`. `profiles set --person ID (preference KEY VALUE | name VALUE | boundary KEY VALUE) [--reason R]` and `profiles unset` are your own entries, in force at once; the panel changes and removes your name and preferences. Two guesses that disagree stay visible, the newer one marked unsure, until you settle it. Goals, inbox items, notes and profile entries have revision numbers: with `--if-revision N` (or from the panel) an edit of something changed since is refused and shows both values.
+
 #### `mental_state/`
 
 A live needs/drives simulation including values such as hunger, fatigue, boredom, stress, and curiosity.

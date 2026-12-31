@@ -25,18 +25,28 @@ def with_ids(person_id, notes) -> list:
 
 def _corrected(old, text) -> dict:
     record = {"note": text, "source": "operator", "source_kind": "user_stated", "confidence": 1.0,
-              "recorded_at": datetime.now().isoformat(), "id": old["id"]}
+              "recorded_at": datetime.now().isoformat(), "id": old["id"],
+              "revision": old.get("revision", 0) + 1}
     if old.get(local_mark.FIELD):
         record[local_mark.FIELD] = True
     return record
 
 
-def change(people, number, text) -> bool:
+def _check_seen(note, text, expect):
+    now = note.get("revision", 0)
+    if expect is not None and expect != now:
+        yours = "remove it" if text is None else f"'{text}'"
+        raise ValueError(f"Changed since you saw it (revision {expect}, now {now}). It now says: "
+                         f"'{note.get('note')}'. Yours: {yours}. Nothing was changed.")
+
+
+def change(people, number, text, expect=None) -> bool:
     """Correct the note with this id, or remove it when `text` is None."""
     for person_id, profile in people.items():
         notes = with_ids(person_id, profile.get("relationship_notes", []))
         for at, note in enumerate(notes):
             if note["id"] == number:
+                _check_seen(note, text, expect)
                 notes[at:at + 1] = [] if text is None else [_corrected(note, text)]
                 return True
     return False

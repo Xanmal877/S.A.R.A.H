@@ -28,7 +28,7 @@ from typing import Optional
 from modules.memory import local_mark
 from modules.memory.json_file_store import edit_json, load_json, state_dir
 from modules.memory.semantic_memory import require_source_kind, source_kind_label
-from modules.soul.person_profiles import notes, waiting
+from modules.soul.person_profiles import changes, notes, waiting
 
 # Schema version for a person profile file. Bump and add a migration path
 # (don't silently rewrite) if the on-disk shape ever changes.
@@ -84,7 +84,7 @@ class PersonProfileStore:
         """Yield a person's latest committed profile (blank if new), then save it."""
         with edit_json(self.storage_path, _empty()) as state:
             new = person_id not in state["people"] and local_mark.stamp()
-            yield state["people"].setdefault(person_id, {
+            profile = state["people"].setdefault(person_id, {
                 "person_id": person_id,
                 "display_name": "",
                 "relationship_notes": [],
@@ -93,6 +93,9 @@ class PersonProfileStore:
                 "provenance": [],
                 **({local_mark.FIELD: True} if new else {}),
             })
+            before = changes.values(profile)
+            yield profile
+            changes.record(profile, before)
 
     # ── person lifecycle ─────────────────────────────────────────────
     def upsert_profile(
@@ -118,7 +121,7 @@ class PersonProfileStore:
             if display_name is not None and display_name.strip():
                 record = {"value": display_name.strip(), "source": source, "source_kind": source_kind,
                           "confidence": self._clamp_confidence(confidence),
-                          "recorded_at": datetime.now().isoformat()}
+                          "recorded_at": datetime.now().isoformat(), **changes.told()}
                 previous = {local_mark.FIELD: profile.get("name_local_only")}
                 waiting.set_name(profile, local_mark.mark(record, previous))
             self._provenance(profile, source, source_kind, confidence,
@@ -149,7 +152,8 @@ class PersonProfileStore:
             return not quoted(note["note"])
 
         if (all(all(map(stays, p.get("relationship_notes", []))) for p in self._people.values())
-                and not any(p.get("waiting") or p.get("history") or p.get("preferences") for p in self._people.values())):
+                and not any(p.get("waiting") or p.get("history") or p.get("preferences")
+                            or p.get("changes") or p.get("consent_boundaries") for p in self._people.values())):
             return 0
         with edit_json(self.storage_path, _empty()) as state:
             removed = 0
@@ -158,6 +162,7 @@ class PersonProfileStore:
                 removed += len(profile.get("relationship_notes", [])) - len(kept)
                 profile["relationship_notes"] = kept
                 waiting.erase(profile, quoted)
+                changes.erase(profile, quoted)
         return removed
 
     # ── relationship notes ──────────────────────────────────────────
@@ -185,10 +190,10 @@ class PersonProfileStore:
             self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
 
-    def change_note(self, number: str, text: str = None) -> bool:
+    def change_note(self, number: str, text: str = None, expect: int = None) -> bool:
         """The operator corrects one note, or removes it when `text` is None."""
         with edit_json(self.storage_path, _empty()) as state:
-            return notes.change(state["people"], number, text)
+            return notes.change(state["people"], number, text, expect)
 
     # ── preferences / consent boundaries ─────────────────────────────
     def set_preference(
@@ -209,10 +214,16 @@ class PersonProfileStore:
             "source_kind": source_kind,
             "confidence": self._clamp_confidence(confidence),
             "recorded_at": datetime.now().isoformat(),
+            **changes.told(),
         }
         with self._edit(person_id) as profile:
             previous = profile["preferences"].get(pref_key)
-            profile["preferences"][pref_key] = local_mark.mark(record, previous)
+            record = local_mark.mark(record, previous)
+            if previous and str(previous.get("value")) != str(value):
+                waiting.replace(profile, "preferences", pref_key, record)
+            else:
+                waiting.doubt(previous, record)
+                profile["preferences"][pref_key] = record
             self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
 
@@ -234,6 +245,7 @@ class PersonProfileStore:
             "source_kind": source_kind,
             "confidence": self._clamp_confidence(confidence),
             "recorded_at": datetime.now().isoformat(),
+            **changes.told(),
         }
         with self._edit(person_id) as profile:
             previous = profile["consent_boundaries"].get(boundary_key)
@@ -243,13 +255,13 @@ class PersonProfileStore:
 
     # ── a model's changes ─────────────────────────────────────────────
     def offer(self, person_id: str, section: str, key: str, value: str, *, source: str,
-              confidence: float, source_kind: str, said: bool) -> str:
+              confidence: float, source_kind: str, said: bool, why: str = "") -> str:
         """A model's write to a preference, boundary or name (waiting.NAME). "" when it is in force,
         else why not yet. `said`: the runtime found the value in what the person said in this talk."""
         require_source_kind(source_kind)
         record = {"value": value, "source": source, "source_kind": source_kind,
                   "confidence": self._clamp_confidence(confidence),
-                  "recorded_at": datetime.now().isoformat()}
+                  "recorded_at": datetime.now().isoformat(), **changes.told(why)}
         with self._edit(person_id) as profile:
             if section == waiting.NAME[0]:
                 profile.setdefault(section, {})
@@ -263,7 +275,7 @@ class PersonProfileStore:
     def decide(self, action: str, number: str, person_id: str = None) -> bool:
         """The owner's accept or decline of a waiting change, of that person's profile if named."""
         with edit_json(self.storage_path, _empty()) as state:
-            return any(waiting.decide(profile, action, number) for person, profile in state["people"].items()
+            return any(_decided(profile, action, number) for person, profile in state["people"].items()
                        if person_id in (None, person))
 
     def get_preference(self, person_id: str, pref_key: str):
@@ -326,7 +338,8 @@ class PersonProfileStore:
             kept += rows.kept
             if rows:
                 lines.append(f"{heading}: " + "; ".join(
-                    f"{k} = {v['value']}{local_mark.label(v)}" for k, v in rows))
+                    f"{k} = {v['value']}{' (unsure)' if v.get('unsure') else ''}{local_mark.label(v)}"
+                    for k, v in rows))
         return local_mark.with_note("\n".join(lines), kept, "profile note", "profile notes")
 
     def shown_name(self, person_id: str) -> str:
@@ -337,6 +350,14 @@ class PersonProfileStore:
         if profile.get("name_local_only"):
             local_mark.turn_on()
         return profile.get("display_name") or ""
+
+
+def _decided(profile, action, number) -> bool:
+    before = changes.values(profile)
+    found = waiting.decide(profile, action, number)
+    if found:
+        changes.record(profile, before)
+    return found
 
 
 def _note_line(note: dict) -> str:

@@ -44,7 +44,8 @@
        "source_kind": {},
        "confidence": {},
        "recorded_at": {},
-       "local_only": {}
+       "local_only": {},
+       "revision": {}
       },
       "additionalProperties": false
      }
@@ -119,6 +120,25 @@
        "$ref": "#/$defs/past"
       }
      }
+    },
+    "changes": {
+     "type": "array",
+     "items": {
+      "properties": {
+       "id": {},
+       "section": {},
+       "key": {},
+       "old": {},
+       "new": {},
+       "at": {},
+       "who": {},
+       "why": {},
+       "event": {},
+       "revision": {},
+       "local_only": {}
+      },
+      "additionalProperties": false
+     }
     }
    },
    "additionalProperties": false
@@ -131,7 +151,12 @@
     "confidence": {},
     "recorded_at": {},
     "local_only": {},
-    "by": {}
+    "by": {},
+    "why": {},
+    "event": {},
+    "revision": {},
+    "unsure": {},
+    "rivals": {}
    },
    "additionalProperties": false
   },
@@ -152,7 +177,12 @@
     },
     "id": {
      "type": "string"
-    }
+    },
+    "why": {},
+    "event": {},
+    "revision": {},
+    "unsure": {},
+    "rivals": {}
    },
    "additionalProperties": false
   },
@@ -165,7 +195,12 @@
     "recorded_at": {},
     "local_only": {},
     "by": {},
-    "ended_at": {}
+    "ended_at": {},
+    "why": {},
+    "event": {},
+    "revision": {},
+    "unsure": {},
+    "rivals": {}
    },
    "additionalProperties": false
   }

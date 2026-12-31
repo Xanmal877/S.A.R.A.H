@@ -115,6 +115,7 @@ from modules import (  # noqa: E402
     audit_log, auto_backup, backup, ollama_key, operator_stop, quiet_hours, recovery, restore_drill, usage,
     watchdog,
 )
+from modules import me  # noqa: E402
 from modules.hive import config as hive_config  # noqa: E402
 from modules import snapshot  # noqa: E402
 from modules.bodies import view as body_view  # noqa: E402
@@ -135,8 +136,11 @@ from modules.memory.semantic_memory import (  # noqa: E402
     source_kind_label,
 )
 from modules.soul import personality_growth  # noqa: E402
+from modules.soul.goals import seen as goal_seen  # noqa: E402
 from modules.soul.goals import controls as goal_controls  # noqa: E402
 from modules.soul.goals import step_edits  # noqa: E402
+from modules.soul.person_profiles import changes as profile_changes
+from modules.soul.person_profiles import owner as profile_owner  # noqa: E402
 from modules.soul.person_profiles import get_person_profile_store, relationship  # noqa: E402
 from modules.soul.person_profiles import notes as profile_notes  # noqa: E402
 from modules.soul.person_profiles import waiting as profile_waiting  # noqa: E402
@@ -621,12 +625,16 @@ def cmd_goals(args) -> int:
         elif args.action == "steps" and args.step_action == "list":
             print("\n".join(_indented(line) for line in step_edits.listing(args.character, args.goal_id)))
         elif args.action == "steps":
-            print(step_edits.apply(args.character, args.step_action, args.goal_id,
-                                   **step_edits.given_on_command_line(args)))
+            expect = getattr(args, "if_revision", None)
+            goal_seen.check(get_goal_store(args.character).get_goal(args.goal_id), "steps", expect)
+            with goal_seen.expecting(args.goal_id, "steps", expect):
+                print(step_edits.apply(args.character, args.step_action, args.goal_id,
+                                       **step_edits.given_on_command_line(args)))
         else:
             given = {key: value for key in ("parent", "with_children") if (value := getattr(args, key, None))}
             print(goal_controls.apply(args.character, args.action, getattr(args, "goal_id", ""),
-                                      getattr(args, "reason", ""), **given))
+                                      getattr(args, "reason", ""), getattr(args, "if_revision", None),
+                                      **given))
     except (OSError, ValueError) as e:
         print(e, file=sys.stderr)
         return 1
@@ -652,6 +660,16 @@ def _add_goal_commands(sub):
         if name == "under":
             action.add_argument("parent", help="the goal it goes under")
     step_edits.add_commands(actions)
+    _add_if_revision(actions, ("focus", "pause", "resume", "drop", "done", "under", "out"))
+    step_parser = actions.choices["steps"]
+    for group in step_parser._subparsers._group_actions:
+        _add_if_revision(group, [name for name in group.choices if name != "list"])
+
+
+def _add_if_revision(actions, names):
+    for name in names:
+        actions.choices[name].add_argument("--if-revision", type=int, metavar="N",
+                                           help="only if unchanged since revision N")
 
 
 def cmd_stop(args) -> int:
@@ -899,6 +917,48 @@ def _profile_line(label: str, value, entry: dict) -> str:
             f"confidence {entry.get('confidence', '?')})")
 
 
+def _revision(row: dict) -> str:
+    return f"  [revision {row['revision']}]" if row.get("revision") else ""
+
+
+def _about(entry: dict) -> str:
+    marks = f"; {profile_changes.guesses(entry)}" if entry.get("rivals") else ""
+    return f"    why: {profile_changes.why(entry)}{'; unsure' if entry.get('unsure') else ''}{marks}{_revision(entry)}"
+
+
+def cmd_profile_source(args) -> int:
+    try:
+        if ":" in args.name:
+            return _identity_source(args)
+        people = get_person_profile_store(args.character).to_dict()["people"]
+        found = profile_changes.find(people, args.name)
+        if found is None:
+            print(f"No change '{args.name}': it was forgotten or never existed.", file=sys.stderr)
+            return 1
+        row = found[1]
+        where, text, refused = profile_changes.resolve(args.character, row.get("event"))
+    except (OSError, ValueError, KeyError) as e:
+        print(f"Could not read the source: {e}", file=sys.stderr)
+        return 1
+    return _show_source(args.name, where, text, refused, row)
+
+
+def _identity_source(args) -> int:
+    state = get_identity_state(args.character).to_dict()
+    where, text, refused, record = profile_changes.resolve_identity(args.character, state, args.name)
+    return _show_source(args.name, where, text, refused, record)
+
+
+def _show_source(name, where, text, refused, marked) -> int:
+    if where is None:
+        print(refused, file=sys.stderr)
+        return 1
+    print(f"{_one_line(name)} came from {_quoted(where)}{local_mark.label(marked)}")
+    if text:
+        print(" " * 16 + _indented(text))
+    return 0
+
+
 def _forget_person(character: str, person_id: str) -> int:
     if not person_id:
         print("Nothing forgotten: --forget needs --person ID.", file=sys.stderr)
@@ -951,13 +1011,43 @@ def cmd_profile_change(args, say=_say) -> int:
     return 0
 
 
+def cmd_profile_set(args, say=_say) -> int:
+    unset = args.change == "unset"
+    words = list(args.words)
+    key = "" if args.what == "name" else words.pop(0) if words else ""
+    if not args.person or len(words) != (0 if unset else 1):
+        say("Use: profiles set --person ID (preference KEY VALUE | name VALUE | boundary KEY VALUE); "
+            "unset takes no VALUE. Nothing was changed.", error=True)
+        return 1
+    try:
+        store = get_person_profile_store(args.character)
+        done, said = (profile_owner.unset_entry if unset else profile_owner.set_entry)(
+            store, args.person, args.what, key, *words, reason=args.reason, expect=args.if_revision)
+    except (OSError, ValueError, KeyError) as e:
+        done, said = False, f"Could not change the profile: {e}"
+    say(said, error=not done)
+    return 0 if done else 1
+
+
+def _add_profile_set_commands(changes):
+    for name, text in (("set", "your own entry, in force at once"), ("unset", "take an entry away")):
+        p = changes.add_parser(name, help=text)
+        p.add_argument("--person", default=argparse.SUPPRESS)
+        p.add_argument("--reason", default="", help="why, in one line")
+        p.add_argument("--if-revision", type=int, metavar="N", help="only if the entry is still at N")
+        p.add_argument("what", choices=tuple(profile_owner.SECTIONS))
+        p.add_argument("words", nargs="*", help="KEY VALUE, or VALUE for a name")
+        p.set_defaults(func=cmd_profile_set)
+
+
 def cmd_profile_note(args) -> int:
     text = None if args.remove else args.text.strip()
     if text == "":
         print("Nothing changed: the new text is empty. To take the note away use --remove.", file=sys.stderr)
         return 1
     try:
-        found = get_person_profile_store(args.character).change_note(args.name, text)
+        found = get_person_profile_store(args.character).change_note(args.name, text,
+                                                                     getattr(args, "if_revision", None))
     except (OSError, ValueError, KeyError) as e:
         print(f"Could not change the profile: {e}", file=sys.stderr)
         return 1
@@ -988,13 +1078,17 @@ def cmd_profiles(args) -> int:
         for line in relationship.described(profile):
             print(f"  {line}")
         for note in profile_notes.with_ids(pid, profile.get("relationship_notes", [])):
-            print(f"{_profile_line('note', note.get('note'), note)}  [note {note['id']}]")
+            print(f"{_profile_line('note', note.get('note'), note)}{_revision(note)}  [note {note['id']}]")
         for section, label in (("preferences", "preference"), ("consent_boundaries", "consent")):
             for key, entry in sorted(profile.get(section, {}).items()):
                 print(_profile_line(f"{label} {key}", entry.get("value"), entry))
+                print(_one_line(_about(entry)))
         for row in profile.get("waiting", []):
             label = profile_waiting.label(row["section"], row["key"])
             print(_profile_line(f"waiting {row['id']}, {label}", row.get("value"), row))
+        for row in profile.get("changes", [])[-10:]:
+            print(_one_line(f"  change {row['id']}: {profile_waiting.label(row['section'], row['key'])}: "
+                            f"{row['old']} -> {row['new']}  ({row['at'][:19]}, by {row['who']}; why: {row['why']})"))
         for name, past in sorted(profile.get("history", {}).items()):
             section, _, key = name.partition(":")
             for row in past:
@@ -1401,7 +1495,8 @@ async def _run(args, say=_say) -> int:
         # The proposal's own caller, as when it was filed: their memory stays theirs (#82).
         with character_scope(args.character, entry.get("person_id")), \
                 local_mark.scope(True, entry.get(local_mark.FIELD) is True):
-            result = await executor.execute(tool, **entry["args"])
+            with profile_changes.from_proposal(entry):
+                result = await executor.execute(tool, **entry["args"])
     except ToolTimeout as e:
         store.release(args.proposal_id)
         say(e, error=True)
@@ -1501,6 +1596,44 @@ def _add_stop_commands(sub):
     p.set_defaults(func=cmd_screen)
 
 
+def cmd_me(args) -> int:
+    try:
+        lines = me.recent(args.character) if args.changes else me.page(args.character)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"Could not read it: {e}", file=sys.stderr)
+        return 1
+    print("\n".join(_one_line(line) for line in lines))
+    return 0
+
+
+def _add_profile_commands(sub):
+    p = sub.add_parser("me", help="who she is and who you are to her, on one page")
+    p.add_argument("--changes", action="store_true", help="the last 30 changes")
+    p.set_defaults(func=cmd_me)
+    p = sub.add_parser("profiles", help="what Sarah holds about each person, with where it came from")
+    p.add_argument("--person", help="only this person id, e.g. local:operator")
+    p.add_argument("--forget", action="store_true",
+                   help="erase that person's profile, events, familiarity and conversation (irreversible)")
+    p.set_defaults(func=cmd_profiles)
+    changes = p.add_subparsers(dest="change")
+    for name, text in (("accept", "put a waiting change in force"), ("decline", "drop a waiting change")):
+        change = changes.add_parser(name, help=text)
+        change.add_argument("name", help="waiting change id")
+        change.add_argument("--yes", action="store_true", help="also when it was refused since")
+        change.set_defaults(func=cmd_profile_change)
+    _add_profile_set_commands(changes)
+    source = changes.add_parser("source", help="the event one change came from")
+    source.add_argument("name", help="change id, or opinion:TOPIC, interest:VALUE, dislike:VALUE")
+    source.set_defaults(func=cmd_profile_source)
+    note = changes.add_parser("note", help="correct or remove one relationship note")
+    note.add_argument("name", help="note id, as `profiles` lists it")
+    how = note.add_mutually_exclusive_group(required=True)
+    how.add_argument("--text", help="what the note should say instead")
+    how.add_argument("--remove", action="store_true", help="take the note away")
+    note.add_argument("--if-revision", type=int, metavar="N", help="only if the note is still at N")
+    note.set_defaults(func=cmd_profile_note)
+
+
 def _add_memory_commands(sub):
     p = sub.add_parser("remember", help="save your own words without asking: on, off or status")
     p.add_argument("action", choices=("on", "off", "status"))
@@ -1571,23 +1704,7 @@ def _add_memory_commands(sub):
     p.add_argument("name", nargs="*", help="with ask: an action of her home")
     p.set_defaults(func=cmd_world)
 
-    p = sub.add_parser("profiles", help="what Sarah holds about each person, with where it came from")
-    p.add_argument("--person", help="only this person id, e.g. local:operator")
-    p.add_argument("--forget", action="store_true",
-                   help="erase that person's profile, events, familiarity and conversation (irreversible)")
-    p.set_defaults(func=cmd_profiles)
-    changes = p.add_subparsers(dest="change")
-    for name, text in (("accept", "put a waiting change in force"), ("decline", "drop a waiting change")):
-        change = changes.add_parser(name, help=text)
-        change.add_argument("name", help="waiting change id")
-        change.add_argument("--yes", action="store_true", help="also when it was refused since")
-        change.set_defaults(func=cmd_profile_change)
-    note = changes.add_parser("note", help="correct or remove one relationship note")
-    note.add_argument("name", help="note id, as `profiles` lists it")
-    how = note.add_mutually_exclusive_group(required=True)
-    how.add_argument("--text", help="what the note should say instead")
-    how.add_argument("--remove", action="store_true", help="take the note away")
-    note.set_defaults(func=cmd_profile_note)
+    _add_profile_commands(sub)
 
     p = sub.add_parser("expire", help="forget memories and finished proposals older than N days")
     p.add_argument("--older-than", type=int, required=True, metavar="DAYS")

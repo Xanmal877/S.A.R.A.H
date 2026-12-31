@@ -12,8 +12,9 @@ from modules.panel import sections, views
 from modules.panel.words import when
 from modules.soul.goals import controls as goal_controls
 from modules.soul.identity_state import owner as identity_owner
-from modules.soul.identity_state.identity_state import get_identity_state, of_someone_else
+from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, get_identity_state, of_someone_else
 from modules.soul.person_profiles import get_person_profile_store
+from modules.soul.person_profiles import owner as profile_owner
 
 _CHANGED = "This changed or expired since you saw it. Nothing was done; look again."
 
@@ -51,9 +52,16 @@ def _resume(ctl, character, body) -> tuple:
     return True, "Resumed."
 
 
+def _seen_revision(body):
+    """The revision a button was drawn from; None for a request that names none."""
+    number = body.get("revision", "")
+    return int(number) if number.isascii() and number.isdigit() and len(number) < 12 else None
+
+
 def _goal(action, ctl, character, body) -> tuple:
     try:
-        return True, goal_controls.apply(character, action, body.get("id", ""), body.get("reason", ""))
+        return True, goal_controls.apply(character, action, body.get("id", ""), body.get("reason", ""),
+                                         _seen_revision(body))
     except (OSError, ValueError) as e:
         return False, str(e)
 
@@ -119,6 +127,18 @@ def _profile(verb, ctl, character, body) -> tuple:
     return False, _CHANGED
 
 
+def _own_profile(verb, ctl, character, body) -> tuple:
+    section, key, number = body.get("section"), body.get("id", ""), body.get("revision", "")
+    what = {"preferences": "preference", "name": "name"}.get(section)
+    if what is None or not (number.isascii() and number.isdigit() and len(number) < 12):
+        return False, _CHANGED
+    store, said = get_person_profile_store(character), body.get("reason", "")  # the one text box
+    if verb == "remove":
+        return profile_owner.unset_entry(store, OWNER_PERSON_ID, what, key, said, int(number))
+    value, reason = (body.get("value", ""), "settled in the panel") if verb == "settle" else (said, "changed in the panel")
+    return profile_owner.set_entry(store, OWNER_PERSON_ID, what, key, value, reason, int(number))
+
+
 def _inbox_add(ctl, character, body) -> tuple:
     try:
         _, added = inbox_store.add(character, inbox_store.OPERATOR, body.get("text", ""), source="operator")
@@ -133,7 +153,7 @@ def _inbox_done(ctl, character, body) -> tuple:
         return False, "There is no item with that id."
     try:
         inbox_store.change(character, inbox_store.OPERATOR, int(number), {"state": "done"},
-                           by="operator", only_from=("open",))
+                           by="operator", only_from=("open",), revision=_seen_revision(body))
     except (OSError, ValueError) as e:
         return False, str(e)
     return True, "Done."
@@ -212,6 +232,7 @@ ACTIONS = {
     **{f"goal.{name}": _bind(_goal, name) for name in ("focus", "unfocus", "pause", "resume", "drop", "done")},
     **{f"opinion.{verb}": _bind(_opinion, verb) for verb in ("correct", "remove", "accept", "decline")},
     **{f"profile.{verb}": _bind(_profile, verb) for verb in ("accept", "decline")},
+    **{f"profile.{verb}": _bind(_own_profile, verb) for verb in ("change", "remove", "settle")},
     "personality.undo": _undo,
     "personality.freeze": _freeze,
     "personality.unfreeze": _unfreeze,

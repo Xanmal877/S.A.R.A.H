@@ -123,8 +123,24 @@ def set_name(profile, record):
     if not present or rules.words(present["value"]) != rules.words(record["value"]):
         replace(profile, *NAME, record)
     elif _protected(record) or not _protected(present):
+        doubt(present, record)
         profile[NAME[0]][NAME[1]] = record
     show_name(profile)
+
+
+MAX_RIVALS = 5
+
+
+def doubt(present, record):
+    """One guess that contradicts another: the newer is used, both stay visible until he says."""
+    if present is None or _protected(present) or _protected(record):
+        return
+    old, new = present.get("value"), record["value"]
+    if rules.words(old) != rules.words(new):
+        record["rivals"] = [*present.get("rivals", []), old][-MAX_RIVALS:]
+        record["unsure"] = True
+    elif present.get("unsure"):
+        record.update(rivals=present.get("rivals", []), unsure=True)
 
 
 def replace(profile, section, key, record):
@@ -138,6 +154,8 @@ def replace(profile, section, key, record):
         ended += [profile[section].pop(other) for other in others]
         past.extend(dict(row, ended_at=datetime.now().isoformat()) for row in ended)
         del past[:-rules.MAX_HISTORY]
+    if section != "consent_boundaries":
+        doubt(present, record)
     profile[section][key] = record
 
 
@@ -154,7 +172,10 @@ def write(profile, section, key, record, said) -> str:
         profile[section][key] = local_mark.mark(record)
     elif rules.words(present.get("value")) == rules.words(record["value"]):
         if said or not _protected(present):
-            profile[section][key] = local_mark.mark(record, present)
+            record = local_mark.mark(record, present)
+            if section != "consent_boundaries":
+                doubt(present, record)
+            profile[section][key] = record
     elif _may_replace(section, present, record["value"], said):
         replace(profile, section, key, local_mark.mark(record, present))
     else:
@@ -193,7 +214,8 @@ def decide(profile, action, number) -> bool:
     profile["waiting"] = [w for w in profile["waiting"] if w["id"] != number]
     if action == "accept":
         record = {k: v for k, v in row.items() if k not in ("section", "key", "id")}
-        record.update(by=rules.OWNER, recorded_at=datetime.now().isoformat())
+        hers = f"; her reason: {record['why']}" if record.get("why") else ""
+        record.update(by=rules.OWNER, recorded_at=datetime.now().isoformat(), why=f"you accepted it{hers}")
         replace(profile, row["section"], row["key"], record)
         if row["section"] == NAME[0]:
             show_name(profile)
@@ -212,6 +234,14 @@ def _drop_damaged(profile):
                               for name, rows in past.items() if isinstance(rows, list)}
 
 
+def _erase_about(row, quoted):
+    """A reason or an earlier guess that quotes the erased words goes; the value is judged apart."""
+    if quoted(row.get("why")):
+        del row["why"]
+    if any(map(quoted, row.get("rivals", []))):
+        row["rivals"] = [value for value in row["rivals"] if not quoted(value)]
+
+
 def erase(profile, quoted):
     """Forgetting: values that quote the erased words. A boundary in force stays: without it she
     would be allowed more than before."""
@@ -220,6 +250,10 @@ def erase(profile, quoted):
     def holds(key, row):
         return quoted(key) or quoted(row.get("value"))
 
+    rows = [*profile["preferences"].values(), *profile.get("consent_boundaries", {}).values(),
+            *profile.get("waiting", []), *(r for past in profile.get("history", {}).values() for r in past)]
+    for row in (row for row in rows if isinstance(row, dict)):
+        _erase_about(row, quoted)
     for key, row in list(profile["preferences"].items()):
         if holds(key, row):
             del profile["preferences"][key]

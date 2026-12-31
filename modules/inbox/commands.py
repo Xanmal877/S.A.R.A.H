@@ -36,7 +36,7 @@ def _add(args):
 
 def _move(args, state, only_from):
     item = store.change(args.character, args.person, args.item_id, {"state": state},
-                        by="operator", only_from=only_from)
+                        by="operator", only_from=only_from, revision=args.if_revision)
     print(view.line(item, _today()))
 
 
@@ -44,7 +44,8 @@ def _edit(args):
     changes = _given(args)
     if not changes:
         raise store.InboxError("give at least one of --text --kind --project --priority --due --at --next")
-    item = store.change(args.character, args.person, args.item_id, changes, by="operator")
+    item = store.change(args.character, args.person, args.item_id, changes, by="operator",
+                        revision=args.if_revision)
     print(view.line(item, _today()))
 
 
@@ -56,6 +57,7 @@ def _show(args):
     item = store.get(args.character, args.person, args.item_id)
     for name in ("id", "state", "kind", "priority", "project", "due", "at", "source", "created", "changed"):
         print(f"{name:10}: {store.one_line(item.get(name, '')) or '-'}")
+    print(f"{'revision':10}: {item.get('revision', 0)}")
     print(f"{'text':10}: {store.one_line(item['text'])}")
     print(f"{'next step':10}: {store.one_line(item['next_step']) or '-'}")
     print("history:")
@@ -81,7 +83,7 @@ def _snoozed(how: str, now: datetime) -> dict:
 
 def _snooze(args):
     item = store.change(args.character, args.person, args.item_id, _snoozed(args.how, datetime.now()),
-                        by="operator", only_from=("open",))
+                        by="operator", only_from=("open",), revision=args.if_revision)
     print(view.line(item, _today()))
 
 
@@ -137,12 +139,18 @@ def add_inbox_commands(sub):
         parsers[name].add_argument("--person", default=argparse.SUPPRESS)
         if name != "add":
             parsers[name].add_argument("item_id", type=int, metavar="ID")
+        if name in ("done", "drop", "reopen", "edit"):
+            _if_revision(parsers[name])
     parsers["add"].add_argument("text")
     parsers["edit"].add_argument("--text")
     for name in ("add", "edit"):
         parsers[name].add_argument("--project", default=argparse.SUPPRESS)
         _field_options(parsers[name])
     _reminder_commands(actions)
+
+
+def _if_revision(parser):
+    parser.add_argument("--if-revision", type=int, metavar="N", help="only if unchanged since revision N")
 
 
 def _reminder_commands(actions):
@@ -152,3 +160,4 @@ def _reminder_commands(actions):
     snooze.add_argument("--person", default=argparse.SUPPRESS)
     snooze.add_argument("item_id", type=int, metavar="ID")
     snooze.add_argument("how", metavar="30m|2h|tomorrow")
+    _if_revision(snooze)

@@ -6,7 +6,7 @@ import sys
 from modules import audit_log
 from modules.memory import local_mark
 from modules.soul.action_proposals import get_action_proposal_store
-from modules.soul.goals import family, outlook, step_edits, worth
+from modules.soul.goals import family, outlook, seen, step_edits, worth
 from modules.soul.goals.commitment import edit_state, is_overdue, read_state
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
 from modules.soul.goals.steps import all_finished
@@ -26,6 +26,8 @@ def _describe(goal: dict, focus: str, held: str = "", rather: str = "") -> list:
              f"priority {goal.get('priority', 3)}"]
     if goal.get("paused"):
         flags.append(f"PAUSED with {goal['paused_by']}" if goal.get("paused_by") else "PAUSED")
+    if seen.revision(goal):
+        flags.append(f"revision {seen.revision(goal)}")
     if goal["goal_id"] == focus:
         flags.append("FOCUS")
     if goal.get("deadline"):
@@ -157,7 +159,8 @@ _ACTIONS = {"focus": _focus, "pause": _pause, "resume": _resume, "drop": _drop, 
             "under": _under, "out": _out}
 
 
-def apply(character_id: str, action: str, goal_id: str = "", reason: str = "", **given) -> str:
+def apply(character_id: str, action: str, goal_id: str = "", reason: str = "", revision: int = None,
+          **given) -> str:
     """Do one operator action and say what happened; ValueError says why not."""
     store = get_goal_store(character_id)
     with edit_state(character_id) as state:
@@ -168,6 +171,8 @@ def apply(character_id: str, action: str, goal_id: str = "", reason: str = "", *
         goal = store.get_goal(goal_id)
         if goal is None or goal["status"] in _ENDED:
             raise ValueError(f"No open goal with id '{goal_id}'.")
-        said = _ACTIONS[action](store, state, goal, reason, **given)
+        seen.check(goal, action, revision)
+        with seen.expecting(goal_id, action, revision):
+            said = _ACTIONS[action](store, state, goal, reason, **given)
     audit_log.note(f"goal.{action}", goal_id, actor=ACTOR)
     return said

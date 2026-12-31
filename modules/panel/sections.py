@@ -13,7 +13,8 @@ from modules.panel.shape import action, item
 from modules.panel.words import date_word, stamps, when
 from modules.soul.experience import lessons
 from modules.soul.identity_state import opinions as opinion_rules
-from modules.soul.identity_state.identity_state import get_identity_state, of_someone_else
+from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, get_identity_state, of_someone_else
+from modules.soul.person_profiles import changes as change_log
 from modules.soul.person_profiles import get_person_profile_store
 from modules.soul.person_profiles import waiting as profile_waiting
 
@@ -31,7 +32,7 @@ def _inbox_item(row, today) -> dict:
                 facts=[("Kind", row["kind"]), ("Due", due and date_word(due)),
                        ("Priority", row["priority"] if row["priority"] != "normal" else ""),
                        ("Project", row["project"])],
-                actions=[action("Done", "inbox.done", id=str(row["id"]))])
+                actions=[action("Done", "inbox.done", id=str(row["id"]), revision=str(row.get("revision", 0)))])
 
 
 def bodies(ctl, character) -> dict:
@@ -210,6 +211,33 @@ def _profile_change(profile, row) -> dict:
                 fields=[("Now", present or "Nothing is in force.", False), ("New", row.get("value"), hers)],
                 actions=[action("Accept", "profile.accept", confirm=f"{what}. Change it to \"{short}\"?", **known),
                          action("Decline", "profile.decline", confirm=f"{what}. Keep it as it is now?", **known)])
+
+
+def _own_entry(person, profile, section, key, row) -> dict:
+    what = "Your name" if section == profile_waiting.NAME[0] else f"Your preference: {key}"
+    known = {"section": section, "id": key, "revision": str(row.get("revision", 0))}
+    hers = row.get("by") != opinion_rules.OWNER and row.get("source_kind") != "user_stated"
+    return item(f"own-{section}-{key}", what, hers=hers, tag="Unsure" if row.get("unsure") else "",
+                fields=[("Now", row.get("value"), hers), ("Why", change_log.why(row), False),
+                        ("Unsure", change_log.guesses(row) if row.get("unsure") else "", True)],
+                facts=[("Set by", change_log.who(row)),
+                       ("Since", when(row["recorded_at"]) if row.get("recorded_at") else "unknown")],
+                actions=[*_settle(row, known), action("Change", "profile.change", ask=f"New value for: {what}?", **known),
+                         action("Remove", "profile.remove", ask="Why remove it?", danger=True, **known)])
+
+
+def _settle(row, known) -> list:
+    """One button for each side of two guesses that disagree."""
+    sides = [*row.get("rivals", [])[-1:], row.get("value")] if row.get("unsure") else []
+    return [action(f"It is {str(value)[:40]}", "profile.settle", value=str(value), **known) for value in sides]
+
+
+def about_you(ctl, character) -> dict:
+    """The owner's own name and preferences; boundaries are changed on the command line."""
+    profile = get_person_profile_store(character).get_profile(OWNER_PERSON_ID) or {}
+    return {"items": [_own_entry(OWNER_PERSON_ID, profile, section, key, row)
+                      for (section, key), row in change_log.values(profile).items()
+                      if section != "consent_boundaries"]}
 
 
 def learned(ctl, character) -> dict:

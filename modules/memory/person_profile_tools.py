@@ -46,7 +46,7 @@ def _not_the_caller(person_id) -> bool:
 
 
 def upsert_person_profile(person_id: str, display_name: str = "", source: str = "unknown",
-                          confidence: float = 0.5, source_kind: str = "inferred"):
+                          confidence: float = 0.5, source_kind: str = "inferred", why: str = ""):
     """Create or update the profile for a specific person (stable person_id).
     Recorded under the current character only. Args: person_id (str, stable),
     display_name (str, optional), source (str, optional attribution),
@@ -60,7 +60,7 @@ def upsert_person_profile(person_id: str, display_name: str = "", source: str = 
     if given and person:
         said = source_kind == "user_stated" and said_by_caller(given)
         happened = store.offer(person, *waiting.NAME, given, source=source, confidence=confidence,
-                               source_kind=source_kind, said=said)
+                               source_kind=source_kind, said=said, why=why)
     else:
         store.upsert_profile(person_id, source=source, confidence=confidence, source_kind=source_kind)
     name = store.shown_name(person) or person_id
@@ -104,7 +104,7 @@ def list_person_profiles():
 
 def set_person_preference(person_id: str, pref_key: str, value: str,
                           source: str = "unknown", confidence: float = 0.5,
-                          source_kind: str = "inferred"):
+                          source_kind: str = "inferred", why: str = ""):
     """Record/update a specific person's preference (keyed, auditable).
     Args: person_id (str), pref_key (str), value (str), source (str, optional),
     confidence (float, optional), source_kind (str, optional: user_stated,
@@ -113,7 +113,7 @@ def set_person_preference(person_id: str, pref_key: str, value: str,
         return OTHERS
     said = source_kind == "user_stated" and said_by_caller(value)
     happened = _active_store().offer(person_id, "preferences", pref_key, value, source=source,
-                                     confidence=confidence, source_kind=source_kind, said=said)
+                                     confidence=confidence, source_kind=source_kind, said=said, why=why)
     return happened or f"Recorded preference '{pref_key}' for person '{person_id}'."
 
 
@@ -139,7 +139,7 @@ def _allowed_now(boundary, value) -> bool:
 
 def set_person_consent_boundary(person_id: str, boundary_key: str, value: str,
                                 source: str = "unknown", confidence: float = 0.5,
-                                source_kind: str = "inferred"):
+                                source_kind: str = "inferred", why: str = ""):
     """Record/update a specific person's consent boundary. Args: person_id (str),
     boundary_key (str), value (str), source (str, optional), confidence (float, optional),
     source_kind (str, optional: user_stated, inferred (default), tool_evidence or generated)."""
@@ -147,7 +147,7 @@ def set_person_consent_boundary(person_id: str, boundary_key: str, value: str,
         return OTHERS
     said = source_kind == "user_stated" and _allowed_now(boundary_key, value)
     happened = _active_store().offer(person_id, "consent_boundaries", boundary_key, value, source=source,
-                                     confidence=confidence, source_kind=source_kind, said=said)
+                                     confidence=confidence, source_kind=source_kind, said=said, why=why)
     return happened or f"Recorded consent boundary '{boundary_key}' for person '{person_id}'."
 
 

@@ -57,6 +57,7 @@ from typing import Optional
 
 from modules.memory import local_mark
 from modules.memory.json_file_store import ALL_PEOPLE, character_store, locked_json, state_dir, write_json_atomic, strings
+from modules.soul.goals import seen
 from modules.soul.goals import family
 from modules.soul.identity_state.identity_state import active_character_id
 
@@ -214,6 +215,7 @@ class GoalStore:
         return goals
 
     def _save(self, goals):
+        seen.before_save(self._load)
         write_json_atomic(self.storage_path, {"version": GOALS_VERSION, "goals": goals})
 
     # ── lifecycle ────────────────────────────────────────────────────
