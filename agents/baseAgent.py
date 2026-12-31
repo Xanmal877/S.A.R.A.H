@@ -19,6 +19,7 @@ from modules.avatar import AVATAR_PORTS, DEFAULT_PORT, AvatarBridge, register_br
 from modules.characterManager import CharacterManager
 from modules.personalityModule import PersonalityModule
 from modules.soul import Soul
+from modules.soul import personality_growth
 from modules.soul.persistence import save_mental_state
 
 MENTAL_STATE_SAVE_INTERVAL_S = 30
@@ -114,6 +115,7 @@ async def _tick_loop(agent, health):
         # this is state, not a hot loop write. See modules/soul/persistence.py.
         seconds_since_save += 1.0
         if seconds_since_save >= MENTAL_STATE_SAVE_INTERVAL_S:
+            personality_growth.apply(agent)
             save_mental_state(agent.soul.mental_state, agent.character_id)
             if getattr(agent, "inner_world", None) is not None:
                 agent.inner_world.save()
@@ -159,6 +161,10 @@ class BaseCharacter:
         # Initialize
         self.SetupCharacter()
         self.SetupPersonality()
+        self.personality_baseline = {trait: getattr(self.personalityModule, trait)
+                                     for trait in personality_growth.TRAITS}
+        self.personality_shifts = {}
+        personality_growth.apply(self)
 
     def SetupCharacter(self):
         self.character.charName = self.characterName
