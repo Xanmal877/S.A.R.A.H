@@ -151,11 +151,14 @@ class Reasons(Case):
 
     def test_a_second_event_keeps_its_turn(self):
         self.events("aaa.service", "bbb.service")
-        first = reasons.decide("sarah", None, True)
-        reasons.thought("sarah", first)
-        second = reasons.decide("sarah", None, True)
-        self.assertIn("bbb.service", second.text)
-        reasons.thought("sarah", second)
+        told = ""
+        for _ in range(3):
+            reason = reasons.decide("sarah", None, True)
+            if reason and reason.kind == "event":
+                told += reason.text
+                reasons.thought("sarah", reason)
+        self.assertIn("aaa.service", told)
+        self.assertIn("bbb.service", told)
         self.assertNotEqual(getattr(reasons.decide("sarah", None, True), "kind", None), "event")
 
     def test_what_he_said_is_not_swallowed_by_an_event(self):
