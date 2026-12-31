@@ -6,11 +6,14 @@ import unittest
 from unittest.mock import patch
 
 from modules.memory import person_profile_tools
+from modules.panel import actions as panel_actions
 from modules.soul import persistence
 from modules.soul.experience import lessons, outcome_interpreter
 from modules.soul.mental_state import owner as mood_owner
 from modules.soul.mental_state.mental_state import MentalState
-from modules.soul.identity_state.identity_state import OWNER_PERSON_ID as ME
+from modules.soul.goals.goals import get_goal_store
+from modules.soul.identity_state import owner as identity_owner
+from modules.soul.identity_state.identity_state import OWNER_PERSON_ID as ME, get_identity_state
 from modules.soul.person_profiles import get_person_profile_store, owner as profile_owner
 
 
@@ -100,6 +103,26 @@ class WhatHeTookAway(Case):
         self.assertIsNone(held())
         self.assertEqual(store.offer(ME, "preferences", "drink", "tea", said=True, **guess), "")
         self.assertEqual(held(), "tea")
+
+
+class SaidAfterALaterEdit(Case):
+    def test_correcting_what_was_already_replaced_says_so(self):
+        identity = get_identity_state("sarah")
+        identity.add_interest("chess")
+        def correct(text):
+            return identity_owner.change("sarah", "correct", "chess", field="interest", text=text,
+                                         reason="r")[1]
+        self.assertNotIn("already", correct("go"))
+        self.assertIn("already been removed or replaced", correct("shogi"))
+
+    def test_the_panel_names_the_focus_it_replaced(self):
+        store = get_goal_store("sarah")
+        first, second = (store.create_goal(title) for title in ("Fix the shed", "Paint it"))
+        first, second = (g["goal_id"] if isinstance(g, dict) else g for g in (first, second))
+        panel_actions._goal("focus", None, "sarah", {"id": first})
+        done, said = panel_actions._goal("focus", None, "sarah", {"id": second})
+        self.assertTrue(done, said)
+        self.assertIn(first, said)
 
 
 if __name__ == "__main__":

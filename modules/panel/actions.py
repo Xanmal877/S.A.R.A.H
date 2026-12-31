@@ -9,10 +9,12 @@ from modules.inner_world import store as inner_world_store
 from modules.inner_world.config import inner_world_enabled
 from modules.memory import remember
 from modules.memory.semantic_memory import get_semantic_store
+from modules import edits
 from modules.panel import sections, views
 from modules.panel.words import when
 from modules.routines import store as routine_store
 from modules.soul.goals import controls as goal_controls
+from modules.soul.goals.commitment import read_state
 from modules.soul.identity_state import notes as identity_notes
 from modules.soul.identity_state import opinions as opinion_rules
 from modules.soul.identity_state import owner as identity_owner
@@ -63,11 +65,14 @@ def _seen_revision(body):
 
 
 def _goal(action, ctl, character, body) -> tuple:
+    goal_id = body.get("id", "")
     try:
-        return True, goal_controls.apply(character, action, body.get("id", ""), body.get("reason", ""),
-                                         _seen_revision(body))
+        before = read_state(character)["focus"]
+        said = goal_controls.apply(character, action, goal_id, body.get("reason", ""), _seen_revision(body))
     except (OSError, ValueError) as e:
         return False, str(e)
+    moved = action in ("focus", "unfocus") and before != goal_id
+    return True, said + (edits.replaced(before) if moved else "")
 
 
 def _personality(ctl, character, action, number=None) -> tuple:
