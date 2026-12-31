@@ -1,6 +1,7 @@
 from modules.audio.tts import tts
 from modules.avatar.avatar_tools import avatar_move_to, avatar_play, avatar_say
 from modules.browser import browser
+from modules.inbox.tools import add_inbox_item, complete_inbox_item, list_inbox
 from modules.memory.episodic_tools import (
     get_memory_summary,
     record_episode,
@@ -264,6 +265,13 @@ def _register_dev_and_remote_tools():
     registry.register("pull_file_from_peer", pull_file_from_peer, "Copies a file/directory from a hive peer to this machine over rsync+SSH. Args: host (str), remote_path (str), local_path (str).")
 
 
+def _register_inbox_tools():
+    # The talker's own tasks and ideas (#100), not her goals. Not on Discord's allowlist.
+    registry.register("add_inbox_item", add_inbox_item, "Adds a task, idea or note to the private inbox of the person you are talking with (not your own goals). Args: text (str), kind (str, optional: task|idea|note), project (str, optional), priority (str, optional: low|normal|high), due (str, optional: YYYY-MM-DD, today, tomorrow or a weekday), next_step (str, optional).")
+    registry.register("list_inbox", list_inbox, "Lists the open tasks, ideas and notes in that person's inbox (unattended: the operator's), overdue first. Args: project (str, optional), limit (int, optional).")
+    registry.register("complete_inbox_item", complete_inbox_item, "Marks one inbox item of the person you are talking with as done, when they say it is. Args: item_id (int).")
+
+
 def register_all_tools():
     """Registers all available system tools into the global registry."""
     _register_system_tools()
@@ -272,6 +280,7 @@ def register_all_tools():
     _register_people_and_proposal_tools()
     _register_browser_and_desktop_tools()
     _register_dev_and_remote_tools()
+    _register_inbox_tools()
 
 # Execute registration immediately on import
 register_all_tools()

@@ -189,6 +189,7 @@ READONLY_TOOLS = {
     "retrieve_episodes", "get_memory_summary", "retrieve_facts",
     "get_semantic_fact_summary", "get_person_profile", "list_person_profiles",
     "list_active_goals", "retrieve_memory", "get_opinion", "get_identity_summary",
+    "list_inbox",
 }
 
 # Tools that MUST carry an operator-approved proposal before execution. This is
@@ -236,6 +237,8 @@ ORDINARY_TOOLS = {
     "send_notification", "speak", "avatar_move_to", "avatar_say", "avatar_play",
     "check_new_downloads", "propose_action", "list_pending_actions",
     "tool_dispatch_check",
+    # The talker's own inbox; both refuse without a caller.
+    "add_inbox_item", "complete_inbox_item",
 }
 
 

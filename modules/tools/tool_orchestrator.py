@@ -120,7 +120,7 @@ _OBSERVE_ALLOWLIST = frozenset({
     "list_containers", "list_images", "container_logs",
     "list_media_players", "media_status",
     "list_windows", "git_status", "git_log", "git_diff",
-    "retrieve_memory", "get_opinion",
+    "retrieve_memory", "get_opinion", "list_inbox",
     # propose_action is a *suggestion*, not an action: it mints a
     # pending proposal (status "proposed") and can never execute
     # anything. Allowing it is exactly what "observe-and-suggest only"
