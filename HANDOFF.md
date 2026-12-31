@@ -62,6 +62,7 @@ The owner asked for a sprint until about 3 am. Everything below is built, review
 | #163 | The final review of phase 2; the voice rule for random samples | `tests/test_sprint_review5.py`, `docs/voice-check.md` |
 | #165 | A competence drive moved by checked events; confidence from checked outcomes; neither reaches a gate | `modules/soul/experience/sureness.py`, `modules/soul/goals/records.py` |
 | #166 | Notes about him correctable, revisions for everything he edits, no silent overwrite | `modules/edits.py`, `modules/soul/identity_state/notes.py` |
+| #167-#170 | Every drive that chooses goals follows events: one table of events, one of resting levels | `EVENT_STEPS` and `RESTS` in `modules/soul/mental_state/mental_state.py`, `tests/test_sprint_review{6,7,8,9}.py` |
 | #127 | Opinions with a kind and source; he corrects them; a different one waits | `modules/soul/identity_state/` |
 
 **Owner's rulings that evening:** she may save what he tells her himself without asking, only his own words, visible and deletable; two pinned backup tests may include the audit log; one correction of a tool mistake per request (five older test files changed: nested contract, registration drift, argument types, transport contract, model decisions).
