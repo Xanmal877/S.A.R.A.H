@@ -20,6 +20,7 @@ from modules.snapshot import content
 from modules.soul.goals import get_goal_store
 from modules.soul.identity_state.identity_state import get_identity_state
 from modules.soul.person_profiles import get_person_profile_store, relationship
+from modules.soul.reflection_log.reflection_log import get_reflection_log_store
 from tests.test_relationships import _Home
 
 ALICE, BOB, OWNER = "discord:111", "discord:222", "local:operator"
@@ -129,10 +130,15 @@ class EverySurface(_Household):
         conversation.save_checkpoint("sarah", ALICE, "apricotasked", [], "answer it")
         self.assertIsNone(conversation.take_checkpoint("sarah", BOB, local_model=True))
 
-    def test_her_own_round_gets_nobodys_records(self):
+    def test_her_own_round_gets_only_his_goals(self):
+        """She works on the owner's goals by herself; her journal reaches no conversation."""
         agent = type("Agent", (), {"character_id": "sarah", "currentTask": "Idle", "soul": None})()
         with character_scope("sarah", BOB):
-            self.sees_only(assemble_autonomous_context(agent, local_model=True))
+            text = assemble_autonomous_context(agent, local_model=True)
+        self.assertIn("owlishgoal", text)
+        self.sees_only(text.replace("owlishgoal", ""))
+        get_reflection_log_store("sarah").append(kind="autonomous", content="thought about owlishgoal")
+        self.sees_only(self.as_person(BOB, CALLS["context"]), BOB)
 
 
 class OperatorSurfaces(_Household):

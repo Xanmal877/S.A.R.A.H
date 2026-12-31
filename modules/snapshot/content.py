@@ -184,6 +184,8 @@ def packed(path: Path, name: str, character: str, left: set, growth) -> tuple:
         rows = rows_of(path, name, character, sealed=False)
         if "people" in left:
             rows = [row for row in rows if not _others(row.get("person_id"))]
+        for row in rows:  # where a passage is on this computer means nothing on another
+            row.update({key: None for key in ("origin_kind", "origin_ref", "origin_sha256") if key in row})
         return database_bytes(name, rows), len(rows)
     raw = path.read_bytes()
     data = parse(raw, name, growth)

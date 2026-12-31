@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 import sarah_ctl
 from modules.context import assemble_character_context, character_scope
 from modules.soul.action_proposals.action_proposals import _clear_action_proposal_store_cache
-from modules.soul.goals import get_goal_store
+from modules.soul.goals import get_goal_store, step_edits
 from modules.soul.goals.goals import _clear_goal_store_cache
 from modules.soul.identity_state.identity_state import _identity_states
 from modules.soul.person_profiles import (
@@ -96,8 +96,7 @@ class Events(_Home):
         store = get_goal_store("sarah")
         done = store.create_goal("paint the shed", status="active", person_id=ALICE)
         dropped = store.create_goal("mow the lawn", status="active", person_id=ALICE)
-        store.edit_steps(done, lambda goal: goal["steps"].append({"id": 1, "state": "done"}),
-                         audit_actor="operator")
+        step_edits.apply("sarah", "add", done, text="sand it")
         store.complete_goal(done)
         store.abandon_goal(dropped, audit_actor="operator")  # his own decision
         self.assertNotIn("promise_broken", self.kinds(ALICE))
