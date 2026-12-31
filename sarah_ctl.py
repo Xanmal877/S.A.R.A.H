@@ -136,6 +136,7 @@ from modules.soul import personality_growth  # noqa: E402
 from modules.soul.goals import controls as goal_controls  # noqa: E402
 from modules.soul.goals import step_edits  # noqa: E402
 from modules.soul.person_profiles import get_person_profile_store, relationship  # noqa: E402
+from modules.soul.person_profiles import waiting as profile_waiting  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
 from modules.soul.experience import postconditions  # noqa: E402
@@ -163,6 +164,7 @@ from modules.inner_world.life import InnerLife  # noqa: E402
 from modules.inner_world.report import operator_view  # noqa: E402
 from modules.soul.mental_state.mental_state import MentalState  # noqa: E402
 from modules.soul.persistence import load_mental_state  # noqa: E402
+from modules.soul.mental_state import owner as mood_owner  # noqa: E402
 from modules.tools.executor import ToolTimeout, executor  # noqa: E402
 from modules.tools.init_tools import register_all_tools  # noqa: E402
 
@@ -867,6 +869,20 @@ def _forget_person(character: str, person_id: str) -> int:
     return 0
 
 
+def cmd_profile_change(args) -> int:
+    try:
+        found = get_person_profile_store(args.character).decide(args.change, args.name)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"Could not change the profile: {e}", file=sys.stderr)
+        return 1
+    if not found:
+        print(f"No waiting change '{args.name}'.", file=sys.stderr)
+        return 1
+    audit_log.note("profile.changed", "waiting change", args.change, "operator")
+    print(identity_owner.DONE[args.change])
+    return 0
+
+
 def cmd_profiles(args) -> int:
     if getattr(args, "forget", False):
         return _forget_person(args.character, args.person)
@@ -889,6 +905,13 @@ def cmd_profiles(args) -> int:
         for section, label in (("preferences", "preference"), ("consent_boundaries", "consent")):
             for key, entry in sorted(profile.get(section, {}).items()):
                 print(_profile_line(f"{label} {key}", entry.get("value"), entry))
+        for row in profile.get("waiting", []):
+            label = profile_waiting.SECTIONS[row["section"]]
+            print(_profile_line(f"waiting {row['id']}, {label} {row['key']}", row.get("value"), row))
+        for name, past in sorted(profile.get("history", {}).items()):
+            section, _, key = name.partition(":")
+            for row in past:
+                print(_profile_line(f"earlier {profile_waiting.SECTIONS[section]} {key}", row.get("value"), row))
     return 0
 
 
@@ -897,6 +920,12 @@ def _opinion_line(row) -> str:
     who = "set by you" if row.get("by") == opinion_rules.OWNER else "hers"
     return (f"{row.get('opinion')}  ({str(row.get('updated_at') or '?')[:19]}{why})"
             f"  [{opinion_rules.kind_of(row)}, {who}, source: {row.get('basis') or 'none'}]")
+
+
+def _listed_line(state, field, value) -> str:
+    row = opinion_rules.provenance_of(state, field, value)
+    return (f"  {value}  ({str(row['at'] or 'unknown')[:19]}; why: {row['why']})"
+            f"  [{row['who']}, source: {row['basis']}]")
 
 
 def cmd_identity_change(args) -> int:
@@ -940,6 +969,8 @@ def cmd_identity(args) -> int:
         print(f"waiting {row['id']}, on {row['topic']}: {_opinion_line(row)}")
     for field in ("interests", "dislikes"):
         print(f"{field}: {', '.join(state[field]) or 'none'}")
+        for value in state[field]:
+            print(_listed_line(state, field, value))
     for topic, data in state["opinions"].items():
         print(f"opinion {topic}: {_opinion_line(data)}")
     for row in state["relationship_notes"]:
@@ -1455,6 +1486,11 @@ def _add_memory_commands(sub):
     p.add_argument("--forget", action="store_true",
                    help="erase that person's profile, events, familiarity and conversation (irreversible)")
     p.set_defaults(func=cmd_profiles)
+    changes = p.add_subparsers(dest="change")
+    for name, text in (("accept", "put a waiting change in force"), ("decline", "drop a waiting change")):
+        change = changes.add_parser(name, help=text)
+        change.add_argument("name", help="waiting change id")
+        change.set_defaults(func=cmd_profile_change)
 
     p = sub.add_parser("expire", help="forget memories and finished proposals older than N days")
     p.add_argument("--older-than", type=int, required=True, metavar="DAYS")
@@ -1464,6 +1500,28 @@ def _add_memory_commands(sub):
     p = sub.add_parser("forget-conversation", help="erase recent conversation turns (irreversible)")
     p.add_argument("--person", help="only this caller, e.g. local:operator (default: everyone)")
     p.set_defaults(func=cmd_forget_conversation)
+
+
+def cmd_mood(args) -> int:
+    try:
+        if args.mood == "set":
+            done, said = mood_owner.set_value(args.character, args.name, args.value, args.reason)
+            print(said, file=sys.stdout if done else sys.stderr)
+            return 0 if done else 1
+        print("\n".join(mood_owner.view(args.character)))
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"Could not {'change' if args.mood else 'read'} the mood: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _add_mood_commands(sub):
+    p = sub.add_parser("mood", help="her needs and drives in words; correct one")
+    p.set_defaults(func=cmd_mood)
+    change = p.add_subparsers(dest="mood").add_parser("set", help="correct one value, from 0 to 1")
+    change.add_argument("name")
+    change.add_argument("value", type=float)
+    change.add_argument("--reason", required=True)
 
 
 def cmd_lessons(args) -> int:
@@ -1933,6 +1991,7 @@ def _main() -> int:
     add_inbox_commands(sub)
     add_local_only_commands(sub)
     _add_lesson_commands(sub)
+    _add_mood_commands(sub)
     _add_quiet_commands(sub)
     _add_usage_commands(sub)
     _add_doctor_command(sub)

@@ -1,4 +1,6 @@
 from modules.memory import local_mark
+from modules.memory.provenance import said_by_caller
+from modules.soul.identity_state import opinions as rules
 from modules.soul.identity_state.identity_state import (
     active_character_id,
     active_person_id,
@@ -32,18 +34,31 @@ def get_opinion(topic: str):
     return o["opinion"] if o else f"No opinion formed yet on '{topic}'."
 
 
-def add_interest(interest: str):
-    """Adds something to the character's persistent interests. Args: interest (str)."""
-    if not _identity().add_interest(interest, dated=True):
+def _grounds(value, why, rests_on) -> tuple:
+    """(why, basis, note). The basis is a record the runtime found, or this talk, never free text."""
+    why = " ".join(str(why).split())[:rules.MAX_WHY]
+    _, basis, _, notes = rules.classify(active_character_id.get(), active_person_id.get(), "", rests_on)
+    if not basis and said_by_caller(value):
+        basis = "conversation"
+    return why, basis, "".join(f" {note}" for note in notes)
+
+
+def add_interest(interest: str, why: str = "", rests_on: str = ""):
+    """Adds something to the character's persistent interests. Args: interest (str),
+    why (str, optional, short), rests_on (optional, "fact:<id>" or "episode:<id>")."""
+    why, basis, note = _grounds(interest, why, rests_on)
+    if not _identity().add_interest(interest, dated=True, why=why, basis=basis):
         return f"Nothing was added: the owner removed '{interest}'."
-    return f"Added '{interest}' to interests."
+    return f"Added '{interest}' to interests." + note
 
 
-def add_dislike(dislike: str):
-    """Adds something to the character's persistent dislikes. Args: dislike (str)."""
-    if not _identity().add_dislike(dislike, dated=True):
+def add_dislike(dislike: str, why: str = "", rests_on: str = ""):
+    """Adds something to the character's persistent dislikes. Args: dislike (str),
+    why (str, optional, short), rests_on (optional, as for add_interest)."""
+    why, basis, note = _grounds(dislike, why, rests_on)
+    if not _identity().add_dislike(dislike, dated=True, why=why, basis=basis):
         return f"Nothing was added: the owner removed '{dislike}'."
-    return f"Added '{dislike}' to dislikes."
+    return f"Added '{dislike}' to dislikes." + note
 
 
 def add_relationship_note(note: str):

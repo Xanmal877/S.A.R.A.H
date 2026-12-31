@@ -13,6 +13,8 @@ from modules.memory import local_mark
 KINDS = ("fact", "view", "taste", "unsure")
 MAX_WAITING = 20
 MAX_HISTORY = 10
+MAX_WHY = 200
+MAX_ALSO = 5
 OWNER = "owner"
 
 
@@ -96,10 +98,32 @@ def allow(state, field, name):
     state.get("removed", {}).pop(_key(field, name), None)
 
 
-def date(state, field, value, by, reason=""):
-    """When an interest or dislike was added, and by whom."""
-    row = {"at": datetime.now().isoformat(), "by": by, **({"owner_reason": reason} if reason else {})}
+def date(state, field, value, by, reason="", why="", basis=""):
+    """When an interest or dislike was added, by whom, why and what it rests on."""
+    extra = {"owner_reason": reason, "why": why, "basis": basis}
+    row = {"at": datetime.now().isoformat(), "by": by, **{k: v for k, v in extra.items() if v}}
     state.setdefault("added", {}).setdefault(field, {})[value] = row
+
+
+def explain(state, field, value, why, basis):
+    """A listed entry is named again: what is new is kept, a second reason beside the first."""
+    row = state.get("added", {}).get(field, {}).get(value, {})
+    if row.get("by") == OWNER or not (why or basis):
+        return
+    if basis:
+        row.setdefault("basis", basis)
+    if why and row.setdefault("why", why) != why and why not in row.get("also", []):
+        row["also"] = [*row.get("also", []), why][-MAX_ALSO:]
+    state.setdefault("added", {}).setdefault(field, {})[value] = row
+
+
+def provenance_of(state, field, value) -> dict:
+    """An entry from before these were kept reads "unknown"."""
+    row = state.get("added", {}).get(field, {}).get(value, {})
+    who = {OWNER: "set by you", "her": "hers"}.get(row.get("by"), "unknown")
+    why = "; ".join(filter(None, [row.get("why"), *row.get("also", [])]))
+    return {"at": row.get("at"), "who": who, "why": why or row.get("owner_reason") or "unknown",
+            "basis": row.get("basis") or "unknown"}
 
 
 def undate(state, field, value):
@@ -190,5 +214,15 @@ def erase(state, quoted):
         marks = state.get(local_mark.FIELD, {}).get(field, [])
         for value in filter(quoted, state[field]):
             undate(state, field, value)
+        _erase_reasons(state.get("added", {}).get(field, {}), quoted)
         state[field][:] = [value for value in state[field] if not quoted(value)]
         marks[:] = [value for value in marks if not quoted(value)]
+
+
+def _erase_reasons(rows, quoted):
+    for row in rows.values():
+        for key in ("why", "owner_reason"):
+            if quoted(row.get(key)):
+                del row[key]
+        if "also" in row:
+            row["also"] = [why for why in row["also"] if not quoted(why)]

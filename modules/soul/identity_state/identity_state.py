@@ -101,13 +101,13 @@ class IdentityState:
     def get_opinion(self, topic: str):
         return self.to_dict()["opinions"].get(topic)
 
-    def add_interest(self, interest: str, dated: bool = False) -> bool:
-        return self._append_unique("interests", interest, dated)
+    def add_interest(self, interest: str, dated: bool = False, why: str = "", basis: str = "") -> bool:
+        return self._append_unique("interests", interest, dated, why, basis)
 
-    def add_dislike(self, dislike: str, dated: bool = False) -> bool:
-        return self._append_unique("dislikes", dislike, dated)
+    def add_dislike(self, dislike: str, dated: bool = False, why: str = "", basis: str = "") -> bool:
+        return self._append_unique("dislikes", dislike, dated, why, basis)
 
-    def _append_unique(self, field, value, dated) -> bool:
+    def _append_unique(self, field, value, dated, why="", basis="") -> bool:
         """False when the owner removed it: it does not come back by itself."""
         with self._edit() as state:
             if rules.was_removed(state, field.removesuffix("s"), value):
@@ -115,9 +115,11 @@ class IdentityState:
             if value not in state[field]:
                 state[field].append(value)
                 if dated:
-                    rules.date(state, field, value, "her")
-                if local_mark.stamp():
-                    state.setdefault(local_mark.FIELD, {}).setdefault(field, []).append(value)
+                    rules.date(state, field, value, "her", why=why, basis=basis)
+            elif dated:
+                rules.explain(state, field, value, why, basis)
+            if local_mark.stamp() and value not in state.get(local_mark.FIELD, {}).get(field, []):
+                state.setdefault(local_mark.FIELD, {}).setdefault(field, []).append(value)
         return True
 
     def add_relationship_note(self, note: str):

@@ -163,8 +163,8 @@ def _register_identity_and_goal_tools():
     # Sarah's own world state specifically (see modules/observationModule.py).
     registry.register("form_opinion", form_opinion, "Records the character's own opinion on a topic, persisted independent of the LLM. A different one waits for the owner. Args: topic (str), opinion (str), reasoning (str, optional), kind (fact, view, taste or unsure), rests_on (\"fact:<id>\" or \"episode:<id>\"; a fact needs one).")
     registry.register("get_opinion", get_opinion, "Retrieves the character's previously formed opinion on a topic, if any. Args: topic (str).")
-    registry.register("add_interest", add_interest, "Adds something to the character's persistent interests. Args: interest (str).")
-    registry.register("add_dislike", add_dislike, "Adds something to the character's persistent dislikes. Args: dislike (str).")
+    registry.register("add_interest", add_interest, "Adds a persistent interest. Args: interest (str), why, rests_on (optional).")
+    registry.register("add_dislike", add_dislike, "Adds a persistent dislike. Args: dislike (str), why, rests_on (optional).")
     registry.register("add_relationship_note", add_relationship_note, "Records a note about the relationship with the operator (inside joke, preference, ongoing thread). Args: note (str).")
     registry.register("add_goal", add_active_goal, "Adds a persistent goal the character is working toward. Args: goal (str).")
     registry.register("complete_goal", complete_goal_titled, "Marks an active goal as done. Args: goal (str).")

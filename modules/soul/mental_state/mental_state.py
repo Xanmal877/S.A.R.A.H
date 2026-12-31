@@ -1,5 +1,7 @@
 
 
+from contextlib import contextmanager
+from datetime import datetime
 import math
 
 
@@ -231,8 +233,32 @@ class EnneagramModule:
         if isinstance(saved.get("values"), dict):
             self.values = saved["values"]
 
+# What has a value of its own; the other drives are worked out from these.
+SETTABLE = {**dict.fromkeys(NeedsModule.TICK_RATES, "needs"), **dict.fromkeys(DrivesModule.TICK_RATES, "drives")}
+
+
+def _values(mind) -> dict:
+    return {name: getattr(getattr(mind, part, None), name, None) for name, part in SETTABLE.items()}
+
+
+@contextmanager
+def noting(mental_state, why):
+    """Remembers that `why` moved whatever changes inside."""
+    moved = getattr(mental_state, "moved", None)
+    before = None if moved is None else _values(mental_state)
+    yield
+    if before is None:
+        return
+    at = datetime.now().isoformat()
+    for name, value in _values(mental_state).items():
+        if value != before[name]:
+            moved[name] = {"why": str(why), "at": at}
+
+
 class MentalState:
     def __init__(self):
+        self.moved = {}
+        self.corrected = 0
         self.needs = NeedsModule()
         self.drives = DrivesModule()
         self.mbti = MBTIModule()
@@ -243,6 +269,27 @@ class MentalState:
         self.mbti.startup(existing_save.get("mbti", {}))
         self.enneagram.startup(is_generated, existing_save.get("enneagram", {}))
         self.drives.startup(existing_save.get("drives", {}), self.needs, self.mbti)
+        self._load_record(existing_save)
+
+    def _load_record(self, saved):
+        if isinstance(saved.get("moved"), dict):
+            self.moved.update(saved["moved"])
+        if type(saved.get("corrected")) is int:
+            self.corrected = max(self.corrected, saved["corrected"])
+        self.take_corrections(saved)
+
+    def take_corrections(self, saved):
+        """The owner's `mood set`, once each, from the saved file."""
+        rows = saved.get("corrections")
+        for row in rows if isinstance(rows, list) else []:
+            name, value, seq = (row.get(k) for k in ("name", "value", "seq")) if isinstance(row, dict) else (None,) * 3
+            if name not in SETTABLE or type(seq) is not int or seq <= self.corrected \
+                    or not isinstance(value, (int, float)) or not 0.0 <= value <= 1.0:
+                continue
+            setattr(getattr(self, SETTABLE[name]), name, float(value))
+            self.moved[name] = {"why": "set by you", "at": row.get("at")}
+            self.corrected = seq
+            self.drives.calculate_all(self.needs, self.mbti)
 
     def tick(self, delta: float):
         self.needs.tick(delta)
@@ -254,6 +301,8 @@ class MentalState:
             "drives": self.drives.to_dict(),
             "mbti": self.mbti.to_dict(),
             "enneagram": self.enneagram.to_dict(),
+            **({"moved": dict(self.moved)} if self.moved else {}),
+            **({"corrected": self.corrected} if self.corrected else {}),
         }
 
     def from_dict(self, saved: dict):
@@ -262,6 +311,7 @@ class MentalState:
         self.drives.from_dict(saved.get("drives", {}))
         self.mbti.from_dict(saved.get("mbti", {}))
         self.enneagram.from_dict(saved.get("enneagram", {}))
+        self._load_record(saved)
 
     def get_summary(self) -> str:
         """A plain-text summary of the character's actual digital state -

@@ -3,7 +3,7 @@ import logging
 import os
 import time
 
-from modules.memory.json_file_store import state_dir, write_json_atomic
+from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
 
 logger = logging.getLogger("SoulPersistence")
 _blocked = set()
@@ -45,6 +45,20 @@ def _set_aside(path, character_id, error):
                      "not saving over it", path, error, e)
 
 
+def _take_corrections(mental_state, path):
+    """What `mood set` left in the file since the last save is taken over, not written over."""
+    take = getattr(mental_state, "take_corrections", None)
+    if take is None:
+        return
+    try:
+        with open(path, encoding="utf-8") as stream:
+            saved = json.load(stream)
+    except (OSError, ValueError):
+        return
+    if isinstance(saved, dict):
+        take(saved)
+
+
 def save_mental_state(mental_state, character_id: str = "sarah") -> None:
     """Persists MentalState.to_dict() so mood/needs survive process restarts
     instead of resetting to defaults every time the daemon restarts."""
@@ -52,6 +66,8 @@ def save_mental_state(mental_state, character_id: str = "sarah") -> None:
         return
     path = _state_path(character_id)
     try:
-        write_json_atomic(path, mental_state.to_dict())
+        with locked_json(path):
+            _take_corrections(mental_state, path)
+            write_json_atomic(path, mental_state.to_dict())
     except OSError as e:
         logger.warning(f"Could not save mental state to {path}: {e}")

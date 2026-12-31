@@ -143,12 +143,12 @@ def _listed(state, field) -> list:
     dates = state.get("added", {}).get(f"{field}s", {})
     found = []
     for value in state[f"{field}s"]:
-        row = dates.get(value, {})
+        row, known = dates.get(value, {}), opinion_rules.provenance_of(state, f"{field}s", value)
         hers = row.get("by") != opinion_rules.OWNER
         found.append(item(f"{field}-{value}", value, hers=hers, facts=[
-            ("Kind", field), ("Source", "hers" if hers else "set by you"),
+            ("Kind", field), ("Source", f"{known['who']}, {known['basis'].replace(':', ' ')}"),
             ("Age", when(row["at"]) if row.get("at") else "unknown")],
-            actions=_buttons(field, value, [value, row])))
+            fields=[("Why", known["why"], hers)], actions=_buttons(field, value, [value, row])))
     return found
 
 
