@@ -554,7 +554,23 @@ class ActionProposalStore:
                 f"Approval required: proposal '{proposal_id}' is '{from_state}' "
                 "and has not been approved by the operator."
             )}
-        return None
+        return self._paused_goal_refusal(proposal_id, entry.get("goal_id"))
+
+    def _paused_goal_refusal(self, proposal_id: str, goal_id: str) -> "Optional[dict]":
+        """An approval for a paused goal waits, unspent, until the goal is resumed."""
+        if not goal_id:
+            return None
+        from modules.soul.goals import get_goal_store
+        try:
+            goal = get_goal_store(self.character_id).get_goal(goal_id) or {}
+        except (OSError, ValueError):
+            return {"error": f"Refused: could not check whether goal {goal_id} is paused."}
+        if not goal.get("paused") or goal.get("status") in ("completed", "abandoned"):
+            return None
+        return {"error": (
+            f"Refused: proposal '{proposal_id}' is for goal {goal_id}, which the operator paused. "
+            f"Run `sarah_ctl.py goals resume {goal_id}` first; the approval is still unused."
+        )}
 
     def _match_refusal_locked(self, proposal_id: str, entry, tool: str, args) -> "Optional[dict]":
         """Refusal when the approved grant does not cover exactly this request,

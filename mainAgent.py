@@ -28,6 +28,9 @@ from modules.perception import ScreenWatcher, screen_exclusions, screen_grant
 from modules.personaMapper import PersonaMapper
 from modules.redaction import redact
 from modules.reflection import ReflectionScheduler
+from modules.soul.goals import own_goals
+from modules.soul.goals.commitment import choose_goal
+from modules.soul.goals.rounds import finish_round, focus_lines, watch_results
 
 logger = logging.getLogger("SarahStateMachine")
 
@@ -186,6 +189,7 @@ class SarahStateMachine:
             orchestrator = ToolOrchestrator(
                 self.llm_client, agent=self.agent, observe_only=True,
             )
+            succeeded = watch_results(orchestrator)
             response_text = await asyncio.wait_for(
                 orchestrator.process_request(
                     self._autonomous_prompt(world_state, goal_focus),
@@ -203,12 +207,32 @@ class SarahStateMachine:
             refused = getattr(orchestrator, "tools_refused", None)
             self._tools_refused = list(refused) if isinstance(refused, list) else []
             self._report_reflection(response_text, goal_dec)
+            self._finish_goal_round(goal_dec, response_text, succeeded)
             return True
         except asyncio.TimeoutError:
             logger.warning(f"Reflection timeout after {self.orchestrator_timeout_s}s")
         except Exception as e:
             logger.exception("Error in reflection task: %s", e)
         return False
+
+    def _finish_goal_round(self, goal_dec, response_text, succeeded) -> None:
+        """Best-effort: goal bookkeeping must never fail a usable round."""
+        if not (goal_dec and goal_dec.get("selected")):
+            return
+        try:
+            finish_round(getattr(self.agent, "character_id", "sarah"), goal_dec,
+                         response=response_text, ran=self._tools_run, succeeded=succeeded,
+                         local=self.screen_allowed, mental_state=self.agent.soul.mental_state)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Could not record the goal round: %s", e)
+
+    def _tend_own_goals(self) -> None:
+        try:
+            character_id = getattr(self.agent, "character_id", "sarah")
+            own_goals.expire(character_id)
+            own_goals.consider(character_id, self.agent.soul.mental_state.drives)
+        except Exception as e:  # noqa: BLE001 - her own goals must never break the loop
+            logger.warning("Could not tend own goals: %s", e)
 
     @property
     def screen_allowed(self) -> bool:
@@ -232,24 +256,31 @@ class SarahStateMachine:
 
     def _goal_focus(self):
         """Deterministic goal for this turn; selection never creates or governs goals."""
+        self._tend_own_goals()
         goal_dec = None
         try:
-            from modules.soul.goals.goal_selection import select_goal
-            goal_dec = select_goal(
+            goal_dec = choose_goal(
                 getattr(self.agent, "character_id", "sarah"),
                 drives=self.agent.soul.mental_state.drives,
             )
-        except Exception:  # noqa: BLE001 - selection must never break the loop
+        except Exception as e:  # noqa: BLE001 - selection must never break the loop
+            logger.warning("Could not choose a goal: %s", e)
             goal_dec = None
 
         selected = goal_dec["selected"] if goal_dec else None
         if not selected:
             return goal_dec, ""
+        try:
+            earlier = focus_lines(getattr(self.agent, "character_id", "sarah"),
+                                  selected["goal_id"], self.screen_allowed)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Could not read the goal checkpoint: %s", e)
+            earlier = ""
         return goal_dec, (
             f"\n[SELECTED GOAL] (deterministic focus for this turn)\n"
             f"{selected['title']} [{selected['status']}, priority "
             f"{selected['priority']}]\n"
-            f"why: {goal_dec['reason']}"
+            f"why: {goal_dec['reason']}{earlier}"
         )
 
     def _autonomous_prompt(self, world_state: str, goal_focus: str) -> str:

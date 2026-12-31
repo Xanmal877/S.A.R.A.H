@@ -1,0 +1,86 @@
+"""What the runtime records about one autonomous round on a goal (#94)."""
+
+import json
+
+from modules import operator_stop
+from modules.redaction import redact
+from modules.soul.goals import own_goals
+from modules.soul.goals.commitment import edit_state
+from modules.soul.goals.goals import get_goal_store
+
+CHECKPOINT_LIMIT = 600
+INFERENCE_LIMIT = 300
+_FAILED = ("Error", operator_stop.PREFIX)
+
+
+def watch_results(orchestrator) -> list:
+    """Collect the names of the tools whose run in this request did not report an error."""
+    succeeded = []
+    run = orchestrator._execute_gated
+
+    async def watched(tool_name, args, proposal_id):
+        before = len(orchestrator.tools_run)
+        result = await run(tool_name, args, proposal_id)
+        if len(orchestrator.tools_run) > before and not str(result).startswith(_FAILED):
+            succeeded.append(tool_name)
+        return result
+
+    orchestrator._execute_gated = watched
+    return succeeded
+
+
+def _size(checkpoint: dict) -> int:
+    return len(json.dumps(checkpoint, ensure_ascii=False))
+
+
+def _checkpoint(before: dict, ran: list, response: str, local: bool) -> dict:
+    checkpoint = {"rounds": before.get("rounds", 0) + 1,
+                  "tools": sorted({*before.get("tools", []), *ran}),
+                  "inference": redact(response).strip()[:INFERENCE_LIMIT], "local": local}
+    while _size(checkpoint) > CHECKPOINT_LIMIT and checkpoint["inference"]:
+        checkpoint["inference"] = checkpoint["inference"][:-(_size(checkpoint) - CHECKPOINT_LIMIT)]
+    while _size(checkpoint) > CHECKPOINT_LIMIT and checkpoint["tools"]:
+        checkpoint["tools"].pop()
+    return checkpoint
+
+
+def _interrupted(goal: dict, decision: dict, focus: str) -> bool:
+    """Paused, ended or displaced by a focus while the round ran."""
+    if goal is None or goal["status"] in ("completed", "abandoned") or goal.get("paused"):
+        return True
+    if goal.get("paused_at", "") >= decision.get("started", "~"):
+        return True
+    return focus not in ("", goal["goal_id"], decision.get("focus", ""))
+
+
+def finish_round(character_id: str, decision: dict, *, response: str, ran: list, succeeded: list,
+                 local: bool = True, mental_state=None) -> None:
+    store = get_goal_store(character_id)
+    # The operator's controls take the same lock, so none lands halfway through.
+    with edit_state(character_id) as state:
+        goal = store.get_goal(decision["selected"]["goal_id"])
+        if _interrupted(goal, decision, state["focus"]):
+            return
+        checkpoint = _checkpoint(goal.get("checkpoint") or {}, ran, response, local)
+        if store.set_fields(goal["goal_id"], checkpoint=checkpoint) is None:
+            return
+        own_goals.settle(character_id, goal, succeeded, checkpoint["rounds"], mental_state)
+
+
+def focus_lines(character_id: str, goal_id: str, local_model: bool) -> str:
+    """What the [SELECTED GOAL] block adds about this goal's aim and earlier rounds."""
+    goal = get_goal_store(character_id).get_goal(goal_id) or {}
+    lines = []
+    if goal.get("desired_outcome"):
+        lines.append(f"wanted: {goal['desired_outcome']}")
+        if goal.get("next_action"):
+            lines.append(f"next: {goal['next_action']}")
+    done = goal.get("checkpoint") or {}
+    if done:
+        lines.append(f"already done: {done.get('rounds', 0)} round(s); tools that ran: "
+                     f"{', '.join(done.get('tools') or []) or 'none'}")
+        # Words written by a local model stay away from a cloud one (#37).
+        if done.get("inference") and (local_model or done.get("local") is False):
+            lines.append(f"your earlier inference (not verified): {done['inference']}")
+        lines.append("do not repeat what is already answered")
+    return "".join(f"\n{line}" for line in lines)
