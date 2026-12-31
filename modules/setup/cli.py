@@ -1,7 +1,7 @@
 """`sarah_ctl.py service`."""
 import sys
 
-from modules.setup import env, install, plan
+from modules.setup import env, install, plan, remove, update
 from modules.setup.system import Failed, Host
 
 
@@ -11,6 +11,11 @@ def _install(host, args) -> int:
 
 CHANGING = {
     "install": ("set up .venv and the user service, and start her", _install),
+    "update": ("pull the branch by fast-forward and restart her",
+               lambda host, args: update.update(host, args.yes)),
+    "back": ("undo the last update", lambda host, args: update.back(host, args.yes)),
+    "remove": ("stop and remove the service; her data stays",
+               lambda host, args: remove.remove(host, args.yes)),
 }
 
 
