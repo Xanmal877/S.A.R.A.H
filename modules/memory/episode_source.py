@@ -1,20 +1,27 @@
-"""Where an episode came from (#134): a reference and the passage's sha256, never the passage.
+"""Where an episode came from (#134): a reference and the passage's sha256. A talk passage is also
+kept (#157, passages.py), because the recent conversation is gone after a day.
 
 Only the runtime sets a source. A model has no argument for it."""
 import hashlib
 import json
+import logging
 import sqlite3
 from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 
 from modules.files import search, shared
-from modules.memory import conversation, provenance
+from modules.memory import conversation, passages, provenance
+from modules.memory.episodic_memory import get_episodic_store
 from modules.soul.action_proposals import get_action_proposal_store
 from modules.soul.identity_state.identity_state import active_person_id
 
 # The shared files read during this request; None outside a request.
 _reads: ContextVar = ContextVar("episode_source_reads", default=None)
+# {(person, sha256): words} of the talk passages that an episode of this request points to.
+_talked: ContextVar = ContextVar("episode_source_talked", default=None)
+
+logger = logging.getLogger("EpisodeSource")
 
 
 def digest(text: str) -> str:
@@ -23,11 +30,21 @@ def digest(text: str) -> str:
 
 @contextmanager
 def request():
-    token = _reads.set([])
+    token, said = _reads.set([]), _talked.set({})
     try:
-        yield
+        yield _talked.get()
     finally:
+        _talked.reset(said)
         _reads.reset(token)
+
+
+def keep(character: str, said: dict, local_only: bool) -> None:
+    """Keep the words of this turn that an episode now points to."""
+    try:
+        for (person, sha), text in said.items():
+            passages.keep(get_episodic_store(character), person, sha, text, local_only)
+    except Exception as e:  # noqa: BLE001 - memory must never change the reply
+        logger.warning("Could not keep a passage: %s", type(e).__name__)
 
 
 def file_lines(found, start: int, count: int):
@@ -57,7 +74,11 @@ def current():
     words, person = provenance.caller_words.get(), active_person_id.get()
     if not (words and person):
         return None
-    return "talk", person, digest(conversation._stored_text(str(words[-1])))
+    text = conversation._stored_text(str(words[-1]))
+    sha, said = digest(text), _talked.get()
+    if said is not None:
+        said[person, sha] = text
+    return "talk", person, sha
 
 
 def action_passage(proposal: dict) -> str:
@@ -89,6 +110,9 @@ def _shared_file(path: str):
 
 
 def _talk(character, person, sha):
+    kept = passages.read(get_episodic_store(character), person, sha)
+    if kept is not None and digest(kept) == sha:
+        return kept, ""
     turns = conversation.recent_turns(character, person, limit=conversation.MAX_TURNS, max_chars=1 << 30)
     found = next((turn["user"] for turn in turns if digest(turn["user"]) == sha), None)
     return (found, "") if found is not None else (None, GONE)

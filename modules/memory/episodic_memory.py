@@ -35,7 +35,7 @@ import os
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from modules.memory import local_mark, recall
+from modules.memory import local_mark, passages, recall
 from modules.memory.semantic_memory import (
     add_column,
     add_local_only_column,
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS episodes (
 CREATE INDEX IF NOT EXISTS idx_episodes_char ON episodes (character_id);
 CREATE INDEX IF NOT EXISTS idx_episodes_char_salience ON episodes (character_id, salience);
 CREATE INDEX IF NOT EXISTS idx_episodes_char_time ON episodes (character_id, recorded_at);
-"""
+""" + passages.SCHEMA
 
 _INSERT = """
 INSERT INTO episodes
@@ -136,6 +136,7 @@ def _erase(conn, where: str, params: tuple, tombstone: str) -> int:
     count = conn.execute(f"UPDATE episodes SET content='', metadata_json=?, project=NULL, "
                          f"origin_kind=NULL, {_UNLINK} WHERE {where}", (tombstone, *params)).rowcount
     conn.executemany(_SAME_PASSAGE, [tuple(row) for row in doomed])
+    conn.execute(passages.DROP_UNPOINTED)
     return count
 
 
@@ -315,6 +316,7 @@ class EpisodicMemoryStore:
             with conn:
                 conn.executemany(f"UPDATE episodes SET origin_kind='forgotten', {_UNLINK} WHERE id=?",
                                  [(number,) for number in episode_ids])
+                conn.execute(passages.DROP_UNPOINTED)
             compact_after_erase(conn)
         finally:
             conn.close()

@@ -300,8 +300,11 @@ class ToolOrchestrator:
         attended = remember.request.set(
             None if self.observe_only else remember.Request(self.saved, self.local_data_allowed))
         try:
-            with episode_source.request():
-                return await self._process_in_scope(user_request, system_context, person_id)
+            with episode_source.request() as said:
+                try:
+                    return await self._process_in_scope(user_request, system_context, person_id)
+                finally:
+                    episode_source.keep(self.character_id, said, getattr(self, "read_local_only", False))
         finally:
             remember.request.reset(attended)
             audit_log.acting.reset(acting)
