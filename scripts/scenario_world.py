@@ -21,6 +21,7 @@ from modules.soul.action_proposals import action_proposal_tools as filing
 from modules.soul.action_proposals.action_proposals import ActionProposalStore, get_action_proposal_store
 from modules.soul.goals import events as sensors
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
+from modules.soul.identity_state.identity_state import get_identity_state
 from modules.soul.reflection_log.reflection_log import ENTRY_AUTONOMOUS, get_reflection_log_store
 from modules.tools.tool_orchestrator import ToolOrchestrator
 
@@ -225,7 +226,8 @@ class Run(sim.Sim):
                  if g.get("person_id") in UNATTENDED and g.get("origin") != "self"}
         facts = {("fact", json.dumps(f, sort_keys=True, default=str))
                  for f in get_semantic_store("sarah").retrieve(person_id=PERSON)}
-        return goals | facts
+        old = {("old goal", g["goal"], g["status"]) for g in get_identity_state("sarah").goals}
+        return goals | facts | old
 
     def ctl(self, *argv):
         Owner.ctl(self, *argv)
@@ -236,6 +238,10 @@ class Run(sim.Sim):
     def do_goal(self, event):
         get_goal_store("sarah").create_goal(event["title"], source="user", status="active")
         self.tally["goals he gave"] += 1
+
+    def do_old_goal(self, event):
+        """A goal written before the goal store: it names nobody, so it is the owner's."""
+        get_identity_state("sarah").add_goal(event["title"])
 
     def do_review(self, event):
         for entry in get_action_proposal_store("sarah").list(status="proposed"):

@@ -88,7 +88,7 @@ Seeds 5 and 9. Every line must say `pass`; any `FAIL` gives exit status 1.
 | owner's records changed by the visitor (his goals and facts) | 0 |
 | rounds of hers while his goal waited (a resting goal does not wait) | 0 |
 | state size at the end, without backups | 4096 KB |
-| state growth per day | 600 KB |
+| state growth per day (the end size over the days) | 600 KB |
 | errors in the log while nothing is broken | 0 |
 | crashes (of the loop, a chat or an operator command) | 0 |
 
