@@ -14,6 +14,7 @@ from modules.memory import episodic_memory, semantic_memory
 from modules.memory.json_file_store import open_private_sqlite
 from modules.snapshot import Refused
 from modules.snapshot.parts import OPERATOR
+from modules.soul.goals.goals import sound_work
 
 DATABASES = {"semantic_memory.sqlite": (semantic_memory, "facts", "fact_id"),
              "episodes.sqlite": (episodic_memory, "episodes", "id")}
@@ -114,6 +115,7 @@ def _goals(data) -> bool:
     goals = data.get("goals")
     return isinstance(goals, dict) and all(
         isinstance(goal, dict) and isinstance(goal.get("title"), str) and _records(goal.get("history"))
+        and sound_work(goal)
         for goal in goals.values())
 
 

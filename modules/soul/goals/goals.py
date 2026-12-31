@@ -106,6 +106,28 @@ def _new_goal_id() -> str:
     return f"goal-{uuid.uuid4().hex[:8]}"
 
 
+_STEP_TYPES = {"id": int, "text": str, "state": str, "after": list, "failures": int, "reason": str}
+
+
+def _sound_check(check) -> bool:
+    return isinstance(check, str) or (isinstance(check, dict) and {"tool", "args", "path", "want", "value"} <= set(check))
+
+
+def sound_work(goal: dict) -> bool:
+    """Whether steps and checkpoint have the types their readers expect; both may be absent."""
+    rows, checkpoint = goal.get("steps", []), goal.get("checkpoint") or {}
+    if not isinstance(rows, list) or not isinstance(checkpoint, dict):
+        return False
+    stopped = checkpoint.get("cancelled")
+    if stopped and not (isinstance(stopped, dict) and isinstance(stopped.get("why"), str)
+                        and isinstance(stopped.get("next"), str) and isinstance(stopped.get("running"), list)):
+        return False
+    return all(isinstance(step, dict)
+               and all(isinstance(step.get(key), kind) for key, kind in _STEP_TYPES.items())
+               and all(type(n) is int for n in step["after"]) and _sound_check(step.get("check"))
+               for step in rows)
+
+
 def _erase_stopped(goal: dict, quoted) -> int:
     """Where a cancelled round was. It may be a shortened copy of a longer text."""
     stopped = (goal.get("checkpoint") or {}).get("cancelled")
@@ -182,7 +204,7 @@ class GoalStore:
         goals = saved["goals"]
         for gid, goal in goals.items():
             if (not isinstance(goal, dict) or goal.get("goal_id") != gid
-                    or goal.get("status") not in GOAL_STATUSES):
+                    or goal.get("status") not in GOAL_STATUSES or not sound_work(goal)):
                 raise ValueError("Invalid goal record")
         return goals
 
