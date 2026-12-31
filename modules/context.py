@@ -280,7 +280,7 @@ def _add_unknown_at_home(lines: list, request: str) -> None:
         names = [thing["name"] for thing in load_home()["objects"]]
     except Exception:  # noqa: BLE001 - optional recall must not break context
         return
-    asked = [name for name in names if re.search(rf"\b{re.escape(name)}\b", request, re.IGNORECASE)
+    asked = [name for name in names if re.search(rf"\b{re.escape(name)}(?:e?s)?\b", request, re.IGNORECASE)
              and name.casefold() not in lines[-1].casefold()]
     if asked:
         lines.append(f"You do not know how these are now, so say that: {', '.join(asked[:5])}.")

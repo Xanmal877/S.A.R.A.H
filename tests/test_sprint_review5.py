@@ -12,6 +12,7 @@ import types
 import unittest
 from unittest.mock import AsyncMock, patch
 
+from modules import context
 from modules.context import character_scope
 from modules.routines import commands, runner, store, tasks, triggers
 from modules.soul.action_proposals import action_proposal_tools, alternatives, claims, get_action_proposal_store, tryout
@@ -193,6 +194,13 @@ class Months(unittest.TestCase):
                 for text in ("approved", "approved, run")]
         record = types.SimpleNamespace(snapshots={1: {"goals": [], "notes": [], "episodes": rows}})
         self.assertEqual(months_judge.doubled(record)["moments kept twice"], 1)
+
+
+class Home(unittest.TestCase):
+    def test_a_thing_asked_about_in_the_plural_is_unknown_too(self):
+        lines = ["nothing said"]
+        context._add_unknown_at_home(lines, "Are your windows open?")
+        self.assertIn("window", lines[-1].split("say that:")[-1])
 
 
 class TimeAndViews(unittest.TestCase):
