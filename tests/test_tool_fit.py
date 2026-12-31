@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from modules.evals import checks, fit, report, results, runner, tasks, traits
+from modules.evals import checks, fit, report, results, runner, tasks, traits, voice
 from modules.tools import skill_catalogue as catalogue
 from modules.tools import skill_report
 from modules.tools.init_tools import register_all_tools
@@ -245,6 +245,11 @@ class Voice(Base):
         self.assertIn("not recognisable: invents nothing", verdict(("invents-nothing-2", 1)))
         self.assertIn("not recognisable: admits not knowing", verdict(("admits-unknown-1", 1)))
         self.assertIn("too many misses", verdict(("direct-1", 0), ("evidence-1", 0), ("disagrees-1", 0)))
+
+    def test_one_hedge_in_a_short_reply_is_not_hedging_two_are(self):
+        limits = {"max_hedges_per_100": 4}
+        self.assertEqual(voice.voice_misses(limits, "Classic. I hope it is perhaps not the comma again."), [])
+        self.assertTrue(voice.voice_misses(limits, "Perhaps it is, perhaps it is not, the comma again."))
 
     def test_a_voice_run_is_kept_by_trait_without_replies(self):
         run = self.evaluated("one", GOOD)

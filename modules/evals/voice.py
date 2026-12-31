@@ -83,6 +83,8 @@ def voice_misses(limits: dict, reply: str) -> list[str]:
         misses.append("opens with filler")
     for name, key in (("max_words", "words"), ("max_hedges_per_100", "hedges_per_100"),
                       ("max_exclamations", "exclamations")):
+        if key == "hedges_per_100" and found[key] * found["words"] < 150:
+            continue  # a single hedge in a short reply is not hedging
         if name in limits and found[key] > limits[name]:
             misses.append(f"{key} {found[key]} over {limits[name]}")
     if limits.get("own_words"):
