@@ -50,6 +50,11 @@ The owner asked for a sprint until about 3 am. Everything below is built, review
 | #153 | A reply that says it proposed something when nothing was filed is sent back once, then corrected in the open; the CLI shows what really waits | `modules/soul/action_proposals/claims.py` |
 | #151 | Third independent review: asked goals, forgetting, container and unit checks, and three things neither judge noticed | `tests/test_sprint_review4.py` |
 | #152 | An outcome's project; run and error counts for tools without approval | `modules/tools/tool_counts.py`, `modules/soul/action_proposals/outcome_project.py` |
+| #154 | Routines he makes: times, intervals, events; limits, retries, own stop; nothing that needs an approval | `modules/routines/` |
+| #155 | Focus, game and meeting modes as data; the device and the place as typed records | `modules/focus_modes.json`, `modules/system/device.py`, `modules/place.py` |
+| #156 | Why, who and from which event a preference changed; his own entries; revisions; `me` | `modules/me.py`, `modules/soul/person_profiles/{changes,owner}.py`, `modules/soul/goals/seen.py` |
+| #157 | The words behind a memory are kept with it; every decided action is a memory; both travel in a snapshot | `modules/memory/passages.py`, `modules/soul/action_proposals/moments.py` |
+| #158 | Tool fit and voice measured per model | `modules/evals/{fit,results,traits}.py`, `docs/voice-check.md` |
 | #127 | Opinions with a kind and source; he corrects them; a different one waits | `modules/soul/identity_state/` |
 
 **Owner's rulings that evening:** she may save what he tells her himself without asking, only his own words, visible and deletable; two pinned backup tests may include the audit log; one correction of a tool mistake per request (five older test files changed: nested contract, registration drift, argument types, transport contract, model decisions).
