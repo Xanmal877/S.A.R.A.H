@@ -1,12 +1,13 @@
-"""What she can say about the real time and machine (AUTO-04). Read when asked, never stored,
+"""What she can say about the real time and machine (AUTO-04). Never stored on disk,
 never written by a model. A reading that is missing or too old says "not known"."""
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 import platform
 
 import psutil
 
 from modules import bodies, operator_stop
+from modules.system import device
 
 UNKNOWN = "not known"
 VALUE_LIMIT = 100
@@ -17,15 +18,21 @@ _LINES = (("time", "[NOW] "), ("computer", "computer: "), ("body", "body: "),
 @dataclass(frozen=True)
 class Observation:
     what: str
-    value: str | None
+    value: object  # a line, or the table check_machine answers with
     source: str
     at: datetime
     fresh_for: float
     confidence: float = 1.0
     real: bool = True
+    facts: tuple = ()  # (name, value) pairs that are not in the prompt line
+
+    def holds(self, now: datetime) -> bool:
+        """Read and still fresh, so it may be said again."""
+        return (self.value is not None and self.confidence > 0
+                and 0 <= (now - self.at).total_seconds() <= self.fresh_for)
 
     def text(self, now: datetime) -> str:
-        if self.value is None or self.confidence <= 0 or now - self.at > timedelta(seconds=self.fresh_for):
+        if self.value is None or self.confidence <= 0 or (now - self.at).total_seconds() > self.fresh_for:
             return UNKNOWN
         notes = [note for note, holds in (("simulated", not self.real),
                                           ("unconfirmed", self.confidence < 1)) if holds]
@@ -33,12 +40,12 @@ class Observation:
         return value + (f" ({', '.join(notes)})" if notes else "")
 
 
-def _read(what, source, now, reader, fresh_for=60.0):
+def _read(what, source, now, reader, fresh_for=60.0, facts=()):
     try:
         value, confidence, real = reader()
     except Exception:  # noqa: BLE001 - an unreadable sensor is "not known", never a guess
         value, confidence, real = None, 0.0, True
-    return Observation(what, value, source, now, fresh_for, confidence, real)
+    return Observation(what, value, source, now, fresh_for, confidence, real, facts)
 
 
 def _time(now):
@@ -77,7 +84,7 @@ def observe(character_id, task=None, observe_only=False, now=None) -> tuple:
     now = now or datetime.now()
     return (
         _read("time", "system clock", now, lambda: _time(now)),
-        _read("computer", "psutil", now, _computer),
+        _read("computer", "psutil, /sys and /proc", now, _computer, facts=device.facts()),
         _read("body", "registry of her bodies", now, lambda: _body(character_id), fresh_for=10.0),
         _read("task", "agent", now, lambda: (task or "none", 1.0, True)),
         _read("actions", "operator stop and round kind", now, lambda: _actions(observe_only)),

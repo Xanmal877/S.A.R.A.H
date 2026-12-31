@@ -13,7 +13,7 @@ import re
 import shutil
 import time
 
-from modules import backup, operator_stop, restore_drill
+from modules import backup, operator_stop, quiet_hours, restore_drill
 from modules.memory.json_file_store import _read_json, edit_json, private_dirs, state_root
 
 logger = logging.getLogger("AutoBackup")
@@ -298,7 +298,8 @@ class AutoBackup:
 
     def poll(self, status: dict) -> None:
         now = self.clock_fn()
-        if now >= self._check and (self._task is None or self._task.done()):
+        if (now >= self._check and (self._task is None or self._task.done())
+                and not quiet_hours.frees_computer()):
             self._check = now + CHECK_EVERY_S
             self._state = health_state()
             if now >= self._first:

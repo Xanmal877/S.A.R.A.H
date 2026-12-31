@@ -18,7 +18,7 @@ DEFAULT_VOICE = "en_US-lessac-medium"
 
 _PLAYERS = ["paplay", "aplay", "ffplay"]
 PLAYBACK_LIMIT_S = 60
-# True when the words being answered were spoken. Otherwise quiet hours mean text only.
+# True when the words being answered were spoken. Otherwise quiet hours mean text only; a meeting always does.
 spoken_to = ContextVar("spoken_to", default=False)
 
 
@@ -98,7 +98,7 @@ class TextToSpeech:
             cancelled.set()
 
     async def speak(self, text: str):
-        if not text or (not spoken_to.get() and quiet_hours.quiet()):
+        if not text or not quiet_hours.may_speak(spoken_to.get()):
             return
         cancelled = threading.Event()
         self._speaking.add(cancelled)

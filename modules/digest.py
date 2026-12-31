@@ -6,7 +6,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta
 from functools import partial
 
-from modules import usage, watchdog
+from modules import quiet_hours, usage, watchdog
 from modules.inner_world import store as inner_world_store
 from modules.memory import local_mark, remember
 from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store
@@ -263,6 +263,10 @@ def _held_back(character, window):
             [f"{day}: {count}" for day, count in sorted(days.items(), reverse=True)])
 
 
+def _focus_mode(character, window) -> tuple:
+    return (quiet_hours.quiet() if quiet_hours.mode() else "none on"), []
+
+
 _PARTS = (
     ("rounds", _rounds),
     ("rounds by reason", _reasons),
@@ -276,6 +280,7 @@ _PARTS = (
     ("model use", _model_use),
     ("simulated home (not real)", _home),
     ("rounds held back by quiet time", _held_back),
+    ("focus mode now", _focus_mode),
 )
 
 

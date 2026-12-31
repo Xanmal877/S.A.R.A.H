@@ -10,6 +10,11 @@ from typing import NamedTuple
 
 import psutil
 
+from modules import place
+from modules.memory.json_file_store import state_root
+from modules.observation import Observation
+from modules.system import device
+
 TOOL = "check_machine"
 TIMEOUT_S = 5
 HOME = "{home}"
@@ -124,22 +129,33 @@ def _uptime() -> dict:
             "last_boot": datetime.fromtimestamp(boot).strftime("%Y-%m-%d %H:%M")}
 
 
+def _device() -> dict:
+    return dict(device.facts())
+
+
 class Topic(NamedTuple):
     cloud: bool  # False: names things kept here, so only a local model, and never unattended
+    source: str
+    fresh_for: float  # seconds an answer may be said again, with its age; 0: always read again
     read: object = None
     programs: tuple = ()  # (argv, parser); the first program installed is the one used
 
 
 TOPICS = {
-    "clock": Topic(True, programs=((("timedatectl", "show"), _clock),)),
-    "network": Topic(True, read=_network),
-    "battery": Topic(True, read=_battery),
-    "temperatures": Topic(True, read=_temperatures),
-    "updates": Topic(True, programs=((("pacman", "-Qu"), _pacman),
-                                     (("apt-get", "--simulate", "dist-upgrade"), _apt))),
-    "uptime": Topic(True, read=_uptime),
-    "folders": Topic(False, programs=((("du", "-x", "-k", "-0", "--max-depth=1", "--", HOME), _folders),)),
+    "clock": Topic(True, "timedatectl", 0, programs=((("timedatectl", "show"), _clock),)),
+    "network": Topic(True, "/sys/class/net", 0, read=_network),
+    "battery": Topic(True, "psutil", 0, read=_battery),
+    "temperatures": Topic(True, "psutil", 0, read=_temperatures),
+    "updates": Topic(True, "package manager", 600,
+                     programs=((("pacman", "-Qu"), _pacman),
+                               (("apt-get", "--simulate", "dist-upgrade"), _apt))),
+    "uptime": Topic(True, "psutil", 0, read=_uptime),
+    "folders": Topic(False, "du", 600,
+                     programs=((("du", "-x", "-k", "-0", "--max-depth=1", "--", HOME), _folders),)),
+    "device": Topic(True, "psutil, /sys and /proc", 0, read=_device),
+    "place": Topic(False, place.SOURCE, 0, read=place.answer),
 }
+_read_before = {}
 
 
 def private(tool: str, args) -> bool:
@@ -170,13 +186,32 @@ def _run(programs: tuple) -> dict:
     return answer
 
 
+def reading(what: str, now: datetime = None) -> Observation:
+    """The last record of a topic while it is fresh, else a new one. Raises when unreadable."""
+    now = now or datetime.now()
+    key = (str(state_root()), os.path.expanduser("~"), what)
+    kept = _read_before.pop(key, None)
+    if kept is not None and kept.holds(now):
+        _read_before[key] = kept
+        return kept
+    topic = TOPICS[what]
+    value = topic.read() if topic.read else _run(topic.programs)
+    record = Observation(what, value, topic.source, now, topic.fresh_for,
+                         0.5 if "incomplete" in value else 1.0)
+    if topic.fresh_for and record.confidence == 1.0:
+        _read_before[key] = record
+    return record
+
+
 def check_machine(what: str):
-    topic = TOPICS.get(what) if isinstance(what, str) else None
-    if topic is None:
+    if not isinstance(what, str) or what not in TOPICS:
         return f"Error: what must be one of {', '.join(TOPICS)}."
     try:
-        return topic.read() if topic.read else _run(topic.programs)
+        now = datetime.now()
+        record = reading(what, now)
+        age = {} if record.at == now else {"read_seconds_ago": int((now - record.at).total_seconds())}
+        return {**record.value, **age}
     except Unavailable as why:
         return f"Error: {why}."
-    except (OSError, ValueError, TypeError, OverflowError, psutil.Error):
+    except (OSError, ValueError, TypeError, OverflowError, RuntimeError, psutil.Error):
         return f"Error: {what} could not be read on this machine."

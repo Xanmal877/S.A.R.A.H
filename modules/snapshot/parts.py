@@ -26,6 +26,7 @@ IN = {
 OUT = {
     "skills.json": "part of the program, not state",
     "voice_tasks.json": "part of the program, not state",
+    "focus_modes.json": "part of the program, not state",
     "conversations.json": "recent conversation, gone within a day anyway",
     "action_proposals.json": "proposals and approvals belong to this computer",
     "commitment.json": "which goal the current rounds are on",
@@ -39,6 +40,7 @@ OUT = {
     "hive_config.json": "model and network settings",
     "remember.json": "settings of this installation",
     "quiet_hours.json": "settings of this installation",
+    "place.json": "where this computer is",
     "auto_backup.json": "settings of this installation",
     "shared_folders.json": "shared folder paths",
     "screen_exclusions.json": "screen settings",

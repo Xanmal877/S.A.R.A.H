@@ -95,8 +95,10 @@ def quiet(ctl, character) -> dict:
         periods = []
     now = f"Quiet now: {why}." if why else "Not quiet now."
     buttons = [action(f"Focus for {hours} h", "focus.on", hours=str(hours)) for hours in FOCUS_HOURS]
+    modes = [action(f"{row['label'].capitalize()} ({row['button_hours']} h)", "focus.mode", mode=name)
+             for name, row in quiet_hours.MODES.items()]
     return {"items": [item("quiet", now, details=[f"Quiet hours: {line}" for line in periods],
-                           look="plain")],
+                           actions=modes, look="plain")],
             "actions": [*buttons, action("End focus", "focus.off")]}
 
 

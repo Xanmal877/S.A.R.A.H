@@ -150,6 +150,18 @@ def _focus_on(ctl, character, body) -> tuple:
     return True, f"Focus on until {when(until.isoformat())}."
 
 
+def _focus_mode(ctl, character, body) -> tuple:
+    name = body.get("mode", "")
+    row = quiet_hours.MODES.get(name)
+    if row is None:
+        return False, "There is no such focus mode."
+    try:
+        until = quiet_hours.focus_on(row["button_hours"], mode=name)
+    except (OSError, ValueError) as e:
+        return False, f"Focus unchanged: {e}"
+    return True, f"{row['label'].capitalize()} on until {when(until.isoformat())}."
+
+
 def _focus_off(ctl, character, body) -> tuple:
     try:
         return True, "Focus is off." if quiet_hours.focus_off() else "Focus was not on."
@@ -208,6 +220,7 @@ ACTIONS = {
     "memory.forget": _bind(_memory_forget, False),
     "memory.forget_everywhere": _bind(_memory_forget, True),
     "focus.on": _focus_on,
+    "focus.mode": _focus_mode,
     "focus.off": _focus_off,
     "world.pause": _bind(_world, True),
     "world.resume": _bind(_world, False),

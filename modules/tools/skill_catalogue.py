@@ -100,8 +100,9 @@ def routes(name, kinds=None) -> str:
     if name in gate.COMMAND_TOOLS:
         return f"{every}, which gets none of its output"
     if name == check_machine.TOOL:
-        kept = ", ".join(topic for topic, row in check_machine.TOPICS.items() if not row.cloud)
-        return f"{every}; {kept} only on this computer, and never unattended"
+        kept = "".join(f"; {topic} only on this computer, and never unattended"
+                       for topic, row in check_machine.TOPICS.items() if not row.cloud)
+        return f"{every}{kept}"
     if name == "browser_navigate" or name in gate.BROWSER_PAGE_TOOLS:
         return f"{every}, which is refused pages of this computer or its network"
     return every

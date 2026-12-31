@@ -1,5 +1,5 @@
-"""Operator-set quiet hours and focus switch (#97). Only `sarah_ctl.py quiet`
-and `focus` write them; nothing is guessed from activity, screen or sound.
+"""Operator-set quiet hours and focus modes (#97, #155). Only `sarah_ctl.py quiet`, `focus`
+and the panel's buttons write them; nothing is guessed from activity, windows, screen or sound.
 A file that is there but cannot be read counts as quiet."""
 import json
 import logging
@@ -7,6 +7,7 @@ import os
 import re
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from modules import audit_log
 from modules.memory.json_file_store import locked_json, state_root, write_json_atomic
@@ -14,7 +15,8 @@ from modules.memory.json_file_store import locked_json, state_root, write_json_a
 logger = logging.getLogger("QuietHours")
 
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-MAX_FOCUS_HOURS = 12
+MODES = json.loads(Path(__file__).with_name("focus_modes.json").read_text(encoding="utf-8"))
+MAX_FOCUS_HOURS = MODES["focus"]["max_hours"]
 MAX_PERIODS = 50
 UNREADABLE = "the quiet hours file is unreadable"
 _CLOCK = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
@@ -54,6 +56,8 @@ def load() -> dict:
     until = data.get("focus_until")
     if until is not None and (not isinstance(until, str) or datetime.fromisoformat(until).tzinfo is None):
         raise ValueError("malformed focus end time")
+    if data.get("focus_mode", "focus") not in tuple(MODES):
+        raise ValueError("unknown focus mode")
     return data
 
 
@@ -80,11 +84,47 @@ def quiet(now: datetime = None) -> str | None:
             logger.warning("%s, so it counts as quiet: %s", UNREADABLE.capitalize(), e)
         return UNREADABLE
     now = (now or datetime.now(timezone.utc)).astimezone()
-    until = data.get("focus_until")
-    if until and now < datetime.fromisoformat(until):
-        return f"focus until {datetime.fromisoformat(until).astimezone():%H:%M}"
+    if name := _running(data, now):
+        end = datetime.fromisoformat(data["focus_until"]).astimezone()
+        return f"{MODES[name]['label']} until {end:%H:%M}"
     period = next((p for p in data["periods"] if _covers(p, now)), None)
     return f"quiet hours {describe(period)}" if period else None
+
+
+def _running(data, now) -> str | None:
+    until = data.get("focus_until")
+    return data.get("focus_mode", "focus") if until and now < datetime.fromisoformat(until) else None
+
+
+def mode(now: datetime = None) -> str | None:
+    """The focus mode he switched on that is still running, or None."""
+    try:
+        return _running(load(), (now or datetime.now(timezone.utc)).astimezone())
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def passes(urgency) -> bool:
+    """Whether a notice the runtime raises itself gets through the quiet."""
+    return urgency in MODES[mode() or "focus"]["passes"]
+
+
+def may_speak(answering: bool) -> bool:
+    name = mode()
+    if name and MODES[name]["speaks"] == "never":
+        return False
+    return answering or not quiet()
+
+
+def sound_allowed() -> bool:
+    name = mode()
+    return not name or MODES[name]["sound"]
+
+
+def frees_computer() -> bool:
+    """He wants the computer for something else: heavy housekeeping waits."""
+    name = mode()
+    return bool(name) and MODES[name]["frees_computer"]
 
 
 @contextmanager
@@ -146,13 +186,19 @@ def clear() -> None:
         audit_log.note("setting.changed", "quiet hours", "cleared", "operator")
 
 
-def focus_on(hours: int = 1, now: datetime = None) -> datetime:
-    if not isinstance(hours, int) or not 1 <= hours <= MAX_FOCUS_HOURS:
-        raise ValueError(f"focus lasts 1 to {MAX_FOCUS_HOURS} hours")
+def focus_on(hours: int = 1, now: datetime = None, mode: str = "focus") -> datetime:
+    if mode not in MODES:
+        raise ValueError(f"the focus modes are {', '.join(MODES)}")
+    longest = MODES[mode]["max_hours"]
+    if not isinstance(hours, int) or not 1 <= hours <= longest:
+        raise ValueError(f"{MODES[mode]['label']} lasts 1 to {longest} hours")
     # Counted in UTC, so a clock change does not stretch or cut it.
     until = (now or datetime.now(timezone.utc)).astimezone(timezone.utc) + timedelta(hours=hours)
     with _edit() as data:
         data["focus_until"] = until.isoformat(timespec="seconds")
+        data.pop("focus_mode", None)
+        if mode != "focus":
+            data["focus_mode"] = mode
     return until.astimezone()
 
 
@@ -160,4 +206,5 @@ def focus_off() -> bool:
     """False when focus was not on."""
     with _edit() as data:
         was, data["focus_until"] = data.get("focus_until"), None
+        data.pop("focus_mode", None)
     return bool(was) and datetime.now(timezone.utc) < datetime.fromisoformat(was)
