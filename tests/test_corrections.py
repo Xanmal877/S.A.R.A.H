@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import sarah_ctl
 from modules.inbox import store as inbox
+from modules.memory.person_profile_tools import set_person_preference
 from modules.panel import actions, sections
 from modules.soul.goals import controls
 from modules.soul.goals.goals import _clear_goal_store_cache, get_goal_store
@@ -254,6 +255,26 @@ class ALaterEdit(Case):
         goal = get_goal_store("sarah").create_goal("Ship it")
         self.ctl("goals", "pause", goal)
         self.assertIn("paused", self.ctl("goals", "resume", goal)[1].split("It was")[1])
+
+
+class HerWritesAfterHis(Case):
+    """What she writes herself never replaces something newer of his."""
+
+    def test_opinion_interest_and_guess(self):
+        self.hers.form_opinion("tea", "good")
+        self.hers.add_interest("maps")
+        self.ctl("identity", "correct", "tea", "fine", "--reason", "r")
+        self.ctl("identity", "correct", "maps", "old maps", "--interest", "--reason", "r")
+        self.hers.form_opinion("tea", "awful", "I changed my mind", "view")
+        self.assertFalse(self.hers.add_interest("maps"))
+        self.hers.add_interest("old maps", dated=True, why="mine now")
+        self.assertEqual(self.hers.opinions["tea"]["opinion"], "fine")
+        self.assertEqual(self.hers.interests, ["old maps"])
+        self.assertNotIn("why", self.hers.to_dict()["added"]["interests"]["old maps"])
+        people = get_person_profile_store("sarah")
+        self.ctl("profiles", "set", "--person", ME, "preference", "drink", "tea")
+        set_person_preference(ME, "drink", "coffee")
+        self.assertEqual(people.get_preference(ME, "drink")["value"], "tea")
 
 
 if __name__ == "__main__":
