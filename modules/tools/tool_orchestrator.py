@@ -143,6 +143,7 @@ TIME_UP = ("Their time is nearly up: call no tool. Give final_answer now: what w
            "and what is left.")
 # The least a model call gets, and what is kept back for a last answer.
 ANSWER_S = 10.0
+_TIMED_OUT = object()
 
 
 def _caller_request(text):
@@ -538,7 +539,7 @@ class ToolOrchestrator:
             if i and i + 1 == self.max_iterations:
                 messages.append({"role": "system", "content": LAST_STEP})
             response = await self._ask_model(self._build_prompt(messages))
-            if response is None:
+            if response is _TIMED_OUT:
                 return self._out_of_time()
             if isinstance(response, str) and response.startswith("Error:"):
                 if response in NAMED_ERRORS:
@@ -636,7 +637,7 @@ class ToolOrchestrator:
                 "otherwise answer and say it is left.")
 
     async def _ask_model(self, prompt):
-        """None when his time ran out while the model was still thinking."""
+        """_TIMED_OUT when his time ran out while the model was still thinking."""
         self._model_calls += 1
         if self.guard:
             return await self.guard.model(lambda: self.llm_client.generate_decision(prompt))
@@ -648,7 +649,7 @@ class ToolOrchestrator:
         except TimeoutError:
             if not deadline.expired():
                 raise
-            return None
+            return _TIMED_OUT
         finally:
             self._reserve = max(ANSWER_S, time_budget.clock() - started)
 

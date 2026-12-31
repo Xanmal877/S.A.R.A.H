@@ -211,6 +211,14 @@ class HisTime(Clocked):
         self.assertEqual(self.run_with(model, "Check my goals."), "Two.")
         self.assertNotIn("nearly up", model.prompts[1])
 
+    def test_a_model_that_answers_nothing_is_an_invalid_answer(self):
+        async def nothing(prompt):
+            return None
+
+        model = Model()
+        model.generate_decision = nothing
+        self.assertIn("Invalid structured", self.run_with(model, "Check my goals."))
+
     def test_a_model_that_is_still_thinking_is_left(self):
         async def never(prompt):
             await asyncio.sleep(30)
