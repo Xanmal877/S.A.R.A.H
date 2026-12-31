@@ -7,6 +7,7 @@ one. This CLI is the other half of that consent boundary - the human decision
 that turns a proposal into exactly one execution.
 
     sarah_ctl status                  # read-only overview; contacts nothing
+    sarah_ctl doctor [--live] [--json]   # read-only check of the installation, in plain words
     sarah_ctl pending                 # what is she asking for?
     sarah_ctl show <id>              # what exactly would run? (tool + raw args)
     sarah_ctl approve <id>           # yes - now it MAY run once
@@ -253,6 +254,21 @@ def cmd_status(args) -> int:
     print(f"storage: {_storage_status()}")
     print(f"screen: {_screen_status()}")
     return 3 if stopped and code == 0 else code
+
+
+def cmd_doctor(args) -> int:
+    from modules import doctor
+
+    groups = doctor.run(doctor.Env(live=args.live))
+    print(json.dumps(doctor.as_data(groups), indent=2) if args.json else doctor.render(groups))
+    return doctor.exit_code(groups)
+
+
+def _add_doctor_command(sub):
+    p = sub.add_parser("doctor", help="read-only check of permissions, listeners, stores and set-up")
+    p.add_argument("--live", action="store_true", help="also ask the configured model one request")
+    p.add_argument("--json", action="store_true", help="print the findings as JSON")
+    p.set_defaults(func=cmd_doctor)
 
 
 def cmd_pending(args) -> int:
@@ -1171,6 +1187,7 @@ def _main() -> int:
     add_files_commands(sub)
     add_inbox_commands(sub)
     _add_lesson_commands(sub)
+    _add_doctor_command(sub)
     args = ap.parse_args()
     if args.func == "run":
         return asyncio.run(_run(args))
