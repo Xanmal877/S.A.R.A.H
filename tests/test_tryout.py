@@ -272,7 +272,10 @@ def can_seal() -> bool:
 
 def outside_limits():
     """Set on the sandbox from outside as well, in case the inside ones are not there."""
-    mine = sum(os.stat(f"/proc/{p}").st_uid == os.getuid() for p in os.listdir("/proc") if p.isdigit())
+    mine = 0
+    for name in filter(str.isdigit, os.listdir("/proc")):
+        with contextlib.suppress(OSError):  # it ended while we were counting
+            mine += os.stat(f"/proc/{name}").st_uid == os.getuid()
     for limit, most in ((resource.RLIMIT_CPU, 30), (resource.RLIMIT_FSIZE, 64 << 20),
                         (resource.RLIMIT_AS, 1 << 30), (resource.RLIMIT_NPROC, mine + 2000)):
         hard = resource.getrlimit(limit)[1]
