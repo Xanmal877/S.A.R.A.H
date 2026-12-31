@@ -1,0 +1,156 @@
+"""inner_world.json: hers alone, private, and never a reason for anything to crash."""
+import hashlib
+import json
+import logging
+import math
+import os
+from pathlib import Path
+import time
+
+from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
+
+logger = logging.getLogger("inner_world")
+VERSION = 1
+HISTORY_LIMIT = 200
+
+
+def state_path(character_id) -> Path:
+    return Path(state_dir(character_id)) / "inner_world.json"
+
+
+def initial_state(home, character_id="sarah") -> dict:
+    seed = int.from_bytes(hashlib.sha256(character_id.encode()).digest()[:4], "big")
+    return {"version": VERSION, "paused": False, "seed": seed, "world_seconds": 0.0,
+            "position": list(home["start"]), "activity": None, "decision": None,
+            "next_decision": 0.0, "facts": {}, "history": [], "last_done": {},
+            "objects": {name: dict(fields) for name, fields in home["state"].items()}}
+
+
+def _number(value):
+    """A usable saved number: not negative, and small enough that adding a second still counts."""
+    try:
+        return type(value) in (int, float) and math.isfinite(value) and 0 <= value < 1e12
+    except OverflowError:
+        return False
+
+
+def _dict(value):
+    return value if isinstance(value, dict) else {}
+
+
+def clean(raw, home, character_id="sarah") -> dict:
+    """The saved values that still fit this home; anything else starts over."""
+    state = initial_state(home, character_id)
+    for key, fits in (("world_seconds", _number), ("next_decision", _number),
+                      ("seed", lambda v: type(v) is int), ("paused", lambda v: type(v) is bool)):
+        if fits(raw.get(key)):
+            state[key] = raw[key]
+    state["next_decision"] = min(state["next_decision"], state["world_seconds"] + 3600)
+    _clean_objects(state["objects"], _dict(raw.get("objects")))
+    position = raw.get("position")
+    if (isinstance(position, list) and len(position) == 2 and all(type(n) is int for n in position)
+            and home["world"].path_to(home["start"], tuple(position))):
+        state["position"] = position
+    state["facts"] = {key: fact for key, fact in _dict(raw.get("facts")).items()
+                      if key in home["facts"] and isinstance(_dict(fact).get("value"), str)
+                      and _number(fact.get("at"))}
+    state["last_done"] = {key: at for key, at in _dict(raw.get("last_done")).items()
+                          if key in home["actions"] and _number(at)}
+    history = raw.get("history")
+    if isinstance(history, list):
+        state["history"] = [row for row in history if _history_row(row)][-HISTORY_LIMIT:]
+    state["activity"] = _clean_activity(raw.get("activity"), home)
+    if isinstance(_dict(raw.get("decision")).get("reason"), str):
+        state["decision"] = raw["decision"]
+    return state
+
+
+def _clean_objects(objects, saved):
+    for name, fields in objects.items():
+        for key, initial in fields.items():
+            value = _dict(saved.get(name)).get(key, initial)
+            fits = (value is None or _number(value)) if initial is None else type(value) is type(initial)
+            if fits:
+                fields[key] = value
+
+
+def _history_row(row):
+    return (isinstance(row, dict) and _number(row.get("at")) and type(row.get("succeeded")) is bool
+            and all(isinstance(row.get(key), str) for key in ("action", "label", "noticed", "reason")))
+
+
+def _clean_activity(activity, home):
+    activity = _dict(activity)
+    action = activity.get("action")
+    if not (isinstance(action, str) and action in home["actions"]
+            and activity.get("phase") in ("walking", "doing")
+            and all(_number(activity.get(key)) for key in ("walked", "progress", "started"))
+            and isinstance(activity.get("reason"), str) and isinstance(activity.get("numbers"), dict)):
+        return None
+    return {**activity, "walked": min(activity["walked"], 1.0),
+            "progress": min(activity["progress"], home["actions"][action]["seconds"])}
+
+
+def _raw(path) -> dict | None:
+    """The stored object, None when absent; ValueError when it cannot be used."""
+    try:
+        with open(path, encoding="utf-8") as stream:
+            data = json.load(stream)
+    except FileNotFoundError:
+        return None
+    except RecursionError:
+        raise ValueError("too deeply nested") from None
+    if not isinstance(data, dict) or data.get("version") != VERSION:
+        raise ValueError("not an inner world file of this version")
+    return data
+
+
+def saved(character_id) -> dict | None:
+    """The stored object as written, without renaming or writing anything."""
+    return _raw(state_path(character_id))
+
+
+def read_state(character_id, home) -> dict | None:
+    """Read-only: never renames or writes."""
+    raw = saved(character_id)
+    return None if raw is None else clean(raw, home, character_id)
+
+
+def _set_aside(path, error):
+    aside = f"{path}.unreadable-{time.strftime('%Y%m%dT%H%M%S')}"
+    os.rename(path, aside)
+    logger.warning("Inner world file was unreadable (%s); kept it as %s and started fresh", error, aside)
+
+
+def _raw_or_set_aside(path):
+    try:
+        return _raw(path)
+    except ValueError as e:
+        _set_aside(path, e)
+        return None
+
+
+def load_state(character_id, home) -> dict:
+    path = state_path(character_id)
+    with locked_json(path):
+        raw = _raw_or_set_aside(path)
+    return initial_state(home, character_id) if raw is None else clean(raw, home, character_id)
+
+
+def save_state(character_id, state):
+    """`paused` belongs to the operator: the value on disk wins over the one in memory."""
+    path = state_path(character_id)
+    with locked_json(path):
+        stored = _raw_or_set_aside(path)
+        if stored and type(stored.get("paused")) is bool:
+            state["paused"] = stored["paused"]
+        write_json_atomic(path, state)
+
+
+def set_paused(character_id, paused: bool):
+    """Changes only the flag, so a running daemon's progress is kept. Refuses an unreadable file."""
+    path = state_path(character_id)
+    with locked_json(path):
+        data = _raw(path) or {"version": VERSION}
+        data["paused"] = paused
+        write_json_atomic(path, data)

@@ -24,6 +24,7 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl facts [--topic T] [--history]
     sarah_ctl episodes [--query Q]
     sarah_ctl profiles [--person ID]   # each note, preference and consent, with its source
+    sarah_ctl world [pause|resume]     # her simulated home, when enabled
     sarah_ctl identity                 # her interests, dislikes, opinions and notes
     sarah_ctl journal [--limit N]      # her reflection journal, with what ran and what was refused
     sarah_ctl dispute <entry-id> --note "what was wrong"   # withdraw an inaccurate entry (kept on disk)
@@ -101,6 +102,10 @@ from modules.soul.action_proposals.action_proposals import (  # noqa: E402
 from modules.soul.identity_state.identity_state import active_character_id, get_identity_state  # noqa: E402
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store  # noqa: E402
 from modules.context import character_scope  # noqa: E402
+from modules.inner_world import store as inner_world_store  # noqa: E402
+from modules.inner_world.config import inner_world_enabled  # noqa: E402
+from modules.inner_world.home import load_home  # noqa: E402
+from modules.inner_world.report import operator_view  # noqa: E402
 from modules.tools.executor import ToolTimeout, executor  # noqa: E402
 from modules.tools.init_tools import register_all_tools  # noqa: E402
 
@@ -849,6 +854,9 @@ def _add_memory_commands(sub):
 
     sub.add_parser("identity", help="her interests, dislikes, opinions and notes, read-only"
                    ).set_defaults(func=cmd_identity)
+    p = sub.add_parser("world", help="her simulated home: activity, reason, objects, history")
+    p.add_argument("action", nargs="?", choices=("pause", "resume"))
+    p.set_defaults(func=cmd_world)
 
     p = sub.add_parser("profiles", help="what Sarah holds about each person, with where it came from")
     p.add_argument("--person", help="only this person id, e.g. local:operator")
@@ -886,6 +894,24 @@ def _add_backup_commands(sub):
 
 
 _NOT_FOR_TERMINALS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]")
+
+
+def cmd_world(args) -> int:
+    if not inner_world_enabled():
+        print("not enabled")
+        return 0
+    try:
+        if args.action:
+            inner_world_store.set_paused(args.character, args.action == "pause")
+            print(f"inner world {'paused' if args.action == 'pause' else 'resumed'}")
+            return 0
+        home = load_home()
+        state = inner_world_store.read_state(args.character, home)
+    except (OSError, ValueError) as e:
+        print(f"Could not read the inner world: {e}", file=sys.stderr)
+        return 1
+    print("\n".join(operator_view(home, state)) if state else "enabled; she has not lived there yet")
+    return 0
 
 
 class _TerminalSafe:

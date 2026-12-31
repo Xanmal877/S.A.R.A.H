@@ -427,6 +427,20 @@ The Godot avatar and physical robotics systems intentionally remain separate bod
 
 ---
 
+## Inner world
+
+An opt-in simulated home where Sarah picks things to do by herself: her needs, drives and personality rank the objects there, she walks over, and what she finds depends on the home's own time and weather. No model is involved, and the simulation has no tools, processes or network. Nothing in it is about your real surroundings, and none of it enters her memory.
+
+Enable it in `~/.sarah/hive_config.json` with `"inner_world": {"enabled": true}` and restart the daemon. It advances only while the daemon runs, and holds still during an operator stop.
+
+```
+python sarah_ctl.py world            # what she is doing and why
+python sarah_ctl.py world pause      # and: world resume
+python scripts/inner_world_demo.py   # accelerated demonstration on a throwaway state root
+```
+
+Objects and actions are data in `modules/inner_world/home.json`. Her state is `inner_world.json` in the character's state directory, included in backups.
+
 ## Game-System Heritage
 
 Parts of `modules/soul/` descend from the NPC Soul/stat architecture in **Autumn's Dungeoneering**.

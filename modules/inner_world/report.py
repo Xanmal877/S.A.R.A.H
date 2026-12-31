@@ -1,0 +1,92 @@
+"""Her home in words: a bounded context section and the operator's view."""
+import logging
+
+from modules.inner_world import store
+from modules.inner_world.config import inner_world_enabled
+from modules.inner_world.home import load_home
+from modules.inner_world.world import clock_text, current_facts, weather_at
+
+HEADER = ("[INNER WORLD] (your simulated home, not the user's real surroundings; "
+          "nothing that happened there happened to real things)")
+CONTEXT_LIMIT = 900
+
+
+def _line(value, limit=200) -> str:
+    """Stored text stays on one line, so it cannot pose as another section."""
+    text = " ".join(str(value).split())
+    return text if len(text) <= limit else text[:limit - 3] + "..."
+
+
+def _doing(home, state) -> str:
+    activity = state["activity"]
+    if activity is None:
+        return "resting where she is"
+    label = home["actions"][activity["action"]]["label"]
+    if activity["phase"] == "walking":
+        return f"walking over to {label}"
+    seconds = home["actions"][activity["action"]]["seconds"]
+    return f"busy ({label}), {activity['progress']:.0f} of {seconds:.0f} s"
+
+
+def _why(state) -> str:
+    if state["activity"]:
+        return state["activity"]["reason"]
+    return (state["decision"] or {}).get("reason") or "no decision yet"
+
+
+def _facts(home, state) -> list[str]:
+    known = current_facts(home, state["facts"], state["world_seconds"])
+    return [home["facts"][key]["says"].replace("{value}", value) for key, value in known.items()]
+
+
+def context_section(character_id) -> str:
+    """Empty when off, unreadable or not yet lived in."""
+    if not inner_world_enabled():
+        return ""
+    try:
+        home = load_home()
+        state = store.read_state(character_id, home)
+        return "" if state is None else render_section(home, state)
+    except Exception as e:  # noqa: BLE001 - optional recall must not break context
+        logging.getLogger("inner_world").debug("No inner world in context: %s", e)
+        return ""
+
+
+def render_section(home, state) -> str:
+    paused = " (paused)" if state["paused"] else ""
+    lines = [HEADER, _line(f"Now{paused}: {_doing(home, state)}."), _line(f"Why: {_why(state)}", 260)]
+    lines += [_line(f"- {clock_text(home, row['at'])}, {row['label']}: {row['noticed']}", 110)
+              for row in state["history"][-3:]]
+    facts = _facts(home, state)
+    if facts:
+        lines.append(_line("She knows: " + "; ".join(facts)))
+    text = lines[0]
+    for line in lines[1:]:
+        if len(text) + 1 + len(line) <= CONTEXT_LIMIT:
+            text += "\n" + line
+    return text
+
+
+def operator_view(home, state) -> list[str]:
+    now = state["world_seconds"]
+    lines = [f"her simulated home, {clock_text(home, now)}, weather {weather_at(home, state['seed'], now)}"
+             + ("  [PAUSED]" if state["paused"] else ""),
+             f"activity: {_doing(home, state)} at {tuple(state['position'])}",
+             f"reason: {_line(_why(state), 400)}"]
+    numbers = (state["activity"] or {}).get("numbers")
+    if numbers:
+        lines.append("numbers: " + ", ".join(f"{_line(k)} {_amount(v)}" for k, v in numbers.items()))
+    lines.append("objects:")
+    lines += [f"  {name}: " + (", ".join(f"{k} {_line(v)}" for k, v in fields.items()) or "-")
+              for name, fields in state["objects"].items()]
+    lines.append("known facts:")
+    lines += [f"  {_line(key)}: {_line(fact['value'])} (learned {clock_text(home, fact['at'])})"
+              for key, fact in state["facts"].items()] or ["  none"]
+    lines.append("recent history:")
+    lines += [f"  {clock_text(home, row['at'])} {'ok  ' if row['succeeded'] else 'no  '}"
+              f"{_line(row['label'])}: {_line(row['noticed'])}" for row in state["history"][-8:]] or ["  none"]
+    return lines
+
+
+def _amount(value):
+    return f"{value:.2f}" if type(value) in (int, float) else _line(value, 40)

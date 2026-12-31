@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from modules import backup
+from modules.inner_world import store as inner_world_store
 from modules.memory import conversation
 from modules.memory.change_history import ChangeHistory
 from modules.memory.episodic_memory import EpisodicMemoryStore
@@ -59,6 +60,11 @@ def _facts(character):
     return f"{active} active, {kept - active} history"
 
 
+def _inner_world(character):
+    saved = inner_world_store.saved(character)
+    return 0 if saved is None else len(saved.get("history", []))
+
+
 STORES = (
     ("goals", lambda c: GoalStore(c).count()),
     ("action proposals", lambda c: ActionProposalStore(c).count()),
@@ -66,6 +72,7 @@ STORES = (
     ("identity state", _identity),
     ("mental state", lambda c: len(load_mental_state(c))),
     ("conversations", _conversations),
+    ("inner world", _inner_world),
     ("person profiles", lambda c: len(PersonProfileStore(c).list_profiles())),
     ("episodes", lambda c: len(EpisodicMemoryStore(c).retrieve(limit=_ALL, max_limit=_ALL, strict=True))),
     ("facts", _facts),

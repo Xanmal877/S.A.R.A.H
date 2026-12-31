@@ -1,0 +1,137 @@
+"""Her life in the simulated home: choose, walk, do, find out."""
+from modules.inner_world.choice import THRESHOLD, chosen, rank_actions
+from modules.inner_world.world import apply_changes, fill, holds, weather_at
+
+WALK_SECONDS = 1.0
+DECIDE_EVERY = 60.0
+HISTORY_LIMIT = 200
+_DONE = 1e-9
+
+
+class InnerLife:
+    """Advances one stored state. Its only effects are on that state and on her needs."""
+
+    def __init__(self, home, state, on_change=None):
+        self.home, self.state = home, state
+        self.on_change = on_change or (lambda: None)
+
+    def tick(self, delta: float, mental_state):
+        if self.state["paused"]:
+            return
+        remaining = float(delta)
+        while remaining > _DONE:
+            activity = self.state["activity"]
+            if activity is None:
+                remaining -= self._idle(remaining, mental_state)
+            elif activity["phase"] == "walking":
+                remaining -= self._walk(remaining, activity)
+            else:
+                remaining -= self._do(remaining, activity, mental_state)
+
+    def _advance(self, seconds):
+        self.state["world_seconds"] += seconds
+        return seconds
+
+    def _idle(self, remaining, mental_state):
+        wait = self.state["next_decision"] - self.state["world_seconds"]
+        if wait <= _DONE:
+            self._decide(mental_state)
+            return 0.0
+        return self._advance(min(remaining, wait))
+
+    def rank(self, mental_state) -> list[dict]:
+        state = self.state
+        return rank_actions(
+            self.home, needs=mental_state.needs.to_dict(), drives=mental_state.drives.to_dict(),
+            traits=mental_state.mbti.to_dict(), position=tuple(state["position"]),
+            objects=state["objects"], facts=state["facts"], last_done=state["last_done"],
+            now=state["world_seconds"])
+
+    def _decide(self, mental_state):
+        ranked = self.rank(mental_state)
+        pick = chosen(ranked)
+        now = self.state["world_seconds"]
+        reason = _reason(pick, ranked, mental_state.needs.to_dict(), self.home)
+        self.state["decision"] = {"at": now, "action": pick and pick["id"], "reason": reason,
+                                  "ranked": ranked[:4]}
+        if pick is None:
+            self.state["next_decision"] = now + DECIDE_EVERY
+            return
+        there = tuple(self.state["position"]) == self.home["actions"][pick["id"]]["cell"]
+        self.state["activity"] = {
+            "action": pick["id"], "phase": "doing" if there else "walking", "walked": 0.0,
+            "progress": 0.0, "started": now, "reason": reason,
+            "numbers": {key: pick[key] for key in
+                        ("pull", "eased", "drive_value", "factor", "walk", "recent")}}
+        self.on_change()
+
+    def _walk(self, remaining, activity):
+        step = min(remaining, WALK_SECONDS - activity["walked"])
+        activity["walked"] += step
+        self._advance(step)
+        if activity["walked"] >= WALK_SECONDS - _DONE:
+            goal = self.home["actions"][activity["action"]]["cell"]
+            here = self.home["world"].next_step_toward(tuple(self.state["position"]), goal)
+            self.state["position"], activity["walked"] = list(here), 0.0
+            if here == goal:
+                activity["phase"] = "doing"
+                self.on_change()
+        return step
+
+    def _do(self, remaining, activity, mental_state):
+        seconds = self.home["actions"][activity["action"]]["seconds"]
+        step = max(0.0, min(remaining, seconds - activity["progress"]))
+        activity["progress"] += step
+        self._advance(step)
+        if activity["progress"] >= seconds - _DONE:
+            self._finish(activity, mental_state)
+        return step
+
+    def _finish(self, activity, mental_state):
+        """The outcome is judged against the world as it is now, not as she expected it."""
+        state, now = self.state, self.state["world_seconds"]
+        action = self.home["actions"][activity["action"]]
+        weather = weather_at(self.home, state["seed"], now)
+        outcome = next(o for o in action["outcomes"]
+                       if holds(o["if"], state["objects"], weather=weather, now=now))
+        apply_changes(state["objects"], outcome.get("changes", {}), now)
+        _feel(mental_state, action, outcome["succeeded"])
+        learned = outcome.get("learns", {})
+        for key, value in learned.items():
+            state["facts"][key] = {"value": value, "at": now}
+        state["history"] = [*state["history"], {
+            "at": now, "action": action["id"], "label": action["label"],
+            "succeeded": outcome["succeeded"],
+            "noticed": fill(outcome["notices"], state["objects"], weather),
+            "learned": dict(learned), "reason": activity["reason"],
+            "numbers": activity["numbers"]}][-HISTORY_LIMIT:]
+        if outcome["succeeded"]:  # a failed try was not done; only what she learned holds her back
+            state["last_done"][action["id"]] = now
+        state["activity"] = None
+        state["next_decision"] = now + DECIDE_EVERY
+        self.on_change()
+
+
+def _feel(mental_state, action, succeeded):
+    """A failed attempt still costs; only success eases."""
+    changes = dict(action.get("costs", {}))
+    if succeeded:
+        for need, amount in action["eases"].items():
+            changes[need] = changes.get(need, 0.0) - amount
+    needs = mental_state.needs
+    for need, amount in changes.items():
+        setattr(needs, need, max(0.0, min(1.0, getattr(needs, need) + amount)))
+    mental_state.drives.calculate_all(needs, mental_state.mbti)
+
+
+def _reason(pick, ranked, needs, home):
+    if pick is None:
+        best = ranked[0]
+        return (f"Nothing calls her: the strongest pull is to {best['label']} at {best['pull']:.2f}, "
+                f"and it takes {THRESHOLD:.2f}.")
+    eases = ", ".join(f"{need} {needs[need]:.2f}" for need in home["actions"][pick["id"]]["eases"])
+    others = [row for row in ranked[1:] if row["blocked"] is None]
+    then = f"; next was to {others[0]['label']} at {others[0]['pull']:.2f}" if others else ""
+    return (f"She chose to {pick['label']}: it answers {eases}, her {pick['drive']} drive is "
+            f"{pick['drive_value']:.2f} and her personality weighs it x{pick['factor']:.2f}, "
+            f"so it pulls {pick['pull']:.2f}{then}.")
