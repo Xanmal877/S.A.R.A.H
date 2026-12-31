@@ -101,6 +101,14 @@ def read(character_id) -> dict:
         return _load(path)
 
 
+def peek(character_id) -> dict:
+    """Without locking, creating or setting anything aside; an unreadable file counts as empty."""
+    try:
+        return _checked(json.loads(path_of(character_id).read_text(encoding="utf-8")))
+    except (OSError, ValueError, RecursionError):
+        return _fresh()
+
+
 @contextmanager
 def _edit(character_id):
     with locked_json(path_of(character_id)) as path:

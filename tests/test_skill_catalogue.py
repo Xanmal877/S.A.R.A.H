@@ -4,7 +4,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from modules import operator_stop
+from modules.soul.action_proposals.action_proposals import ActionProposalStore
+from modules.soul.experience import lessons
 from modules.tools import skill_catalogue as catalogue
+from modules.tools import skill_history as history
 from modules.tools.init_tools import registry
 from modules.tools.tool_registry import validate_arguments
 
@@ -67,6 +71,48 @@ class Needs(Case):
         for name in catalogue.data():
             with self.subTest(tool=name):
                 catalogue.needs(name)
+
+
+class Measured(Case):
+    def run_once(self, store, success=True, verification=None, outcome="ok", tool="restart_service"):
+        pid = store.propose(tool, {"service": "sshd"}, rationale="test")
+        store.approve(pid)
+        store.validate_and_consume(pid, tool, {"service": "sshd"})
+        recorded = store.record_outcome(pid, outcome, success=success, verification=verification)
+        lessons.record(recorded, "sarah")
+
+    def test_fewer_than_five_runs_say_too_few(self):
+        store = ActionProposalStore("sarah")
+        for _ in range(4):
+            self.run_once(store)
+        text = history.summary(history.runs("sarah")["restart_service"])
+        self.assertRegex(text, r"^too few to tell \(4 approved runs, \d{4}-\d\d-\d\d to ")
+        self.assertIn("no approved runs", history.summary([]))
+
+    def test_counts_and_latest_failures_each_run_once(self):
+        store = ActionProposalStore("sarah")
+        for verification in ("confirmed", "confirmed", None, "contradicted"):
+            self.run_once(store, verification=verification)
+        self.run_once(store, success=False, outcome="Error: unit not found")
+        self.run_once(store, success=False, outcome=f"{operator_stop.PREFIX} by the operator")
+        rows = history.runs("sarah")["restart_service"]
+        self.assertIn(": 3 without a reported failure (2 confirmed by a check), 2 failed", history.summary(rows))
+        self.assertEqual([verdict for _, verdict, _ in history.failures(rows)], ["failed", "contradicted"])
+
+    def test_lessons_still_count_once_the_proposals_are_gone(self):
+        store = ActionProposalStore("sarah")
+        self.run_once(store, verification="confirmed")
+        store.remove_finished("9999")
+        self.assertEqual([(verdict, proposal) for _, verdict, proposal in history.runs("sarah")["restart_service"]],
+                         [("confirmed", None)])
+
+    def test_reading_creates_and_moves_nothing(self):
+        path = lessons.path_of("sarah")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("broken", encoding="utf-8")
+        self.assertEqual(history.runs("sarah"), {})
+        self.assertEqual(path.read_text(encoding="utf-8"), "broken")
+        self.assertEqual(os.listdir(path.parent), ["lessons.json"])
 
 
 if __name__ == "__main__":

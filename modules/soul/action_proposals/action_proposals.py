@@ -359,6 +359,10 @@ class ActionProposalStore:
             raise ValueError("Unsupported action proposal store; refusing to overwrite")
         return saved["proposals"]
 
+    def peek(self) -> list:
+        """Every proposal as saved, without locking, creating or saving anything."""
+        return list(self._read().values())
+
     def peek_counts(self) -> tuple[int, int, int]:
         """(proposed, approved, interrupted) without locking, creating or saving anything."""
         entries = list(self._read().values())
