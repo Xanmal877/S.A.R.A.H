@@ -101,11 +101,9 @@ if __name__ == "__main__" and sys.argv[1:2] == ["service"]:
     raise SystemExit(_args.func(_args))
 
 from modules import (  # noqa: E402
-    audit_log, auto_backup, backup, ollama_key, operator_stop, quiet_hours, restore_drill, usage, watchdog,
+    audit_log, auto_backup, backup, ollama_key, operator_stop, quiet_hours, recovery, restore_drill, usage,
+    watchdog,
 )
-    auto_backup, backup, ollama_key, operator_stop, quiet_hours, recovery, restore_drill, usage, watchdog,
-)
-from modules import audit_log, backup, ollama_key, operator_stop, restore_drill, watchdog  # noqa: E402
 from modules.hive import config as hive_config  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402

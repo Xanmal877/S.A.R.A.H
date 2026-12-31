@@ -25,6 +25,11 @@ def lock_of(name) -> str:
     return str(Path(name).with_suffix(".lock"))
 
 
+def install_source(host, name) -> str:
+    """The lock of a list where this version has one, else the list."""
+    return lock_of(name) if (host.checkout / lock_of(name)).is_file() else name
+
+
 def canonical(name) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 

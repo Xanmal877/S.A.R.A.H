@@ -4,6 +4,7 @@
 Nothing is installed: pip resolves each list once per supported CPython (`--dry-run --report`).
 pip evaluates environment markers against the running interpreter even with `--python-version`,
 so the target's marker values are put in place first."""
+from importlib import metadata
 import json
 from pathlib import Path
 import subprocess
@@ -19,7 +20,8 @@ from modules.setup.env import (BASE, FEATURES, LOCKED_PYTHONS, canonical, lock_o
 # One .venv holds the first group, so each list is held to what the earlier ones chose.
 SHARED = (BASE, *FEATURES.values(), "discord/requirements.txt")
 ALONE = ("requirements-soul-mcp.txt",)
-INDEX = "https://pypi.org/simple"
+PYPI = INDEX = "https://pypi.org/simple"
+MIN_AGE = "P3D"  # a hijacked release is usually found within days
 PLATFORMS = ("linux_x86_64", "manylinux1_x86_64", "manylinux2010_x86_64", "manylinux2014_x86_64",
              *(f"manylinux_2_{minor}_x86_64" for minor in range(5, 42)))
 SHIM = """import json, sys
@@ -31,6 +33,15 @@ sys.exit(main(sys.argv[1:]))
 """
 
 
+def _age() -> tuple:
+    """Another index may not say when a file was uploaded, so the rule is for PyPI."""
+    if INDEX != PYPI:
+        return ()
+    if int(metadata.version("pip").split(".")[0]) < 26:
+        raise SystemExit("pip 26 or newer is needed to leave out releases younger than three days.")
+    return "--uploaded-prior-to", MIN_AGE
+
+
 def resolve(list_name, python, held, work) -> dict:
     """{name: (version, sha256)} for one list and one CPython."""
     major_minor = ".".join(map(str, python))
@@ -40,7 +51,7 @@ def resolve(list_name, python, held, work) -> dict:
     constraints.write_text("".join(f"{name}=={version}\n" for name, version in sorted(held.items())))
     command = [sys.executable, "-c", SHIM, json.dumps(target), "--isolated", "install", "--quiet",
                "--dry-run", "--ignore-installed", "--only-binary", ":all:", "--no-cache-dir",
-               "--index-url", INDEX, "--implementation", "cp", "--python-version", major_minor,
+               "--index-url", INDEX, *_age(), "--implementation", "cp", "--python-version", major_minor,
                "--abi", f"cp{python[0]}{python[1]}", "--target", work / "unused",
                "--report", report, "-c", constraints, "-r", ROOT / list_name]
     for platform in PLATFORMS:
