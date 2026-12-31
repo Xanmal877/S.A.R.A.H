@@ -21,24 +21,23 @@ _SQLITE = (".sqlite", ".sqlite3", ".db")
 _TRANSIENT = re.compile(r"(.*(\.lock|\.tmp|-wal|-shm|-journal)|tmp[a-z0-9_]{8}|\.heartbeat-.*)")
 
 
-def create_backup(dest=None, *, with_log=False) -> Path:
-    """`with_log` adds the audit log; the backups the daemon makes have it."""
+def create_backup(dest=None) -> Path:
     root = state_root()
     created = datetime.now(timezone.utc)
     dest = Path(dest).expanduser().resolve() if dest else root / "backups" / _stamp(created)
     made = _claim_destination(dest, root)
     try:
-        _write_backup(root, dest, created, with_log)
+        _write_backup(root, dest, created)
     except BaseException:
         _discard(dest, made)
         raise
     return dest
 
 
-def _write_backup(root, dest, created, with_log):
+def _write_backup(root, dest, created):
     sources, links = _sources(root)
     files = [_back_up(root, dest, relative) for relative in sources]
-    if with_log and audit_log.names(root):
+    if audit_log.names(root):
         with audit_log.locked(root):
             files += [_back_up(root, dest, name) for name in audit_log.names(root)]
     excluded = [name for name in EXCLUDED if os.path.lexists(root / name)]

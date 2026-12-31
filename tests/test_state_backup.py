@@ -63,7 +63,7 @@ class CreateBackup(BackupCase):
         self.assertEqual(made.parent, self.root / 'backups')
         self.assertRegex(made.name, r'^\d{8}T\d{6}Z$')
         files = {p.relative_to(made).as_posix() for p in made.rglob('*') if p.is_file()}
-        expected = {IDENTITY, SEMANTIC, EPISODES, 'operator_stop.json', 'hive_config.json'}
+        expected = {IDENTITY, SEMANTIC, EPISODES, 'operator_stop.json', 'hive_config.json', 'audit.jsonl'}
         self.assertEqual(files, expected | {'MANIFEST.json'})
         manifest = self.manifest(made)
         self.assertEqual({entry['path'] for entry in manifest['files']}, expected)
@@ -228,7 +228,7 @@ class RestoreBackup(BackupCase):
     def test_commands_back_up_verify_and_restore(self):
         target = self.home / 'out'
         self.assertEqual(self.ctl('backup', '--to', str(target)),
-                         (0, f'Backed up 5 file(s) to {target}\n'))
+                         (0, f'Backed up 6 file(s) to {target}\n'))
         self.assertEqual(self.ctl('verify-backup', str(target)), (0, 'OK\n'))
         code, out = self.ctl('restore', str(self.made), '--yes')
         self.assertEqual(code, 0)
