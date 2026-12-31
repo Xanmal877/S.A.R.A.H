@@ -31,6 +31,7 @@ REPO = Path(__file__).resolve().parents[1]
 CHARACTER_FILES = (
     ("action_proposals.json", "version", PROPOSALS_VERSION, dict),
     ("briefing.json", "version", 1, dict),
+    ("routines.json", "version", 1, dict),
     ("commitment.json", "version", 1, dict),
     ("conversations.json", "version", 1, dict),
     ("episodes.sqlite", "user_version", 0, None),

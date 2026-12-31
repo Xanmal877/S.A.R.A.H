@@ -30,6 +30,7 @@ OUT = {
     "commitment.json": "which goal the current rounds are on",
     "projects.json": "paths of folders on this computer",
     "briefing.json": "settings of this installation",
+    "routines.json": "routines of this installation",
     "written_by.json": "made by each installation for itself",
     "ollama_api_key": "a key",
     "hive_secret": "a key",
