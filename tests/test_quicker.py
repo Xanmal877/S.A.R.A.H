@@ -6,9 +6,12 @@ import tempfile
 import unittest
 from unittest import mock
 
+from modules import usage
 from modules.context import assemble_character_context
 from modules.memory import episodic_memory, local_mark, recall
+from modules.memory import json_file_store
 from modules.memory.sqlite_reader import read_rows
+from modules.soul.goals import commitment
 from modules.soul.identity_state.identity_state import active_person_id
 
 WORDS = "garden gardening gardens backup backups lamp boat say says sayes ad ads y yes 5 5s 55 über übers".split()
@@ -98,6 +101,31 @@ class FewerReads(_Isolated):
         self.assertEqual((len(found), made), (6, 6))
         self.assertGreater(found.kept, 0)
         self.assertFalse([e for e in found if e["local_only"]])
+
+
+class FewerWrites(_Isolated):
+    def writes(self, action):
+        real = json_file_store.os.replace
+        with mock.patch.object(json_file_store.os, "replace", side_effect=real) as replaced:
+            action()
+        return replaced.call_count
+
+    def test_bookkeeping_that_did_not_change_is_not_written_again(self):
+        def count(by):
+            with commitment.edit_state("sarah") as state:
+                state["focus"] = by
+
+        self.assertEqual(self.writes(lambda: count("goal-a")), 1)
+        self.assertEqual(self.writes(lambda: count("goal-a")), 0)
+        self.assertEqual(self.writes(lambda: count("goal-b")), 1)
+        self.assertEqual(commitment.read_state("sarah")["focus"], "goal-b")
+
+    def test_the_usage_file_holds_the_same_counts_without_layout_bytes(self):
+        with usage._edit() as data:
+            data["days"]["2026-01-01"] = {}
+        text = (json_file_store.state_root() / usage.FILE).read_text()
+        self.assertNotIn("\n", text)
+        self.assertIn('"2026-01-01":{}', text)
 
 
 if __name__ == "__main__":

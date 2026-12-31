@@ -46,7 +46,7 @@ def _set_aside_unreadable(path: str) -> None:
 def edit_state(character_id: str):
     path = _path(character_id)
     _set_aside_unreadable(path)
-    with edit_json(path, _default()) as state:
+    with edit_json(path, _default(), only_if_changed=True) as state:
         yield state
 
 
