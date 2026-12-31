@@ -103,7 +103,7 @@ def _offered(unkept, said) -> str | None:
 
 def show_saved(orchestrator):
     """One dim line for each fact this request saved without asking (#125)."""
-    saved = orchestrator.saved
+    saved = getattr(orchestrator, "saved", None)
     if not isinstance(saved, list) or not saved:
         return
     dim, plain = ("\x1b[2m", "\x1b[0m") if sys.stdout.isatty() else ("", "")
