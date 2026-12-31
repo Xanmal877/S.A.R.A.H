@@ -514,6 +514,8 @@ def cmd_show(args) -> int:
              "created_at", "expires_at", "actor", "decision")
     for key in order:
         print(f"{key:14}: {_indented(entry.get(key))}")
+    if entry.get("project"):
+        print(f"{'project':14}: {_indented(entry['project'])}")
     print(f"{'rationale':14}: {_indented(entry.get('rationale') or '-')}")
     print(f"{'evidence':14}: {_indented(entry.get('evidence') or '-')}")
     print(f"{'args':14}: {json.dumps(entry.get('args', {}), indent=2, sort_keys=True)}")
