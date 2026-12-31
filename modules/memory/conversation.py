@@ -82,6 +82,12 @@ def save_checkpoint(character_id, person_id, asked, tools, next_step, *, local=N
         _prune_checkpoints(data, at)
 
 
+def restore_checkpoint(character_id, person_id, row):
+    """The request it was offered in got no answer: it was not offered."""
+    with edit_json(_path(character_id), _empty()) as data:
+        _checked(data).setdefault("checkpoints", {}).setdefault(person_id, row)
+
+
 def take_checkpoint(character_id, person_id, *, local_model):
     """The person's checkpoint, once. One this model may not read stays for one that may."""
     path = _path(character_id)

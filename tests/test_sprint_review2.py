@@ -20,6 +20,7 @@ from modules.reflection import reasons
 from modules.soul.goals import goal_selection, rounds, step_edits, step_rounds, steps
 from modules.soul.goals.commitment import edit_state
 from modules.soul.goals.goals import _clear_goal_store_cache, get_goal_store
+from modules.soul.identity_state.identity_state import active_person_id
 from modules.soul.mental_state.mental_state import MentalState
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_orchestrator import ToolOrchestrator
@@ -119,6 +120,18 @@ class ApprovedOnce(Case):
             await asyncio.gather(talk, return_exceptions=True)
             self.assertEqual(await asyncio.wait_for(ToolOrchestrator(client).process_request("again"), 5), "done")
         self.assertEqual(ran, ["run_command"])
+
+
+class CutOffTalk(Case):
+    async def test_a_failed_request_does_not_use_up_where_we_were(self):
+        conversation.save_checkpoint("sarah", "local:operator", "sort the photos", [], "answer it", local=True)
+        client = SimpleNamespace(is_local=True, generate_decision=AsyncMock(return_value="Error: no model"))
+        token = active_person_id.set("local:operator")
+        self.addCleanup(active_person_id.reset, token)
+        reply = await ToolOrchestrator(client).process_request("hello")
+        self.assertTrue(reply.startswith("Error:"))
+        row = conversation.take_checkpoint("sarah", "local:operator", local_model=True)
+        self.assertEqual((row or {}).get("asked"), "sort the photos")
 
 
 class Forgetting(Case):
