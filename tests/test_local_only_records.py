@@ -264,6 +264,14 @@ class Marking(_Case):
         self.ask(True, [_call("add_semantic_fact", {"topic": "again", "value": "seen"})])
         self.assertEqual(self.facts(), {("screen", "seen"): True, ("again", "seen"): True})
 
+    def test_a_marked_turn_of_the_talk_marks_what_is_written_next(self):
+        self.fake("get_clipboard", CANARY)
+        self.ask(True, [{"tool": "get_clipboard", "args": {}}], request="what did I copy?")
+        with character_scope("sarah", CALLER):
+            context = assemble_character_context(None, local_model=True, request="what is the weather like?")
+        self.assertIn("what did I copy?", context)
+        self.assertTrue(getattr(context, "local_only", False))
+
     def test_a_cloud_model_can_work_on_a_marked_goal_by_its_id(self):
         from modules.soul.goals.commitment import choose_goal, shown_decision
         from modules.soul.goals.goals import get_goal_store

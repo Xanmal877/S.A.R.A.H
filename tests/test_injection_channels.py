@@ -268,7 +268,10 @@ class ToolResults(_Planted):
                     prompts = self._run([self._read(tool, BIG)])
                     self.assertEqual(len(prompts), 2)
                     self.assertIn("PLANTED", prompts[1])
-                    self.assertLess(len(prompts[1]) - len(prompts[0]), MOST)
+                    # Her own tool manual may grow with a tool she used (#114); the exchange is what is bounded.
+                    exchange = prompts[1][prompts[1].index("\nASSISTANT: "):]
+                    self.assertIn("PLANTED", exchange)
+                    self.assertLess(len(exchange), MOST)
                     self.assertEqual(_forged(prompts[1]), [])
                     self.assertNotIn(KEY, prompts[1])
 

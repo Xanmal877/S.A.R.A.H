@@ -160,7 +160,8 @@ def _recent_conversation(character_id: str, name: str, local_model) -> str:
     try:
         from modules.memory import conversation
 
-        turns = conversation.recent_turns(character_id, person_id, local_model=local_model)
+        turns = local_mark.visible(
+            conversation.recent_turns(character_id, person_id, local_model=local_model))
     except Exception:  # noqa: BLE001 - optional recall must not break context
         return ""
     at = conversation.now()
@@ -177,7 +178,7 @@ def _recall_request(character_id: str, request: str, local_model) -> str:
     try:
         from modules.memory.conversation import recent_turns
 
-        turns = local_mark.visible(recent_turns(character_id, person_id, local_model=local_model))
+        turns = recent_turns(character_id, person_id, local_model=local_model)
     except Exception:  # noqa: BLE001 - optional recall must not break context
         return request
     said = next((turn["user"] for turn in reversed(turns) if recall.names_something(turn["user"])), None)

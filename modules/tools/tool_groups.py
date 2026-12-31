@@ -25,7 +25,7 @@ GROUPS = {
     "git": ("repositories",
             "git repo repository commit branch diff pull push merge",
             "git_status git_log git_diff git_pull git_commit"),
-    "projects": ("user's projects", "project", ""),
+    "projects": ("user's projects", "project unpushed uncommitted", "list_projects project_status"),
     "files": ("directory changes", "file folder directory download document",
               "diff_directory"),
     "memory": ("facts, episodes",

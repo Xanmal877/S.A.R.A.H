@@ -85,8 +85,8 @@ def record_turn(character_id, person_id, user_text, reply, *, local=None):
     with edit_json(_path(character_id), _empty()) as data:
         people = _checked(data)["people"]
         at = now()
-        people.setdefault(person_id, []).append(
-            {"at": at, "user": _stored_text(user_text), "reply": _stored_text(reply), "local": local})
+        turn = {"at": at, "user": _stored_text(user_text), "reply": _stored_text(reply), "local": local}
+        people.setdefault(person_id, []).append(local_mark.mark(turn))
         _prune(people, at)
 
 
@@ -129,10 +129,6 @@ def _within(newest_first, max_chars):
             break
         picked.append(turn)
     return picked
-        now = time.time()
-        turn = {"at": now, "user": _stored_text(user_text), "reply": _stored_text(reply), "local": local}
-        people.setdefault(person_id, []).append(local_mark.mark(turn))
-        _prune(people, now)
 
 
 def recent_turns(character_id, person_id, limit=8, max_chars=4000, *, local_model=None):

@@ -446,15 +446,6 @@ class ToolOrchestrator:
                     validate_arguments(info, args)
                 except (TypeError, ValueError):
                     self._audit_refusal(tool_name, "invalid arguments")
-                    return "Error: Invalid tool arguments."
-                try:
-                    result = await self._execute_gated(tool_name, args, proposal_id)
-                except Exception as exc:
-                    logger.error("Tool dispatch failed: %s", type(exc).__name__)
-                    return "Error: Tool outcome unknown. Check the action record before retrying."
-            if len(self.tools_run) == ran_before and registry.get_tool(tool_name):
-                self.tools_refused.append(tool_name)
-            self._append_exchange(messages, response, tool_name, result)
                     result = self._view.explain(tool_name, self._permitted_tools(), self._definition)
                     if result is None:
                         return "Error: Invalid tool arguments."
@@ -467,9 +458,7 @@ class ToolOrchestrator:
                         return "Error: Tool outcome unknown. Check the action record before retrying."
             if len(self.tools_run) == ran_before and registry.get_tool(tool_name):
                 self.tools_refused.append(tool_name)
-            messages.append({"role": "assistant", "content": response})
-            evidence = json.dumps({"tool": tool_name, "result": str(result)})
-            messages.append({"role": "tool", "content": evidence})
+            self._append_exchange(messages, response, tool_name, result)
             shown = self._refresh_definitions(messages, shown)
         return "Error: Maximum reasoning iterations reached without a final answer."
 

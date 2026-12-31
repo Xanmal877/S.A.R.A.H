@@ -5,8 +5,6 @@ reopening are the operator's (`sarah_ctl.py inbox`)."""
 from datetime import date
 import re
 
-from modules.inbox import store, view
-from modules.memory import provenance, recall
 from modules.inbox import schedule, store, view
 from modules.memory import local_mark, provenance, recall
 from modules.redaction import redact
