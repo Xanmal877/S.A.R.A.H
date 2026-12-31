@@ -132,7 +132,7 @@ def erase_quotes(character_id, texts) -> dict:
     notifications.erase_held(quoted)
     get_identity_state(character_id).forget_quoting(quoted)
     _close_hers(character_id, texts, quoted)
-    get_goal_store(character_id).erase_checkpoints(quoted)
+    erased["goals"] = get_goal_store(character_id).erase_checkpoints(quoted)
     get_person_profile_store(character_id).erase_where(quoted)
     _unlink_quoting(character_id, quoted)
     PersistentMemory(character_id=character_id).erase_where(quoted)

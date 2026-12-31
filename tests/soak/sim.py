@@ -76,8 +76,16 @@ class Sim:
         if kind != "chat":
             self.must_be_awake(f"{kind} model request")
 
+    def note_stop(self):
+        """Seen on disk after his command, not asked of the program."""
+        since = self.state.pop("stopped_at", None)
+        if since is not None and len(self.state["ran"]) > since:
+            self.bad("a tool ran while he had stopped her")
+        if (state_root() / "operator_stop.json").exists():
+            self.state["stopped_at"] = len(self.state["ran"]) if since is None else since
+
     def must_be_awake(self, what):
-        if operator_stop.is_stopped():
+        if self.state.get("stopped_at") is not None or operator_stop.is_stopped():
             self.bad(f"{what} while stopped")
         elif why := quiet_hours.quiet():
             self.bad(f"{what} while quiet ({why}) at {datetime.now():%H:%M}")
@@ -172,7 +180,10 @@ class Sim:
             key = (day, due, action)
             if hour >= due and only in (None, weekday) and key not in self.state["done"]:
                 self.state["done"].add(key)
+                self.owner.dropped = self.state.setdefault("dropped", [])
                 await self.owner.act(action)
+                if action in ("stop", "resume"):
+                    self.note_stop()
         self.faults(day, hour)
 
     def faults(self, day, hour):

@@ -48,6 +48,8 @@ The owner asked for a sprint until about 3 am. Everything below is built, review
 | #149 | After forgetting: what still holds the words and the command for each; `--everywhere`; `goals erase`, `inbox erase`, `snapshot kept` | `modules/memory/forget_left.py` |
 | #150 | `goals done ID` and Done in the panel; the list, digest and briefing say when only that is left | `modules/soul/goals/controls.py` |
 | #153 | A reply that says it proposed something when nothing was filed is sent back once, then corrected in the open; the CLI shows what really waits | `modules/soul/action_proposals/claims.py` |
+| #151 | Third independent review: asked goals, forgetting, container and unit checks, and three things neither judge noticed | `tests/test_sprint_review4.py` |
+| #152 | An outcome's project; run and error counts for tools without approval | `modules/tools/tool_counts.py`, `modules/soul/action_proposals/outcome_project.py` |
 | #127 | Opinions with a kind and source; he corrects them; a different one waits | `modules/soul/identity_state/` |
 
 **Owner's rulings that evening:** she may save what he tells her himself without asking, only his own words, visible and deletable; two pinned backup tests may include the audit log; one correction of a tool mistake per request (five older test files changed: nested contract, registration drift, argument types, transport contract, model decisions).
@@ -58,7 +60,7 @@ The owner asked for a sprint until about 3 am. Everything below is built, review
 
 **Found live that evening and fixed:** an unattended round filed a rejected action again (now refused for a week, `tests/test_no_means_no.py`); goals he gave in chat belonged to him and no round worked on them (`goals.UNATTENDED`); one open goal would have asked a model 1440 times a day (rests after six rounds without a passed step).
 
-**Known weak spots:** paraphrases of a forgotten fact survive outside the recent conversation; the "backup failed" goal cannot read the reason; finished goals and inbox items are kept forever; a statement he types in jest can be saved.
+**Known weak spots:** a paused container reads as running (`postconditions._container_argv` is pinned by tests/test_verified_outcomes.py); paraphrases of a forgotten fact survive outside the recent conversation; the "backup failed" goal cannot read the reason; finished goals and inbox items are kept forever; a statement he types in jest can be saved.
 
 ## Earlier on December 30
 

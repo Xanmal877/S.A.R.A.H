@@ -840,6 +840,8 @@ def _forget(what: str, item_id: int, forget, texts, character, derived=(), say=_
         return 1
     say(f"Copies erased: {copies['journal']} journal entries, {copies['conversation']} conversation "
         f"turns, {copies['proposals']} action proposals (pending ones are rejected). Backups keep theirs.")
+    if copies.get("goals"):
+        say(f"Also blanked {copies['goals']} line(s) inside goals (steps, blockers, her notes). The goals stay.")
     failed = _everywhere(character, texts, yes, say) if everywhere else 0
     say("\n".join(forget_left.left(character, texts)))
     return failed
@@ -916,8 +918,26 @@ def _forget_person(character: str, person_id: str) -> int:
     return 0
 
 
+def _refused_since(character, number) -> str:
+    """The name of a refusal that is newer than this waiting permission, or ""."""
+    for profile in get_person_profile_store(character).to_dict()["people"].values():
+        row = next((w for w in profile.get("waiting", []) if w["id"] == number), None)
+        if row and row["section"] == "consent_boundaries":
+            held = profile["consent_boundaries"]
+            name = profile_waiting.refused_as(held, row["key"])
+            if name and str(held[name].get("recorded_at")) > str(row.get("recorded_at")):
+                return name
+    return ""
+
+
 def cmd_profile_change(args, say=_say) -> int:
     try:
+        # The panel shows the refusal and checks that it is the one he saw.
+        if args.change == "accept" and not getattr(args, "yes", True):
+            if name := _refused_since(args.character, args.name):
+                say(f"Nothing changed: '{name}' was refused after this was asked. To allow it all the same, "
+                    "repeat with --yes.", error=True)
+                return 1
         found = get_person_profile_store(args.character).decide(args.change, args.name,
                                                                 getattr(args, "person", None))
     except (OSError, ValueError, KeyError) as e:
@@ -1560,6 +1580,7 @@ def _add_memory_commands(sub):
     for name, text in (("accept", "put a waiting change in force"), ("decline", "drop a waiting change")):
         change = changes.add_parser(name, help=text)
         change.add_argument("name", help="waiting change id")
+        change.add_argument("--yes", action="store_true", help="also when it was refused since")
         change.set_defaults(func=cmd_profile_change)
     note = changes.add_parser("note", help="correct or remove one relationship note")
     note.add_argument("name", help="note id, as `profiles` lists it")

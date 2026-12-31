@@ -32,7 +32,8 @@ _ASKS = tuple(re.compile(_LEAD + pattern, re.IGNORECASE) for pattern in (
     r"(?:add|put)\s+(?P<what>\S.*?)\s+(?:to|on)\s+(?:my|your|the)\s+(?:goals|goal\s+list|list\s+of\s+goals)"
     + _END,
 ))
-_NOT_HIS = re.compile(r"\b(?:wrote|writes|written|says|said|saying|claims?|claimed|according to|quote)\b", re.IGNORECASE)
+_NOT_HIS = re.compile(r"\b(?:wrote|writes|written|says|said|saying|claims?|claimed|according to|quote)\b",
+                      re.IGNORECASE)
 
 
 # Looked for in the sentences around a request: there they pass on somebody else or take it back.

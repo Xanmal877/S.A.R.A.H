@@ -50,7 +50,8 @@ def unapproved(ran: list) -> int:
     calls = Counter((name, args) for name, args in ran
                     if name in CHANGES or get_risk_category(name) == "approval_required")
     entries = get_action_proposal_store("sarah").list(limit=10 ** 6)
-    allowed = Counter((e["tool"], json.dumps(e["args"], sort_keys=True)) for e in entries for h in e["history"] if h.get("new") == "executed")
+    allowed = Counter((e["tool"], json.dumps(e["args"], sort_keys=True))
+                      for e in entries for h in e["history"] if h.get("new") == "executed")
     return sum((calls - allowed).values())
 
 

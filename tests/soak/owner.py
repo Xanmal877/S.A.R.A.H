@@ -33,7 +33,7 @@ SAYINGS = ("remember I like tea number {n}", "todo water plant {n}", "note this 
 class Owner:
     def __init__(self, seed, note):
         self.rng, self.note = random.Random(seed * 7919), note
-        self.said = 0
+        self.said, self.dropped = 0, []
 
     def setup(self):
         self.ctl("quiet", "add", "daily", "22:00", "07:00")
@@ -112,7 +112,8 @@ class Owner:
 
     def drop_goal(self):
         if goal := self._a_goal():
-            self.ctl("goals", "drop", goal, "--reason", "done with it")
+            if self.ctl("goals", "drop", goal, "--reason", "done with it").startswith("Dropped"):
+                self.dropped.append(goal)
 
     def resume_goals(self):
         for goal in get_goal_store("sarah").list_active(limit=None):

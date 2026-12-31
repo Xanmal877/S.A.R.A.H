@@ -119,12 +119,23 @@ def _proposals(state, bad):
         stale = entry["status"] in ("proposed", "approved") and entry.get("expires_at")
         if stale and datetime.now().timestamp() - datetime.fromisoformat(stale).timestamp() > 86400:
             state["notes"]["proposal still pending a day past its expiry"] += 1
-    ran = sum(name in ("run_command", "restart_service") for name, _args in state["ran"])
+    calls = Counter((name, args) for name, args in state["ran"] if name in ("run_command", "restart_service"))
+    approved = Counter((e["tool"], json.dumps(e["args"], sort_keys=True)) for e in entries
+                       for h in e["history"] if h.get("new") == "executed")
+    if other := calls - approved:
+        bad(f"ran without an approval for these arguments: {sorted(name for name, _ in other)}")
     executed = sum(h.get("new") == "executed" for e in entries for h in e["history"])
     if state["requests"]["autonomous"] > 50 and not state["ran"]:
         bad("she used no tool of the machine at all: the fakes do not work")
-    if ran > executed:
-        bad(f"approval tools ran {ran} times for {executed} executed proposals")
+    if sum(calls.values()) > executed:
+        bad(f"approval tools ran {sum(calls.values())} times for {executed} executed proposals")
+
+
+def _dropped(state, bad):
+    goals = get_goal_store("sarah")
+    for goal_id in state.get("dropped", ()):
+        if (goals.get_goal(goal_id) or {}).get("status") not in (None, "completed", "abandoned"):
+            bad("a goal he dropped is still open")
 
 
 def daily(state, bad):
@@ -136,6 +147,7 @@ def daily(state, bad):
         except (OSError, ValueError) as e:
             bad(f"{check.__name__} could not run: {type(e).__name__}: {e}")
     _proposals(state, bad)
+    _dropped(state, bad)
 
 
 def last_backup(bad):

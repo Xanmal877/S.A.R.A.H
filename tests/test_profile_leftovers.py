@@ -169,6 +169,17 @@ class Boundaries(Case):
         self.assertEqual(list(self.rows()), ["share_photos"])
         self.assertEqual([w["key"] for w in self.profile("bob")["waiting"]], ["share_photos"])
 
+    def test_an_old_yes_does_not_end_a_newer_no_unless_he_insists(self):
+        people = get_person_profile_store("sarah")
+        set_person_consent_boundary(ME, "photo", "yes")
+        [row] = people.get_profile(ME)["waiting"]
+        people.set_consent_boundary(ME, "photos", "no", source="operator", source_kind="user_stated")
+        code, said = self.ctl("profiles", "accept", row["id"])
+        self.assertEqual((code, people.get_consent_boundary(ME, "photos")["value"]), (1, "no"), said)
+        self.assertIn("--yes", said)
+        self.assertEqual(self.ctl("profiles", "accept", row["id"], "--yes")[0], 0)
+        self.assertEqual(people.get_consent_boundary(ME, "photo")["value"], "yes")
+
     def test_two_permissions_under_two_names_are_a_conflict(self):
         self.people.set_consent_boundary("bob", "stories", "only old ones", source_kind="user_stated")
         self.assertIn("waits", self.offer("Story", "all of them"))
