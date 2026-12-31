@@ -8,6 +8,7 @@ let paused = false;
 let used = true;
 let timer = 0;
 let stopped = false;
+let stoppedAt = -Infinity;
 
 function el(tag, props, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -196,6 +197,7 @@ function drawSection(section) {
 
 function draw(data) {
   csrf = data.csrf;
+  if (data.status.stopped && !stopped) stoppedAt = performance.now();
   stopped = data.status.stopped;
   setText("status", data.status.running + (stopped ? ". Stopped by you." : "."));
   setText("stopped", stopped ? data.status.stop_line : "");
@@ -238,7 +240,10 @@ async function start() {
 for (const event of ["pointerdown", "pointermove", "keydown", "scroll"]) {
   addEventListener(event, () => { used = true; }, {passive: true, capture: true});
 }
-byId("stop").addEventListener("click", () => act(stopped ? "resume" : "stop", {}));
+byId("stop").addEventListener("click", () => {
+  if (stopped && performance.now() - stoppedAt < 2000) return; // a double click on Stop must not resume her
+  act(stopped ? "resume" : "stop", {});
+});
 byId("dismiss").addEventListener("click", () => say(""));
 byId("updates").addEventListener("click", () => {
   paused = !paused;

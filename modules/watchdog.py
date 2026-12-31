@@ -172,9 +172,9 @@ _BROKEN = {'failed', 'blocked', 'missing', 'unsupported', 'signed_out'}
 def component_outcomes(record: dict) -> tuple[bool, str]:
     """(degraded, "name=value, ...") for one heartbeat."""
     outcomes = {}
-    for name in ('perception', 'reflection', 'tool_dispatch', 'scheduler', 'storage', 'model'):
+    for name in ('perception', 'reflection', 'tool_dispatch', 'scheduler', 'storage', 'model', 'backup'):
         value = record.get(name + '_status')
-        outcomes[name] = value if value in ('ok', 'disabled', 'skipped', 'stopped', 'quiet', *_BROKEN) else 'unknown'
+        outcomes[name] = value if value in ('ok', 'disabled', 'skipped', 'stopped', 'quiet', 'limit', 'old', *_BROKEN) else 'unknown'
     degraded = not _BROKEN.isdisjoint(outcomes.values())
     return degraded, ', '.join(f'{name}={value}' for name, value in outcomes.items())
 
