@@ -1,0 +1,95 @@
+"""Defects found by the independent review of the sprint (#121)."""
+import os
+import shutil
+import tempfile
+import unittest
+from datetime import datetime
+from unittest.mock import patch
+
+from modules.system import notifications
+
+FORGOTTEN_TEXT = "the spare key is under the blue pot"
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.sent = []
+        for patcher in (
+                patch.dict(os.environ, {"SARAH_STATE_DIR": self.root, "HOME": self.root}),
+                patch.object(notifications, "_deliver", self.desktop),
+                patch.object(notifications.shutil, "which", return_value="/usr/bin/notify-send")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def desktop(self, title, message, urgency):
+        self.sent.append((title, message))
+        return notifications.SENT
+
+
+class ForgettingReachesNewStores(Case):
+    def test_goal_checkpoint_loses_a_forgotten_quote(self):
+        from modules.memory.forget_quotes import erase_quotes
+        from modules.soul.goals import get_goal_store
+        store = get_goal_store("sarah")
+        live, ended = store.create_goal("first"), store.create_goal("second")
+        for goal in (live, ended):
+            store.set_fields(goal, checkpoint={"rounds": 1, "tools": [], "local": True,
+                                               "inference": f"I noted that {FORGOTTEN_TEXT}."})
+        store.abandon_goal(ended, "done with it")
+        erase_quotes("sarah", [FORGOTTEN_TEXT])
+        for goal in (live, ended):
+            self.assertNotIn("blue pot", store.get_goal(goal)["checkpoint"]["inference"])
+
+    def test_held_notice_that_quotes_a_forgotten_text_is_not_delivered(self):
+        from modules import quiet_hours
+        from modules.memory.forget_quotes import erase_quotes
+        quiet_hours.focus_on(1)
+        notifications.send_notification("Note", f"remember: {FORGOTTEN_TEXT}")
+        notifications.send_notification("Other", "the build finished")
+        erase_quotes("sarah", [FORGOTTEN_TEXT])
+        quiet_hours.focus_off()
+        self.assertTrue(notifications.deliver_held())
+        self.assertNotIn("blue pot", self.sent[0][1])
+        self.assertIn("the build finished", self.sent[0][1])
+
+
+class NoSecretInNotices(Case):
+    def test_briefing_redacts_a_waiting_proposal(self):
+        from modules import briefing
+        from modules.soul.action_proposals import get_action_proposal_store
+        secret = "abcdefghij1234567890abcdefghij"
+        get_action_proposal_store("sarah").propose(
+            "run_command", {"command": f"deploy --token={secret}"}, rationale="r")
+        text = briefing.notice("sarah", datetime.now()) + "\n".join(briefing.build("sarah", datetime.now()))
+        self.assertIn("proposal waiting", text)
+        self.assertNotIn(secret, text)
+
+
+class NewerStoresAreRefused(Case):
+    def test_newer_briefing_and_projects_files_stop_an_older_daemon(self):
+        from modules import upgrade
+        from modules.memory.json_file_store import state_dir
+        os.makedirs(state_dir("sarah"), exist_ok=True)
+        for name in ("briefing.json", "projects.json"):
+            path = os.path.join(state_dir("sarah"), name)
+            with open(path, "w") as stream:
+                stream.write('{"version": 2}')
+            with self.assertRaises(upgrade.Refused, msg=name):
+                upgrade.refuse_newer()
+            os.remove(path)
+
+
+class ForgettingSurvivesADamagedGoalFile(Case):
+    def test_the_other_copies_are_still_erased(self):
+        from modules.memory.forget_quotes import erase_quotes
+        from modules.memory.json_file_store import state_dir
+        from modules.soul.reflection_log.reflection_log import get_reflection_log_store
+        journal = get_reflection_log_store("sarah")
+        journal.append(kind="autonomous", content=f"I noted that {FORGOTTEN_TEXT}.")
+        with open(os.path.join(state_dir("sarah"), "goals.json"), "w") as stream:
+            stream.write("{damaged")
+        with self.assertRaises(ValueError):
+            erase_quotes("sarah", [FORGOTTEN_TEXT])
+        self.assertNotIn("blue pot", str(journal.list()))

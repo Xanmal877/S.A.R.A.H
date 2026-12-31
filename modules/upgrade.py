@@ -14,6 +14,7 @@ from modules import backup
 from modules.inbox import store as inbox_store
 from modules.inner_world import store as inner_world_store
 from modules.memory.json_file_store import state_root, write_json_atomic
+from modules.projects import store as project_store
 from modules.soul.action_proposals.action_proposals import PROPOSALS_VERSION
 from modules.soul.goals.goals import GOALS_VERSION
 from modules.soul.person_profiles.person_profile import PERSON_PROFILES_VERSION
@@ -26,6 +27,7 @@ REPO = Path(__file__).resolve().parents[1]
 # (file, version field or None, the newest version this code knows, type of the whole file)
 CHARACTER_FILES = (
     ("action_proposals.json", "version", PROPOSALS_VERSION, dict),
+    ("briefing.json", "version", 1, dict),
     ("commitment.json", "version", 1, dict),
     ("conversations.json", "version", 1, dict),
     ("episodes.sqlite", "user_version", 0, None),
@@ -38,6 +40,7 @@ CHARACTER_FILES = (
     ("memory.json", None, None, dict),
     ("mental_state.json", "version", 1, dict),
     ("person_profiles.json", "version", PERSON_PROFILES_VERSION, dict),
+    ("projects.json", "version", project_store.VERSION, dict),
     ("reflection_log.json", "version", REFLECTION_LOG_VERSION, dict),
     ("semantic_memory.sqlite", "user_version", 0, None),
 )

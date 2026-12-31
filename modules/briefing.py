@@ -36,7 +36,7 @@ def _short(text, width=WIDTH) -> str:
 
 
 def _proposal_line(entry) -> str:
-    what = f"{words.sentence(entry['tool'], entry.get('args'))} ({entry['id']})"
+    what = f"{redact(words.sentence(entry['tool'], entry.get('args')))} ({entry['id']})"
     if _interrupted(entry):
         return f"interrupted, outcome unknown: {what}"
     if entry["status"] not in ("proposed", "approved"):
