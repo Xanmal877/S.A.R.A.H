@@ -43,7 +43,9 @@ class LiveWorld:
     def _tick(self, mental_state):
         self._read_pause()
         if self.life.state["paused"] or operator_stop.is_stopped():
-            self._last = None
+            if self._last is not None:
+                self._last = None
+                self._write()
             return
         now = self.clock()
         elapsed = 0.0 if self._last is None else min(MAX_STEP_SECONDS, max(0.0, now - self._last))
