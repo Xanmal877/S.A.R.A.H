@@ -46,6 +46,9 @@ Backups of the state root (secrets and browser data are never included):
     sarah_ctl backup [--to DIR]
     sarah_ctl verify-backup DIR [--drill]
     sarah_ctl restore DIR --yes      # daemon stopped; old state is moved aside
+    sarah_ctl backups                # all of them; the daemon makes one a day
+    sarah_ctl backup-copy PATH | --off
+    sarah_ctl auto-backup on|off
 
 `run` uses the same store primitives the orchestrator's gate uses
 (ActionProposalStore.validate_and_consume -> executor.execute ->
@@ -83,6 +86,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from modules import backup, ollama_key, operator_stop, restore_drill, watchdog  # noqa: E402
 from modules import quiet_hours  # noqa: E402
 from modules import usage  # noqa: E402
+from modules import auto_backup, backup, ollama_key, operator_stop, restore_drill, watchdog  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
@@ -224,10 +228,35 @@ def _storage_status() -> str:
         return f"unreadable ({e})"
     folder = root / "backups"
     stamps = sorted(p.name for p in folder.iterdir() if backup.is_stamped(p.name)) if folder.is_dir() else []
+    stamps = sorted(stamps + [p.name[:16] for p in auto_backup.good(folder)])
     if not stamps:
         return f"{free}; no backups in {folder}"
     made = datetime.strptime(stamps[-1], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
     return f"{free}; newest backup {_age((datetime.now(timezone.utc) - made).total_seconds())} old"
+
+
+def _backup_status() -> str:
+    try:
+        saved, kept = auto_backup.settings(), auto_backup.good(auto_backup.folder())
+        now = auto_backup.utc_now()
+        age = _age((now - auto_backup.made_at(kept[-1])).total_seconds()) if kept else None
+        if since := saved.get("failed_since"):
+            last = f"last good {age} old" if age else "no good one yet"
+            line = (f"FAILED since {datetime.fromisoformat(since).astimezone():%Y-%m-%d %H:%M}, "
+                    f"{last}: {saved.get('reason')}")
+        else:
+            line = f"good, {age} old ({len(kept)} kept)" if kept else "none yet"
+        if not saved.get("enabled", True):
+            line += "; automatic backups are off"
+        if problem := saved.get("copy_problem"):
+            line += f"; second copy failed: {problem}"
+    except (OSError, ValueError, TypeError) as e:
+        return f"unreadable ({type(e).__name__})"
+    return _one_line(line)
+
+
+def _one_line(text: str) -> str:
+    return "".join(c if c.isprintable() else " " for c in text)
 
 
 def _memory_status(character: str) -> str:
@@ -255,6 +284,7 @@ def cmd_status(args) -> int:
     print(f"proposals: {_proposal_status(args.character)}")
     print(f"memory: {_memory_status(args.character)}")
     print(f"storage: {_storage_status()}")
+    print(f"backup: {_backup_status()}")
     print(f"screen: {_screen_status()}")
     if why := quiet_hours.quiet():
         print(f"quiet: {why}")
@@ -792,6 +822,62 @@ def cmd_backup(args) -> int:
     return 0
 
 
+def _listed(path) -> tuple[datetime, str, str]:
+    """(when, automatic or by hand, good or failed) of one folder in <root>/backups."""
+    if auto_backup.is_auto(path.name):
+        passed = path in auto_backup.good(path.parent)
+        return auto_backup.made_at(path), "automatic", "good" if passed else "failed"
+    state = "failed" if backup.verify_backup(path) else "good"
+    if backup.is_stamped(path.name):
+        return auto_backup.made_at(path), "by hand", state
+    return datetime.fromtimestamp(path.stat().st_mtime, timezone.utc), "by hand", state
+
+
+def cmd_backups(args) -> int:
+    folder = auto_backup.folder()
+    try:
+        paths = [p for p in folder.iterdir() if p.is_dir() and not p.is_symlink()
+                 and not p.name.startswith(".") and not p.name.endswith(".partial")] \
+            if folder.is_dir() else []
+        rows = sorted((*_listed(p), auto_backup.size_of(p), p.name) for p in paths)
+    except OSError as e:
+        print(f"Cannot list the backups: {e}", file=sys.stderr)
+        return 1
+    for when, kind, state, size, name in rows:
+        print(f"{when.astimezone():%Y-%m-%d %H:%M}  {size / 2 ** 20:8.1f} MB  {kind:9}  "
+              f"{state:6}  {_one_line(name)}")
+    if not rows:
+        print(f"No backups in {folder}")
+    return 0
+
+
+def cmd_backup_copy(args) -> int:
+    try:
+        if args.off:
+            auto_backup.set_copy(None)
+            print("No second copy is made any more. Copies already there stay.")
+        elif args.path:
+            dest = auto_backup.set_copy(args.path, args.same_disk)
+            print(f"Every good automatic backup will also be copied to {dest}")
+        else:
+            wanted = auto_backup.settings().get("copy")
+            print(f"Second copy: {wanted['path']}" if wanted else "Second copy: not set")
+    except (OSError, ValueError) as e:
+        print(f"Not set: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_auto_backup(args) -> int:
+    try:
+        auto_backup.change(enabled=args.action == "on")
+    except (OSError, ValueError) as e:
+        print(f"Not changed: {e}", file=sys.stderr)
+        return 1
+    print(f"Automatic daily backups are {args.action}.")
+    return 0
+
+
 def cmd_prune_backups(args) -> int:
     try:
         removed = backup.prune_backups(args.keep)
@@ -1072,6 +1158,18 @@ def _add_backup_commands(sub):
     p = sub.add_parser("backup", help="copy the state root, without secrets, to a private directory")
     p.add_argument("--to", metavar="DIR", help="new or empty directory (default: <root>/backups/<time>)")
     p.set_defaults(func=cmd_backup)
+
+    sub.add_parser("backups", help="list the backups in <root>/backups").set_defaults(func=cmd_backups)
+
+    p = sub.add_parser("backup-copy", help="copy each automatic backup to a folder on another disk")
+    p.add_argument("path", nargs="?", metavar="PATH", help="an existing folder; omit to show the setting")
+    p.add_argument("--off", action="store_true", help="stop making the second copy")
+    p.add_argument("--same-disk", action="store_true", help="allow a folder on the same disk")
+    p.set_defaults(func=cmd_backup_copy)
+
+    p = sub.add_parser("auto-backup", help="turn the daemon's daily backup off or on (default: on)")
+    p.add_argument("action", choices=("on", "off"))
+    p.set_defaults(func=cmd_auto_backup)
 
     p = sub.add_parser("prune-backups", help="delete all but the newest N backups in <root>/backups")
     p.add_argument("--keep", type=int, required=True, metavar="N")
