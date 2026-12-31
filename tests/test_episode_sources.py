@@ -2,6 +2,7 @@
 import asyncio
 import contextlib
 import io
+import json
 import os
 import sqlite3
 import tempfile
@@ -148,6 +149,90 @@ class Searching(Case):
         self.assertIn("[project: lighthouse]", found)
         self.assertNotIn("lens cleaned", found)
         self.assertNotIn("seeds sown", found)
+
+
+class OriginalPassage(Case):
+    def source(self, episode_id=1):
+        return self.ctl("episodes", "source", str(episode_id))
+
+    def from_file(self):
+        folder = self.share_notes()
+        with self.request():
+            self.call("read_shared_file", path=str(folder / "pump.md"), start_line=2, lines=1)
+            self.call("record_episode", kind="task", content="Seal was worn")
+        return folder, folder / "pump.md"
+
+    def assert_refused(self, why):
+        code, out = self.source()
+        self.assertEqual(code, 1, out)
+        self.assertIn(why, out)
+        self.assertNotIn("seal was worn", out)
+
+    def test_a_talk_is_read_while_it_is_there(self):
+        with self.request():
+            record_episode("task", "Pump repaired")
+        conversation.record_turn("sarah", ME, SAID, "Noted.")
+        code, out = self.source()
+        self.assertEqual(code, 0, out)
+        self.assertIn(SAID, out)
+        conversation.forget_conversation("sarah")
+        self.assertIn("gone", self.source()[1])
+
+    def test_a_file_is_read_only_while_it_fits_and_is_shared(self):
+        folder, note = self.from_file()
+        code, out = self.source()
+        self.assertEqual(code, 0, out)
+        self.assertIn("the pump seal was worn", out)
+        self.assertNotIn("alpha", out)
+        note.write_text("alpha\nsomething else\n")
+        self.assert_refused("changed")
+        note.unlink()
+        self.assert_refused("gone")
+        shared.unshare(str(folder))
+        self.assert_refused("not shared")
+
+    def test_a_link_in_place_of_the_file_or_its_folder_is_not_followed(self):
+        folder, note = self.from_file()
+        outside = self.root / "outside.md"
+        outside.write_text(note.read_text())
+        note.unlink()
+        note.symlink_to(outside)
+        self.assert_refused("link")
+        note.unlink()
+        folder.rename(folder.parent / "moved")
+        folder.symlink_to(folder.parent / "moved")
+        self.assert_refused("link")
+
+    def test_an_action_outcome_leads_back_to_its_proposal(self):
+        from modules.soul.action_proposals import get_action_proposal_store
+
+        proposal = {"id": "p1", "tool": "run_command", "args": {"command": "true"}, "outcome": "done"}
+        self.episodes.record("action", "Ran it", origin=episode_source.action(proposal))
+        with patch.object(get_action_proposal_store("sarah"), "get", return_value=proposal):
+            code, out = self.source()
+        self.assertEqual(code, 0, out)
+        self.assertIn('"command": "true"', out)
+        self.assertIn("gone", self.source()[1])
+
+    def test_an_archive_message_needs_its_index_in_a_shared_folder(self):
+        folder = self.share_notes()
+        index = folder / "index.db"
+        conn = sqlite3.connect(index)
+        conn.execute("CREATE VIRTUAL TABLE msg USING fts5(text)")
+        conn.execute("INSERT INTO msg VALUES ('we chose the brass seal')")
+        conn.commit()
+        conn.close()
+        ref = json.dumps({"index": str(index), "rowid": 1})
+        self.episodes.record("note", "Brass", origin=("archive", ref,
+                                                      episode_source.digest("we chose the brass seal")))
+        self.assertIn("we chose the brass seal", self.source()[1])
+        shared.unshare(str(folder))
+        self.assertIn("not shared", self.source()[1])
+
+    def test_no_source_and_no_memory_are_said_plainly(self):
+        self.episodes.record("note", "bare")
+        self.assertIn("No source was kept", self.source()[1])
+        self.assertIn("never existed", self.source(99)[1])
 
 
 if __name__ == "__main__":
