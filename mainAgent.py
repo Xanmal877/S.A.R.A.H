@@ -243,6 +243,7 @@ class SarahStateMachine:
                     return None
                 logger.warning('Autonomous reasoning returned no usable answer')
                 return False
+            self._worked()
             ran = getattr(orchestrator, "tools_run", None)
             self._tools_run = list(ran) if isinstance(ran, list) else []
             refused = getattr(orchestrator, "tools_refused", None)
@@ -328,7 +329,6 @@ class SarahStateMachine:
                     orchestrator.process_request(self._autonomous_prompt(world_state, goal_focus, reason),
                                                  system_context=world_state),
                     timeout=self.orchestrator_timeout_s)
-            self._worked()
             guard.check()
             if goal_dec and goal_dec.get("selected"):
                 goal_dec["verdict"] = await self._check_step(goal_dec)
