@@ -331,6 +331,16 @@ def _rehearse(tool: str, args: dict):
         return None
 
 
+def _weigh(character_id: str, tool: str, entry: dict) -> None:
+    """Add each compared option's track record on this target."""
+    try:
+        if rows := (entry["rehearsal"] or {}).get("compared"):
+            from modules.soul.action_proposals import alternatives
+            alternatives.weigh(character_id, entry["args"], tool, rows)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Could not read the track record: %s", e)
+
+
 class ActionProposalStore:
     """Persistent, versioned action-proposal store for a single character.
 
@@ -419,6 +429,7 @@ class ActionProposalStore:
         entry["expectation"] = _forecast(self.character_id, tool, entry["args"])
         if entry["risk_category"] == RISK_APPROVAL_REQUIRED:
             entry["rehearsal"] = rehearsed or _rehearse(tool, entry["args"])
+            _weigh(self.character_id, tool, entry)
         with self._transaction():
             if pid in self._proposals:
                 raise ValueError("Proposal ID already exists")

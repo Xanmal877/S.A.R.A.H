@@ -13,7 +13,7 @@ operation.
 from datetime import datetime, timedelta
 
 from modules import audit_log
-from modules.soul.action_proposals import _active_store, rehearsal, render_proposals
+from modules.soul.action_proposals import _active_store, alternatives, rehearsal, render_proposals
 from modules.soul.action_proposals.action_proposals import (
     PROPOSAL_LIST_LIMIT,
     RISK_APPROVAL_REQUIRED,
@@ -122,8 +122,11 @@ def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
         return "Failed to create action proposal (empty tool or storage error)."
     _show(pid)
     note = "".join(f" Filed with a change: {n}" for n in notes)
-    if tried := rehearsal.line(store.get(pid)):
+    filed = store.get(pid)
+    if tried := rehearsal.line(filed):
         note += f" Looked first, nothing was run: {tried}."
+    if compared := alternatives.lines(filed.get(rehearsal.FIELD)):
+        note += f" Compared in a model: {'; '.join(compared)}."
     note += notes_after
     return (f"Proposed action id={pid} tool='{tool}' (risk: {risk}). It has not run.{note} The operator "
             "decides later, so do not run or propose it now. Finish anything else, then give final_answer.")

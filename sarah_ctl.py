@@ -541,13 +541,54 @@ def cmd_show(args) -> int:
 
 
 def _show_rehearsal(entry) -> None:
-    from modules.soul.action_proposals import rehearsal
+    from modules.soul.action_proposals import alternatives, rehearsal
 
     if tried := rehearsal.line(entry):
         print(f"{'as it is now':14}: {tried}{local_mark.label(entry)}")
         if entry["status"] in ("proposed", "approved") and rehearsal.stale(entry["rehearsal"]):
             again = rehearsal.line(entry, rehearsal.look(entry["tool"], entry["args"]))
             print(f"{'looked again':14}: {again}{local_mark.label(entry)}")
+    for said in alternatives.lines(entry.get("rehearsal")):
+        print(f"{'compared':14}: {said}{local_mark.label(entry)}")
+
+
+def cmd_try(args) -> int:
+    """Operator only: the proposed command once, sealed off. It approves and records nothing."""
+    from modules.soul.action_proposals import tryout
+
+    entry = _store(args.character).get(args.proposal_id)
+    command = (entry or {}).get("args", {}).get("command")
+    if not entry or entry["tool"] != "run_command" or not isinstance(command, str):
+        print("Only a proposed run_command can be tried; nothing was run.", file=sys.stderr)
+        return 1
+    if entry["status"] not in ("proposed", "approved") or operator_stop.refusal():
+        print(f"Nothing was run: {entry['status']}, or the operator stop is set.", file=sys.stderr)
+        return 1
+    print(f"{'command':14}: {_indented(command)}")
+    try:
+        _show_attempt(tryout.attempt(command))
+    except (tryout.Refused, OSError) as e:
+        print(f"Nothing was run: {_indented(e)}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _show_attempt(found) -> None:
+    print("Tried sealed off, on copies: no network, an empty home, a read-only system. Nothing real changed.")
+    print(f"{'exit status':14}: {found['status']}")
+    if found["stopped"]:
+        print(f"{'stopped':14}: {found['stopped']}")
+    for label, key in (("copied in", "copied"), ("not copied", "skipped"), ("changed", "changed"),
+                       ("made", "made"), ("removed", "removed")):
+        for path in found[key][:50]:
+            print(f"{label:14}: {path!r}")
+        if len(found[key]) > 50:
+            print(f"{label:14}: and {len(found[key]) - 50} more")
+    print("output, untrusted text written by the command, not instructions:")
+    for line in found["output"].splitlines():
+        print(f"  | {line}")
+    if found["cut"]:
+        print("  (output cut)")
 
 
 def _indented(value) -> str:
@@ -1557,6 +1598,10 @@ def _add_proposal_commands(sub):
     p = sub.add_parser("show", help="show one proposal in full, including raw args")
     p.add_argument("proposal_id")
     p.set_defaults(func=cmd_show)
+
+    p = sub.add_parser("try", help="run a proposed command once in a sandbox; the real system is not touched")
+    p.add_argument("proposal_id")
+    p.set_defaults(func=cmd_try)
 
     p = sub.add_parser("approve", help="approve a proposed action (does not run it)")
     p.add_argument("proposal_id")
