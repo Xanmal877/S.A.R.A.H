@@ -22,6 +22,7 @@ import logging
 import os
 from typing import Optional
 
+from modules import usage
 from modules.llmClient import LLMClient
 from modules.observationModule import ObservationModule
 from modules.perception import ScreenWatcher, screen_exclusions, screen_grant
@@ -186,13 +187,14 @@ class SarahStateMachine:
             orchestrator = ToolOrchestrator(
                 self.llm_client, agent=self.agent, observe_only=True,
             )
-            response_text = await asyncio.wait_for(
-                orchestrator.process_request(
-                    self._autonomous_prompt(world_state, goal_focus),
-                    system_context=world_state,
-                ),
-                timeout=self.orchestrator_timeout_s,
-            )
+            with usage.purpose("autonomous"):
+                response_text = await asyncio.wait_for(
+                    orchestrator.process_request(
+                        self._autonomous_prompt(world_state, goal_focus),
+                        system_context=world_state,
+                    ),
+                    timeout=self.orchestrator_timeout_s,
+                )
 
             if (not isinstance(response_text, str) or not response_text.strip()
                     or response_text.lstrip().startswith(('Error:', 'Stopped by operator: '))):

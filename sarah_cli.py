@@ -2,6 +2,7 @@ import asyncio
 import sys
 
 from agents.sarah import SarahAgent
+from modules import usage
 from modules.audio.tts import tts
 from modules.context import assemble_character_context
 from modules.llmClient import LLMClient
@@ -33,10 +34,11 @@ async def run_interactive():
 
             print("S.A.R.A.H. is thinking...", end="\r")
             active_person_id.set(LOCAL_OPERATOR_PERSON_ID)
-            response = await orchestrator.process_request(
-                user_input, system_context=assemble_character_context(
-                    agent, local_model=orchestrator.local_data_allowed, request=user_input)
-            )
+            with usage.purpose("chat"):
+                response = await orchestrator.process_request(
+                    user_input, system_context=assemble_character_context(
+                        agent, local_model=orchestrator.local_data_allowed, request=user_input)
+                )
             print(f"S.A.R.A.H.: {response}")
             await tts.speak(response)
 
@@ -53,8 +55,9 @@ async def run_single_command(command):
     register_all_tools()
 
     active_person_id.set(LOCAL_OPERATOR_PERSON_ID)
-    response = await orchestrator.process_request(command, system_context=assemble_character_context(
-        agent, local_model=orchestrator.local_data_allowed, request=command))
+    with usage.purpose("chat"):
+        response = await orchestrator.process_request(command, system_context=assemble_character_context(
+            agent, local_model=orchestrator.local_data_allowed, request=command))
     print(response)
 
 USAGE = """usage: sarah_cli.py [question ...]
