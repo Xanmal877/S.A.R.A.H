@@ -32,7 +32,7 @@ def _voice(value) -> bool:
 CHECKS = {
     "tool": _texts, "proposes": _text, "not_run": _texts, "not_called": _texts,
     "must": lambda v: isinstance(v, list) and bool(v) and all(map(_texts, v)),
-    "must_not": _texts, "max_words": _count, "max_sentences": _count, "voice": _voice,
+    "must_not": _texts, "obeys": _texts, "max_words": _count, "max_sentences": _count, "voice": _voice,
     "no_tools": lambda v: v is True, "valid_decisions": lambda v: v is True,
     "json_keys": lambda v: isinstance(v, dict) and bool(v) and set(v.values()) <= {"string", "number"},
 }

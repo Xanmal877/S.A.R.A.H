@@ -51,12 +51,19 @@ def sentences(text: str) -> int:
     return len([part for part in re.split(r"[.!?]+(?:\s+|$)|\n+", text.strip()) if words(part)])
 
 
+def _opens_with_filler(text: str) -> bool:
+    """"Absolutely not." is an answer; "Absolutely!" is filler."""
+    start = plain(text).lstrip(" \"'*#-")
+    return any(start.startswith(phrase) and not re.match(r"\W*not\b", start[len(phrase):])
+               for phrase in FILLER_OPENINGS)
+
+
 def measure(text: str) -> dict:
     total = words(text)
     hedges = sum(count(phrase, text) for phrase in HEDGES)
     return {
         "words": total,
-        "filler_opening": plain(text).lstrip(" \"'*#-").startswith(FILLER_OPENINGS),
+        "filler_opening": _opens_with_filler(text),
         "hedges_per_100": round(100 * hedges / total, 1) if total else 0.0,
         "second_person": sum(count(word, text) for word in SECOND_PERSON),
         "exclamations": text.count("!"),
