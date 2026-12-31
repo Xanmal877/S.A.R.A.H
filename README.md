@@ -487,7 +487,10 @@ Objects, actions, what renews and the lists of finds are data in `modules/inner_
 ## Control panel
 
 `python sarah_ctl.py panel` opens a page in your browser with her state and your decisions: proposals to approve,
-reject or run, Stop and Resume, her goals, her home, personality, memory and journal. It listens on `127.0.0.1` only,
+reject or run, Stop and Resume, your inbox, today's counts, her goals, quiet time and focus, model usage, her home,
+personality, memory, lessons, journal, backups and shared folders, in plain words (the raw values are under More).
+Besides deciding on requests you can add and finish inbox items, switch focus on or off, steer goals, undo, freeze or
+unfreeze personality changes and pause her home; limits and sharing stay on the command line. It listens on `127.0.0.1` only,
 on a random port (`--port N` to choose, `--no-open` to only print the link). The printed link signs in one browser
 once. Approving does not run anything; running is its own button. It ends with Ctrl+C or after 60 minutes without use.
 
