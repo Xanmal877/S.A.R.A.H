@@ -5,10 +5,10 @@ import os
 import subprocess
 import time
 
-from modules import ollama_key
+from modules import ollama_key, recovery
 from modules.doctor.finding import note, ok, plain_name, problem, warning
 from modules.hive import config
-from modules.llmClient import LLMClient, NAMED_ERRORS, codex_sign_in, hermes_sign_in_status
+from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status
 from modules.perception import screen_grant
 
 OLDEST_SANE_YEAR = 2026
@@ -32,26 +32,29 @@ def hive(env):
     return note("The hive is on: peers with the shared secret can connect.")
 
 
+def _failure(kind, before=""):
+    row = recovery.ROWS[kind]
+    return problem(before + row.sentence, row.step or "sarah_ctl.py doctor --live")
+
+
 def _sign_in(client):
     if client.api_type == "ollama-cloud":
         if ollama_key.read():
             return ok("An Ollama Cloud key is saved.")
-        return problem("No Ollama Cloud key is saved.", "sarah_ctl.py ollama-key")
+        return _failure("ollama_key")
     ask = {"openai-codex": codex_sign_in, "hermes": hermes_sign_in_status}.get(client.api_type)
     if ask is None:
         return None
     state = ask()
     if state.startswith(("missing", "expired (")):
-        return problem(f"The OpenAI sign-in is {state.split(' (')[0]}.",
-                       "hermes auth add openai-codex" if client.api_type == "hermes" else "codex login")
+        return _failure(recovery.state(client, state))
     return ok("An OpenAI sign-in is saved.")
 
 
 def model_route(env):
     client = LLMClient.from_node_config()
     if client.route == "unsupported":
-        return problem("The configured model route is not supported, so the model is never asked.",
-                       "set model, api_type and base_url in hive_config.json")
+        return _failure(recovery.state(client))
     where = "on this machine" if client.route == "local" else "a cloud model"
     found = [ok(f"The model is {plain_name(client.model.replace(':', '-'))} via {client.api_type}, {where}.")]
     if gaps := client.capability_gaps("decide"):
@@ -69,8 +72,7 @@ def live_model(env):
     asked = "Because of --live, the configured model was asked one request"
     if reply and not reply.startswith("Error"):
         return ok(f"{asked} and it answered.")
-    reason = reply[len("Error: "):].rstrip(".") if reply in NAMED_ERRORS else "the request failed"
-    return problem(f"{asked} and did not answer: {reason}.")
+    return _failure(recovery.classify(reply or "Error:", client), f"{asked} and did not answer. ")
 
 
 def _newest_change(env) -> float:

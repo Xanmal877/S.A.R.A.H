@@ -14,7 +14,7 @@ from modules.files import shared as shared_folders
 from modules.files.tools import local_caller as local_file_caller
 from modules.evals.voice import style_prompt
 from modules.llmClient import NAMED_ERRORS
-from modules.memory import local_mark, provenance
+from modules.memory import local_mark, provenance, remember
 from modules.memory.conversation import record_turn
 from modules.memory.json_file_store import state_dir
 from modules.soul.experience import postconditions
@@ -210,6 +210,7 @@ class ToolOrchestrator:
         self.observe_only = observe_only
         self.tools_run = []  # what this request really handed to the executor
         self.tools_refused = []  # registered tools it asked for that did not run
+        self.saved = []  # facts the last request saved without asking (#125)
         self._view = ToolView()  # what the current request has been shown (#114)
         self.read_local_only = False  # the last request saw local-only data (#115)
         self._OBSERVE_ALLOWLIST = set(_OBSERVE_ALLOWLIST)
@@ -249,6 +250,8 @@ class ToolOrchestrator:
             cloud_files = SHARED_FILE_TOOLS if shared_folders.any_cloud_folder() else frozenset()
             tools = {name: desc for name, desc in tools.items()
                      if name not in LOCAL_ONLY_TOOLS or name in cloud_files}
+        if self.observe_only or not remember.offered():
+            tools = {name: desc for name, desc in tools.items() if name != remember.TOOL}
         return tools
 
     def _definition(self, name, desc):
@@ -267,15 +270,18 @@ class ToolOrchestrator:
         return current
 
     async def process_request(self, user_request, system_context=""):
-        self.tools_run, self.tools_refused = [], []
+        self.tools_run, self.tools_refused, self.saved = [], [], []
         self._view = ToolView(user_request, getattr(self.agent, "currentTask", "") or "")
         person_id = None if self.observe_only else active_person_id.get()
         # An autonomous round has no caller, so nothing she files there can count as said by one.
         words = provenance.caller_words.set(() if self.observe_only else (str(user_request),))
         acting = audit_log.acting.set("autonomous" if self.observe_only else audit_log.acting.get())
+        attended = remember.request.set(
+            None if self.observe_only else remember.Request(self.saved, self.local_data_allowed))
         try:
             return await self._process_in_scope(user_request, system_context, person_id)
         finally:
+            remember.request.reset(attended)
             audit_log.acting.reset(acting)
             provenance.caller_words.reset(words)
 
@@ -340,6 +346,8 @@ class ToolOrchestrator:
                 "'proposal_id' argument with the exact same args you proposed. Without an approved "
                 "matching proposal the action is refused."
             )
+            if remember.offered():
+                approval += remember.INSTRUCTION
         return approval
 
     def _system_prompt(self, identity, tool_defs, approval):

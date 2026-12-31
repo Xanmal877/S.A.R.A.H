@@ -79,7 +79,8 @@ PRIORITY_MAX = 5
 PRIORITY_DEFAULT = 3
 
 OPTIONAL_FIELDS = ("origin", "template", "desired_outcome", "deadline", "paused", "paused_at",
-                   "checkpoint", "local_only")
+                   "checkpoint", "local_only", "cause",
+                   "question")
 
 # Bound for context / model-visible goal recall.
 ACTIVE_GOALS_LIMIT = 6
@@ -222,6 +223,18 @@ class GoalStore:
                                      "source": audit_actor})
             self._save(goals)
             return dict(g)
+
+    def erase_checkpoints(self, quoted) -> int:
+        """Operator forgot a memory: blank her round notes that quote it, ended goals too."""
+        with locked_json(self.storage_path):
+            goals = self._load()
+            found = [g["checkpoint"] for g in goals.values()
+                     if quoted((g.get("checkpoint") or {}).get("inference"))]
+            for checkpoint in found:
+                checkpoint["inference"] = ""
+            if found:
+                self._save(goals)
+        return len(found)
 
     def _find_live_duplicate(self, goals: dict, entry: dict, status: str) -> Optional[dict]:
         fields = entry.keys() - {"goal_id", "created_at", "updated_at", "history", "status"}

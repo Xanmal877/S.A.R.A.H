@@ -26,15 +26,21 @@ def surroundings(home, seed, objects, world_seconds) -> dict:
     weather = weather_at(home, seed, world_seconds)
     day = int((home["clock_start"] + world_seconds) // 86400)
     around = {"weather": weather, "wet": weather in home["weather"].get("wet", []),
-              "night": is_night(home, world_seconds)}
+              "night": is_night(home, world_seconds), "day": day}
+    seasons = home.get("seasons")
+    if seasons:
+        around["season"] = seasons["names"][day // seasons["days"] % len(seasons["names"])]
     for name, rule in home.get("lists", {}).items():
         if rule["by"] == "day":
-            digest = hashlib.sha256(f"{seed}:{name}:{day}".encode()).digest()
+            digest = hashlib.sha256(f"{seed}:{name}:{day // rule.get('days', 1)}".encode()).digest()
             index = int.from_bytes(digest[:8], "big")
         else:
             item, _, field = rule["by"].partition(".")
             index = objects[item][field]
-        around[name] = rule["items"][index % len(rule["items"])]
+        items = rule["items"]
+        if isinstance(items, dict):
+            items = items[around["season"]]
+        around[name] = items[index % len(items)]
     return around
 
 
@@ -48,7 +54,10 @@ def _lookup(objects, key, around):
 def holds(condition, objects, around, now=0.0) -> bool:
     for key, expected in condition.items():
         value = _lookup(objects, key, around)
-        if not isinstance(expected, dict):
+        if isinstance(expected, list):
+            if value not in expected:
+                return False
+        elif not isinstance(expected, dict):
             if value != expected:
                 return False
         elif value is None or not all(_compare(op, value, limit, now) for op, limit in expected.items()):
@@ -65,11 +74,13 @@ def _compare(op, value, limit, now):
     return age >= limit if op == "older" else age < limit
 
 
-def apply_changes(objects, changes, now):
+def apply_changes(objects, changes, now, around=None):
     for key, change in changes.items():
         item, _, field = key.partition(".")
         if change == "now":
             objects[item][field] = now
+        elif isinstance(change, dict) and "take" in change:
+            objects[item][field] = around[change["take"]]
         elif isinstance(change, dict):
             objects[item][field] += change["add"]
         else:
@@ -80,7 +91,7 @@ def renew(home, objects, facts, around, now):
     """Things that come back, wilt or move on to the next stage once enough time has passed."""
     for rule in home["renewals"]:
         if holds(rule["when"], objects, around, now):
-            apply_changes(objects, rule["changes"], now)
+            apply_changes(objects, rule["changes"], now, around)
             for key, value in rule.get("learns", {}).items():
                 facts[key] = {"value": value, "at": now}
 

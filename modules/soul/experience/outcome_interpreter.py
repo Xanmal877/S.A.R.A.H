@@ -34,7 +34,7 @@ than success == True/False - and the resulting value is clamped to the module's
 import logging
 
 from modules.soul import personality_growth
-from modules.soul.experience import lessons
+from modules.soul.experience import lessons, salience
 from modules.soul.experience.postconditions import CONFIRMED, CONTRADICTED
 from modules.soul.reflection_log.reflection_log import (
     ENTRY_DECISION,
@@ -260,6 +260,18 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
     surprised = lessons.is_surprise(_learn(proposal, cid))
     if surprised:
         reason += f" This was a surprise: it had been expected to {'fail' if success else 'work'}."
+    summary["salience"] = salience.of(success, verification == CONFIRMED, proposal.get("expectation"),
+                                      surprised, summary["goal"]["transitioned"] is not None)
+    if summary["salience"] >= salience.WORTH_A_LINE:
+        summary["journaled"] = _journal_outcome(proposal, cid, summary, reason, outcome)
+
+    _apply_mood_nudge(success, mental_state, surprised)
+    _shape_personality(proposal, cid)
+
+    return summary
+
+
+def _journal_outcome(proposal: dict, cid: str, summary: dict, reason: str, outcome: str) -> bool:
     try:
         store = get_reflection_log_store(cid)
         entries = store.append(
@@ -270,13 +282,9 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
             outcome=outcome,
             source=SOURCE_OUTCOME_INTERPRETER,
             local=False,
-            verification=verification,
+            verification=proposal.get("verification"),
         )
-        summary["journaled"] = entries != -1
+        return entries != -1
     except Exception as e:  # noqa: BLE001 - journaling is best-effort
         logger.warning("Could not journal outcome: %s", e)
-
-    _apply_mood_nudge(success, mental_state, surprised)
-    _shape_personality(proposal, cid)
-
-    return summary
+        return False

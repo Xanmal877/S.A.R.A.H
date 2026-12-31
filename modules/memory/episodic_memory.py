@@ -306,7 +306,9 @@ class EpisodicMemoryStore:
             if rank == "recency"
             else "salience DESC, recorded_at DESC, id DESC"
         )
-        sql = f"SELECT * FROM episodes WHERE {' AND '.join(where)} ORDER BY {order}"
+        sql = f"SELECT * FROM episodes WHERE {' AND '.join(where)}"
+        if terms is None:  # with terms, rank() orders; reading in index order costs a lookup per row
+            sql += f" ORDER BY {order}"
         if terms is None and not local_mark.cloud():
             sql += " LIMIT ?"
             params.append(limit)

@@ -131,6 +131,8 @@ State may be partitioned by identifiers for implementation and child isolation, 
 
 Typed operations such as `form_opinion` and `add_interest` mutate this state. The model does not own or rewrite the entire identity blob.
 
+Each opinion is a `fact`, `view`, `taste` or `unsure` and may rest on a stored fact or episode; without such a source a `fact` is kept as a `view`. A different opinion on the same subject waits instead of overwriting, unless she gives a reason and a newer source; one you set yourself is never replaced by her. `sarah_ctl.py identity` lists them, and `identity correct`, `remove`, `accept` and `decline` (also buttons in the panel) change them.
+
 #### `mental_state/`
 
 A live needs/drives simulation including values such as hunger, fatigue, boredom, stress, and curiosity.
@@ -146,6 +148,8 @@ A separate versioned goal lifecycle supports explicit autonomous goals, includin
 Goal selection is deterministic from the relevant stored state rather than left entirely to free-form model improvisation.
 
 She also makes goals of her own (#94). When no user goal is waiting, her strongest drive may pick one fixed, read-only errand (the table in `modules/soul/goals/own_goals.py`; no model writes it): at most one open, three a day, always behind anything you asked for. The runtime completes it when one of its tools ran without an error, and gives it up after three rounds or a day. She stays with a goal across rounds, rests it after six in a row when something else is waiting, and keeps a short checkpoint so the next round does not ask the same question again.
+
+Her goals also start from what happens (#126). The runtime, never a model or a web page, notices a newly failed service, a disk under its limit (under 5 GB or 10% free), a failed automatic backup, and an approved action whose check showed no effect; each can start one read-only goal, one per onset and one per subject per day, closed when the condition is gone. With her simulated home on, something new or changed there that a drive cares about can become one goal a day: it is marked simulated, gets no model round and no real tool, and ends when she does it there. All of these count against the same one open and three a day. Each real errand states what is unknown and may cost three rounds and nine model requests; it is answered only when one of its read-only tools succeeded in that round, otherwise given up with the reason. A goal whose most filed action failed its last two checked runs ranks lower (`goals` says why), and yours always rank above hers.
 
 `sarah_ctl.py goals` lists open goals; `goals focus ID` / `unfocus`, `pause ID`, `resume ID` and `drop ID --reason "..."` steer them. A round you interrupt this way records nothing, and an approved proposal for a paused goal waits, unspent, until you resume it.
 
@@ -220,7 +224,9 @@ Stores structured facts with revision/supersession behavior and character/person
 
 Each fact records where it came from: `user_stated`, `inferred` (the default when nothing is declared), `tool_evidence` or `generated`. Facts written before December 24 read as `unknown`. Recall shows the source next to the confidence, for example `- [home] has a garden - user said - confidence 0.80`. Re-asserting an active fact with the same value and source adds nothing. An `inferred` or `generated` value never replaces a fact the user stated or a tool showed (#85): it is kept as an unconfirmed hypothesis, shown under the standing fact, until a stated or observed value supersedes both. `sarah_ctl.py facts --history` shows it, and the forget and expire commands cover it. A wrong fact is corrected by asserting the right value (the old one is superseded) or, when there is no right value, retracted with `retract_semantic_fact(fact_id, reason)`: it needs approval, leaves recall, and stays in the history with the reason, who retracted it and when. `retrieve_facts` shows each fact's id for this.
 
-The operator can look at and erase memories directly; the model cannot reach these commands: `sarah_ctl.py facts [--topic T] [--history]`, `sarah_ctl.py episodes [--query Q]`, `sarah_ctl.py profiles [--person ID]` (every note, preference and consent boundary with its time, source and source kind), `sarah_ctl.py identity` (her interests, dislikes, every opinion with when and why, and her notes; read-only), `sarah_ctl.py forget-fact ID --reason R [--whole-topic]` and `sarah_ctl.py forget-episode ID --reason R`. Forgetting erases the text (SQLite `secure_delete`, then `VACUUM`) and keeps a tombstone with the time and reason. Exact copies of the forgotten text (case-insensitive, 8 characters or more) are erased from the reflection journal, the recent conversation and action proposals as well; a pending proposal that carried it is rejected, and the command says how many records changed (#34). Forgetting an episode also forgets the facts consolidated from it (#48). `sarah_ctl.py expire --older-than DAYS` counts the episodes, ended fact revisions and finished proposals older than that; with `--yes` it erases them the same way, keeping tombstones, and drops the finished proposals with the output recorded on them. Active facts, goals and anything pending, approved or interrupted stay. The daemon does the narrower part by itself (#87, owner's word): at start and once a day it drops finished proposals and replaced or retracted fact revisions that ended more than 90 days ago, never episodes; an operator stop pauses it. The command itself never runs on its own (#57). Paraphrases are not found. Backups are snapshots and keep their copy: restoring an older backup brings a forgotten fact back. If a restore fails part-way, it puts the previous state back (#49). If her saved mood file is unreadable, she keeps it as `mental_state.json.unreadable-<time>` and starts from default mood (#47). `sarah_ctl.py prune-backups --keep N` deletes all but the newest N backups in `<root>/backups` (only stamped folders with a manifest; never one made with `--to`) (#35).
+The operator can look at and erase memories directly; the model cannot reach these commands: `sarah_ctl.py facts [--topic T] [--history]`, `sarah_ctl.py episodes [--query Q]`, `sarah_ctl.py profiles [--person ID]` (every note, preference and consent boundary with its time, source and source kind), `sarah_ctl.py identity` (her interests, dislikes, every opinion with when and why, and her notes; read-only), `sarah_ctl.py forget-fact ID --reason R [--whole-topic]` and `sarah_ctl.py forget-episode ID --reason R`. Forgetting erases the text (SQLite `secure_delete`, then `VACUUM`) and keeps a tombstone with the time and reason. Exact copies of the forgotten text (case-insensitive, 8 characters or more) are erased from the reflection journal, the recent conversation, action proposals, goal checkpoints and held notifications as well; a pending proposal that carried it is rejected, and the command says how many records changed (#34). Forgetting an episode also forgets the facts consolidated from it (#48). `sarah_ctl.py expire --older-than DAYS` counts the episodes, ended fact revisions and finished proposals older than that; with `--yes` it erases them the same way, keeping tombstones, and drops the finished proposals with the output recorded on them. Active facts, goals and anything pending, approved or interrupted stay. The daemon does the narrower part by itself (#87, owner's word): at start and once a day it drops finished proposals and replaced or retracted fact revisions that ended more than 90 days ago, never episodes; an operator stop pauses it. The command itself never runs on its own (#57). Paraphrases are not found. Backups are snapshots and keep their copy: restoring an older backup brings a forgotten fact back. If a restore fails part-way, it puts the previous state back (#49). If her saved mood file is unreadable, she keeps it as `mental_state.json.unreadable-<time>` and starts from default mood (#47). `sarah_ctl.py prune-backups --keep N` deletes all but the newest N backups in `<root>/backups` (only stamped folders with a manifest; never one made with `--to`) (#35).
+
+Her writes to memory need your approval, with one exception (#125): `remember_said` saves a sentence you typed or said yourself in your own local conversation, whole and exactly as written, as `user_stated`. The runtime finds it, not the model, and refuses questions, sentences that are not about you, quoted, reported or pasted text and code, long or multi-line messages, anything that looks like a secret, and whenever it is unsure; then the proposal route remains. It replaces only facts saved the same way, never one you approved. Nothing is saved this way unattended, on Discord, through MCP or during an operator stop, and at most 5 per request and 40 a day. The command line and voice mode show each one (`saved: "..." (forget-fact ID)`), the panel lists them first with a Forget button, and the digest and briefing count them. `sarah_ctl.py remember off` turns it off (`on`, `status`).
 
 ### Recent conversation
 
@@ -241,6 +247,9 @@ Stores autonomous thoughts, suggestions, and interpreted action outcomes.
 These systems may use scoped identifiers for isolation, but they remain subordinate to S.A.R.A.H.'s single-agent architecture.
 
 ---
+
+Large state: `scripts/make_big_state.py DIR` fills an empty, throwaway state root with two years of made-up data.
+`scripts/measure_speed.py WORK_DIR` measures a small and a big one without network or model and prints one table (about 8 minutes).
 
 ## Context and Reasoning
 
@@ -507,7 +516,9 @@ python sarah_ctl.py world pause      # and: world resume
 python scripts/inner_world_demo.py   # accelerated demonstration on a throwaway state root
 ```
 
-Objects, actions, what renews and the lists of finds are data in `modules/inner_world/home.json`; a home saved by the first version keeps its progress. Her state is `inner_world.json` in the character's state directory, included in backups.
+The year turns in four seasons of 28 world days, and what grows, visits and can be found turns with it. There are books by the box, workbench projects that stay and change what is possible (a raft reaches the island), seeds saved for next year, rare sights on clear nights, and small stories that continue over weeks. A finished story leaves one line she keeps (30 at most): `world` shows them, her context shows the latest two.
+
+Objects, actions, seasons, stories, what renews and the lists of finds are data in `modules/inner_world/home.json`; a home saved by an earlier version keeps its progress. Her state is `inner_world.json` in the character's state directory, included in backups.
 
 ## Control panel
 
@@ -604,6 +615,20 @@ Every model request is counted in `usage.json` in the state root: per local day,
 
 Limits are per local day and off until you set them. At an autonomous limit her rounds stop until the next day (`reflection=limit`); only `--all-requests` also stops chat. A token limit counts only tokens the server reports. After a usage-limit answer (429), autonomous requests on that route pause 15, 30, then 60 minutes (longer if the server asks, at most 6 hours) with one try after each pause; chat may always try and a success ends the pause. Sarah never switches model or provider by herself.
 
+## Without a model
+
+Every way a request to the model can fail has one plain sentence, the next command and
+whether trying again helps (`modules/recovery.py`). When a request fails in
+`sarah_cli.py`, these whole lines still work, without any model: `note ...`, `task ...`,
+`idea ...`, `my list`, `done N`, `brief`, `find FILE`, `search TEXT` and `status`.
+Anything else is offered to you as a note; nothing is sent later. Approvals and memory
+writes wait for the model. A working model is never bypassed.
+
+She never changes model by herself. `sarah_ctl.py model` shows the present one,
+`sarah_ctl.py model use MODEL --api-type TYPE` checks the new route and then sets it, and
+`sarah_ctl.py model back` returns to the one before. Restart a running daemon, chat or
+bot to use the new setting.
+
 ## Desktop runtime
 
 From the checkout, wherever it is:
@@ -625,6 +650,8 @@ While the grant lasts, no capture is taken or described when an excluded applica
 Run `.venv/bin/python main.py` in the foreground, or use the user service above. Use only one launcher at a time. The service inherits the graphical session environment from the user manager.
 
 By hand instead: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`, copy `sarah.service` to `~/.config/systemd/user/`, replace the checkout path in it, then `systemctl --user daemon-reload` and `systemctl --user enable --now sarah.service`.
+
+Where a `.lock` file sits beside a requirement list, `service install` and `service update` install from it with hashes and `sarah_ctl.py doctor` compares `.venv` with it (by hand: `.venv/bin/pip install --require-hashes --only-binary :all: -r requirements.lock`). `python3 scripts/lock_requirements.py` makes the locks again; the package review is [docs/dependencies.md](docs/dependencies.md).
 
 If the project interpreter is missing or required imports fail, systemd skips startup. Restore the project environment and start the unit again. Clean exits stay stopped. Failures retry after 10 seconds, limited to three starts in 120 seconds. After fixing a rate-limited failure, use `systemctl --user reset-failed sarah.service` before starting again. The unit being active does not prove perception or reasoning works.
 
@@ -674,7 +701,7 @@ paths, keys or person ids. An approved action does not run if its "started" line
 Each line carries the previous line's hash, so `--verify` names the first line that was changed, removed or moved.
 This shows accidental or careless changes only: lines cut off the end go unnoticed, and someone with full access to
 the account could rebuild the whole chain. At 5 MB the file is kept as `audit-<first>-<last>.jsonl` (newest 12).
-Retention and the forget commands never touch it. The backups the daemon makes include it; ones made by hand do not. `doctor` and the restore drill check the chain.
+Retention and the forget commands never touch it. Backups include it. `doctor` and the restore drill check the chain.
 
 ## Soul state
 
@@ -682,7 +709,7 @@ Retention and the forget commands never touch it. The backups the daemon makes i
 
 `sarah_ctl.py backup [--to DIR]` copies the state tree, the operator stop and `hive_config.json` into a new private directory (default `<root>/backups/<UTC time>/`, 0700/0600) with a `MANIFEST.json` of sizes and SHA-256 hashes. SQLite files are copied with SQLite's backup API, so a running writer cannot tear them; JSON files are copied under their lock. Hive keys and secrets, the browser profile, the heartbeat, the PID file and watch snapshots are never included. `sarah_ctl.py verify-backup DIR` checks every hash, extra or missing files and SQLite integrity. `sarah_ctl.py restore DIR --yes` verifies first, refuses while the daemon runs, and moves the current state aside to `state.before-restore-<time>` instead of deleting it. Backups are not encrypted. The ones you make by hand are never pruned by themselves (`prune-backups --keep N` below). The daemon also makes one verified backup a day, keeps a bounded number of those, and `status` shows a `backup:` line (#104): see [docs/backup-strategy.md](docs/backup-strategy.md). `sarah_ctl.py verify-backup DIR --drill` also loads every store from a scratch copy; see [docs/backup-strategy.md](docs/backup-strategy.md). The running-daemon message reads the heartbeat in `~/.sarah`, but the refusal itself comes from the state lock on the configured root (#42), so it also holds with `SARAH_STATE_DIR` set.
 
-Upgrading: before newer code first writes to existing state, the daemon makes one checked backup, `<root>/backups/<UTC time>-before-upgrade/`, which nothing deletes; without it the daemon does not start. State written by a newer version is refused and left untouched. `sarah_ctl.py upgrade --check` shows what is there and any problem without changing it. To go back, restore that backup and then check out the older version: exact steps in [docs/backup-strategy.md](docs/backup-strategy.md#going-back) (#111).
+Upgrading: before newer code first writes to existing state, the daemon makes one checked backup, `<root>/backups/<UTC time>-before-upgrade/` (the newest 5 are kept); without it the daemon does not start. State written by a newer version is refused and left untouched. `sarah_ctl.py upgrade --check` shows what is there and any problem without changing it. To go back, restore that backup and then check out the older version: exact steps in [docs/backup-strategy.md](docs/backup-strategy.md#going-back) (#111).
 
 Reasoning context renders active goals in one bounded section, preferring the versioned goal store. Legacy goal rows remain readable as a fallback; no migration runs on startup. The historical `scripts/migrate_legacy_goals.py` repair is offline-only and has a `--dry-run` preview.
 
@@ -744,6 +771,10 @@ It fails on any failed test, any attempted connection, a file that dies, hangs o
 HOME="$(mktemp -d)" .venv/bin/python -m unittest discover -s tests -v
 bash tests/check_daemon.sh
 ```
+
+`bash scripts/soak.sh [--days N] [--seed S]` drives the real daemon loop through 14 simulated days (scripted model and owner, kills, suspend, full disk, damaged files) in a throwaway root.
+It prints file sizes, memory, the largest prompts and anything that broke a rule, and exits 1 if something did.
+`--days 30` takes about eight minutes; a one-day run with every fault is part of the suite.
 
 ---
 

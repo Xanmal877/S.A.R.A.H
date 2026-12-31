@@ -178,10 +178,11 @@ def _text_clauses(query, terms, hypotheses) -> list:
         clauses.append(recall.like_clause(terms, ("topic", "value")))
     if not hypotheses:
         return clauses
-    # A match on either the fact or its hypothesis brings both.
+    # A match on either the fact or its hypothesis brings both. The unary + keeps SQLite
+    # on the topic index: by status or person it would read every fact once per row.
     return [("EXISTS (SELECT 1 FROM facts AS m WHERE m.character_id=facts.character_id "
-             "AND m.person_id IS facts.person_id AND m.topic=facts.topic "
-             f"AND m.status IN ('active', 'hypothesis') AND {clause})", params)
+             "AND +m.person_id IS facts.person_id AND m.topic=facts.topic "
+             f"AND +m.status IN ('active', 'hypothesis') AND {clause})", params)
             for clause, params in clauses]
 
 

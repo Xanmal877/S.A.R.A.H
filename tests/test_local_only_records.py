@@ -46,7 +46,7 @@ RUNTIME_WRITTEN = {"lessons"}
 # Tools that change a record an earlier writer made: (store, words they add).
 CHANGERS = {"update_goal", "mark_goal_active", "mark_goal_blocked", "request_goal_approval",
             "complete_goal_explicit", "abandon_goal", "add_goal", "complete_goal", "complete_inbox_item",
-            "consolidate_episode", "retract_semantic_fact"}
+            "consolidate_episode", "retract_semantic_fact", "remember_said"}
 READERS = [
     ("retrieve_facts", {}), ("get_semantic_fact_summary", {}), ("retrieve_episodes", {}),
     ("get_memory_summary", {}), ("retrieve_memory", {"key": "colour"}), ("get_recent_changes", {}),

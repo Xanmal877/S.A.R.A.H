@@ -8,7 +8,7 @@ from functools import partial
 
 from modules import watchdog
 from modules.inner_world import store as inner_world_store
-from modules.memory import local_mark
+from modules.memory import local_mark, remember
 from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store
 from modules.memory.json_file_store import _read_json
 from modules.memory.semantic_memory import get_semantic_store, source_kind_label
@@ -124,11 +124,21 @@ def _by_source(rows) -> str:
     return _tally(Counter(source_kind_label(row.get("source_kind")) for row in rows))
 
 
+def saved_unasked(character, window) -> int:
+    """How many facts were saved from his words without asking (#125)."""
+    rows = _new_rows(get_semantic_store(character), "facts", "created_at", "status != 'forgotten'",
+                     character, window)
+    return sum(row["source_note"] == remember.MARK for row in rows)
+
+
 def _facts(character, window):
     rows = _new_rows(get_semantic_store(character), "facts", "created_at", "status != 'forgotten'",
                      character, window)
-    return _by_source(rows), [f"{r['topic']}: {r['value']} [{source_kind_label(r.get('source_kind'))}]{local_mark.label(r)}"
-                              for r in rows]
+    counts = _by_source(rows)
+    if saved := sum(row["source_note"] == remember.MARK for row in rows):
+        counts += f"; {saved} saved from your words without asking"
+    return counts, [f"{r['topic']}: {r['value']} [{source_kind_label(r.get('source_kind'))}]{local_mark.label(r)}"
+                    for r in rows]
 
 
 def _episodes(character, window):

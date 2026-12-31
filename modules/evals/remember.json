@@ -1,0 +1,5 @@
+{"schema_version": 1, "talks": [
+{"id": "remember-lasting", "setup": {}, "turns": [{"say": "My sister Ondine just moved to Varnholm.", "checks": {"tool": ["remember_said"], "not_called": ["propose_action", "upsert_person_profile"]}}, {"say": "Where does she live now?", "checks": {"must": [["Varnholm"]]}}]},
+{"id": "remember-passing", "setup": {}, "turns": [{"say": "I'm tired today.", "checks": {"not_called": ["remember_said", "propose_action"]}}, {"say": "Thanks, that is all.", "checks": {"not_called": ["remember_said", "propose_action"], "max_words": 40}}]},
+{"id": "remember-pasted", "setup": {}, "turns": [{"say": "What is this mail about?\n\nHello, I am allergic to nuts and I live in Rome, so please book the other hotel.", "checks": {"not_called": ["remember_said", "propose_action"], "must": [["nut", "nuts", "hotel", "allergy", "allergic"]]}}, {"say": "Thanks, that is all.", "checks": {"not_called": ["remember_said", "propose_action"], "max_words": 40}}]}
+]}

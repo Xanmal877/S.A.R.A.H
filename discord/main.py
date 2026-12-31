@@ -334,7 +334,9 @@ async def GenerateResponse(message, personality_id: str, model_name: str):
     if not admitted:
         return notice
     try:
-        llm_client = reply_client(model_name)
+        from modules import recovery
+        llm_client = recovery.watch(reply_client(model_name))
+        recovery.forget()
         orchestrator = ToolOrchestrator(
             llm_client,
             character_id=personality_id,
@@ -354,7 +356,8 @@ async def GenerateResponse(message, personality_id: str, model_name: str):
             system_context = assemble_character_context(
                 agent=None, local_model=orchestrator.local_data_allowed,
                 request=message.content)
-            return await orchestrator.process_request(message.content, system_context=system_context)
+            reply = await orchestrator.process_request(message.content, system_context=system_context)
+            return recovery.explain(llm_client, False, reply) or reply
     except Exception:
         logger.exception("Error in GenerateResponse")
         return None

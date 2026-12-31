@@ -26,7 +26,7 @@ def steps(host, features) -> list:
         raise Failed(f"{unit.path(host)} is not a S.A.R.A.H. unit, so it is left alone. "
                      "Move it away yourself if it should be replaced.")
     plan = [] if host.python.exists() else [f"create {host.checkout / '.venv'}"]
-    plan.append("pip install -r " + " -r ".join(env.requirement_files(features)))
+    plan.append("pip install -r " + " -r ".join(env.install_source(host, name) for name in env.requirement_files(features)))
     plan += _unit_step(host, old, new)
     plan.append("systemctl --user daemon-reload, enable and (re)start the service")
     plan.append(f"wait up to {service.WAIT_S} s for her heartbeat, then show the doctor's problems; "

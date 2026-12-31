@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sqlite3
 
@@ -14,6 +15,7 @@ from modules import backup
 from modules.inbox import store as inbox_store
 from modules.inner_world import store as inner_world_store
 from modules.memory.json_file_store import state_root, write_json_atomic
+from modules.projects import store as project_store
 from modules.soul.action_proposals.action_proposals import PROPOSALS_VERSION
 from modules.soul.goals.goals import GOALS_VERSION
 from modules.soul.person_profiles.person_profile import PERSON_PROFILES_VERSION
@@ -21,11 +23,14 @@ from modules.soul.reflection_log.reflection_log import REFLECTION_LOG_VERSION
 
 WRITTEN_BY = "state/written_by.json"
 SUFFIX = "-before-upgrade"
+KEEP = 5
+_MADE = re.compile(r"\d{8}T\d{6}Z" + SUFFIX)
 REPO = Path(__file__).resolve().parents[1]
 
 # (file, version field or None, the newest version this code knows, type of the whole file)
 CHARACTER_FILES = (
     ("action_proposals.json", "version", PROPOSALS_VERSION, dict),
+    ("briefing.json", "version", 1, dict),
     ("commitment.json", "version", 1, dict),
     ("conversations.json", "version", 1, dict),
     ("episodes.sqlite", "user_version", 0, None),
@@ -38,6 +43,7 @@ CHARACTER_FILES = (
     ("memory.json", None, None, dict),
     ("mental_state.json", "version", 1, dict),
     ("person_profiles.json", "version", PERSON_PROFILES_VERSION, dict),
+    ("projects.json", "version", project_store.VERSION, dict),
     ("reflection_log.json", "version", REFLECTION_LOG_VERSION, dict),
     ("semantic_memory.sqlite", "user_version", 0, None),
 )
@@ -47,6 +53,7 @@ ROOT_FILES = (
     ("hive_config.json", None, None, dict),
     ("operator_stop.json", None, None, dict),
     ("quiet_hours.json", "version", 1, dict),
+    ("remember.json", "version", 1, dict),
     ("screen_exclusions.json", None, None, dict),
     ("screen_grant.json", None, None, dict),
     ("shared_folders.json", None, None, dict),
@@ -190,7 +197,7 @@ def _back_up_before_upgrade(root) -> Path:
     made = root / "backups" / f"{stamp}{SUFFIX}"
     partial = made.with_name(made.name + ".partial")
     try:
-        backup.create_backup(partial, with_log=True)
+        backup.create_backup(partial)
         if problems := backup.verify_backup(partial):
             raise ValueError("; ".join(problems[:5]))
         os.rename(partial, made)
@@ -201,6 +208,14 @@ def _back_up_before_upgrade(root) -> Path:
             f"{type(e).__name__}: {e}\nNothing was upgraded. Free disk space or repair the file named "
             f"(python sarah_ctl.py upgrade --check), then start again.") from e
     return made
+
+
+def _drop_oldest(root) -> None:
+    """Every code change makes one, so only the newest KEEP stay."""
+    made = sorted(path for path in (root / "backups").iterdir()
+                  if _MADE.fullmatch(path.name) and path.is_dir() and not path.is_symlink())
+    for path in made[:-KEEP]:
+        shutil.rmtree(path, ignore_errors=True)
 
 
 def prepare() -> Path | None:
@@ -214,6 +229,7 @@ def prepare() -> Path | None:
         "code": code_version(), "schema": SCHEMA,
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     if made:
+        _drop_oldest(root)
         print(f"State backed up before the upgrade: {made}")
     return made
 

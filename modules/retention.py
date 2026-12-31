@@ -4,10 +4,12 @@ unconfirmed hypotheses, episodes and backups are never touched here;
 `sarah_ctl.py expire` is the operator's own, wider command."""
 import asyncio
 import logging
+import re
 import time
 from datetime import datetime, timedelta
 
 from modules import audit_log, operator_stop
+from modules.memory.json_file_store import state_root
 from modules.memory.semantic_memory import get_semantic_store
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store
 
@@ -15,6 +17,20 @@ logger = logging.getLogger("Retention")
 
 KEEP_DAYS = 90
 SWEEP_INTERVAL_S = 24 * 3600
+# What an atomic write leaves behind when the process is killed before the rename.
+_LEFTOVER = re.compile(r"(tmp|\.heartbeat-)[a-z0-9_]{8}")
+LEFTOVER_AGE_S = 3600
+
+
+def remove_leftovers() -> None:
+    root = state_root()
+    for path in (*root.glob("*"), *root.glob("state/*/*")):
+        try:
+            if (_LEFTOVER.fullmatch(path.name) and path.is_file() and not path.is_symlink()
+                    and time.time() - path.stat().st_mtime > LEFTOVER_AGE_S):
+                path.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def sweep(character_id, now=None) -> tuple[int, int]:
@@ -50,6 +66,7 @@ class Retention:
     async def _run(self) -> None:
         await asyncio.to_thread(audit_log.note_route)
         try:
+            await asyncio.to_thread(remove_leftovers)
             await asyncio.to_thread(sweep, self.character_id)
         except Exception as e:  # noqa: BLE001 - housekeeping must never break the loop
             logger.warning("Retention sweep failed: %s", type(e).__name__)
