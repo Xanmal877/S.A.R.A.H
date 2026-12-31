@@ -27,6 +27,8 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl profiles [--person ID]   # each note, preference and consent, with its source
     sarah_ctl world [pause|resume]     # her simulated home, when enabled
     sarah_ctl identity                 # her interests, dislikes, opinions and notes
+    sarah_ctl identity correct NAME "new wording" --reason R  # or remove NAME --reason R
+    sarah_ctl identity accept ID       # a waiting change of hers; or decline ID
     sarah_ctl journal [--limit N]      # her reflection journal, with what ran and what was refused
     sarah_ctl dispute <entry-id> --note "what was wrong"   # withdraw an inaccurate entry (kept on disk)
     sarah_ctl screen grant [--hours N] | revoke | status   # consent for screen capture
@@ -130,6 +132,7 @@ from modules.soul.action_proposals.action_proposals import (  # noqa: E402
     PROPOSAL_LIST_LIMIT,
 )
 from modules.soul.identity_state.identity_state import active_character_id, get_identity_state  # noqa: E402
+from modules.soul.identity_state import opinions as opinion_rules, owner as identity_owner  # noqa: E402
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store  # noqa: E402
 from modules.context import character_scope  # noqa: E402
 from modules.memory import local_mark  # noqa: E402
@@ -786,6 +789,43 @@ def cmd_profiles(args) -> int:
     return 0
 
 
+def _opinion_line(row) -> str:
+    why = f"; why: {row['reasoning']}" if row.get("reasoning") else ""
+    who = "set by you" if row.get("by") == opinion_rules.OWNER else "hers"
+    return (f"{row.get('opinion')}  ({str(row.get('updated_at') or '?')[:19]}{why})"
+            f"  [{opinion_rules.kind_of(row)}, {who}, source: {row.get('basis') or 'none'}]")
+
+
+def cmd_identity_change(args) -> int:
+    field = getattr(args, "field", None) or "opinion"
+    try:
+        done, said = identity_owner.change(
+            args.character, args.change, args.name, field=field, text=getattr(args, "text", ""),
+            reason=args.reason, kind=getattr(args, "kind", ""))
+    except (OSError, ValueError) as e:
+        done, said = False, f"Could not change the identity: {e}"
+    print(said, file=sys.stdout if done else sys.stderr)
+    return 0 if done else 1
+
+
+def _add_identity_commands(sub):
+    parser = sub.add_parser("identity", help="her interests, dislikes, opinions and notes; correct them")
+    parser.set_defaults(func=cmd_identity)
+    actions = parser.add_subparsers(dest="change")
+    for name, text in (("correct", "replace the wording"), ("remove", "take it away"),
+                       ("accept", "put a waiting change in force"), ("decline", "drop a waiting change")):
+        p = actions.add_parser(name, help=text)
+        p.add_argument("name", help="waiting change id" if name in ("accept", "decline") else "topic or value")
+        if name == "correct":
+            p.add_argument("text", help="the new wording")
+            p.add_argument("--kind", choices=opinion_rules.KINDS, default="")
+        if name in identity_owner.NEEDS_REASON:
+            for field in identity_owner.FIELDS:
+                p.add_argument(f"--{field}", dest="field", action="store_const", const=field)
+        p.add_argument("--reason", default="", required=name in identity_owner.NEEDS_REASON)
+        p.set_defaults(func=cmd_identity_change)
+
+
 def cmd_identity(args) -> int:
     try:
         state = get_identity_state(args.character).to_dict()
@@ -793,11 +833,12 @@ def cmd_identity(args) -> int:
         print(f"Could not read the identity: {e}", file=sys.stderr)
         return 1
     print(f"identity: {args.character}, revision {state['revision']}")
+    for row in state.get("waiting", []):
+        print(f"waiting {row['id']}, on {row['topic']}: {_opinion_line(row)}")
     for field in ("interests", "dislikes"):
         print(f"{field}: {', '.join(state[field]) or 'none'}")
     for topic, data in state["opinions"].items():
-        why = f"; why: {data['reasoning']}" if data.get("reasoning") else ""
-        print(f"opinion {topic}: {data.get('opinion')}  ({str(data.get('updated_at') or '?')[:19]}{why})")
+        print(f"opinion {topic}: {_opinion_line(data)}")
     for row in state["relationship_notes"]:
         if isinstance(row, dict):
             print(f"note: {row.get('note')}  ({str(row.get('timestamp') or '?')[:19]})")
@@ -1281,8 +1322,7 @@ def _add_memory_commands(sub):
     p.add_argument("--reason", required=True)
     p.set_defaults(func=cmd_forget_episode)
 
-    sub.add_parser("identity", help="her interests, dislikes, opinions and notes, read-only"
-                   ).set_defaults(func=cmd_identity)
+    _add_identity_commands(sub)
     p = sub.add_parser("personality", help="how her experiences shifted her; undo, freeze, reset")
     p.add_argument("action", nargs="?", choices=("undo", "freeze", "unfreeze", "reset"))
     p.add_argument("id", nargs="?", type=int, help="the change to undo")
