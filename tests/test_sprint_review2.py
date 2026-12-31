@@ -15,6 +15,7 @@ from modules.inner_world.store import initial_state
 from modules.memory import conversation, local_mark
 from modules.memory.forget_quotes import erase_quotes
 from modules.memory.persistent_memory import PersistentMemory
+from modules.soul.action_proposals import get_action_proposal_store
 from modules.reflection import reasons
 from modules.soul.goals import goal_selection, rounds, step_edits, step_rounds, steps
 from modules.soul.goals.commitment import edit_state
@@ -93,6 +94,31 @@ class ApprovalAndRepeats(Case):
             reply = await ToolOrchestrator(client).process_request("do it")
         self.assertEqual(reply, "done")
         ran.assert_not_awaited()
+
+
+class ApprovedOnce(Case):
+    async def test_a_talk_cancelled_during_an_approved_run_never_runs_it_again(self):
+        register_all_tools()
+        proposals = get_action_proposal_store("sarah")
+        proposal = proposals.propose("run_command", {"command": "true"})
+        proposals.approve(proposal, actor="operator")
+        call = json.dumps({"tool": "run_command", "args": {"command": "true", "proposal_id": proposal}})
+        started, ran = asyncio.Event(), []
+
+        async def hang(name, **args):
+            ran.append(name)
+            started.set()
+            await asyncio.Event().wait()
+
+        client = SimpleNamespace(is_local=True, generate_decision=AsyncMock(
+            side_effect=[call, call, json.dumps({"final_answer": "done"})]))
+        with patch("modules.tools.tool_orchestrator.executor.execute", hang):
+            talk = asyncio.create_task(ToolOrchestrator(client).process_request("do it"))
+            await asyncio.wait_for(started.wait(), 5)
+            talk.cancel()
+            await asyncio.gather(talk, return_exceptions=True)
+            self.assertEqual(await asyncio.wait_for(ToolOrchestrator(client).process_request("again"), 5), "done")
+        self.assertEqual(ran, ["run_command"])
 
 
 class Forgetting(Case):
@@ -206,6 +232,16 @@ class WrongTypes(Case):
         goal = {"title": "t", "history": [], "steps": "abc"}
         self.assertFalse(content._goals({"goals": {"g": goal}}))
         self.assertTrue(content._goals({"goals": {"g": {**goal, "steps": [steps.new_step(1, "a")]}}}))
+
+    def test_a_malformed_conversation_checkpoint_does_not_stop_forgetting(self):
+        conversation.record_turn("sarah", "local:operator", SECRET, "noted")
+        path = Path(self.root, "state", "sarah", "conversations.json")
+        for bad in ([], {"local:operator": 3}, {"local:operator": {"at": "x"}}):
+            with self.subTest(bad=bad):
+                path.write_text(json.dumps({**json.loads(path.read_text()), "checkpoints": bad}))
+                erase_quotes("sarah", [SECRET])
+                conversation.save_checkpoint("sarah", "local:operator", "hello", [], "answer it")
+                self.assertEqual(self.files_holding(SECRET), [])
 
     def test_a_bad_request_on_disk_does_not_stop_her_home(self):
         home = load_home()
