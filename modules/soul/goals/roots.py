@@ -13,7 +13,7 @@ from modules.memory import local_mark
 from modules.soul.goals import events, own_goals, worth
 from modules.soul.goals.commitment import edit_state
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
-from modules.soul.experience import lessons
+from modules.soul.experience import lessons, sureness
 from modules.soul.mental_state.mental_state import COMPETENCE_STEPS, competence_event
 
 logger = logging.getLogger("GoalRoots")
@@ -62,9 +62,13 @@ def _by_worth(character_id: str, waiting: list, now: datetime, drives) -> list:
     goals = {g["goal_id"]: g for g in get_goal_store(character_id).list_goals()}
     items = worth.his_items(character_id)
     competence = getattr(drives, "competence", 0.0)
-    scored = [(worth.lean(worth.estimate(goals, items, own_goals.STARTING[kind],
-                                         {"kind": kind, "subject": subject}, now), kind, competence),
-               kind, subject, extra) for kind, subject, extra in waiting]
+    unsure = lessons.confidence(character_id) < sureness.LOW
+    scored = []
+    for kind, subject, extra in waiting:
+        cause = {"kind": kind, "subject": subject}
+        numbers = worth.estimate(goals, items, own_goals.STARTING[kind], cause, now)
+        again = unsure and worth.second_look(goals, kind, cause)
+        scored.append((worth.lean(numbers, kind, competence, again), kind, subject, extra))
     return [(kind, subject, {**extra, "worth": numbers})
             for numbers, kind, subject, extra in sorted(scored, key=lambda row: -row[0]["value"])
             if numbers["value"] >= worth.MIN_WORTH]

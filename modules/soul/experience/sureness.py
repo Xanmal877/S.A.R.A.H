@@ -6,6 +6,7 @@ from datetime import datetime
 HALF_LIFE_DAYS = 14
 PRIOR = 2.0  # of each, so she starts in the middle
 LAST = 4
+LOW = 0.4
 
 
 def valid(counts) -> bool:

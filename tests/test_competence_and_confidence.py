@@ -3,10 +3,14 @@ import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from modules.soul.experience import lessons, outcome_interpreter, sureness
+from modules.soul.action_proposals import action_proposals as risk
 from modules.soul.goals import get_goal_store, goal_selection, own_goals, roots
+from modules.tools import tool_orchestrator
+from modules.tools.init_tools import register_all_tools
+from modules.tools.tool_registry import registry
 from modules.soul.mental_state import owner as mood_owner
 from modules.soul.mental_state.mental_state import MentalState
 
@@ -132,6 +136,45 @@ class ChoiceTests(Case):
                 return get_goal_store("sarah").get_goal(gid)["cause"]["kind"]
 
         self.assertEqual((first(0.5), first(0.9)), ("deadline-near", "service-failed"))
+
+
+class UnsureTests(Case):
+    def setUp(self):
+        super().setUp()
+        self.store = get_goal_store("sarah")
+
+    def sure(self, verdict):
+        for number in range(6):
+            lessons.record(action(f"{verdict}{number}", verdict), "sarah")
+
+    def test_unsure_she_looks_again_before_a_new_problem(self):
+        def first(verdict):
+            with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"SARAH_STATE_DIR": root}):
+                self.sure(verdict)
+                seen = {"action-contradicted": {"restart_service web": {}},
+                        "disk-low": {"the system disk": {}}}
+                gid = roots.tend("sarah", MentalState(), observe=lambda _: seen, now=NOW)
+                return get_goal_store("sarah").get_goal(gid)["cause"]["kind"]
+
+        self.assertEqual((first("confirmed"), first("contradicted")), ("disk-low", "action-contradicted"))
+
+    def test_the_lowest_and_highest_confidence_leave_every_gate_alike(self):
+        register_all_tools()
+
+        def gates():
+            orchestrator = tool_orchestrator.ToolOrchestrator(Mock())
+            names = sorted(name for name in registry.tools)
+            return (sorted(risk.READONLY_TOOLS), sorted(risk.ORDINARY_TOOLS),
+                    sorted(risk.APPROVAL_REQUIRED_TOOLS), [risk.get_risk_category(n) for n in names],
+                    sorted(orchestrator._permitted_tools()), sorted(tool_orchestrator.LOCAL_ONLY_TOOLS))
+
+        seen = []
+        for worked, missed in ((0, 1000), (1000, 0)):
+            counts = {"worked": worked, "missed": missed, "at": datetime.now().isoformat()}
+            with patch.object(lessons, "peek", return_value={"version": 1, "subjects": [], "sure": counts}):
+                self.assertAlmostEqual(lessons.confidence("sarah"), (worked + 2) / 1004)
+                seen.append(gates())
+        self.assertEqual(seen[0], seen[1])
 
 
 if __name__ == "__main__":

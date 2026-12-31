@@ -33,6 +33,9 @@ WENT_WRONG = ("failed-services", "own-record", "service-failed", "disk-low", "ba
               "action-contradicted", "project-problem")
 HIGH_COMPETENCE = 0.6
 WRONG_WEIGHT = 1.5
+# While she is unsure, looking again comes before what would have her file a new action.
+LOOKS_AGAIN = ("action-contradicted",)
+AGAIN_WEIGHT = 2.0  # enough for a two-answer question to pass a new three-answer one
 PRIOR = 0.5
 HALF_LIFE_DAYS = 30
 CHANGE_DAYS = 7
@@ -139,11 +142,17 @@ def estimate(goals: dict, items: list, template: dict, cause: dict, now: datetim
     return {key: round(n, 4) if isinstance(n, float) else n for key, n in numbers.items()}
 
 
-def lean(numbers: dict, template_id: str, competence: float) -> dict:
-    """The same numbers with the value leaned by how she is."""
-    if template_id in WENT_WRONG and competence >= HIGH_COMPETENCE:
-        return {**numbers, "value": round(numbers["value"] * WRONG_WEIGHT, 4)}
-    return numbers
+def lean(numbers: dict, template_id: str, competence: float, again: bool = False) -> dict:
+    """The same numbers with the value leaned by how she is. `again`: she is unsure and this is a
+    second look."""
+    weight = WRONG_WEIGHT if template_id in WENT_WRONG and competence >= HIGH_COMPETENCE else 1.0
+    if again:
+        weight *= AGAIN_WEIGHT
+    return {**numbers, "value": round(numbers["value"] * weight, 4)}
+
+
+def second_look(goals: dict, template_id: str, cause: dict) -> bool:
+    return template_id in LOOKS_AGAIN or bool(looks(goals, template_id, cause))
 
 
 def _tools_of(goal: dict) -> tuple:

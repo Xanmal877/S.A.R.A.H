@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta
 
 from modules import operator_stop
+from modules.soul.experience import lessons, sureness
 from modules.soul.goals import answers, records, worth
 from modules.soul.goals.goal_selection import ACTIONABLE_STATUSES, _drive_value
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
@@ -130,7 +131,7 @@ def _user_work_waits(goal: dict) -> bool:
             and goal.get("person_id") is None and goal["status"] in ACTIONABLE_STATUSES)
 
 
-def _qualifying(goals: dict, mine: list, drives, items: list, now: datetime):
+def _qualifying(goals: dict, mine: list, drives, items: list, now: datetime, *, unsure: bool = False):
     """(worth, template) of the question worth most among those a drive asks for and off cooldown;
     ties go to the stronger drive, then by id."""
     found = []
@@ -142,7 +143,8 @@ def _qualifying(goals: dict, mine: list, drives, items: list, now: datetime):
         if value < template["minimum"] or cooling:
             continue
         cause = {"kind": "drive", "subject": template["drive"]}
-        numbers = worth.lean(worth.estimate(goals, items, template, cause, now), template["id"], competence)
+        numbers = worth.lean(worth.estimate(goals, items, template, cause, now), template["id"], competence,
+                             unsure and worth.second_look(goals, template["id"], cause))
         if numbers["value"] >= worth.MIN_WORTH:
             found.append((-numbers["value"], -value, template["id"], numbers, template))
     return min(found)[3:] if found else None
@@ -187,12 +189,13 @@ def consider(character_id: str, drives, now: datetime = None, mental_state=None)
         return None
     now = now or datetime.now()
     items = worth.his_items(character_id)
+    doubt = {"unsure": True} if lessons.confidence(character_id) < sureness.LOW else {}
 
     def choose(goals):
         mine = [g for g in goals.values() if g.get("origin") == SELF]
         if not may_ask(goals, mine, now):
             return None
-        best = _qualifying(goals, mine, drives, items, now)
+        best = _qualifying(goals, mine, drives, items, now, **doubt)
         if best is None:
             return None
         numbers, template = best
