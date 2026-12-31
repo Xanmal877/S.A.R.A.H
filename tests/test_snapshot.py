@@ -1,4 +1,5 @@
 from contextlib import closing, redirect_stderr, redirect_stdout
+import hashlib
 import io
 import json
 import os
@@ -7,6 +8,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import unittest
@@ -16,6 +18,7 @@ import sarah_ctl
 from modules import backup
 from modules.memory.semantic_memory import SemanticMemoryStore
 from modules.snapshot import Refused, actions, archive, install
+from modules.snapshot import content as snapshot_content
 from modules.soul import personality_growth as growth
 from modules.soul.goals.goals import GoalStore
 
@@ -212,6 +215,155 @@ class Import(Case):
         self.assertNotEqual(self.state(), old)
         self.assertIn("sarah/goals.json", self.state())
         self.assertEqual([tree(p / "state") for p in self.root.glob(".import-*")], [old])
+
+
+SARAH = "state/sarah/"
+FACTS_DB = SARAH + "semantic_memory.sqlite"
+
+
+def resealed(inside, change=None):
+    """What a careful attacker writes: every hash, size and the seal fit the content."""
+    manifest = json.loads(inside["MANIFEST.json"])
+    for entry in manifest["files"]:
+        data = inside.get(entry["path"])
+        if data is not None:
+            entry.update(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+    if change:
+        change(manifest)
+    manifest["seal"] = actions._seal(manifest)
+    return {**inside, "MANIFEST.json": json.dumps(manifest).encode()}
+
+
+def tar(members, *extra, form=tarfile.USTAR_FORMAT):
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w", format=form) as made:
+        for name, data in [*members.items(), *extra]:
+            info = name if isinstance(name, tarfile.TarInfo) else tarfile.TarInfo(name)
+            info.size = len(data)
+            made.addfile(info, io.BytesIO(data))
+    return out.getvalue()
+
+
+def special(name, kind, link=""):
+    info = tarfile.TarInfo(name)
+    info.type, info.linkname = kind, link
+    return info, b""
+
+
+def renamed(inside, old, new):
+    moved = {new if name == old else name: data for name, data in inside.items()}
+    return resealed(moved, lambda m: [e.update(path=new) for e in m["files"] if e["path"] == old])
+
+
+def with_sql(inside, sql):
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder, "db")
+        path.write_bytes(inside[FACTS_DB])
+        with closing(sqlite3.connect(path)) as conn:
+            conn.executescript(sql)
+        return tar(resealed({**inside, FACTS_DB: path.read_bytes()}))
+
+
+def with_file(inside, name, content):
+    """A file of the wrong shape, listed with the record count it would be given."""
+    data = content if isinstance(content, bytes) else json.dumps(content).encode()
+    try:
+        records = snapshot_content.count(name, content)
+    except (AttributeError, KeyError, TypeError):
+        records = 0
+
+    def fit(manifest):
+        for entry in manifest["files"]:
+            if entry["path"] == SARAH + name:
+                entry["records"] = records
+    return tar(resealed({**inside, SARAH + name: data}, fit))
+
+
+def huge_header():
+    info = tarfile.TarInfo("MANIFEST.json")
+    info.size = 1 << 40
+    return info.tobuf(tarfile.GNU_FORMAT) + bytes(1024)
+
+
+def edited(inside, **fields):
+    return tar(resealed(inside, lambda m: m.update(fields)))
+
+
+def hostile(inside):
+    """name -> file content."""
+    good, identity = tar(inside), SARAH + "identity_state.json"
+    plain = json.loads(inside["MANIFEST.json"])
+    yield "not a tar", b"hello" * 300
+    yield "empty", b""
+    yield "cut off", good[:1500]
+    yield "data after the end", good + b"more"
+    yield "path up", tar(inside, ("../escape", b"x"))
+    yield "absolute path", tar(inside, ("/tmp/escape", b"x"))
+    yield "listed path up", tar(renamed(inside, identity, "state/../identity_state.json"))
+    yield "listed key file", tar(renamed(inside, identity, SARAH + "ollama_api_key"))
+    yield "symlink", tar(inside, special(SARAH + "x", tarfile.SYMTYPE, "/etc/passwd"))
+    yield "hard link", tar(inside, special(SARAH + "x", tarfile.LNKTYPE, identity))
+    yield "device", tar(inside, special(SARAH + "x", tarfile.CHRTYPE))
+    yield "folder member", tar(inside, special("state", tarfile.DIRTYPE))
+    yield "pax header", tar({"x" * 200: b""}, form=tarfile.PAX_FORMAT)
+    yield "same file twice", tar(inside, (identity, inside[identity]))
+    yield "huge member", huge_header()
+    yield "many members", tar({f"m{n}": b"" for n in range(501)})
+    yield "wrong hash", tar({**inside, identity: inside[identity] + b" "})
+    yield "changed manifest", tar({**inside, "MANIFEST.json": json.dumps({**plain, "at": "then"}).encode()})
+    yield "no manifest", tar({identity: inside[identity]})
+    yield "manifest a list", tar({**inside, "MANIFEST.json": b"[1]"})
+    yield "manifest too deep", tar({**inside, "MANIFEST.json": b"[" * 100000})
+    yield "unlisted file", tar(inside, (SARAH + "extra.json", b"{}"))
+    yield "listed file missing", tar({k: v for k, v in inside.items() if k != identity})
+    yield "newer format", edited(inside, format=2)
+    yield "format zero", edited(inside, format=0)
+    yield "entry not a record", edited(inside, files=[1])
+    yield "wrong record count", tar(resealed(inside, lambda m: m["files"][0].update(records=99)))
+    yield "trigger", with_sql(inside, "CREATE TRIGGER t AFTER INSERT ON facts BEGIN DELETE FROM facts; END;")
+    yield "view", with_sql(inside, "CREATE VIEW v AS SELECT * FROM facts;")
+    yield "table is a view", with_sql(inside, "ALTER TABLE facts RENAME TO t; CREATE VIEW facts AS SELECT * FROM t;")
+    yield "generated column", with_sql(inside, "ALTER TABLE facts ADD COLUMN g AS (value || 'x');")
+    yield "blob value", with_sql(inside, "UPDATE facts SET value=x'00ff';")
+    yield "another character", with_sql(inside, "UPDATE facts SET character_id='tama';")
+    yield "not a database", with_file(inside, "semantic_memory.sqlite", b"nonsense" * 100)
+    yield "mood words", with_file(inside, "mental_state.json", {"needs": {"hunger": "much"}})
+    yield "opinions a list", with_file(inside, "identity_state.json", {"opinions": []})
+    yield "goals a list", with_file(inside, "goals.json", {"version": 1, "goals": []})
+    yield "newer goals", with_file(inside, "goals.json", {"version": 9, "goals": {}})
+    yield "broken goal", with_file(inside, "goals.json", {"version": 1, "goals": {"g": {}}})
+    yield "bad inbox item", with_file(inside, "inbox.json", {"version": 1, "people": {"p": {"items": [{}]}}})
+    yield "notes a word", with_file(inside, "person_profiles.json", {"version": 1, "people": {"p": {
+        "person_id": "p", "display_name": "P", "relationship_notes": "no"}}})
+    yield "memory a list", with_file(inside, "memory.json", [1])
+    yield "not JSON", with_file(inside, "lessons.json", b"{")
+    yield "too deep", with_file(inside, "history.json", b"[" * 100000)
+
+
+class Hostile(Case):
+    def test_each_is_refused_with_one_line_and_nothing_written(self):
+        self.export()
+        inside = members(self.file)
+        self.use(self.home / "target")
+        bad, seen = self.home / "bad.tar", []
+        for name, content in hostile(inside):
+            with self.subTest(name):
+                bad.write_bytes(content)
+                before = tree(self.home)
+                with self.assertRaises(Refused) as caught:
+                    install.install(bad, growth, replace=True)
+                self.assertNotIn("\n", str(caught.exception))
+                self.assertEqual(tree(self.home), before)
+                seen.append(f"{name}: {caught.exception}")
+        if os.environ.get("SNAPSHOT_SHOW_REFUSALS"):
+            print("\n".join(seen))
+
+    def test_a_pipe_or_a_missing_file_is_refused_without_waiting(self):
+        pipe = self.home / "pipe"
+        os.mkfifo(pipe)
+        for path in (pipe, self.home, self.home / "none"):
+            code, said = ctl("snapshot", "show", str(path))
+            self.assertEqual((code, said.count("\n")), (1, 1), said)
 
 
 if __name__ == "__main__":

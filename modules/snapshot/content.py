@@ -110,8 +110,16 @@ def _people(data) -> bool:
                for person in data.get("people", {}).values())
 
 
+def _goals(data) -> bool:
+    goals = data.get("goals")
+    return isinstance(goals, dict) and all(
+        isinstance(goal, dict) and isinstance(goal.get("title"), str) and _records(goal.get("history"))
+        for goal in goals.values())
+
+
 # What the stores' own loaders let through and would only trip over later.
-SHAPES = {"mental_state.json": _mood, "identity_state.json": _identity, "person_profiles.json": _people,
+SHAPES = {"goals.json": _goals,
+          "mental_state.json": _mood, "identity_state.json": _identity, "person_profiles.json": _people,
           "history.json": _records, "reflection_log.json": lambda data: _records(data.get("entries")),
           "lessons.json": lambda data: _records(data.get("subjects"))}
 
