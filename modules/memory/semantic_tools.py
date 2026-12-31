@@ -83,6 +83,14 @@ def _fact_person(episode, bound_person):
     return fact_person
 
 
+def _outcome(store, fact_id, known, added: str) -> str:
+    fact = store.get_fact(fact_id)
+    if fact and fact["status"] == "hypothesis":
+        return (f"The stated fact stands. Yours was kept as unconfirmed hypothesis #{fact_id}; "
+                "it did not replace it.")
+    return f"Already known as fact #{fact_id}; nothing added." if known else added
+
+
 def consolidate_episode(episode_id: int, topic: str, value: str, *,
                         confidence: float = 0.5, salience: float = 0.5,
                         source_note: str = None, metadata: str = None,
@@ -123,13 +131,12 @@ def consolidate_episode(episode_id: int, topic: str, value: str, *,
         topic, value, person_id=fact_person,
         source_episode_id=episode_id, source_note=source_note,
         confidence=confidence, salience=salience, metadata=meta,
-        source_kind=source_kind,
+        source_kind=source_kind, keep_stated=True,
     )
     if fact_id is None:
         return "Failed to consolidate fact (storage error)."
-    if known:
-        return f"Already known as fact #{fact_id}; nothing added."
-    return f"Consolidated fact #{fact_id} from episode #{episode_id}."
+    return _outcome(store, fact_id, known,
+                    f"Consolidated fact #{fact_id} from episode #{episode_id}.")
 
 
 def add_semantic_fact(topic: str, value: str, *, person_id: str = None,
@@ -171,13 +178,11 @@ def add_semantic_fact(topic: str, value: str, *, person_id: str = None,
         topic, value, person_id=fact_person,
         source_episode_id=source_episode_id, source_note=source_note,
         confidence=confidence, salience=salience, metadata=meta,
-        source_kind=source_kind,
+        source_kind=source_kind, keep_stated=True,
     )
     if fact_id is None:
         return "Failed to add fact (storage error)."
-    if known:
-        return f"Already known as fact #{fact_id}; nothing added."
-    return f"Added fact #{fact_id}."
+    return _outcome(store, fact_id, known, f"Added fact #{fact_id}.")
 
 
 def retract_semantic_fact(fact_id: int, reason: str):
@@ -220,7 +225,7 @@ def retrieve_facts(topic: str = None, query: str = "", limit: int = RELEVANT_FAC
         return "Refused: the current caller identity cannot be overridden."
     facts = store.retrieve(
         person_id=bound_person, topic=topic or None, query=query or None,
-        active_only=True, limit=limit,
+        active_only=True, limit=limit, hypotheses=True,
     )
     if not facts:
         return "No matching facts found."

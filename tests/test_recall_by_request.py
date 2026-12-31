@@ -88,6 +88,7 @@ class Selection(Case):
             return [f["topic"] for f in self.facts.retrieve(terms=recall.terms(text))]
 
         self.assertEqual(found("cat"), ["b"])
+        self.assertEqual(found("what are my cats called?"), ["b"])
         self.assertEqual(found("garden"), ["c"])
         self.assertEqual(found("gardening"), [])
         self.assertEqual(found("categories"), [])

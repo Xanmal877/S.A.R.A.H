@@ -1,7 +1,7 @@
 """Automatic retention (#87). Owner, 2026-12-30: finished proposals and outdated
 facts may go after 90 days. Active facts, goals, open or interrupted proposals,
-episodes and backups are never touched here; `sarah_ctl.py expire` is the
-operator's own, wider command."""
+unconfirmed hypotheses, episodes and backups are never touched here;
+`sarah_ctl.py expire` is the operator's own, wider command."""
 import asyncio
 import logging
 import time
@@ -22,7 +22,7 @@ def sweep(character_id, now=None) -> tuple[int, int]:
     cutoff = ((now or datetime.now()) - timedelta(days=KEEP_DAYS)).isoformat(timespec="microseconds")
     proposals = get_action_proposal_store(character_id).remove_finished(cutoff)
     facts = get_semantic_store(character_id).forget_old_revisions(
-        cutoff, f"older than {KEEP_DAYS} days", by="automatic retention")
+        cutoff, f"older than {KEEP_DAYS} days", by="automatic retention", orphans=False)
     if proposals or facts:
         logger.info("Retention: dropped %s finished proposal(s) and %s outdated fact revision(s) "
                     "older than %s days", proposals, facts, KEEP_DAYS)

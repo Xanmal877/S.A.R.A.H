@@ -70,15 +70,16 @@ def _active_goals_context(person_id=None, character_id=None) -> str:
         return ""
 
 
-def _recall_section(store, entries_for, goal: str, request: str, limit: int) -> str:
+def _recall_section(store, entries_for, goal: str, request: str, limit: int, **kind) -> str:
     """What the message asks about first; without a message, what fits the goal."""
     person_id = active_person_id.get()
     if request is None:
-        rows = (store.retrieve(person_id=person_id, query=goal or None, limit=limit)
-                or store.retrieve(person_id=person_id, limit=limit))
+        rows = (store.retrieve(person_id=person_id, query=goal or None, limit=limit, **kind)
+                or store.retrieve(person_id=person_id, limit=limit, **kind))
         return recall.bounded(entries_for(store.character_id, rows))
-    matched = store.retrieve(person_id=person_id, terms=recall.terms(request), limit=limit)
-    top = store.retrieve(person_id=person_id, limit=len(matched) + GENERAL_LIMIT)
+    matched = store.retrieve(person_id=person_id, terms=recall.terms(request),
+                             limit=limit, **kind)
+    top = store.retrieve(person_id=person_id, limit=len(matched) + GENERAL_LIMIT, **kind)
     general = [row for row in top if row not in matched][:GENERAL_LIMIT]
     entries = entries_for(store.character_id, matched)
     if general:
@@ -103,7 +104,7 @@ def _semantic_fact_summary(goal: str, character_id: str, request: str = None) ->
             RELEVANT_FACT_LIMIT, fact_entries, get_semantic_store)
 
         return _recall_section(get_semantic_store(character_id), fact_entries,
-                               goal, request, RELEVANT_FACT_LIMIT)
+                               goal, request, RELEVANT_FACT_LIMIT, hypotheses=True)
     except Exception:  # noqa: BLE001 - optional fact recall must not break context
         return ""
 

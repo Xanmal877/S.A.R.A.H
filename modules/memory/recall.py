@@ -29,8 +29,8 @@ def like_clause(wanted: list, columns: tuple) -> tuple:
     """SQL condition and parameters for rows that could match any term; rank() decides."""
     patterns = []
     for term in wanted:
-        # The first four characters also reach the shorter word of a prefix match.
-        stem = term[:4]
+        # Three characters also reach the shorter word of a match ("cats" finds "cat").
+        stem = term[:3]
         # LIKE folds case for ASCII only.
         spellings = [stem] if stem.isascii() else dict.fromkeys((stem, stem.upper(), stem.capitalize()))
         for spelling in spellings:
@@ -42,7 +42,8 @@ def like_clause(wanted: list, columns: tuple) -> tuple:
 
 def _same_word(term: str, word: str) -> bool:
     shorter, longer = sorted((term, word), key=len)
-    return shorter == longer or (len(shorter) >= 4 and longer.startswith(shorter))
+    return longer in (shorter, shorter + "s", shorter + "es") or (
+        len(shorter) >= 4 and longer.startswith(shorter))
 
 
 def rank(records: list, wanted: list, text_of) -> list:

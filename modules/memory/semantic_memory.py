@@ -15,7 +15,7 @@ Schema (small and explicit):
     source_note       TEXT    -- nullable; free-text provenance when not from an episode
     confidence        REAL 0-1
     salience          REAL 0-1
-    status            TEXT    -- 'active' | 'superseded' | 'retracted' | 'forgotten'
+    status            TEXT    -- 'active' | 'hypothesis' | 'superseded' | 'retracted' | 'forgotten'
     created_at        TEXT    -- when this revision was created (ISO-8601)
     superseded_at     TEXT    -- when this revision was superseded or retracted (nullable)
     metadata_json     TEXT    -- free-form JSON metadata
@@ -24,7 +24,9 @@ Schema (small and explicit):
 Revision model: this is an *append-only* fact store. A new fact with the same
 scope+topic does NOT update a row in place - it inserts a fresh revision and
 marks the previously-active revision(s) for that (character, person-scope, topic)
-as 'superseded'. Rows are never deleted, so the provenance trail survives and
+as 'superseded'. Her own inference never replaces a fact the user stated or a
+tool showed: it is kept beside it as an unconfirmed 'hypothesis' (#85).
+Rows are never deleted, so the provenance trail survives and
 consumers always read the active revision(s) first. The one exception to kept
 content is the operator's forget_fact, which erases text and leaves a tombstone.
 
@@ -80,6 +82,11 @@ _KIND_LABELS = {
     "unknown": "source unknown",
 }
 SOURCE_KINDS = tuple(kind for kind in _KIND_LABELS if kind != "unknown")
+
+
+# Her own conclusions never replace what was stated or observed (#85).
+_MODEL_KINDS = ("inferred", "generated")
+_STATED_KINDS = ("user_stated", "tool_evidence")
 
 
 def require_source_kind(source_kind: str) -> None:
@@ -156,6 +163,37 @@ def _erase_facts(conn, where, params, reason, at, by="operator") -> int:
     ).rowcount
 
 
+def _text_clauses(query, terms, hypotheses) -> list:
+    clauses = []
+    if query:
+        clauses.append(("(topic LIKE ? OR value LIKE ?)", [f"%{query}%", f"%{query}%"]))
+    if terms is not None:
+        clauses.append(recall.like_clause(terms, ("topic", "value")))
+    if not hypotheses:
+        return clauses
+    # A match on either the fact or its hypothesis brings both.
+    return [("EXISTS (SELECT 1 FROM facts AS m WHERE m.character_id=facts.character_id "
+             "AND m.person_id IS facts.person_id AND m.topic=facts.topic "
+             f"AND m.status IN ('active', 'hypothesis') AND {clause})", params)
+            for clause, params in clauses]
+
+
+def _attach_hypotheses(facts: list) -> list:
+    standing = {(f["person_id"], f["topic"]): f for f in facts if f["status"] == "active"}
+    merged = []
+    for fact in facts:
+        base = standing.get((fact["person_id"], fact["topic"]))
+        if fact["status"] == "hypothesis" and base:
+            base["hypothesis"] = fact["value"]
+        else:
+            merged.append(fact)
+    return merged
+
+
+def _fact_text(fact: dict) -> str:
+    return f"{fact['topic']} {fact['value']} {fact.get('hypothesis', '')}"
+
+
 class SemanticMemoryStore:
     """Append-only semantic fact store for a single character.
 
@@ -182,50 +220,59 @@ class SemanticMemoryStore:
         return conn
 
     # ── write / consolidation ────────────────────────────────────────
-    def _supersede_scope(self, conn, person_id, topic, superseded_at: str) -> None:
-        """Mark all currently-active facts for the given scope+topic as
-        superseded. person_id matched exactly, including the NULL general scope
-        (SQL 'IS NULL'). The previous active revision keeps its full row for
-        audit - it is never deleted."""
-        if person_id is None:
-            conn.execute(
-                "UPDATE facts SET status='superseded', superseded_at=? "
-                "WHERE character_id=? AND topic=? AND person_id IS NULL "
-                "AND status='active'",
-                (superseded_at, self.character_id, topic),
-            )
-        else:
-            conn.execute(
-                "UPDATE facts SET status='superseded', superseded_at=? "
-                "WHERE character_id=? AND person_id=? AND topic=? "
-                "AND status='active'",
-                (superseded_at, self.character_id, person_id, topic),
-            )
+    def _supersede_scope(self, conn, person_id, topic, superseded_at: str,
+                         statuses=("active", "hypothesis")) -> None:
+        """Mark the current revisions of the given scope+topic as superseded.
+        person_id is matched exactly, including the NULL general scope. The
+        previous revisions keep their full rows for audit."""
+        conn.execute(
+            "UPDATE facts SET status='superseded', superseded_at=? "
+            "WHERE character_id=? AND person_id IS ? AND topic=? "
+            f"AND status IN ({', '.join('?' for _ in statuses)})",
+            (superseded_at, self.character_id, person_id, topic, *statuses),
+        )
 
     def add_fact(self, topic: str, value: str, **fields) -> int:
         return self.assert_fact(topic, value, **fields)[0]
 
     def _write_revision(self, conn, person_id, topic, value, source_kind,
-                        created_at, params) -> tuple:
+                        created_at, params, keep_stated) -> tuple:
         conn.execute("BEGIN IMMEDIATE")
-        known = conn.execute(
-            "SELECT fact_id FROM facts WHERE character_id=? AND person_id IS ? "
-            "AND topic=? AND value=? AND source_kind=? AND status='active'",
-            (self.character_id, person_id, topic, value, source_kind),
-        ).fetchone()
-        if known:
-            return known["fact_id"], True
+        current = {row["status"]: row for row in conn.execute(
+            "SELECT fact_id, value, source_kind, status FROM facts WHERE character_id=? "
+            "AND person_id IS ? AND topic=? AND status IN ('active', 'hypothesis')",
+            (self.character_id, person_id, topic))}
+        active, held = current.get("active"), current.get("hypothesis")
+
+        def same(row):
+            return row is not None and (row["value"], row["source_kind"]) == (value, source_kind)
+
+        if (keep_stated and source_kind in _MODEL_KINDS
+                and active and active["source_kind"] in _STATED_KINDS):
+            if active["value"] == value:
+                return active["fact_id"], True
+            if same(held):
+                return held["fact_id"], True
+            self._supersede_scope(conn, person_id, topic, created_at, ("hypothesis",))
+            fact_id = conn.execute(_INSERT, params).lastrowid
+            conn.execute("UPDATE facts SET status='hypothesis' WHERE fact_id=?", (fact_id,))
+            return fact_id, False
+        if same(active):
+            if source_kind in _STATED_KINDS:
+                self._supersede_scope(conn, person_id, topic, created_at, ("hypothesis",))
+            return active["fact_id"], True
         self._supersede_scope(conn, person_id, topic, created_at)
-        cur = conn.execute(_INSERT, params)
-        return cur.lastrowid, False
+        return conn.execute(_INSERT, params).lastrowid, False
 
     def assert_fact(self, topic: str, value: str, *, person_id: str = None,
                     source_episode_id=None, source_note: str = None,
                     confidence: float = 0.5, salience: float = 0.5,
                     metadata: dict = None, created_at: str = None,
-                    source_kind: str = "inferred") -> tuple:
-        """Append a new active fact revision, superseding any prior active
-        revision in the same scope+topic. Re-asserting the active value with the
+                    source_kind: str = "inferred", keep_stated: bool = False) -> tuple:
+        """Append a new fact revision, superseding any prior active revision in the
+        same scope+topic. With `keep_stated` (every write the model makes), an
+        inferred or generated value that contradicts a stated or observed fact is
+        stored as its 'hypothesis' instead. Re-asserting the active value with the
         same source_kind writes nothing. Returns (fact_id, already_known), with
         fact_id None on failure. Does not modify history - prior revisions are
         marked 'superseded', never deleted.
@@ -255,7 +302,7 @@ class SemanticMemoryStore:
             try:
                 with conn:
                     return self._write_revision(conn, person_id, topic, value,
-                                                source_kind, created_at, params)
+                                                source_kind, created_at, params, keep_stated)
             finally:
                 conn.close()
         except sqlite3.Error as e:
@@ -330,17 +377,22 @@ class SemanticMemoryStore:
         return count
 
     def forget_old_revisions(self, cutoff: str, reason: str, *, apply: bool = True,
-                             by: str = "operator") -> int:
-        """Operator and the daemon's retention only (no model tool): erase superseded and retracted revisions that ended
-        before `cutoff` (local ISO time); active facts stay. With apply=False
-        only count them."""
+                             by: str = "operator", orphans: bool = True) -> int:
+        """Operator and the daemon's retention only (no model tool): erase
+        superseded and retracted revisions that ended before `cutoff` (local ISO
+        time) and, with `orphans`, older hypotheses no active fact stands beside.
+        Active facts stay. With apply=False only count them."""
         reason = (reason or "").strip()
         if not reason:
             raise ValueError("forgetting needs a reason")
         if not os.path.exists(self.storage_path):
             return 0
-        where = "character_id=? AND status IN ('superseded', 'retracted') AND superseded_at < ?"
-        params = (self.character_id, cutoff)
+        where = (
+            "character_id=? AND ((status IN ('superseded', 'retracted') AND superseded_at < ?) "
+            "OR (status='hypothesis' AND created_at < ? AND NOT EXISTS (SELECT 1 FROM facts AS a "
+            "WHERE a.character_id=facts.character_id AND a.person_id IS facts.person_id "
+            "AND a.topic=facts.topic AND a.status='active') AND ?))")
+        params = (self.character_id, cutoff, cutoff, orphans)
         conn = self._connect()
         try:
             if not apply:
@@ -383,7 +435,7 @@ class SemanticMemoryStore:
                  query: str = None, active_only: bool = True,
                  limit: int = RELEVANT_FACT_LIMIT, strict: bool = False,
                  include_forgotten: bool = False, max_limit: int = 50,
-                 terms: list = None) -> list:
+                 terms: list = None, hypotheses: bool = False) -> list:
         """Return facts for this character matching the given filters.
 
         Args:
@@ -400,13 +452,15 @@ class SemanticMemoryStore:
             include_forgotten: with active_only=False, list tombstones too.
             terms: optional words of a message (recall.terms); ranks the whole
                 table by them instead of by salience, and drops non-matches.
+            hypotheses: with active_only, include unconfirmed inferences: as
+                the "hypothesis" of their standing fact, or alone when it is gone.
         """
         limit = max(1, min(int(limit), max_limit))
         where = ["character_id = ?"]
         params: list = [self.character_id]
 
         if active_only:
-            where.append("status = 'active'")
+            where.append("status IN ('active', 'hypothesis')" if hypotheses else "status = 'active'")
         elif not include_forgotten:
             where.append("status != 'forgotten'")
 
@@ -414,14 +468,9 @@ class SemanticMemoryStore:
             where.append("topic = ?")
             params.append(topic)
 
-        if query:
-            where.append("(topic LIKE ? OR value LIKE ?)")
-            params.extend([f"%{query}%", f"%{query}%"])
-
-        if terms is not None:
-            clause, like_params = recall.like_clause(terms, ("topic", "value"))
+        for clause, text_params in _text_clauses(query, terms, hypotheses):
             where.append(clause)
-            params.extend(like_params)
+            params.extend(text_params)
 
         if person_id is not ALL_PEOPLE:
             # Person-bound callers see their facts plus general (NULL person)
@@ -434,14 +483,16 @@ class SemanticMemoryStore:
             f"WHERE {' AND '.join(where)} "
             f"ORDER BY salience DESC, created_at DESC, fact_id DESC"
         )
-        if terms is None:
+        if terms is None and not hypotheses:
             sql += " LIMIT ?"
             params.append(limit)
         rows = read_rows(self.storage_path, sql, params, strict=strict)
         facts = [self._row_to_fact(r) for r in rows]
-        if terms is None:
-            return facts
-        return recall.rank(facts, terms, lambda f: f"{f['topic']} {f['value']}")[:limit]
+        if hypotheses:
+            facts = _attach_hypotheses(facts)
+        if terms is not None:
+            facts = recall.rank(facts, terms, _fact_text)
+        return facts[:limit]
 
     def get_fact(self, fact_id: int):
         """Fetch a single fact owned by this character, or None."""
@@ -475,7 +526,7 @@ class SemanticMemoryStore:
         when a profile is available)."""
         facts = self.retrieve(
             person_id=person_id, topic=topic, query=query,
-            active_only=True, limit=limit,
+            active_only=True, limit=limit, hypotheses=True,
         )
         return render_facts(self.character_id, facts)
 
@@ -527,12 +578,12 @@ def _person_label(character_id: str, person_id: str) -> str:
 
 
 def fact_entries(character_id: str, facts: list, *, with_ids: bool = False) -> list:
-    """(content, label tail) for each active fact. Raw stable person ids are never
+    """(content, label tail) for each active fact and unconfirmed hypothesis. Raw stable person ids are never
     shown: a person is labeled by display name only (or not at all when unknown).
     with_ids prefixes each line with its fact id so a tool caller can retract it."""
     entries = []
     for fact in facts:
-        if fact.get("status") != "active":
+        if fact.get("status") not in ("active", "hypothesis"):
             continue
         parts = [""]
         if fact.get("person_id"):
@@ -541,16 +592,20 @@ def fact_entries(character_id: str, facts: list, *, with_ids: bool = False) -> l
                 parts.append(f"about {label[:80]}")
         parts.append(source_kind_label(fact.get("source_kind")))
         parts.append(f"confidence {fact['confidence']:.2f}")
+        if fact["status"] == "hypothesis":
+            parts.append("unconfirmed")
         tail = " - ".join(parts)
         if fact.get("source_episode_id"):
             tail += f" [from episode #{fact['source_episode_id']}]"
         number = f"#{fact['fact_id']} " if with_ids else ""
         entries.append((f"- {number}[{fact['topic']}] {fact['value']}", tail))
+        if "hypothesis" in fact:
+            entries.append((f"  you also inferred: {fact['hypothesis']}", " (unconfirmed)"))
     return entries
 
 
 def render_facts(character_id: str, facts: list, *, with_ids: bool = False) -> str:
-    """Concise, model-visible rendering of the active facts."""
+    """Concise, model-visible rendering of the current facts."""
     entries = fact_entries(character_id, facts, with_ids=with_ids)
     return "\n".join(body + tail for body, tail in entries)
 
@@ -567,6 +622,7 @@ def semantic_fact_summary(character_id: str = None, *, person_id: str = None,
     cid = character_id or active_character_id.get()
     person = person_id if person_id is not None else active_person_id.get()
     facts = get_semantic_store(cid).retrieve(
-        person_id=person, topic=topic, query=query, active_only=True, limit=limit
+        person_id=person, topic=topic, query=query, active_only=True, limit=limit,
+        hypotheses=True,
     )
     return render_facts(cid, facts)
