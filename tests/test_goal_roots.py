@@ -18,7 +18,7 @@ NOW = datetime(2027, 1, 4, 9, 0)
 def calm():
     """No drive reaches any errand, so only other roots can start a goal."""
     state = MentalState()
-    for name in ("purpose", "explore", "social_need", "recreation", "rest"):
+    for name in ("purpose", "explore", "social_need", "recreation", "rest", "social", "focus"):
         setattr(state.drives, name, 0.0)
     return state
 
