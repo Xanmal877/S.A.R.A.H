@@ -58,6 +58,11 @@ def set_briefing(character, at: str, days=None) -> None:
         data["days"] = list(range(7)) if days is None else days
 
 
+def set_reminders(character, on: bool) -> None:
+    with _editing(character, reset=True) as data:
+        data["reminders"] = on
+
+
 def moment(day, clock: str) -> float:
     """The local wall-clock time as an instant. A skipped hour moves on, a repeated one counts once."""
     return datetime.combine(day, time.fromisoformat(clock)).timestamp()

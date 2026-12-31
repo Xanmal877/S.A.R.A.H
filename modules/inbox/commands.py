@@ -1,11 +1,13 @@
 """`sarah_ctl.py inbox`: the operator's surface. Drop, edit and reopen exist only here."""
 import argparse
-from datetime import date
+from datetime import date, datetime
+import math
+import re
 import sys
 
-from modules.inbox import store, view
+from modules.inbox import schedule, store, view
 
-FIELDS = ("text", "kind", "project", "priority", "due", "next_step")
+FIELDS = ("text", "kind", "project", "priority", "due", "next_step", "at")
 
 
 def _today() -> str:
@@ -40,15 +42,15 @@ def _move(args, state, only_from):
 def _edit(args):
     changes = _given(args)
     if not changes:
-        raise store.InboxError("give at least one of --text --kind --project --priority --due --next")
+        raise store.InboxError("give at least one of --text --kind --project --priority --due --at --next")
     item = store.change(args.character, args.person, args.item_id, changes, by="operator")
     print(view.line(item, _today()))
 
 
 def _show(args):
     item = store.get(args.character, args.person, args.item_id)
-    for name in ("id", "state", "kind", "priority", "project", "due", "source", "created", "changed"):
-        print(f"{name:10}: {store.one_line(item[name]) or '-'}")
+    for name in ("id", "state", "kind", "priority", "project", "due", "at", "source", "created", "changed"):
+        print(f"{name:10}: {store.one_line(item.get(name, '')) or '-'}")
     print(f"{'text':10}: {store.one_line(item['text'])}")
     print(f"{'next step':10}: {store.one_line(item['next_step']) or '-'}")
     print("history:")
@@ -58,8 +60,35 @@ def _show(args):
         print(store.one_line(f"{row.get('at')}  {row.get('by')}  {what or 'added'}").join(("  ", "")))
 
 
+def _snoozed(how: str, now: datetime) -> dict:
+    if how == "tomorrow":
+        return {"due": "tomorrow"}
+    asked = re.fullmatch(r"([1-9]\d{0,3})([mh])", how)
+    if not asked:
+        raise store.InboxError("snooze by minutes or hours (30m, 2h) or until tomorrow")
+    later = now.timestamp() + int(asked[1]) * {"m": 60, "h": 3600}[asked[2]]
+    target = datetime.fromtimestamp(math.ceil(later / 60) * 60)
+    # A time in the repeated autumn hour would be read as its first pass, already gone.
+    while target.fold:
+        target = datetime.fromtimestamp(target.timestamp() + 1800)
+    return {"due": target.date().isoformat(), "at": f"{target:%H:%M}"}
+
+
+def _snooze(args):
+    item = store.change(args.character, args.person, args.item_id, _snoozed(args.how, datetime.now()),
+                        by="operator", only_from=("open",))
+    print(view.line(item, _today()))
+
+
+def _remind(args):
+    schedule.set_reminders(args.character, args.switch == "on")
+    print(f"Inbox reminders are {args.switch}.")
+
+
 ACTIONS = {
     None: _list,
+    "snooze": _snooze,
+    "remind": _remind,
     "add": _add,
     "edit": _edit,
     "show": _show,
@@ -83,6 +112,7 @@ def _field_options(parser):
     parser.add_argument("--priority", help=", ".join(store.PRIORITIES) + " (default normal)")
     parser.add_argument("--due", help="YYYY-MM-DD, today, tomorrow or a weekday; 'none' clears it")
     parser.add_argument("--next", dest="next_step", help="the next step")
+    parser.add_argument("--at", help="HH:MM to remind at, on --due or today; 'none' clears it")
 
 
 def add_inbox_commands(sub):
@@ -105,3 +135,13 @@ def add_inbox_commands(sub):
     for name in ("add", "edit"):
         parsers[name].add_argument("--project", default=argparse.SUPPRESS)
         _field_options(parsers[name])
+    _reminder_commands(actions)
+
+
+def _reminder_commands(actions):
+    remind = actions.add_parser("remind", help="turn notifications for timed items on or off")
+    remind.add_argument("switch", choices=("on", "off"))
+    snooze = actions.add_parser("snooze", help="remind again later")
+    snooze.add_argument("--person", default=argparse.SUPPRESS)
+    snooze.add_argument("item_id", type=int, metavar="ID")
+    snooze.add_argument("how", metavar="30m|2h|tomorrow")

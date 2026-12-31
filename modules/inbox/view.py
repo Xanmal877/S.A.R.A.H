@@ -30,7 +30,8 @@ def line(item, today: str) -> str:
     if item["state"] != "open":
         marks.append(item["state"])
     elif item["due"]:
-        marks.append(("overdue ", "due today ", "due ")[_when(item, today)] + item["due"])
+        marks.append(("overdue ", "due today ", "due ")[_when(item, today)] + item["due"]
+                     + (f" at {item['at']}" if item.get("at") else ""))
     if item["priority"] != "normal":
         marks.append(f"{item['priority']} priority")
     if item["project"]:

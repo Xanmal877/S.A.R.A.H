@@ -4,13 +4,14 @@ import asyncio
 import logging
 import os
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from modules import auto_backup, digest, operator_stop, watchdog
 from modules.inbox import schedule, store, view
 from modules.inner_world import store as inner_world_store
 from modules.inner_world.config import inner_world_enabled
 from modules.memory.semantic_memory import get_semantic_store
+from modules.redaction import redact
 from modules.soul.action_proposals.action_proposals import _interrupted
 from modules.system import notifications
 
@@ -90,8 +91,13 @@ def _item_line(item, now) -> str:
     return f"{head}: #{item['id']} {_short(item['text'], 80)}{step}"
 
 
+def _own_items(character) -> list:
+    """The owner's box only: nobody else's items reach his desktop."""
+    return store.read(character)["people"].get(store.OPERATOR, {}).get("items", [])
+
+
 def _inbox(character, now):
-    rows = store.read(character)["people"].get(store.OPERATOR, {}).get("items", [])
+    rows = _own_items(character)
     ordered = view.ordered(rows, now.date().isoformat())
     return list(filter(None, (_item_line(item, now) for item in ordered)))
 
@@ -188,12 +194,26 @@ def _send_briefing(character, settings, now, send) -> None:
                                lambda: notice(character, now))
 
 
+def _send_reminders(character, settings, now, send) -> None:
+    if not settings["reminders"]:
+        return
+    for item in _own_items(character):
+        due, at = item["due"], item.get("at", "")
+        if item["state"] != "open" or not (due and at):
+            continue
+        if schedule.in_window(schedule.moment(date.fromisoformat(due), at), now):
+            schedule.send_once(character, f"item:{item['id']}@{due}T{at}", now, send, "Reminder",
+                               lambda: _short(redact(f"{at} {item['text']}"), NOTICE_CHARS))
+
+
 def send_due(character: str, now: datetime, send=None) -> None:
     """Everything due at `now`. An operator stop holds it all, unclaimed."""
     if operator_stop.is_stopped():
         return
     send = send or notifications.send_notification
-    _send_briefing(character, schedule.load(character), now, send)
+    settings = schedule.load(character)
+    _send_briefing(character, settings, now, send)
+    _send_reminders(character, settings, now, send)
 
 
 class Daily:
