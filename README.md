@@ -332,6 +332,24 @@ Git push is deliberately not exposed as an autonomous capability.
 
 ---
 
+## Shared folders
+
+She can find, search and read (never change) text files in folders you share, and nothing else:
+
+```bash
+sarah_ctl.py files share ~/Documents/notes          # local models only
+sarah_ctl.py files share ~/Projects/demo --cloud    # its text is then sent to the cloud model in use
+sarah_ctl.py files list
+sarah_ctl.py files unshare ~/Documents/notes
+sarah_ctl.py files find report                      # the same lookups for you, no model involved
+sarah_ctl.py files search "boiler"
+sarah_ctl.py files read ~/Documents/notes/house.md
+```
+
+The home folder, `/`, her state and hidden or private settings folders cannot be shared. Hidden files, `node_modules`, virtual environments, binary files, files over 2 MB and secret-looking names (`.env`, `*.pem`, `id_*`, `*token*`, `*password*` and the like) are always skipped, links are not followed out, and secret-looking values are redacted. That is a safety net, not a guarantee: share only what she may see. The innermost shared folder decides whether a cloud model may see a file.
+
+---
+
 ## Perception and Browser
 
 Implemented foundations include:

@@ -1,7 +1,7 @@
 """`sarah_ctl.py files`: the operator shares folders. No model is involved."""
 import sys
 
-from modules.files import shared
+from modules.files import search, shared
 
 CLOUD_WARNING = ("Text from this folder will now be sent to the cloud model in use, "
                  "whenever it searches or reads here.")
@@ -37,8 +37,41 @@ def _list(args) -> int:
     return 0
 
 
+def _answer(text: str) -> int:
+    failed = text.startswith(("Error", "Not read"))
+    print(text, file=sys.stderr if failed else sys.stdout)
+    return 1 if failed else 0
+
+
+def _find(args) -> int:
+    return _answer(search.find(args.name))
+
+
+def _search(args) -> int:
+    return _answer(search.search(args.text))
+
+
+def _read(args) -> int:
+    return _answer(search.read(args.path, args.start, args.lines))
+
+
+def _add_lookups(actions):
+    """The same lookups for the operator, without any model."""
+    p = actions.add_parser("find", help="find files by name in the shared folders")
+    p.add_argument("name")
+    p.set_defaults(func=_find)
+    p = actions.add_parser("search", help="find lines holding some text")
+    p.add_argument("text")
+    p.set_defaults(func=_search)
+    p = actions.add_parser("read", help="print lines of one shared file")
+    p.add_argument("path")
+    p.add_argument("--start", type=int, default=1, metavar="LINE")
+    p.add_argument("--lines", type=int, default=search.MAX_LINES, metavar="N")
+    p.set_defaults(func=_read)
+
+
 def add_files_commands(sub):
-    files = sub.add_parser("files", help="share folders Sarah may search and read (never change)")
+    files = sub.add_parser("files", help="shared folders she may search and read (never change)")
     actions = files.add_subparsers(dest="files_action", required=True)
     p = actions.add_parser("share", help="let her search and read one folder")
     p.add_argument("path")
@@ -49,4 +82,4 @@ def add_files_commands(sub):
     p.add_argument("path")
     p.set_defaults(func=_unshare)
     actions.add_parser("list", help="show the shared folders").set_defaults(func=_list)
-    return actions
+    _add_lookups(actions)
