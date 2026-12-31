@@ -212,6 +212,14 @@ def _drop_damaged(profile):
                               for name, rows in past.items() if isinstance(rows, list)}
 
 
+def _erase_about(row, quoted):
+    """A reason or an earlier guess that quotes the erased words goes; the value is judged apart."""
+    if quoted(row.get("why")):
+        del row["why"]
+    if any(map(quoted, row.get("rivals", []))):
+        row["rivals"] = [value for value in row["rivals"] if not quoted(value)]
+
+
 def erase(profile, quoted):
     """Forgetting: values that quote the erased words. A boundary in force stays: without it she
     would be allowed more than before."""
@@ -220,6 +228,10 @@ def erase(profile, quoted):
     def holds(key, row):
         return quoted(key) or quoted(row.get("value"))
 
+    rows = [*profile["preferences"].values(), *profile.get("consent_boundaries", {}).values(),
+            *profile.get("waiting", []), *(r for past in profile.get("history", {}).values() for r in past)]
+    for row in (row for row in rows if isinstance(row, dict)):
+        _erase_about(row, quoted)
     for key, row in list(profile["preferences"].items()):
         if holds(key, row):
             del profile["preferences"][key]

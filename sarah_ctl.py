@@ -137,6 +137,7 @@ from modules.memory.semantic_memory import (  # noqa: E402
 from modules.soul import personality_growth  # noqa: E402
 from modules.soul.goals import controls as goal_controls  # noqa: E402
 from modules.soul.goals import step_edits  # noqa: E402
+from modules.soul.person_profiles import changes as profile_changes
 from modules.soul.person_profiles import get_person_profile_store, relationship  # noqa: E402
 from modules.soul.person_profiles import notes as profile_notes  # noqa: E402
 from modules.soul.person_profiles import waiting as profile_waiting  # noqa: E402
@@ -899,6 +900,45 @@ def _profile_line(label: str, value, entry: dict) -> str:
             f"confidence {entry.get('confidence', '?')})")
 
 
+def _about(entry: dict) -> str:
+    marks = f"; she guessed {', then '.join(map(str, [*entry['rivals'], entry.get('value')]))}" \
+        if entry.get("rivals") else ""
+    return f"    why: {profile_changes.why(entry)}{'; unsure' if entry.get('unsure') else ''}{marks}"
+
+
+def cmd_profile_source(args) -> int:
+    try:
+        if ":" in args.name:
+            return _identity_source(args)
+        people = get_person_profile_store(args.character).to_dict()["people"]
+        found = profile_changes.find(people, args.name)
+        if found is None:
+            print(f"No change '{args.name}': it was forgotten or never existed.", file=sys.stderr)
+            return 1
+        row = found[1]
+        where, text, refused = profile_changes.resolve(args.character, row.get("event"))
+    except (OSError, ValueError, KeyError) as e:
+        print(f"Could not read the source: {e}", file=sys.stderr)
+        return 1
+    return _show_source(args.name, where, text, refused, row)
+
+
+def _identity_source(args) -> int:
+    state = get_identity_state(args.character).to_dict()
+    where, text, refused, record = profile_changes.resolve_identity(args.character, state, args.name)
+    return _show_source(args.name, where, text, refused, record)
+
+
+def _show_source(name, where, text, refused, marked) -> int:
+    if where is None:
+        print(refused, file=sys.stderr)
+        return 1
+    print(f"{_one_line(name)} came from {_quoted(where)}{local_mark.label(marked)}")
+    if text:
+        print(" " * 16 + _indented(text))
+    return 0
+
+
 def _forget_person(character: str, person_id: str) -> int:
     if not person_id:
         print("Nothing forgotten: --forget needs --person ID.", file=sys.stderr)
@@ -992,9 +1032,13 @@ def cmd_profiles(args) -> int:
         for section, label in (("preferences", "preference"), ("consent_boundaries", "consent")):
             for key, entry in sorted(profile.get(section, {}).items()):
                 print(_profile_line(f"{label} {key}", entry.get("value"), entry))
+                print(_one_line(_about(entry)))
         for row in profile.get("waiting", []):
             label = profile_waiting.label(row["section"], row["key"])
             print(_profile_line(f"waiting {row['id']}, {label}", row.get("value"), row))
+        for row in profile.get("changes", [])[-10:]:
+            print(_one_line(f"  change {row['id']}: {profile_waiting.label(row['section'], row['key'])}: "
+                            f"{row['old']} -> {row['new']}  ({row['at'][:19]}, by {row['who']}; why: {row['why']})"))
         for name, past in sorted(profile.get("history", {}).items()):
             section, _, key = name.partition(":")
             for row in past:
@@ -1401,7 +1445,8 @@ async def _run(args, say=_say) -> int:
         # The proposal's own caller, as when it was filed: their memory stays theirs (#82).
         with character_scope(args.character, entry.get("person_id")), \
                 local_mark.scope(True, entry.get(local_mark.FIELD) is True):
-            result = await executor.execute(tool, **entry["args"])
+            with profile_changes.from_proposal(entry):
+                result = await executor.execute(tool, **entry["args"])
     except ToolTimeout as e:
         store.release(args.proposal_id)
         say(e, error=True)
@@ -1582,6 +1627,9 @@ def _add_memory_commands(sub):
         change.add_argument("name", help="waiting change id")
         change.add_argument("--yes", action="store_true", help="also when it was refused since")
         change.set_defaults(func=cmd_profile_change)
+    source = changes.add_parser("source", help="the event one change came from")
+    source.add_argument("name", help="change id, or opinion:TOPIC, interest:VALUE, dislike:VALUE")
+    source.set_defaults(func=cmd_profile_source)
     note = changes.add_parser("note", help="correct or remove one relationship note")
     note.add_argument("name", help="note id, as `profiles` lists it")
     how = note.add_mutually_exclusive_group(required=True)
