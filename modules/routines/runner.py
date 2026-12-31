@@ -70,7 +70,7 @@ def recover(character, now: float) -> None:
             pending = row["pending"]
             if pending and pending["running"]:
                 store.note_run(row, _run_row(pending["due"], now, "interrupted",
-                                             "she went down during the run; not run again",
+                                             "the run never finished (she went down); not run again",
                                              tries=pending["tries"]))
                 row["pending"] = None
 
@@ -168,7 +168,6 @@ class Runner:
         self.clock, self.observe, self.wait_for = clock, observe, pause
         self._next = self._next_events = -float("inf")
         self._task = self._guard = None
-        self._recovered = False
 
     def poll(self) -> None:
         if (self._task is not None and not self._task.done()) or self.clock() < self._next:
@@ -181,6 +180,7 @@ class Runner:
         try:
             await self._step()
         except Exception as e:  # noqa: BLE001 - a routine must never break the loop
+            self._next = self.clock() + EVENT_S
             logger.warning("Routines could not be run: %s", type(e).__name__)
 
     async def _events(self):
@@ -192,9 +192,8 @@ class Runner:
         return await asyncio.to_thread(self.observe, self.character_id)
 
     async def _step(self) -> None:
-        if not self._recovered:
-            await asyncio.to_thread(recover, self.character_id, self.clock())
-            self._recovered = True
+        # No run is under way here, so one still marked as running never finished.
+        await asyncio.to_thread(recover, self.character_id, self.clock())
         if operator_stop.is_stopped() or quiet_hours.quiet() or (self._guard and self._guard.running):
             return
         job, noted = await asyncio.to_thread(claim, self.character_id, self.clock(), await self._events())

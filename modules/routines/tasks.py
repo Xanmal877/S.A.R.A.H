@@ -1,6 +1,6 @@
 """What a routine may do, as a closed list: nothing here needs an approval."""
 
-from modules import briefing, digest
+from modules import briefing
 from modules.context import character_scope
 from modules.redaction import redact
 from modules.soul.goals import steps
@@ -85,6 +85,7 @@ def report(character, kind, now, history) -> dict:
         lines = briefing.build(character, now)
         return {"result": f"briefing of {len(lines)} line(s): sarah_ctl.py brief",
                 "message": briefing.notice(character, now)}
+    from modules import digest  # it reads the routines, which read this module
     text = digest.build(character, history, now.date())
     counts = [line for line in text.splitlines()[1:] if not line.startswith(" ")]
     return {"result": f"digest of {len(counts)} part(s): sarah_ctl.py digest",

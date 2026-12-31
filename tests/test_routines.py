@@ -1,5 +1,6 @@
 """Operator-made routines with a simulated clock (#154)."""
 import asyncio
+import json
 import os
 import tempfile
 import unittest
@@ -129,6 +130,29 @@ class CommandLine(Base):
         self.assertEqual(code, 1, said)
 
 
+class Surfaces(Base):
+    def test_one_line_in_the_digest_and_buttons_in_the_panel(self):
+        import sarah_ctl
+        from modules import digest
+        from modules.panel.actions import ACTIONS
+        from modules.panel.sections import routines
+        self.now = datetime.now().timestamp() - 1000
+        self.add("morning")
+        self.now += 1000
+        it = runner.Runner("sarah", clock=lambda: self.now)
+        asyncio.run(it._step())
+        text = digest.build("sarah", lambda character: [])
+        self.assertIn("routines: 1 ok", text)
+        self.assertIn("morning: ", text)
+        [shown] = routines(sarah_ctl, "sarah")["items"]
+        self.assertIn("morning", json.dumps(shown))
+        for verb in ("off", "run", "on"):
+            done, said = ACTIONS[f"routine.{verb}"](sarah_ctl, "sarah", {"id": "1"})
+            self.assertTrue(done, said)
+        self.assertIsNotNone(self.row()["run_now"])
+        self.assertFalse(ACTIONS["routine.off"](sarah_ctl, "sarah", {"id": "9"})[0])
+
+
 class Running(Base):
     def make(self, **options):
         self.seen = {}
@@ -242,6 +266,15 @@ class Running(Base):
         self.assertTrue(job["pending"]["running"])
         it = self.make()
         self.later(it, 30)
+        self.assertEqual([r["outcome"] for r in self.runs()], ["interrupted"])
+
+    def test_a_run_whose_end_could_not_be_saved_is_not_run_again(self):
+        self.add()
+        it = self.make()
+        with mock.patch.object(runner, "finish", side_effect=OSError):
+            self.now += 900
+            asyncio.run(it.step())
+        self.later(it, 60)
         self.assertEqual([r["outcome"] for r in self.runs()], ["interrupted"])
 
     def test_stopping_one_leaves_the_others_and_lasts(self):

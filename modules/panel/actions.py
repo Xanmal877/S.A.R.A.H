@@ -1,5 +1,6 @@
 """The only changes the panel can make, each through the function the command line uses."""
 import asyncio
+import time
 from argparse import Namespace
 
 from modules import operator_stop, quiet_hours
@@ -10,6 +11,7 @@ from modules.memory import remember
 from modules.memory.semantic_memory import get_semantic_store
 from modules.panel import sections, views
 from modules.panel.words import when
+from modules.routines import store as routine_store
 from modules.soul.goals import controls as goal_controls
 from modules.soul.identity_state import owner as identity_owner
 from modules.soul.identity_state.identity_state import get_identity_state, of_someone_else
@@ -187,6 +189,17 @@ def _memory_forget(everywhere, ctl, character, body) -> tuple:
     return code == 0, "\n".join(said)
 
 
+def _routine(verb, ctl, character, body) -> tuple:
+    try:
+        if verb == "run":
+            row = routine_store.request_run(character, body.get("id", ""), time.time())
+            return True, f"{row['name']} runs within seconds, unless she is stopped or it is quiet time."
+        row = routine_store.set_on(character, body.get("id", ""), verb == "on", time.time())
+    except (OSError, ValueError) as e:
+        return False, str(e)
+    return True, f"{row['name']} is {verb}."
+
+
 def _bind(function, *first):
     return lambda *rest: function(*first, *rest)
 
@@ -207,6 +220,7 @@ ACTIONS = {
     "inbox.done": _inbox_done,
     "memory.forget": _bind(_memory_forget, False),
     "memory.forget_everywhere": _bind(_memory_forget, True),
+    **{f"routine.{verb}": _bind(_routine, verb) for verb in ("on", "off", "run")},
     "focus.on": _focus_on,
     "focus.off": _focus_off,
     "world.pause": _bind(_world, True),

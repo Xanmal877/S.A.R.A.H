@@ -334,6 +334,7 @@ SECTIONS = (  # id, title, reader, what an empty one says
     ("today", "Today", sections.today, ""),
     ("goals", "Goals", _goals, "She has no open goals."),
     ("quiet", "Quiet time", sections.quiet, ""),
+    ("routines", "Routines", sections.routines, "You have no routines."),
     ("usage", "Usage", sections.requests, ""),
     ("home", "Her home", _home, ""),
     ("personality", "Personality", _personality, ""),

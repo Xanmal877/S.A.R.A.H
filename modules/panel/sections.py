@@ -1,5 +1,6 @@
 """The inbox, the day, usage, quiet time, opinions, lessons, bodies, backups and shared folders: one reader each."""
 from datetime import date, datetime
+import time
 import hashlib
 import json
 
@@ -11,6 +12,7 @@ from modules.inbox import view as inbox_view
 from modules.llmClient import LLMClient
 from modules.panel.shape import action, item
 from modules.panel.words import date_word, stamps, when
+from modules.routines import store as routine_store, view as routine_view
 from modules.soul.experience import lessons
 from modules.soul.identity_state import opinions as opinion_rules
 from modules.soul.identity_state.identity_state import get_identity_state, of_someone_else
@@ -235,3 +237,15 @@ def folders(ctl, character) -> dict:
                   tag="Cloud may read this" if cloud else "This computer only")
              for path, cloud in found]
     return {"items": items, "note": "To share or unshare: sarah_ctl.py files"}
+
+
+def routines(ctl, character) -> dict:
+    rows, now = routine_store.load(character)["routines"], time.time()
+    items = []
+    for row in rows:
+        ref = {"id": str(row["id"])}
+        switch = action("Off", "routine.off", **ref) if row["on"] else action("On", "routine.on", **ref)
+        items.append(item(f"routine-{row['id']}", row["name"], actions=[switch, action("Run now", "routine.run", **ref)],
+                          fields=[("", routine_view.line(row, now), False)],
+                          details=[routine_view.run_line(run) for run in reversed(row["runs"][-5:])]))
+    return {"items": items, "note": "Made and removed with: sarah_ctl.py routines"}
