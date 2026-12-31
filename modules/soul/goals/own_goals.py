@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta
 
 from modules import operator_stop
+from modules.soul.goals import worth
 from modules.soul.goals.goal_selection import ACTIONABLE_STATUSES, _drive_value
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
 
@@ -97,16 +98,20 @@ def _user_work_waits(goal: dict) -> bool:
             and goal.get("person_id") is None and goal["status"] in ACTIONABLE_STATUSES)
 
 
-def _qualifying(mine: list, drives, now: datetime):
-    """The strongest drive's template that is off cooldown; ties go by id."""
+def _qualifying(goals: dict, mine: list, drives, items: list, now: datetime):
+    """(worth, template) of the question worth most among those a drive asks for and off cooldown;
+    ties go to the stronger drive, then by id."""
     found = []
     for template in TEMPLATES:
         value = _drive_value(drives, template["drive"])
         since = (now - timedelta(days=template["cooldown_days"])).isoformat()
         cooling = any(g.get("template") == template["id"] and g["created_at"] > since for g in mine)
-        if value >= template["minimum"] and not cooling:
-            found.append((-value, template["id"], template))
-    return min(found)[2] if found else None
+        if value < template["minimum"] or cooling:
+            continue
+        numbers = worth.estimate(goals, items, template, {"kind": "drive", "subject": template["drive"]}, now)
+        if numbers["value"] >= worth.MIN_WORTH:
+            found.append((-numbers["value"], -value, template["id"], numbers, template))
+    return min(found)[3:] if found else None
 
 
 def new_fields(template: dict, now: datetime, cause: dict) -> dict:
@@ -137,15 +142,17 @@ def consider(character_id: str, drives, now: datetime = None):
     if operator_stop.is_stopped():
         return None
     now = now or datetime.now()
+    items = worth.his_items(character_id)
 
     def choose(goals):
         mine = [g for g in goals.values() if g.get("origin") == SELF]
         if not may_start(goals, mine, now):
             return None
-        template = _qualifying(mine, drives, now)
-        if template is None:
+        best = _qualifying(goals, mine, drives, items, now)
+        if best is None:
             return None
-        return new_fields(template, now, {"kind": "drive", "subject": template["drive"]})
+        numbers, template = best
+        return {**new_fields(template, now, {"kind": "drive", "subject": template["drive"]}), "worth": numbers}
 
     return get_goal_store(character_id).create_chosen(choose)
 

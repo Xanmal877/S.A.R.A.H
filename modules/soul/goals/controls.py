@@ -6,7 +6,7 @@ import sys
 from modules import audit_log
 from modules.memory import local_mark
 from modules.soul.action_proposals import get_action_proposal_store
-from modules.soul.goals import outlook, step_edits
+from modules.soul.goals import outlook, step_edits, worth
 from modules.soul.goals.commitment import edit_state, is_overdue, read_state
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
 
@@ -40,6 +40,8 @@ def _describe(goal: dict, focus: str, held: str = "", rather: str = "") -> list:
         lines.append(f"  she would rather {' '.join(rather.split())}")
     if goal.get("question"):
         lines += _question_lines(goal["question"], (goal.get("checkpoint") or {}).get("rounds", 0))
+    if goal.get("worth"):
+        lines.append(f"  {worth.sentence(goal['worth'])}")
     lines += [f"  {line}" for line in step_edits.lines(goal)]
     checkpoint = goal.get("checkpoint")
     if checkpoint:

@@ -190,5 +190,48 @@ class ResourceTests(Case):
             self.assertEqual(events.paused_routes(), {"a:cloud": {}})
 
 
+class WorthTests(Case):
+    def drives(self):
+        return {"purpose": 0.9, "explore": 0.9}
+
+    def past(self, template_id, status, when, times=1):
+        template = next(t for t in own_goals.TEMPLATES if t["id"] == template_id)
+        for _ in range(times):
+            fields = own_goals.new_fields(template, when, {"kind": "drive", "subject": template["drive"]})
+            gid = self.store.create_chosen(lambda goals: fields)
+            self.store.set_fields(gid, question={**fields["question"], "used": 1})
+            (self.store.complete_goal if status == "completed" else self.store.abandon_goal)(gid)
+
+    def ask(self, when=NOW):
+        gid = own_goals.consider("sarah", self.drives(), when)
+        return gid and self.store.get_goal(gid)
+
+    def test_what_more_depends_on_is_asked_first_and_goals_says_why(self):
+        inbox.add("sarah", inbox.OPERATOR, "fix the containers", source="operator", now=NOW)
+        goal = self.ask()
+        self.assertEqual(goal["template"], "containers")
+        self.assertIn("worth asking 1.00: unsure 1.00, 1 of his goals and items depend on it, and its "
+                      "tool answered 0 of 0 times before at 1.0 round(s) each.",
+                      "\n".join(controls.listing("sarah")))
+
+    def test_a_recent_answer_is_worth_less_than_no_answer(self):
+        first = self.ask()["template"]
+        self.store.abandon_goal(self.store.list_goals()[0]["goal_id"])
+        self.past(first, "completed", NOW - timedelta(days=5))
+        second = self.ask(NOW + timedelta(seconds=1))
+        self.assertNotEqual(second["template"], first)
+
+    def test_below_the_limit_nothing_is_asked(self):
+        for template in own_goals.TEMPLATES:
+            self.past(template["id"], "abandoned", NOW - timedelta(days=10), times=20)
+        self.assertIsNone(self.ask())
+        self.assertIsNotNone(self.ask(NOW + timedelta(days=31)))
+
+    def test_the_more_needed_event_goes_first_and_the_same_state_chooses_the_same(self):
+        inbox.add("sarah", inbox.OPERATOR, "web must stay up", source="operator", now=NOW)
+        gid = self.tend({"service-failed": {"db.service": {}, "web.service": {}}})
+        self.assertEqual(self.store.get_goal(gid)["cause"]["subject"], "web.service")
+
+
 if __name__ == "__main__":
     unittest.main()

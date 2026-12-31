@@ -9,7 +9,7 @@ from modules.inner_world import store as home_store
 from modules.inner_world.config import inner_world_enabled
 from modules.inner_world.home import load_home
 from modules.inner_world.life import InnerLife
-from modules.soul.goals import events, own_goals
+from modules.soul.goals import events, own_goals, worth
 from modules.soul.goals.commitment import edit_state
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
 
@@ -26,7 +26,7 @@ def tend(character_id: str, mental_state, *, observe=None, now: datetime = None)
     if operator_stop.is_stopped():
         return None
     waiting = _events(character_id, observe(character_id), now) if observe else []
-    for kind, subject, extra in waiting:
+    for kind, subject, extra in _by_worth(character_id, waiting, now):
         started = _start_event(character_id, kind, subject, extra, now)
         if started:
             return started
@@ -35,6 +35,19 @@ def tend(character_id: str, mental_state, *, observe=None, now: datetime = None)
         _finish_home(character_id, lived[1])
     started = lived and _start_home(character_id, *lived, mental_state, now)
     return started or own_goals.consider(character_id, mental_state.drives, now)
+
+
+def _by_worth(character_id: str, waiting: list, now: datetime) -> list:
+    """The event questions worth asking, best first; equals keep their order."""
+    if not waiting:
+        return []
+    goals = {g["goal_id"]: g for g in get_goal_store(character_id).list_goals()}
+    items = worth.his_items(character_id)
+    scored = [(worth.estimate(goals, items, own_goals.STARTING[kind], {"kind": kind, "subject": subject}, now),
+               kind, subject, extra) for kind, subject, extra in waiting]
+    return [(kind, subject, {**extra, "worth": numbers})
+            for numbers, kind, subject, extra in sorted(scored, key=lambda row: -row[0]["value"])
+            if numbers["value"] >= worth.MIN_WORTH]
 
 
 def _home_of(character_id: str):
