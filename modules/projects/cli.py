@@ -1,6 +1,9 @@
 """`sarah_ctl.py projects`: the operator's overview. No model is involved."""
 from datetime import datetime
+import os
 import sys
+
+from modules.files import shared
 
 from modules.inbox import store as inbox_store
 from modules.inbox import view as inbox_view
@@ -66,9 +69,38 @@ def _show(args) -> int:
     return 0
 
 
+def _result_file(project, named: str) -> str:
+    """The file as a path inside the project; ValueError when it is not one."""
+    target = shared.real_path(project / os.path.expanduser(named))
+    if not target.is_relative_to(project) or not target.is_file():
+        raise ValueError("that is not a file inside the project")
+    return str(target.relative_to(project))
+
+
+def _watch(args) -> int:
+    overview = Overview(True, args.character)
+    paths = overview.named(args.name)
+    if len(paths) != 1:
+        print(overview.nothing() or NO_MATCH, file=sys.stderr)
+        return 1
+    try:
+        named = _result_file(paths[0], args.file) if args.file else ""
+        store.set_watch(args.character, str(paths[0]), named)
+    except (OSError, ValueError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(f"Watching {named} in {args.name}." if named else f"No file is watched in {args.name}.")
+    return 0
+
+
 def add_project_commands(sub):
     projects = sub.add_parser("projects", help="the git projects in shared folders (read-only)")
     projects.set_defaults(func=_list)
-    show = projects.add_subparsers(dest="projects_action").add_parser("show", help="one project in detail")
+    actions = projects.add_subparsers(dest="projects_action")
+    show = actions.add_parser("show", help="one project in detail")
     show.add_argument("name")
     show.set_defaults(func=_show)
+    watch = actions.add_parser("watch", help="name a project's last-run result file; no FILE stops it")
+    watch.add_argument("name")
+    watch.add_argument("file", nargs="?", default="")
+    watch.set_defaults(func=_watch)

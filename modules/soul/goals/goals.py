@@ -81,7 +81,7 @@ PRIORITY_DEFAULT = 3
 
 OPTIONAL_FIELDS = ("origin", "template", "desired_outcome", "deadline", "paused", "paused_at",
                    "checkpoint", "local_only", "cause",
-                   "question", "steps")
+                   "question", "steps", "worth")
 
 # Whose goals she works on by herself: general ones and the owner's. Nobody else's enter a round.
 UNATTENDED = (None, "local:operator")

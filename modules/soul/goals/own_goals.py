@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta
 
 from modules import operator_stop
+from modules.soul.goals import worth
 from modules.soul.goals.goal_selection import ACTIONABLE_STATUSES, _drive_value
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
 
@@ -62,7 +63,18 @@ EVENT_TEMPLATES = {row[0]: dict(zip(("id", "title", "rationale", "desired_outcom
      "I know the present state of what that action was meant to change.", "Look at its present state.",
      ("service_status", "list_containers")),
 )}
-_BY_ID = {**{t["id"]: t for t in TEMPLATES}, **EVENT_TEMPLATES}
+# His projects (#141): read under the folders' sharing rules, so not among the tools every model may use.
+PROJECT_TEMPLATES = {row[0]: dict(zip(("id", "title", "rationale", "desired_outcome", "next_action",
+                                       "tools"), row)) for row in (
+    ("project-problem", "Look at what is wrong in {subject}",
+     "Something in this project is left broken or half done.",
+     "I know what state the project is in.", "Read its status.", ("project_status",)),
+    ("deadline-near", "See what {subject} still has open before its deadline",
+     "A release or deadline of his is near and work there is not committed or not pushed.",
+     "I know what is still open there.", "Read its status.", ("project_status",)),
+)}
+STARTING = {**EVENT_TEMPLATES, **PROJECT_TEMPLATES}
+_BY_ID = {**{t["id"]: t for t in TEMPLATES}, **STARTING}
 # The one goal that lives in her simulated home: no real tool can satisfy or serve it.
 HOME_TEMPLATE = {"id": "home-novelty", "title": "(Simulated) Try to {subject} in my home",
                  "rationale": "Something in my simulated home is new or has changed.",
@@ -86,16 +98,20 @@ def _user_work_waits(goal: dict) -> bool:
             and goal.get("person_id") is None and goal["status"] in ACTIONABLE_STATUSES)
 
 
-def _qualifying(mine: list, drives, now: datetime):
-    """The strongest drive's template that is off cooldown; ties go by id."""
+def _qualifying(goals: dict, mine: list, drives, items: list, now: datetime):
+    """(worth, template) of the question worth most among those a drive asks for and off cooldown;
+    ties go to the stronger drive, then by id."""
     found = []
     for template in TEMPLATES:
         value = _drive_value(drives, template["drive"])
         since = (now - timedelta(days=template["cooldown_days"])).isoformat()
         cooling = any(g.get("template") == template["id"] and g["created_at"] > since for g in mine)
-        if value >= template["minimum"] and not cooling:
-            found.append((-value, template["id"], template))
-    return min(found)[2] if found else None
+        if value < template["minimum"] or cooling:
+            continue
+        numbers = worth.estimate(goals, items, template, {"kind": "drive", "subject": template["drive"]}, now)
+        if numbers["value"] >= worth.MIN_WORTH:
+            found.append((-numbers["value"], -value, template["id"], numbers, template))
+    return min(found)[3:] if found else None
 
 
 def new_fields(template: dict, now: datetime, cause: dict) -> dict:
@@ -126,15 +142,17 @@ def consider(character_id: str, drives, now: datetime = None):
     if operator_stop.is_stopped():
         return None
     now = now or datetime.now()
+    items = worth.his_items(character_id)
 
     def choose(goals):
         mine = [g for g in goals.values() if g.get("origin") == SELF]
         if not may_start(goals, mine, now):
             return None
-        template = _qualifying(mine, drives, now)
-        if template is None:
+        best = _qualifying(goals, mine, drives, items, now)
+        if best is None:
             return None
-        return new_fields(template, now, {"kind": "drive", "subject": template["drive"]})
+        numbers, template = best
+        return {**new_fields(template, now, {"kind": "drive", "subject": template["drive"]}), "worth": numbers}
 
     return get_goal_store(character_id).create_chosen(choose)
 
@@ -158,6 +176,10 @@ def _answers(goal: dict, succeeded) -> list:
     was meant, answers nothing."""
     tools = set(satisfying_tools(goal))
     cause = goal.get("cause") or {}
+    if cause.get("kind") in PROJECT_TEMPLATES:
+        asked = [str(args.get("name", "")).strip().casefold()
+                 for tool, args in getattr(succeeded, "calls", []) if tool == "project_status"]
+        return ["project_status"] if cause["subject"].casefold() in asked else []
     if cause.get("kind") not in ("service-failed", "action-contradicted"):
         return sorted(tools & set(succeeded))
     *action, subject = cause["subject"].split()
