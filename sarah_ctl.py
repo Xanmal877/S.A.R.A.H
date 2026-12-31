@@ -105,6 +105,7 @@ from modules.soul.action_proposals.action_proposals import (  # noqa: E402
 from modules.soul.identity_state.identity_state import active_character_id, get_identity_state  # noqa: E402
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store  # noqa: E402
 from modules.context import character_scope  # noqa: E402
+from modules.files.cli import add_files_commands  # noqa: E402
 from modules.inner_world import store as inner_world_store  # noqa: E402
 from modules.inner_world.config import inner_world_enabled  # noqa: E402
 from modules.inner_world.home import load_home  # noqa: E402
@@ -1086,6 +1087,7 @@ def _main() -> int:
     for add in (_add_proposal_commands, _add_goal_commands, _add_stop_commands, _add_memory_commands,
                 _add_backup_commands, add_archive_commands):
         add(sub)
+    add_files_commands(sub)
     args = ap.parse_args()
     if args.func == "run":
         return asyncio.run(_run(args))

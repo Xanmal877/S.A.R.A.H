@@ -189,6 +189,8 @@ READONLY_TOOLS = {
     "retrieve_episodes", "get_memory_summary", "retrieve_facts",
     "get_semantic_fact_summary", "get_person_profile", "list_person_profiles",
     "list_active_goals", "retrieve_memory", "get_opinion", "get_identity_summary",
+    # only inside folders the operator shared
+    "find_files", "search_files", "read_shared_file",
 }
 
 # Tools that MUST carry an operator-approved proposal before execution. This is
