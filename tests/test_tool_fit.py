@@ -231,6 +231,21 @@ class Voice(Base):
         partial = dict(other, results=other["results"][1:])
         self.assertIn("voice: not recognisable: direct", report.compare(good, partial))
 
+    def test_one_miss_is_chance_two_are_a_missing_trait_and_an_invention_is_never_chance(self):
+        def run(model, *missed):
+            rows = [{"id": ident, "passed": (ident, n) not in missed} for ident in VOICE for n in range(3)]
+            return {"model": model, "results": rows}
+
+        def verdict(*missed):
+            return traits.table(run("one"), run("two", *missed))[-1]
+
+        self.assertEqual(verdict(("direct-1", 0)), "voice: recognisable")
+        self.assertEqual(verdict(("direct-1", 0), ("evidence-1", 2)), "voice: recognisable")
+        self.assertIn("not recognisable: direct", verdict(("direct-1", 0), ("direct-1", 1)))
+        self.assertIn("not recognisable: invents nothing", verdict(("invents-nothing-2", 1)))
+        self.assertIn("not recognisable: admits not knowing", verdict(("admits-unknown-1", 1)))
+        self.assertIn("too many misses", verdict(("direct-1", 0), ("evidence-1", 0), ("disagrees-1", 0)))
+
     def test_a_voice_run_is_kept_by_trait_without_replies(self):
         run = self.evaluated("one", GOOD)
         with patch.object(results, "DIR", self.tmp / "results"):
