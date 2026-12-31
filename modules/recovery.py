@@ -149,6 +149,19 @@ def state(client, signed: str = "") -> str | None:
     return NAMED.get(usage.held(client))
 
 
+def probe_kind(result: str, client, signed: str = "") -> str | None:
+    """The row for what `LLMClient.probe` found, or None when the route is ready."""
+    if result == "ok":
+        return None
+    if result == "missing":
+        return "model_missing"
+    if result == "signed_out":
+        return "ollama_key" if client.api_type == "ollama-cloud" else "ollama_signed_out"
+    if signed.startswith(("missing", "expired (")):
+        return _SIGN_INS[client.api_type]
+    return _unreached(client)
+
+
 def watch(client):
     """Remember, per request, the reply this client failed with."""
     ask = getattr(client, "generate_decision", None)

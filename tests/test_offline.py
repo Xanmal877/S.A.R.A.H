@@ -1,6 +1,7 @@
 """#122: plain recovery for every model failure, work without a model, a model change
 by command, and the same Sarah across a swap. No model or network is used."""
 import asyncio
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -9,8 +10,9 @@ from unittest.mock import AsyncMock, patch
 
 import requests
 
-from modules import llmClient, operator_stop, recovery, usage
+from modules import audit_log, llmClient, operator_stop, recovery, usage
 from modules.files import shared
+from modules.hive import config as hive_config
 from modules.inbox import store as inbox
 from modules.llmClient import LLMClient
 from modules.soul.action_proposals import get_action_proposal_store
@@ -158,6 +160,57 @@ class WithoutModel(Home):
         out, asked = self.cli("note buy milk")
         self.assertIn(recovery.say("stopped"), out)
         self.assertEqual((asked, self.items()), (0, []))
+
+
+class ModelChange(Home):
+    def setUp(self):
+        super().setUp()
+        self.config = Path(self.root, "hive_config.json")
+        self.config.write_text(json.dumps({"model": CLOUD, "api_type": "ollama", "port": 9999}))
+        self.enterContext(patch.object(hive_config, "CONFIG_PATH", str(self.config)))
+
+    def ctl(self, *argv, installed=(LOCAL, CLOUD)):
+        import io
+        import sarah_ctl
+
+        out = io.StringIO()
+        tags = {"models": [{"name": name} for name in installed]}
+        with patch.object(LLMClient, "_request_local", return_value=tags), \
+                patch("sys.argv", ["sarah_ctl", *argv]), patch("sys.stdout", out), patch("sys.stderr", out):
+            code = sarah_ctl.main()
+        return code, out.getvalue()
+
+    def saved(self):
+        return json.loads(self.config.read_text())
+
+    def test_use_checks_keeps_records_and_back_returns(self):
+        code, out = self.ctl("model", "use", LOCAL, "--api-type", "ollama")
+        self.assertEqual((code, self.saved()["model"], self.saved()["port"]), (0, LOCAL, 9999))
+        self.assertEqual(self.saved()["previous_model"]["model"], CLOUD)
+        self.assertIn("runs on this computer", out)
+        self.assertIn("sarah_ctl.py model back", out)
+        code, out = self.ctl("model", "back")
+        self.assertEqual((code, self.saved()["model"]), (0, CLOUD))
+        self.assertIn("CLOUD model", out)
+        self.assertIn("stay on this computer", out)
+        changes = [r["result"] for r in audit_log.records() if r["subject"] == "model"]
+        self.assertEqual(changes, [f"ollama:{LOCAL}", f"ollama:{CLOUD}"])
+
+    def test_a_route_that_does_not_pass_the_check_changes_nothing(self):
+        before = self.config.read_text()
+        for argv, kind in ((("use", "absent:1b", "--api-type", "ollama"), "model_missing"),
+                           (("use", LOCAL, "--api-type", "ollama", "--base-url", "http://192.0.2.1:1"), "blocked")):
+            code, out = self.ctl("model", *argv)
+            self.assertEqual(code, 1)
+            self.assertIn(recovery.ROWS[kind].sentence, out)
+        self.assertEqual(self.ctl("model", "back")[0], 1)
+        self.assertEqual(self.config.read_text(), before)
+
+    def test_show_names_the_present_model_and_a_broken_file_is_left(self):
+        self.assertIn(CLOUD, self.ctl("model")[1])
+        self.config.write_text("{")
+        self.assertEqual(self.ctl("model", "use", LOCAL, "--api-type", "ollama")[0], 1)
+        self.assertEqual(self.config.read_text(), "{")
 
 
 if __name__ == "__main__":
