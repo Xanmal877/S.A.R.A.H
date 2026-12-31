@@ -112,6 +112,23 @@ def project_name(text) -> str:
     return " ".join(str(text or "").split()).casefold()
 
 
+_UNLINK = "origin_ref=NULL, origin_sha256=NULL"
+# Another memory of the same passage (or the same file) must not lead back to it either.
+_SAME_PASSAGE = (f"UPDATE episodes SET origin_kind='forgotten', {_UNLINK} "
+                 "WHERE character_id=? AND origin_kind=? AND (origin_sha256=? OR (origin_kind='file' "
+                 "AND json_extract(origin_ref, '$.path')=json_extract(?, '$.path')))")
+
+
+def _erase(conn, where: str, params: tuple, tombstone: str) -> int:
+    """Tombstone the matching episodes, inside the caller's transaction."""
+    doomed = conn.execute(f"SELECT character_id, origin_kind, origin_sha256, origin_ref FROM episodes "
+                          f"WHERE {where} AND origin_sha256 IS NOT NULL", params).fetchall()
+    count = conn.execute(f"UPDATE episodes SET content='', metadata_json=?, project=NULL, "
+                         f"origin_kind=NULL, {_UNLINK} WHERE {where}", (tombstone, *params)).rowcount
+    conn.executemany(_SAME_PASSAGE, [tuple(row) for row in doomed])
+    return count
+
+
 def _now_iso() -> str:
     return datetime.now().isoformat(timespec="microseconds")
 
@@ -236,11 +253,8 @@ class EpisodicMemoryStore:
         try:
             conn.execute("PRAGMA secure_delete=ON")
             with conn:
-                count = conn.execute(
-                    "UPDATE episodes SET content='', metadata_json=? "
-                    f"WHERE id=? AND character_id=? AND {_NOT_FORGOTTEN}",
-                    (forgotten_tombstone(reason, _now_iso()), episode_id, self.character_id),
-                ).rowcount
+                count = _erase(conn, f"id=? AND character_id=? AND {_NOT_FORGOTTEN}",
+                               (episode_id, self.character_id), forgotten_tombstone(reason, _now_iso()))
             compact_after_erase(conn)
         finally:
             conn.close()
@@ -262,13 +276,38 @@ class EpisodicMemoryStore:
                 return conn.execute(f"SELECT COUNT(*) FROM episodes WHERE {where}", params).fetchone()[0]
             conn.execute("PRAGMA secure_delete=ON")
             with conn:
-                count = conn.execute(f"UPDATE episodes SET content='', metadata_json=? WHERE {where}",
-                                     (forgotten_tombstone(reason, _now_iso()), *params)).rowcount
+                count = _erase(conn, where, params, forgotten_tombstone(reason, _now_iso()))
             if count:
                 compact_after_erase(conn)
         finally:
             conn.close()
         return count
+
+    def linked(self) -> list:
+        """The episodes that still point at a passage."""
+        if not os.path.exists(self.storage_path):
+            return []
+        conn = self._connect()
+        try:
+            rows = conn.execute("SELECT * FROM episodes WHERE character_id=? AND origin_sha256 IS NOT NULL",
+                                (self.character_id,)).fetchall()
+        finally:
+            conn.close()
+        return [self._row_to_episode(row) for row in rows]
+
+    def drop_sources(self, episode_ids: list) -> None:
+        """These episodes' passages were forgotten: keep the episode, lose the way back."""
+        if not episode_ids:
+            return
+        conn = self._connect()
+        try:
+            conn.execute("PRAGMA secure_delete=ON")
+            with conn:
+                conn.executemany(f"UPDATE episodes SET origin_kind='forgotten', {_UNLINK} WHERE id=?",
+                                 [(number,) for number in episode_ids])
+            compact_after_erase(conn)
+        finally:
+            conn.close()
 
     # ── read ─────────────────────────────────────────────────────────
     def retrieve(self, query: str = None, *, person_id=ALL_PEOPLE,

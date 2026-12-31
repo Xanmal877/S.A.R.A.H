@@ -235,5 +235,44 @@ class OriginalPassage(Case):
         self.assertIn("never existed", self.source(99)[1])
 
 
+class Forgetting(Case):
+    def test_forgetting_drops_the_source_and_every_other_way_to_the_passage(self):
+        with self.request():
+            record_episode("task", "Pump repaired", project="Lighthouse")
+            record_episode("note", "He cares about the pump")
+        conversation.record_turn("sarah", ME, SAID, "Noted.")
+        code, out = self.ctl("forget-episode", "1", "--reason", "private")
+        self.assertEqual(code, 0, out)
+        conn = sqlite3.connect(self.episodes.storage_path)
+        rows = conn.execute("SELECT project, origin_kind, origin_ref, origin_sha256 FROM episodes").fetchall()
+        conn.close()
+        self.assertEqual(rows, [(None, None, None, None), (None, "forgotten", None, None)])
+        for number, why in ((1, "forgotten"), (2, "forgotten")):
+            code, out = self.ctl("episodes", "source", str(number))
+            self.assertEqual(code, 1, out)
+            self.assertIn(why, out)
+            self.assertNotIn(SAID, out)
+
+    def test_expiry_drops_the_source_too(self):
+        self.episodes.record("note", "old", recorded_at="2020-01-01T00:00:00", project="heron",
+                             origin=("talk", ME, episode_source.digest(SAID)))
+        code, out = self.ctl("expire", "--older-than", "30", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.episodes.linked(), [])
+
+    def test_forgotten_words_in_a_file_are_not_reachable_through_another_memory(self):
+        folder = self.share_notes()
+        with self.request():
+            self.call("read_shared_file", path=str(folder / "pump.md"))
+            self.call("record_episode", kind="task", content="Something about maintenance")
+        from modules.memory.forget_quotes import erase_quotes
+
+        erase_quotes("sarah", ["the pump seal was worn"])
+        code, out = self.ctl("episodes", "source", "1")
+        self.assertEqual(code, 1, out)
+        self.assertIn("forgotten", out)
+        self.assertEqual(self.row()["content"], "Something about maintenance")
+
+
 if __name__ == "__main__":
     unittest.main()

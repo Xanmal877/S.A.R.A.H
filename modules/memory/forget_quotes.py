@@ -7,10 +7,12 @@ usually added through an add_semantic_fact proposal whose args carry it. Backups
 are snapshots and are left alone.
 """
 import re
+import sqlite3
 
-from modules.memory import recall
+from modules.memory import episode_source, recall
 from modules.memory.change_history import ChangeHistory
 from modules.memory.conversation import erase_turns_where
+from modules.memory.episodic_memory import get_episodic_store
 from modules.memory.persistent_memory import PersistentMemory
 from modules.soul.action_proposals import get_action_proposal_store
 from modules.soul.goals import get_goal_store
@@ -50,6 +52,16 @@ def retelling(texts):
     return tells
 
 
+def _unlink_quoting(character_id, quoted) -> None:
+    """A memory whose original passage says the forgotten words no longer leads to it."""
+    store = get_episodic_store(character_id)
+    try:
+        store.drop_sources([episode["id"] for episode in store.linked()
+                            if quoted(episode_source.passage(character_id, episode)[0])])
+    except sqlite3.Error:
+        raise ValueError("the memories' sources could not be checked") from None
+
+
 def erase_quotes(character_id, texts) -> dict:
     """Erase copies of `texts`; returns how many records each place lost or changed."""
     quoted = quoting(texts)
@@ -68,4 +80,5 @@ def erase_quotes(character_id, texts) -> dict:
     notifications.erase_held(quoted)
     get_identity_state(character_id).forget_quoting(quoted)
     get_goal_store(character_id).erase_checkpoints(quoted)
+    _unlink_quoting(character_id, quoted)
     return erased
