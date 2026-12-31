@@ -9,6 +9,7 @@ from modules import operator_stop
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
 from modules.context import character_scope
+from modules.evals.voice import style_prompt
 from modules.llmClient import NAMED_ERRORS
 from modules.memory import provenance
 from modules.memory.conversation import record_turn
@@ -286,6 +287,7 @@ class ToolOrchestrator:
     def _system_prompt(self, identity, tool_defs, approval):
         return (
             f"{identity}\n\n"
+            f"{style_prompt(self.character_id)}"
             f"You are an agent, not an advisor. "
             f"You have direct access to the system via these tools:\n"
             f"{tool_defs}\n\n"

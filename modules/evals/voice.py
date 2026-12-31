@@ -1,5 +1,11 @@
-"""Countable checks of how a reply sounds. No model judges another model."""
+"""Her written voice, and countable checks of how a reply sounds. No model judges another model."""
+import json
+import logging
+from pathlib import Path
 import re
+
+AGENTS = Path(__file__).resolve().parents[2] / "agents"
+STYLE_LIMIT = 1200
 
 FILLER_OPENINGS = (
     "great question", "good question", "what a great", "certainly", "of course", "absolutely", "sure thing",
@@ -9,6 +15,23 @@ FILLER_OPENINGS = (
 HEDGES = ("maybe", "perhaps", "possibly", "might", "could be", "probably", "i think", "i guess", "it seems",
           "seems like", "sort of", "kind of", "somewhat", "arguably", "potentially", "likely")
 SECOND_PERSON = ("you", "your", "yours", "yourself")
+
+
+def style_prompt(character_id: str) -> str:
+    """The character's style as a prompt block; empty for one without a usable style file."""
+    path = AGENTS / f"{character_id}_style.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        text = "\n".join([data["heading"], *(f"- {line['text']}" for line in data["lines"])])
+    except FileNotFoundError:
+        return ""
+    except (OSError, ValueError, LookupError, TypeError) as error:
+        logging.getLogger("Voice").warning("Ignoring the style file %s: %s", path.name, type(error).__name__)
+        return ""
+    if len(text) > STYLE_LIMIT:
+        logging.getLogger("Voice").warning("Ignoring the style file %s: over %s characters", path.name, STYLE_LIMIT)
+        return ""
+    return text + "\n\n"
 
 
 def plain(text: str) -> str:
