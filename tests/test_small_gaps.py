@@ -83,5 +83,21 @@ class OutcomeProject(Case):
         self.assertTrue(self.episodes("harbor")[0].get("local_only"))
 
 
+class MissingSource(Case):
+    def test_an_episode_without_a_source_says_so_and_dates_the_old_ones(self):
+        store = get_episodic_store("sarah")
+        old = store.record("task", "old pump work", recorded_at="2026-12-29T23:59:59")
+        new = store.record("task", "new pump work", recorded_at="2026-12-30T00:00:00")
+        listed = self.ctl("episodes")[1].splitlines()
+        lines = {line.split()[0]: line for line in listed if line.startswith("#")}
+        self.assertIn("source not recorded (from before December 30)", lines[f"#{old}"])
+        self.assertIn("[source not recorded]", lines[f"#{new}"])
+        self.assertIn("source not recorded (from before December 30)",
+                      self.ctl("episodes", "source", str(old))[1])
+        said = self.ctl("episodes", "source", str(new))[1]
+        self.assertIn("source not recorded", said)
+        self.assertNotIn("before December 30", said)
+
+
 if __name__ == "__main__":
     unittest.main()

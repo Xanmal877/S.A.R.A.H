@@ -762,7 +762,8 @@ def cmd_episodes(args) -> int:
     for ep in episodes:
         print(f"#{ep['id']}  {ep['recorded_at']}  {ep['kind']}  {ep['source']}  {ep['source_kind']}  "
               f"{_quoted(ep['content'][:200])}{local_mark.label(ep)}"
-              + (f"  [project: {_quoted(ep['project'])}]" if ep["project"] else ""))
+              + (f"  [project: {_quoted(ep['project'])}]" if ep["project"] else "")
+              + ("" if ep.get("origin_kind") else f"  [{episode_source.unrecorded(ep)}]"))
     return 0
 
 

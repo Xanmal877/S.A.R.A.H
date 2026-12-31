@@ -135,13 +135,23 @@ def _archive(character, ref, sha):
 _READERS = {"talk": _talk, "file": _file, "action": _action, "archive": _archive}
 
 
+SOURCES_SINCE = "2026-12-30"  # episodes made before this day could not name one (#134)
+
+
+def unrecorded(episode: dict) -> str:
+    """The words for an episode that names no source; never a guess at one."""
+    if str(episode.get("recorded_at", "")) < SOURCES_SINCE:
+        return "source not recorded (from before December 30)"
+    return "source not recorded"
+
+
 def passage(character: str, episode: dict):
     """(the original passage, "") or (None, why not). For the operator and for forgetting."""
     kind = episode.get("origin_kind")
     if kind == "forgotten":
         return None, "The passage was forgotten."
     if kind not in _READERS:
-        return None, "No source was kept for this memory."
+        return None, f"No source was kept for this memory: {unrecorded(episode)}."
     try:
         read = _READERS[kind]
         return read(character, episode["origin_ref"], episode["origin_sha256"])
