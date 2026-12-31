@@ -486,6 +486,16 @@ Prompt instructions are never treated as sufficient protection for privileged ca
 
 ---
 
+## Model usage
+
+Every model request is counted in `usage.json` in the state root: per local day, route, model and purpose (`chat`, `autonomous`, `vision`, `other`), with requests, the input and output tokens the server reports, seconds and failures by kind. No text or key is stored; 60 days are kept.
+
+    sarah_ctl.py usage [--days N]
+    sarah_ctl.py usage limit --autonomous-requests 200 --autonomous-tokens 500000 --all-requests 1000
+    sarah_ctl.py usage limit --clear
+
+Limits are per local day and off until you set them. At an autonomous limit her rounds stop until the next day (`reflection=limit`); only `--all-requests` also stops chat. A token limit counts only tokens the server reports. After a usage-limit answer (429), autonomous requests on that route pause 15, 30, then 60 minutes (longer if the server asks, at most 6 hours) with one try after each pause; chat may always try and a success ends the pause. Sarah never switches model or provider by herself.
+
 ## Desktop runtime
 
 From `~/Projects/repositories/S.A.R.A.H`, set up the daemon and CLI without installing the optional voice and browser packages:
