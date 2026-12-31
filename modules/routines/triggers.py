@@ -100,6 +100,21 @@ def due_between(trigger: dict, zone: str, since: float, now: float) -> tuple:
     return (found[-1], len(found)) if found else (None, 0)
 
 
+def next_due(trigger: dict, zone: str, since: float):
+    """The first time due after `since`, or None."""
+    kind = trigger["kind"]
+    if kind == "every":
+        return since + trigger["minutes"] * 60
+    if kind == "once":
+        return due_between(trigger, zone, since, float(2 ** 40))[0]
+    day = local(since, zone).date()
+    for ahead in range(-1, 9):
+        at = instant(day + timedelta(days=ahead), trigger["at"], zone)
+        if at > since and (day + timedelta(days=ahead)).weekday() in trigger["days"]:
+            return at
+    return None
+
+
 def describe(trigger: dict) -> str:
     kind = trigger["kind"]
     if kind == "every":

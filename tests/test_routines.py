@@ -102,6 +102,33 @@ class Store(Base):
         self.assertFalse([name for name in registry._tools if "routine" in name])
 
 
+class CommandLine(Base):
+    def ctl(self, *words):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+
+        import sarah_ctl
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("sys.argv", ["sarah_ctl", "routines", *words]), redirect_stdout(out), redirect_stderr(err):
+            code = sarah_ctl.main()
+        return code, out.getvalue() + err.getvalue()
+
+    def test_add_list_show_off_on_run_remove(self):
+        code, said = self.ctl("add", "updates", "--at", "09:00", "--days", "mon-fri", "--tool", "check_machine",
+                              "--args", '{"what": "updates"}', "--zone", ZONE)
+        self.assertEqual(code, 0, said)
+        self.assertIn("mon,tue,wed,thu,fri at 09:00", said)
+        self.assertIn("next ", self.ctl("list")[1])
+        for words in (("show", "updates"), ("off", "1"), ("on", "updates"), ("run", "1")):
+            code, said = self.ctl(*words)
+            self.assertEqual(code, 0, said)
+        self.assertIsNotNone(self.row()["run_now"])
+        self.assertEqual(self.ctl("remove", "1")[0], 0)
+        self.assertIn("No routines", self.ctl("list")[1])
+        code, said = self.ctl("add", "x", "--every", "15", "--tool", "run_command")
+        self.assertEqual(code, 1, said)
+
+
 class Running(Base):
     def make(self, **options):
         self.seen = {}
