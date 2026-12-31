@@ -191,6 +191,7 @@ READONLY_TOOLS = {
     "list_active_goals", "retrieve_memory", "get_opinion", "get_identity_summary",
     # only inside folders the operator shared
     "find_files", "search_files", "read_shared_file",
+    "list_inbox",
 }
 
 # Tools that MUST carry an operator-approved proposal before execution. This is
@@ -238,6 +239,8 @@ ORDINARY_TOOLS = {
     "send_notification", "speak", "avatar_move_to", "avatar_say", "avatar_play",
     "check_new_downloads", "propose_action", "list_pending_actions",
     "tool_dispatch_check",
+    # The talker's own inbox; both refuse without a caller.
+    "add_inbox_item", "complete_inbox_item",
 }
 
 
