@@ -3,6 +3,7 @@ import logging
 
 from modules import operator_stop
 from modules.memory import provenance
+from modules.tools import tool_counts
 from modules.tools.tool_registry import registry, validate_arguments
 
 logger = logging.getLogger("ToolExecutor")
@@ -40,7 +41,15 @@ class ToolExecutor:
         a normal kwarg - where an unexpected one produces the tool's own clear
         error instead of taking down the loop.
         """
-        tool_name = _tool_name
+        try:
+            result = await self._run(_tool_name, timeout_s, kwargs)
+        except ToolTimeout:
+            tool_counts.note(_tool_name, raised=True)
+            raise
+        tool_counts.note(_tool_name, result)
+        return result
+
+    async def _run(self, tool_name, timeout_s, kwargs):
         if tool_name != 'tool_dispatch_check' and (refused := operator_stop.refusal()):
             return refused
         tool_info = registry.get_tool(tool_name)

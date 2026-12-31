@@ -212,7 +212,7 @@ class EpisodicMemoryStore:
                salience: float = 0.5, goal_id: str = None,
                metadata: dict = None, recorded_at: str = None,
                source_kind: str = "inferred", project: str = None,
-               origin: tuple = None) -> int:
+               origin: tuple = None, local_only: bool = False) -> int:
         """Append one episode and return its new row id (or None on failure).
         `origin` is (kind, reference, sha256 of the passage), set by the runtime only."""
         require_source_kind(source_kind)
@@ -238,7 +238,7 @@ class EpisodicMemoryStore:
                     cur = conn.execute(_INSERT, params)
                     row_id = cur.lastrowid
                     # Only the runtime records tool evidence, in its own fixed words.
-                    if source_kind != "tool_evidence" and local_mark.stamp():
+                    if local_only or (source_kind != "tool_evidence" and local_mark.stamp()):
                         conn.execute("UPDATE episodes SET local_only=1 WHERE id=?", (row_id,))
                     if project or origin:
                         conn.execute("UPDATE episodes SET project=?, origin_kind=?, origin_ref=?, "

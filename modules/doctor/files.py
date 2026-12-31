@@ -13,6 +13,7 @@ import time
 
 from modules import audit_log, auto_backup, backup, restore_drill
 from modules.doctor.finding import note, ok, problem, warning
+from modules.tools import tool_counts
 
 PUBLIC_FILES = ("hive_cert.pem",)
 BULK = ("browser_profile", "watch", "backups")
@@ -160,4 +161,13 @@ def leftovers(env):
     return found or ok("No leftover or half-written files.")
 
 
-CHECKS = (permissions, stores, free_disk, last_backup, audit_chain, leftovers)
+def tool_count_file(env):
+    try:
+        tool_counts.load(env.root / tool_counts.FILE)
+    except Exception as e:  # noqa: BLE001 - any unreadable file is the same finding
+        return [warning(f"The tool counts cannot be read ({type(e).__name__}), so runs are not counted.",
+                        f"delete {tool_counts.FILE} where the state is kept")]
+    return []
+
+
+CHECKS = (permissions, stores, free_disk, last_backup, audit_chain, leftovers, tool_count_file)

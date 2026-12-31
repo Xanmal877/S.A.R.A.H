@@ -514,6 +514,8 @@ def cmd_show(args) -> int:
              "created_at", "expires_at", "actor", "decision")
     for key in order:
         print(f"{key:14}: {_indented(entry.get(key))}")
+    if entry.get("project"):
+        print(f"{'project':14}: {_indented(entry['project'])}")
     print(f"{'rationale':14}: {_indented(entry.get('rationale') or '-')}")
     print(f"{'evidence':14}: {_indented(entry.get('evidence') or '-')}")
     print(f"{'args':14}: {json.dumps(entry.get('args', {}), indent=2, sort_keys=True)}")
@@ -760,7 +762,8 @@ def cmd_episodes(args) -> int:
     for ep in episodes:
         print(f"#{ep['id']}  {ep['recorded_at']}  {ep['kind']}  {ep['source']}  {ep['source_kind']}  "
               f"{_quoted(ep['content'][:200])}{local_mark.label(ep)}"
-              + (f"  [project: {_quoted(ep['project'])}]" if ep["project"] else ""))
+              + (f"  [project: {_quoted(ep['project'])}]" if ep["project"] else "")
+              + ("" if ep.get("origin_kind") else f"  [{episode_source.unrecorded(ep)}]"))
     return 0
 
 

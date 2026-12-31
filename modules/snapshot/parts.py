@@ -45,6 +45,7 @@ OUT = {
     "watch": "screen snapshots",
     "browser_profile": "browser data and sign-ins",
     "usage.json": "usage counts",
+    "tool_counts.json": "how often tools of this computer ran and failed",
     "usage_limits.json": "usage limits",
     "held_notifications.json": "notifications waiting on this computer",
     "operator_stop.json": "the operator stop of this computer",

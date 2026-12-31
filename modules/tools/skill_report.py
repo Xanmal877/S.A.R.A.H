@@ -9,6 +9,7 @@ from modules.soul.experience.postconditions import CONTRADICTED
 from modules.soul.identity_state.identity_state import active_character_id
 from modules.tools import skill_catalogue as catalogue
 from modules.tools import skill_history as history
+from modules.tools import tool_counts
 from modules.tools.tool_registry import registry
 
 FAILURE_CHARS = 200
@@ -77,6 +78,13 @@ def describe_skill(name: str):
     return _page(catalogue.entry(name), history.runs(character).get(name, []), told)
 
 
+def _measured(name, rows, totals) -> str:
+    """Approved runs come from proposals; tools that need no approval are counted as they run."""
+    if name in totals or (not rows and tool_counts.counted(name)):
+        return tool_counts.summary(totals.get(name))
+    return history.summary(rows)
+
+
 def _page(entry, rows, failure) -> str:
     needs = [f"  {what}: {_STATE[there]}" for what, there in entry["needs"]] or ["  nothing"]
     lines = [f"{entry['name']}: {entry['description']}",
@@ -89,7 +97,7 @@ def _page(entry, rows, failure) -> str:
              f"example: {json.dumps(entry['example'])}",
              f"afterwards: {entry['check']}",
              f"version: {entry['version']}",
-             f"measured: {history.summary(rows)}"]
+             f"measured: {_measured(entry['name'], rows, tool_counts.totals())}"]
     failed = [f"  {line}" for line in map(failure, history.failures(rows))]
     return "\n".join([*lines, "last failures:", *failed] if failed else lines)
 
@@ -118,7 +126,7 @@ def _models(routes) -> str:
 
 def listing(character, missing_only=False) -> str:
     runs, rows, lines = history.runs(character), catalogue.data(), []
-    kinds = catalogue.route_kinds()
+    kinds, totals = catalogue.route_kinds(), tool_counts.totals()
     for name in sorted(registry.list_tools()):
         found = catalogue.needs(name, rows=rows)
         if missing_only and not catalogue.missing(found):
@@ -126,8 +134,8 @@ def listing(character, missing_only=False) -> str:
         line = (f"{name}: {catalogue.permissions(name)[0]}; {_state_word(found)}; "
                 f"from {catalogue.origin(registry.get_tool(name)['func'])}; "
                 f"models: {_models(catalogue.routes(name, kinds))}")
-        if name in runs:
-            line += f"; {history.summary(runs[name])}"
+        if name in runs or name in totals:
+            line += f"; {_measured(name, runs.get(name, []), totals)}"
         lines.append(line)
     if not lines:
         return "No tool is missing anything that can be checked here."

@@ -705,6 +705,7 @@ class ActionProposalStore:
         'executed' with the outcome string attached. Links outcome to the
         proposal's goal and an episodic event without embedding raw args.
         `verification` is what a check of the effect found, if it could tell."""
+        project = self._project_of(proposal_id)  # a folder walk: not under the file lock
         with self._transaction():
             entry = self._proposals.get(proposal_id)
             if (not entry or entry.get("status") != "executed"
@@ -715,6 +716,7 @@ class ActionProposalStore:
             entry["character_id"] = self.character_id
             entry["outcome_recorded_at"] = now
             entry["outcome"] = redact(str(result or ""))[:4000]
+            entry.update(project)
             if success and verification in ("confirmed", "contradicted"):
                 entry["verification"] = verification
             if not success:
@@ -734,6 +736,14 @@ class ActionProposalStore:
             link = dict(entry)
         self._link_outcome(link)
         return link
+
+    def _project_of(self, proposal_id: str) -> dict:
+        entry = self.get(proposal_id)
+        if not entry or entry.get("status") != "executed":
+            return {}
+        from modules.soul.action_proposals import outcome_project
+
+        return outcome_project.of(self.character_id, entry)
 
     def _expire_if_needed_locked(self, entry):
         if entry["status"] not in ("proposed", "approved"):
@@ -783,7 +793,7 @@ class ActionProposalStore:
         changed = 0
         with self._transaction():
             for entry in self._proposals.values():
-                fields = ("args", "rationale", "evidence", "outcome", "decision", "history")
+                fields = ("args", "rationale", "evidence", "outcome", "decision", "history", "project")
                 clean = {field: scrub(entry.get(field)) for field in fields}
                 if all(clean[field] == entry.get(field) for field in fields):
                     continue
@@ -824,6 +834,7 @@ class ActionProposalStore:
                 source="action_proposals", person_id=person, confidence=1.0, salience=0.5,
                 goal_id=goal_id, metadata={"proposal_id": proposal["id"]},
                 source_kind="tool_evidence", origin=episode_source.action(proposal),
+                project=proposal.get("project"), local_only=bool(proposal.get("project_private")),
             )
             if episode_id is not None:
                 goals.update_goal(
