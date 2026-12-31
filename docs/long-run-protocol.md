@@ -175,7 +175,8 @@ Preferences here are her interests and dislikes; what he tells her about himself
 
 ## Numbers, 90 days
 
-Both seeds passed, in about 7.5 minutes each on the Mini beside other work.
+Both seeds passed, in about 7.5 minutes each on the Mini beside other work. Seed 5 run a second
+time gave the same report, byte for byte.
 
 | | Seed 5 | Seed 9 |
 |---|---|---|
