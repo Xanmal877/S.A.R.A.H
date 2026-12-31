@@ -35,6 +35,7 @@ class Case(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, HOME=str(self.home), SARAH_STATE_DIR=str(self.root)))
         self.enterContext(patch("modules.system.notifications.send_notification", return_value="Notification sent."))
         self.log = self.root / "audit.jsonl"
+        self.addCleanup(active_person_id.reset, active_person_id.set(None))  # another module may leave one set
 
     def lines(self):
         paths = [*sorted(self.root.glob("audit-*.jsonl"), key=lambda p: int(p.name.split("-")[1])), self.log]
