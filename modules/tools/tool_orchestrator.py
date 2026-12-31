@@ -237,6 +237,13 @@ class ToolOrchestrator:
         encoded = json.dumps(schema, separators=(',', ':'))
         return f'- {name}: {desc} args_schema={encoded}'
 
+    def _refresh_definitions(self, messages, shown):
+        """A tool she used brings its group's definitions into the prompt."""
+        current = self._get_tool_definitions()
+        if current != shown:
+            messages[0]["content"] = messages[0]["content"].replace(shown, current, 1)
+        return current
+
     async def process_request(self, user_request, system_context=""):
         self.tools_run, self.tools_refused = [], []
         self._view = ToolView(user_request, getattr(self.agent, "currentTask", "") or "")
@@ -362,6 +369,7 @@ class ToolOrchestrator:
         return isinstance(args.get("path"), str) and shared_search.cloud_may_read(args["path"])
 
     async def _run_decisions(self, messages):
+        shown = self._get_tool_definitions()
         for i in range(self.max_iterations):
             if refused := operator_stop.refusal():
                 return refused
@@ -390,7 +398,8 @@ class ToolOrchestrator:
             tool_name = decision["tool"]
             args = decision["args"]
             ran_before = len(self.tools_run)
-            result = self._refusal(tool_name, args)
+            result = (self._view.show(args, self._permitted_tools(), self._definition)
+                      if tool_name == SHOW_TOOLS else self._refusal(tool_name, args))
             if result is None:
                 info = registry.get_tool(tool_name)
                 if not info:
@@ -399,17 +408,22 @@ class ToolOrchestrator:
                 try:
                     validate_arguments(info, args)
                 except (TypeError, ValueError):
-                    return "Error: Invalid tool arguments."
-                try:
-                    result = await self._execute_gated(tool_name, args, proposal_id)
-                except Exception as exc:
-                    logger.error("Tool dispatch failed: %s", type(exc).__name__)
-                    return "Error: Tool outcome unknown. Check the action record before retrying."
+                    result = self._view.explain(tool_name, self._permitted_tools(), self._definition)
+                    if result is None:
+                        return "Error: Invalid tool arguments."
+                else:
+                    self._view.used(tool_name)
+                    try:
+                        result = await self._execute_gated(tool_name, args, proposal_id)
+                    except Exception as exc:
+                        logger.error("Tool dispatch failed: %s", type(exc).__name__)
+                        return "Error: Tool outcome unknown. Check the action record before retrying."
             if len(self.tools_run) == ran_before and registry.get_tool(tool_name):
                 self.tools_refused.append(tool_name)
             messages.append({"role": "assistant", "content": response})
             evidence = json.dumps({"tool": tool_name, "result": str(result)})
             messages.append({"role": "tool", "content": evidence})
+            shown = self._refresh_definitions(messages, shown)
         return "Error: Maximum reasoning iterations reached without a final answer."
 
     def _build_prompt(self, messages):

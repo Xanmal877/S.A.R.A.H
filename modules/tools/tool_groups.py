@@ -10,63 +10,63 @@ GROUPS = {
     CORE: ("always shown", "",
            "get_system_info propose_action list_pending_actions find_files search_files "
            "read_shared_file list_windows get_clipboard check_new_downloads"),
-    "machine": ("shell commands and change history",
+    "machine": ("shell, change history",
                 "command shell terminal script sudo run machine computer system disk cpu ram uptime change",
                 "run_command record_change get_recent_changes tool_dispatch_check"),
-    "services": ("systemd services",
+    "services": ("systemd",
                  "service daemon systemd systemctl unit failing failed",
                  "service_status start_service stop_service restart_service list_failed_services"),
-    "packages": ("system packages",
+    "packages": ("software",
                  "package install installed uninstall remove update upgrade pacman apt dnf software",
                  "install_package remove_package search_packages update_system"),
-    "containers": ("docker or podman containers",
+    "containers": ("docker/podman",
                    "container docker podman image compose",
                    "list_containers list_images container_logs start_container stop_container restart_container"),
-    "git": ("git repositories",
+    "git": ("repositories",
             "git repo repository commit branch diff pull push merge",
             "git_status git_log git_diff git_pull git_commit"),
-    "projects": ("the user's projects", "project", ""),
-    "files": ("changes in a directory", "file folder directory download document",
+    "projects": ("user's projects", "project", ""),
+    "files": ("directory changes", "file folder directory download document",
               "diff_directory"),
-    "memory": ("remembered facts and events",
+    "memory": ("facts, episodes",
                "remember forget memories memorize recall fact episode",
                "store_memory retrieve_memory record_episode retrieve_episodes get_memory_summary "
                "consolidate_episode add_semantic_fact retract_semantic_fact retrieve_facts "
                "get_semantic_fact_summary"),
-    "identity": ("your opinions, interests and relationship notes",
+    "identity": ("your opinions, interests",
                  "opinion interest hobby dislike identity personality relationship",
                  "form_opinion get_opinion add_interest add_dislike add_relationship_note get_identity_summary"),
     "goals": ("your goals", "goal plan",
               "add_goal complete_goal create_goal list_active_goals update_goal mark_goal_active "
               "mark_goal_blocked request_goal_approval complete_goal_explicit abandon_goal"),
-    "people": ("person profiles", "person profile preference prefers consent boundary",
+    "people": ("people", "person profile preference prefers consent boundary",
                "upsert_person_profile get_person_profile set_person_preference "
                "set_person_consent_boundary add_person_relationship_note"),
-    "inbox": ("the user's tasks, ideas and notes",
+    "inbox": ("tasks, ideas",
               "inbox task todo idea note remind reminder due deadline",
               "add_inbox_item list_inbox complete_inbox_item"),
-    "browser": ("your web browser",
+    "browser": ("web",
                 "browser browse website webpage url http https page site click navigate screenshot online link",
                 "browser_navigate browser_click browser_type browser_read_page browser_screenshot "
                 "browser_accessibility_tree browser_network_log browser_clear_network_log "
                 "browser_start_trace browser_stop_trace"),
-    "desktop": ("clipboard write and notifications",
+    "desktop": ("clipboard, notify",
                 "clipboard copy paste notify notification popup",
                 "set_clipboard send_notification"),
-    "media": ("media players", "media music song track play playing pause skip video spotify",
+    "media": ("playback", "media music song track play playing pause skip video spotify",
               "list_media_players media_play_pause media_next media_previous media_status"),
-    "logs": ("system journal", "log logs journal journalctl error crash",
+    "logs": ("journal", "log logs journal journalctl error crash",
              "get_recent_logs"),
-    "avatar": ("your desktop avatar and voice", "avatar overlay speak aloud animation bubble",
+    "avatar": ("your body, voice", "avatar overlay speak aloud animation bubble",
                "avatar_move_to avatar_say avatar_play speak"),
-    "peers": ("other machines in the hive", "peer remote ssh host rsync transfer hive",
+    "peers": ("other machines", "peer remote ssh host rsync transfer hive",
               "run_remote_command push_file_to_peer pull_file_from_peer"),
 }
 
 _GROUP_OF = {name: group for group, (_, _, names) in GROUPS.items() for name in names.split()}
 
-_HEADER = ('More tools by name. For a group\'s definitions reply '
-           f'{{"tool": "{SHOW_TOOLS}", "args": {{"group": "<group>"}}}} (at most {SHOW_LIMIT} per request).')
+_HEADER = (f'More tools by name; {{"tool": "{SHOW_TOOLS}", "args": {{"group": "..."}}}} '
+           f'shows a group\'s definitions (at most {SHOW_LIMIT} per request).')
 
 
 def group_of(name):
