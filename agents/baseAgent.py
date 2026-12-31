@@ -7,7 +7,7 @@ import functools
 import time
 from contextlib import AsyncExitStack
 
-from modules import operator_stop, upgrade
+from modules import bodies, operator_stop, upgrade
 from modules.auto_backup import AutoBackup
 from modules.briefing import Daily
 from modules.daemon_log import cap_daemon_log
@@ -315,6 +315,7 @@ class BaseCharacter:
         print(f"Starting {self.characterName} with personality: {self.personalityModule.get_debug_summary()}")
         upgrade.prepare()
 
+        bodies.start(self.character_id)
         async with AsyncExitStack() as resources:
             await self._start_llm_server()
             await self._start_hive(resources)
