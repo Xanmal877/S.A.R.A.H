@@ -38,7 +38,7 @@ class TypedTools(unittest.IsolatedAsyncioTestCase):
                 with patch.object(self.agent, '_execute_gated', new_callable=AsyncMock) as gate:
                     result = await self.turn(**change)
                     gate.assert_not_awaited()
-                    self.assertEqual(result, 'Error: Invalid tool arguments.')
+                    self.assertEqual((result, self.calls), ('done', []))
 
     async def test_schema_in_prompt_and_valid_values_retained(self):
         self.assertEqual(await self.turn(verbose=True, threshold=1, unit=None), 'done')

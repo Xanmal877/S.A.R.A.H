@@ -33,7 +33,7 @@ class NestedToolContract(unittest.IsolatedAsyncioTestCase):
             with self.subTest(args=args), patch.object(self.agent, '_execute_gated') as gate:
                 result = await self.turn(**args)
                 gate.assert_not_awaited()
-                self.assertEqual(result, 'Error: Invalid tool arguments.')
+                self.assertEqual((result, self.calls), ('ok', []))
 
     async def test_nested_schema_reaches_prompt_and_valid_arguments_are_preserved(self):
         groups = {'one': [1, None], 'two': []}

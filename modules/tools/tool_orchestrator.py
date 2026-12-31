@@ -446,7 +446,9 @@ class ToolOrchestrator:
 
     async def _run_decisions(self, messages):
         shown = self._get_tool_definitions()
+        corrected = False  # one mistake per request is explained to her, the next one ends it
         for i in range(self.max_iterations):
+            may_correct = not corrected and i + 1 < self.max_iterations
             if self.guard:
                 self.guard.check()
             if refused := operator_stop.refusal():
@@ -462,7 +464,8 @@ class ToolOrchestrator:
                 decision = _parse_model_json(response)
             except (ValueError, RecursionError):
                 logger.warning("Rejected invalid model decision")
-                if i == 0 and self.max_iterations > 1:
+                if i == 0 and may_correct:  # never once a tool may have run
+                    corrected = True
                     messages.append({"role": "system", "content": (
                         "Invalid response. Return exactly one JSON object: final_answer as a string, "
                         "or tool as a string and args as an object. Do not guess missing arguments."
@@ -484,15 +487,24 @@ class ToolOrchestrator:
                 info = registry.get_tool(tool_name)
                 if not info:
                     self._audit_refusal(tool_name, "unregistered")
-                    return "Error: Unregistered tool."
+                    if not may_correct:
+                        return "Error: Unregistered tool."
+                    corrected = True
+                    self._append_exchange(messages, response, tool_name,
+                                          "Error: There is no tool with this name; nothing ran.")
+                    continue
                 proposal_id = args.pop("proposal_id", None)
                 try:
                     validate_arguments(info, args)
-                except (TypeError, ValueError):
+                except (TypeError, ValueError) as exc:
                     self._audit_refusal(tool_name, "invalid arguments")
                     result = self._view.explain(tool_name, self._permitted_tools(), self._definition)
                     if result is None:
-                        return "Error: Invalid tool arguments."
+                        if not may_correct:
+                            return "Error: Invalid tool arguments."
+                        result = (f"Error: Invalid tool arguments; nothing ran: {exc}. Do not guess a missing "
+                                  "value: find it out, ask for it, or answer without this tool.")
+                    corrected = True
                 else:
                     self._view.used(tool_name)
                     try:

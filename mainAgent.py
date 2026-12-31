@@ -201,7 +201,7 @@ class SarahStateMachine:
                 goal_dec, goal_focus = None, ""
             selected = goal_dec.get("selected") if goal_dec else None
             if selected:
-                goal_dec["step"] = self._begin_step(selected["goal_id"])
+                goal_dec["step"] = self._begin_step(selected.get("goal_id", ""))
             world_state = self._autonomous_world_state(selected["title"] if selected else None)
             world_state = carried(getattr(self.agent, "character_id", "sarah"), goal_dec,
                                   world_state, self.screen_allowed)

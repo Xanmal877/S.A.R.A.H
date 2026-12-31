@@ -194,9 +194,10 @@ class BlindCalls(Case):
         reply, _, orchestrator = self.ask(bad, bad)
         self.assertEqual((reply, orchestrator.tools_run), ("Error: Invalid tool arguments.", []))
 
-    def test_a_shown_tool_with_bad_arguments_ends_as_before(self):
-        reply, prompts, _ = self.ask(call("service_status", wrong=1), request="is the service up")
-        self.assertEqual((reply, len(prompts)), ("Error: Invalid tool arguments.", 1))
+    def test_a_shown_tool_with_bad_arguments_gets_one_more_try(self):
+        bad = call("service_status", wrong=1)
+        reply, prompts, orchestrator = self.ask(bad, bad, request="is the service up")
+        self.assertEqual((reply, len(prompts), orchestrator.tools_run), ("Error: Invalid tool arguments.", 2, []))
 
 
 class Permissions(Case):

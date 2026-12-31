@@ -100,7 +100,9 @@ class ModelDecisions(unittest.IsolatedAsyncioTestCase):
 
     async def test_bad_signature_rejected_before_dispatch(self):
         with patch.object(ToolOrchestrator, '_execute_gated', new_callable=AsyncMock) as dispatch:
-            answer = await self.turn(self.valid.replace('label', 'wrong_field'), self.done)
+            wrong = self.valid.replace('label', 'wrong_field')
+            self.assertEqual(await self.turn(wrong, self.done), 'done')
+            answer = await self.turn(wrong, wrong, self.done)
             dispatch.assert_not_awaited()
             self.assertTrue(answer.startswith('Error:'))
 

@@ -46,7 +46,7 @@ class RegistrationDrift(unittest.IsolatedAsyncioTestCase):
             result = await self.agent.process_request('fixture')
             print('schema lost:', result, 'calls:', self.calls)
             gate.assert_not_awaited()
-            self.assertEqual(result, 'Error: Invalid tool arguments.')
+            self.assertEqual((result, self.calls), ('done', []))
         info['args_schema'] = schema
         self.client.generate_decision.side_effect = [
             '{"tool":"list_pending_actions","args":{"limit":2}}', '{"final_answer":"ok"}']

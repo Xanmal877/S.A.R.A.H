@@ -32,7 +32,7 @@ class ToolTransportContract(unittest.IsolatedAsyncioTestCase):
             with self.subTest(args=args), patch.object(self.agent, '_execute_gated') as gate:
                 reply = await self.turn(args)
                 gate.assert_not_awaited()
-                self.assertEqual(reply, 'Error: Invalid tool arguments.')
+                self.assertEqual((reply, self.calls), ('done', []))
 
     async def test_valid_escaped_pairs_and_multiline_text_survive_dispatch(self):
         args = {'items': [{'title': '🌊\n海'}], 'tool_name': 'fixture'}

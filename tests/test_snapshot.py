@@ -439,7 +439,7 @@ class SamePerson(Case):
 
 
 class Lists(unittest.TestCase):
-    NOT_STORES = {"home.json", "auth.json", "model_capabilities.json", "tasks.json", "talks.json"}
+    NOT_STORES = {"home.json", "auth.json", "model_capabilities.json", "tasks.json", "talks.json", "rounds.json"}
 
     def known(self):
         return set(parts.table(growth)) | set(parts.OUT)
