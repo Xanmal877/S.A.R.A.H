@@ -25,7 +25,8 @@ def initial_state(home, character_id="sarah") -> dict:
     seed = int.from_bytes(hashlib.sha256(character_id.encode()).digest()[:4], "big")
     return {"version": VERSION, "paused": False, "seed": seed, "world_seconds": 0.0,
             "position": list(home["start"]), "activity": None, "decision": None,
-            "next_decision": 0.0, "plan": [], "promised": False, "asked": None, "answered": 0, "facts": {}, "history": [], "last_done": {},
+            "next_decision": 0.0, "plan": [], "promised": False, "asked": None, "answered": 0,
+            "facts": {}, "history": [], "last_done": {},
             "tries": {}, "doubt": {}, "familiar": {}, "stories": {}, "kept": [], "shaped": {},
             "objects": {name: dict(fields) for name, fields in home["state"].items()}}
 
