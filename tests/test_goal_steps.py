@@ -186,6 +186,14 @@ class Rounds(Base):
         self.assertEqual(self.saved()["steps"][0]["state"], "done")
 
 
+    async def test_a_check_from_a_changed_file_can_only_read(self):
+        ran = []
+        bad = {"tool": "run_command", "args": {"command": "true"}, "path": "", "want": "contains", "value": "ok"}
+        self.store.edit_steps(self.goal, lambda g: g["steps"][0].update(check=bad), audit_actor="test")
+        with patch.dict(registry.get_tool("run_command"), {"func": lambda **kwargs: ran.append(kwargs) or "ok"}):
+            await machine(FakeModel())._do_reflection()
+        self.assertEqual((ran, self.saved()["steps"][0]["state"]), ([], "failed"))
+
     async def test_a_cloud_models_check_does_not_see_what_is_kept_here(self):
         from modules.memory import local_mark
         seen = []

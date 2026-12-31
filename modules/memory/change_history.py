@@ -2,7 +2,7 @@ import os
 from datetime import datetime
 
 from modules.memory import local_mark
-from modules.memory.json_file_store import edit_json, load_json, state_dir
+from modules.memory.json_file_store import edit_json, load_json, state_dir, strings
 
 
 class ChangeHistory:
@@ -29,6 +29,13 @@ class ChangeHistory:
         }
         with edit_json(self.history_path, []) as logs:
             logs.append(local_mark.mark(entry))
+
+    def erase_where(self, quoted) -> int:
+        with edit_json(self.history_path, []) as logs:
+            kept = [entry for entry in logs if not any(map(quoted, strings(entry)))]
+            removed = len(logs) - len(kept)
+            logs[:] = kept
+        return removed
 
     def get_recent(self, limit=10):
         seen = local_mark.visible(load_json(self.history_path, []))

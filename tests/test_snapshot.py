@@ -225,6 +225,34 @@ class Import(Case):
         self.assertEqual([tree(p / "state") for p in self.root.glob(".import-*")], [old])
 
 
+    def test_a_real_kill_leaves_the_old_state_or_the_new_one(self):
+        SemanticMemoryStore("sarah").add_fact("only_here", "the old computer")
+        script = ("import os, signal, sys\n"
+                  "from modules.snapshot import install\n"
+                  "from modules.soul import personality_growth\n"
+                  "name, after = sys.argv[2], sys.argv[3] == 'after'\n"
+                  "owner = install.os if name == 'rename' else install\n"
+                  "real = getattr(owner, name)\n"
+                  "def killed(*args):\n"
+                  "    after and real(*args)\n"
+                  "    os.kill(os.getpid(), signal.SIGKILL)\n"
+                  "setattr(owner, name, killed)\n"
+                  "install.install(sys.argv[1], personality_growth, replace=True)\n")
+        for name, when, old in (("_write_synced", "after", True), ("_exchange", "before", True),
+                                ("_exchange", "after", False), ("rename", "after", False)):
+            with self.subTest(name=name, when=when):
+                before = self.state()
+                done = subprocess.run([sys.executable, "-B", "-c", script, str(self.file), name, when],
+                                      cwd=REPO, timeout=120, capture_output=True, text=True)
+                self.assertEqual(done.returncode, -9, done.stderr)
+                self.assertEqual(self.state() == before, old)
+                if not old:
+                    self.assertNotIn("only_here", [f["topic"] for f in SemanticMemoryStore("sarah").retrieve(limit=50)])
+                    aside = [*self.root.glob(".import-*/state"), *self.root.glob("state.before-import-*")]
+                    self.assertIn(before, [tree(path) for path in aside])
+        self.assertIsNotNone(install.install(self.file, growth, replace=True)["previous"])
+
+
 SARAH = "state/sarah/"
 FACTS_DB = SARAH + "semantic_memory.sqlite"
 

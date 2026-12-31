@@ -145,6 +145,10 @@ async def run_check(character_id: str, check: dict, local_model: bool):
     """(passed, why not), or None when the check could not be asked at all. It sees what the round's
     model may see: otherwise a cloud model could ask whether something kept here matches."""
     try:
+        check = _checked_check(check)  # no approval gate follows, and the goals file may have been changed
+    except ValueError:
+        return False, "its check is not a plain read-only one"
+    try:
         with character_scope(character_id, None), local_mark.scope(local_model):
             result = await executor.execute(check["tool"], **check["args"])
     except ToolTimeout:

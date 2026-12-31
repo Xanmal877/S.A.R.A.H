@@ -1,7 +1,7 @@
 import os
 
 from modules.memory import local_mark
-from modules.memory.json_file_store import edit_json, load_json, state_dir
+from modules.memory.json_file_store import edit_json, load_json, state_dir, strings
 
 
 class PersistentMemory:
@@ -38,6 +38,16 @@ class PersistentMemory:
                     saved[key] = True
         with edit_json(self.storage_path, {}) as data:
             data[key] = value
+
+    def erase_where(self, quoted) -> int:
+        """Drop every entry whose key or value, at any depth, `quoted` matches."""
+        with edit_json(self.storage_path, {}) as data:
+            doomed = [key for key, value in data.items() if quoted(key) or any(map(quoted, strings(value)))]
+            for key in doomed:
+                del data[key]
+        for key in doomed:
+            self.clear_mark(key)
+        return len(doomed)
 
     def retrieve(self, key, default=None):
         return load_json(self.storage_path, {}).get(key, default)
