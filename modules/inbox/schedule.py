@@ -91,7 +91,9 @@ def _release(character, key) -> None:
 
 def send_once(character, key, now, send, title, message) -> None:
     """Claim under the lock, then send `message()`: no other process sends the same one."""
-    if not _claim(character, key, now):
+    row = load(character)["sent"].get(key, {})
+    # Read first, so the minutes after a delivery do not rewrite the file.
+    if row.get("done") or row.get("tries", 0) >= MAX_TRIES or not _claim(character, key, now):
         return
     if send(title, message()) not in (notifications.SENT, notifications.HELD):
         _release(character, key)

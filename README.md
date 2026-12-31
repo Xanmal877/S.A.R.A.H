@@ -504,7 +504,7 @@ python sarah_ctl.py personality reset --yes   # every shift back to 0; history i
 
 ## Inbox
 
-Your own tasks, ideas and notes, separate from her goals. In a conversation she can add an item, list your open ones and mark one done; she only ever touches the inbox of the person talking, and an unattended round can only read the operator's list. Dropping, editing and reopening are yours alone. Due dates are only shown: there are no reminders or notifications, and nothing is sent anywhere. Each person's items are in `inbox.json` in the character's state directory, included in backups. Discord users have no inbox tools.
+Your own tasks, ideas and notes, separate from her goals. In a conversation she can add an item, list your open ones and mark one done; she only ever touches the inbox of the person talking, and an unattended round can only read the operator's list. Dropping, editing and reopening are yours alone. Due dates alone only order and label items; notifications are the two opt-ins under [Daily briefing and reminders](#daily-briefing-and-reminders). Each person's items are in `inbox.json` in the character's state directory, included in backups. Discord users have no inbox tools.
 
 ```
 python sarah_ctl.py inbox                    # open items: overdue, today, then priority and age
@@ -513,6 +513,21 @@ python sarah_ctl.py inbox done 1             # and: drop, reopen, show
 python sarah_ctl.py inbox edit 1 --next "order the part" --due none
 python sarah_ctl.py inbox --project pc --all
 ```
+
+## Daily briefing and reminders
+
+Both are off until you turn them on. The briefing is built from existing records, without a model: what needs you, what is overdue or due, what she did since yesterday (her words are labelled), and a line from her simulated home. At most 20 lines.
+
+```
+python sarah_ctl.py brief                     # print it now
+python sarah_ctl.py brief at 08:30 --days mon-fri
+python sarah_ctl.py brief status              # and: brief off
+python sarah_ctl.py inbox add "Call the vet" --at 15:00   # on --due, or today
+python sarah_ctl.py inbox remind on           # and: remind off
+python sarah_ctl.py inbox snooze 1 30m        # or 2h, tomorrow
+```
+
+The daemon sends one notification for the briefing (the first lines only) and one per timed item of yours, once each, in local time. After sleep or downtime it catches up within 4 hours (also when you set a time that has just passed); later an item is only listed as overdue in the next briefing. Quiet hours and focus hold them like other notifications, and an operator stop holds them back. They go to this desktop only and are never read aloud; other people's items are never included.
 
 ## Game-System Heritage
 
