@@ -138,6 +138,7 @@ from modules.soul import personality_growth  # noqa: E402
 from modules.soul.goals import controls as goal_controls  # noqa: E402
 from modules.soul.goals import step_edits  # noqa: E402
 from modules.soul.person_profiles import changes as profile_changes
+from modules.soul.person_profiles import owner as profile_owner  # noqa: E402
 from modules.soul.person_profiles import get_person_profile_store, relationship  # noqa: E402
 from modules.soul.person_profiles import notes as profile_notes  # noqa: E402
 from modules.soul.person_profiles import waiting as profile_waiting  # noqa: E402
@@ -991,6 +992,35 @@ def cmd_profile_change(args, say=_say) -> int:
     return 0
 
 
+def cmd_profile_set(args, say=_say) -> int:
+    unset = args.change == "unset"
+    words = list(args.words)
+    key = "" if args.what == "name" else words.pop(0) if words else ""
+    if not args.person or len(words) != (0 if unset else 1):
+        say("Use: profiles set --person ID (preference KEY VALUE | name VALUE | boundary KEY VALUE); "
+            "unset takes no VALUE. Nothing was changed.", error=True)
+        return 1
+    try:
+        store = get_person_profile_store(args.character)
+        done, said = (profile_owner.unset_entry if unset else profile_owner.set_entry)(
+            store, args.person, args.what, key, *words, reason=args.reason, expect=args.if_revision)
+    except (OSError, ValueError, KeyError) as e:
+        done, said = False, f"Could not change the profile: {e}"
+    say(said, error=not done)
+    return 0 if done else 1
+
+
+def _add_profile_set_commands(changes):
+    for name, text in (("set", "your own entry, in force at once"), ("unset", "take an entry away")):
+        p = changes.add_parser(name, help=text)
+        p.add_argument("--person", default=argparse.SUPPRESS)
+        p.add_argument("--reason", default="", help="why, in one line")
+        p.add_argument("--if-revision", type=int, metavar="N", help="only if the entry is still at N")
+        p.add_argument("what", choices=tuple(profile_owner.SECTIONS))
+        p.add_argument("words", nargs="*", help="KEY VALUE, or VALUE for a name")
+        p.set_defaults(func=cmd_profile_set)
+
+
 def cmd_profile_note(args) -> int:
     text = None if args.remove else args.text.strip()
     if text == "":
@@ -1627,6 +1657,7 @@ def _add_memory_commands(sub):
         change.add_argument("name", help="waiting change id")
         change.add_argument("--yes", action="store_true", help="also when it was refused since")
         change.set_defaults(func=cmd_profile_change)
+    _add_profile_set_commands(changes)
     source = changes.add_parser("source", help="the event one change came from")
     source.add_argument("name", help="change id, or opinion:TOPIC, interest:VALUE, dislike:VALUE")
     source.set_defaults(func=cmd_profile_source)

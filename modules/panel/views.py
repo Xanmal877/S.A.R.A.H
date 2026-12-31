@@ -339,6 +339,7 @@ SECTIONS = (  # id, title, reader, what an empty one says
     ("personality", "Personality", _personality, ""),
     ("memory", "What she remembers", _memory, "No facts stored."),
     ("opinions", "Opinions and interests", sections.opinions, "She holds none yet."),
+    ("about", "Your name and preferences", sections.about_you, "Nothing is kept about you."),
     ("lessons", "What she learned from actions", sections.learned, "No checked experience yet."),
     ("journal", "Journal", _journal, "The journal is empty."),
     ("decided", "Past requests", _decided, "No finished requests."),
