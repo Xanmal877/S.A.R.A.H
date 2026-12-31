@@ -19,7 +19,7 @@ class LiveWorld:
         state = store.load_state(character_id, home)
         self.life = InnerLife(home, state, on_change=self._write, on_outcome=on_outcome)
         self._last = None
-        self.broken = False
+        self.broken = self._disk_failing = False
         self._write()
 
     def tick(self, mental_state):
@@ -33,6 +33,11 @@ class LiveWorld:
             return
         try:
             work(*args)
+            self._disk_failing = False
+        except OSError as e:  # a full disk passes; her life goes on and is saved later
+            if not self._disk_failing:
+                logger.warning("Inner world could not use the disk: %s: %s", type(e).__name__, e)
+            self._disk_failing = True
         except Exception as e:  # noqa: BLE001 - the daemon's tick must survive this
             self.broken = True
             logger.warning("Inner world disabled for this run: %s: %s", type(e).__name__, e)

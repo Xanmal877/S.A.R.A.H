@@ -75,6 +75,7 @@ from datetime import datetime, timedelta
 
 from modules import audit_log
 from modules.memory.json_file_store import character_store, locked_json, state_dir, write_json_atomic
+from modules.memory import local_mark
 from modules.redaction import redact
 from modules.soul.identity_state.identity_state import active_character_id
 from modules.soul.identity_state.identity_state import active_person_id
@@ -244,6 +245,8 @@ ORDINARY_TOOLS = {
     "tool_dispatch_check",
     # The talker's own inbox; both refuse without a caller.
     "add_inbox_item", "complete_inbox_item",
+    # The owner's own sentence, found and checked by the runtime (#125).
+    "remember_said",
 }
 
 
@@ -303,7 +306,7 @@ def _new_proposal_entry(tool: str, args, rationale: str, evidence: str, goal_id:
             "actor": "model",
         }],
     }
-    return entry
+    return local_mark.mark(entry)
 
 
 def _forecast(character_id: str, tool: str, args: dict):
@@ -579,7 +582,8 @@ class ActionProposalStore:
         return self._paused_goal_refusal(proposal_id, entry.get("goal_id"))
 
     def _paused_goal_refusal(self, proposal_id: str, goal_id: str) -> "Optional[dict]":
-        """An approval for a paused goal waits, unspent, until the goal is resumed."""
+        """An approval for a paused goal waits, unspent, until the goal is resumed; one for a
+        dropped goal is void."""
         if not goal_id:
             return None
         from modules.soul.goals import get_goal_store
@@ -587,7 +591,10 @@ class ActionProposalStore:
             goal = get_goal_store(self.character_id).get_goal(goal_id) or {}
         except (OSError, ValueError):
             return {"error": f"Refused: could not check whether goal {goal_id} is paused."}
-        if not goal.get("paused") or goal.get("status") in ("completed", "abandoned"):
+        if goal.get("status") == "abandoned":
+            return {"error": f"Refused: proposal '{proposal_id}' is for goal {goal_id}, which was dropped. "
+                             "Propose it again if it is still wanted."}
+        if not goal.get("paused") or goal.get("status") == "completed":
             return None
         return {"error": (
             f"Refused: proposal '{proposal_id}' is for goal {goal_id}, which the operator paused. "
@@ -859,6 +866,6 @@ def _experience_notes(proposal: dict, expected: bool) -> list:
 
 def render_proposals(proposals: list, expected: bool = False) -> str:
     """Concise, bounded, model-visible rendering of proposals (no raw args)."""
-    if not proposals:
-        return ""
-    return "\n".join(_render_proposal(p, expected) for p in proposals)
+    shown = local_mark.visible(proposals)
+    text = "\n".join(_render_proposal(p, expected) + local_mark.label(p) for p in shown)
+    return local_mark.with_note(text, shown.kept, "pending proposal", "pending proposals")

@@ -85,6 +85,17 @@ def _hold(title, message):
                                  "dropped": saved["dropped"] + max(0, len(held) - MAX_HELD)})
 
 
+def erase_held(quoted) -> int:
+    """Operator forgot a memory: drop the held notices that quote it."""
+    if not holding():
+        return 0
+    with locked_json(_held_path()) as path:
+        saved = _load_held(path)
+        kept = [e for e in saved["held"] if not (quoted(e["title"]) or quoted(e["message"]))]
+        write_json_atomic(path, {**saved, "held": kept})
+    return len(saved["held"]) - len(kept)
+
+
 def _deliver(title, message, urgency):
     try:
         result = subprocess.run(

@@ -35,8 +35,9 @@ import os
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from modules.memory import recall
+from modules.memory import local_mark, recall
 from modules.memory.semantic_memory import (
+    add_local_only_column,
     add_source_kind_column,
     require_source_kind,
     source_kind_label,
@@ -154,6 +155,7 @@ class EpisodicMemoryStore:
         with conn:
             conn.executescript(_SCHEMA)
         add_source_kind_column(conn, "episodes")
+        add_local_only_column(conn, "episodes")
         return conn
 
     # ── write ─────────────────────────────────────────────────────────
@@ -185,6 +187,9 @@ class EpisodicMemoryStore:
                 with conn:
                     cur = conn.execute(_INSERT, params)
                     row_id = cur.lastrowid
+                    # Only the runtime records tool evidence, in its own fixed words.
+                    if source_kind != "tool_evidence" and local_mark.stamp():
+                        conn.execute("UPDATE episodes SET local_only=1 WHERE id=?", (row_id,))
             finally:
                 conn.close()
             return row_id
@@ -303,13 +308,19 @@ class EpisodicMemoryStore:
         )
         sql = f"SELECT * FROM episodes WHERE {' AND '.join(where)}"
         if terms is None:  # with terms, rank() orders; reading in index order costs a lookup per row
-            sql += f" ORDER BY {order} LIMIT ?"
+            sql += f" ORDER BY {order}"
+        if terms is None and not local_mark.cloud():
+            sql += " LIMIT ?"
             params.append(limit)
         rows = read_rows(self.storage_path, sql, params, strict=strict)
         episodes = [self._row_to_episode(r) for r in rows]
-        if terms is None:
-            return episodes
-        return recall.rank(episodes, terms, lambda e: f"{e['kind']} {e['content']}")[:limit]
+        kept = 0
+        if local_mark.cloud():
+            episodes = local_mark.visible(episodes)
+            kept = episodes.kept
+        if terms is not None:
+            episodes = recall.rank(episodes, terms, lambda e: f"{e['kind']} {e['content']}")
+        return local_mark.Kept(local_mark.visible(episodes[:limit]), kept)
 
     def _period_answer(self, terms: list, asked: tuple, limit: int, **filters):
         rows = self.retrieve(since=asked[0], until=asked[1], limit=1 << 31, max_limit=1 << 31,
@@ -317,7 +328,9 @@ class EpisodicMemoryStore:
         matched = recall.rank(rows, terms, lambda e: f"{e['kind']} {e['content']}")
         chosen = {e["id"] for e in matched}
         matched += [e for e in rows if e["id"] not in chosen]
-        return recall.PeriodAnswer(matched[:limit])
+        answer = recall.PeriodAnswer(matched[:limit])
+        answer.kept = getattr(rows, "kept", 0)
+        return answer
 
     def get_by_id(self, episode_id: int):
         """Fetch a single episode owned by this character, or None.
@@ -406,7 +419,7 @@ def _person_label(character_id: str, person_id: str) -> str:
     except Exception:  # noqa: BLE001 - profiler store is optional for rendering
         return ""
     profile = get_person_profile_store(character_id).get_profile(person_id)
-    if profile is None:
+    if profile is None or local_mark.hidden({local_mark.FIELD: profile.get("name_local_only")}):
         return ""
     name = profile.get("display_name") or ""
     return name
@@ -426,7 +439,7 @@ def episode_entries(character_id: str, episodes: list) -> list:
                 parts.append(f"about {label[:80]}")
         parts.append(source_kind_label(ep.get("source_kind")))
         parts.append(f"confidence {ep['confidence']:.2f}")
-        tail = " - ".join(parts)
+        tail = " - ".join(parts) + local_mark.label(ep)
         if ep.get("goal_id"):
             tail += f" [goal: {ep['goal_id']}]"
         entries.append((f"- [{ep['kind']}] {ep['content']}", tail))
@@ -435,7 +448,8 @@ def episode_entries(character_id: str, episodes: list) -> list:
 
 def render_episodes(character_id: str, episodes: list) -> str:
     """Concise, model-visible rendering of episodes."""
-    return "\n".join(body + tail for body, tail in episode_entries(character_id, episodes))
+    text = "\n".join(body + tail for body, tail in episode_entries(character_id, episodes))
+    return local_mark.with_note(text, getattr(episodes, "kept", 0), "memory", "memories")
 
 
 def episodic_memory_summary(character_id: str = None, *, person_id: str = None,

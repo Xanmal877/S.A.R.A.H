@@ -6,9 +6,13 @@ from modules import operator_stop, quiet_hours
 from modules.inbox import store as inbox_store
 from modules.inner_world import store as inner_world_store
 from modules.inner_world.config import inner_world_enabled
+from modules.memory import remember
+from modules.memory.semantic_memory import get_semantic_store
 from modules.panel import sections, views
 from modules.panel.words import when
 from modules.soul.goals import controls as goal_controls
+from modules.soul.identity_state import owner as identity_owner
+from modules.soul.identity_state.identity_state import get_identity_state
 
 _CHANGED = "This changed or expired since you saw it. Nothing was done; look again."
 
@@ -75,6 +79,30 @@ def _unfreeze(ctl, character, body) -> tuple:
     return _personality(ctl, character, "unfreeze")
 
 
+def _identity_row(state, verb, body):
+    """What the button was drawn from, as it is now."""
+    field, name = body.get("field", "opinion"), body.get("id", "")
+    if verb in ("accept", "decline"):
+        return next((row for row in state.get("waiting", []) if row["id"] == name), None)
+    if field == "opinion":
+        return state["opinions"].get(name)
+    if field not in identity_owner.FIELDS or name not in state[f"{field}s"]:
+        return None
+    return [name, state.get("added", {}).get(f"{field}s", {}).get(name, {})]
+
+
+def _opinion(verb, ctl, character, body) -> tuple:
+    row = _identity_row(get_identity_state(character).to_dict(), verb, body)
+    if row is None or sections.identity_seen(row) != body.get("seen"):
+        return False, _CHANGED
+    said = body.get("reason", "")  # the one text box: the new wording, or why
+    text, reason = (said, "corrected in the panel") if verb == "correct" else ("", said)
+    if verb in ("accept", "decline"):
+        reason = f"{verb}ed in the panel"
+    return identity_owner.change(character, verb, body.get("id", ""), field=body.get("field", "opinion"),
+                                 text=text, reason=reason)
+
+
 def _inbox_add(ctl, character, body) -> tuple:
     try:
         _, added = inbox_store.add(character, inbox_store.OPERATOR, body.get("text", ""), source="operator")
@@ -120,6 +148,21 @@ def _world(paused, ctl, character, body) -> tuple:
     return True, f"Inner world {'paused' if paused else 'resumed'}."
 
 
+def _memory_forget(ctl, character, body) -> tuple:
+    """Only what she saved from his words has a button; everything else stays on the command line."""
+    number = body.get("id", "")
+    fact = None
+    if number.isascii() and number.isdigit() and len(number) < 12:
+        fact = get_semantic_store(character).get_fact(int(number))
+    if fact is None or not remember.saved_unasked(fact):
+        return False, "There is no saved fact with that id."
+    said = []
+    code = ctl.cmd_forget_fact(
+        Namespace(character=character, fact_id=fact["fact_id"], reason="forgotten from the panel",
+                  whole_topic=False), lambda text, error=False: said.append(str(text)))
+    return code == 0, "\n".join(said)
+
+
 def _bind(function, *first):
     return lambda *rest: function(*first, *rest)
 
@@ -131,11 +174,13 @@ ACTIONS = {
     "stop": _stop,
     "resume": _resume,
     **{f"goal.{name}": _bind(_goal, name) for name in ("focus", "unfocus", "pause", "resume", "drop")},
+    **{f"opinion.{verb}": _bind(_opinion, verb) for verb in ("correct", "remove", "accept", "decline")},
     "personality.undo": _undo,
     "personality.freeze": _freeze,
     "personality.unfreeze": _unfreeze,
     "inbox.add": _inbox_add,
     "inbox.done": _inbox_done,
+    "memory.forget": _memory_forget,
     "focus.on": _focus_on,
     "focus.off": _focus_off,
     "world.pause": _bind(_world, True),

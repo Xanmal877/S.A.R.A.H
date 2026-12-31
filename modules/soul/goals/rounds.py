@@ -3,6 +3,7 @@
 import json
 
 from modules import operator_stop
+from modules.memory import local_mark
 from modules.redaction import redact
 from modules.soul.goals import own_goals
 from modules.soul.goals.commitment import edit_state
@@ -13,9 +14,23 @@ INFERENCE_LIMIT = 300
 _FAILED = ("Error", operator_stop.PREFIX)
 
 
-def watch_results(orchestrator) -> list:
+class Results(list):
+    """The tools that succeeded, with their arguments, and how many model requests the round asked."""
+    def __init__(self, calls=()):
+        super().__init__(tool for tool, _ in calls)
+        self.requests, self.calls = 0, list(calls)
+
+
+def watch_results(orchestrator) -> Results:
     """Collect the names of the tools whose run in this request did not report an error."""
-    succeeded = []
+    succeeded = Results()
+    build = orchestrator._build_prompt
+
+    def counted(messages):
+        succeeded.requests += 1
+        return build(messages)
+
+    orchestrator._build_prompt = counted
     run = orchestrator._execute_gated
 
     async def watched(tool_name, args, proposal_id):
@@ -23,6 +38,7 @@ def watch_results(orchestrator) -> list:
         result = await run(tool_name, args, proposal_id)
         if len(orchestrator.tools_run) > before and not str(result).startswith(_FAILED):
             succeeded.append(tool_name)
+            succeeded.calls.append((tool_name, args))
         return result
 
     orchestrator._execute_gated = watched
@@ -37,6 +53,8 @@ def _checkpoint(before: dict, ran: list, response: str, local: bool) -> dict:
     checkpoint = {"rounds": before.get("rounds", 0) + 1,
                   "tools": sorted({*before.get("tools", []), *ran}),
                   "inference": redact(response).strip()[:INFERENCE_LIMIT], "local": local}
+    if local_mark.on() or before.get(local_mark.FIELD):
+        checkpoint[local_mark.FIELD] = True
     while _size(checkpoint) > CHECKPOINT_LIMIT and checkpoint["inference"]:
         checkpoint["inference"] = checkpoint["inference"][:-(_size(checkpoint) - CHECKPOINT_LIMIT)]
     while _size(checkpoint) > CHECKPOINT_LIMIT and checkpoint["tools"]:
@@ -70,6 +88,8 @@ def finish_round(character_id: str, decision: dict, *, response: str, ran: list,
 def focus_lines(character_id: str, goal_id: str, local_model: bool) -> str:
     """What the [SELECTED GOAL] block adds about this goal's aim and earlier rounds."""
     goal = get_goal_store(character_id).get_goal(goal_id) or {}
+    if goal.get(local_mark.FIELD) and not local_model:
+        return ""
     lines = []
     if goal.get("desired_outcome"):
         lines.append(f"wanted: {goal['desired_outcome']}")

@@ -1,3 +1,4 @@
+from modules.memory import local_mark
 from modules.soul.identity_state.identity_state import (
     active_character_id,
     get_identity_state,
@@ -11,29 +12,34 @@ def _identity():
     return get_identity_state(active_character_id.get())
 
 
-def form_opinion(topic: str, opinion: str, reasoning: str = ""):
+def form_opinion(topic: str, opinion: str, reasoning: str = "", kind: str = "", rests_on: str = ""):
     """Records the character's opinion on a topic, persisted independent of the LLM - use
     this instead of just saying an opinion, so it's still theirs next time it comes up.
-    Args: topic (str), opinion (str), reasoning (str, optional)."""
-    _identity().form_opinion(topic, opinion, reasoning)
-    return f"Recorded opinion on '{topic}'."
+    A different opinion waits for the owner unless reasoning and a newer source come with it.
+    Args: topic (str), opinion (str), reasoning (str, optional), kind (fact, view, taste or
+    unsure), rests_on ("fact:<id>" or "episode:<id>"; a fact needs one)."""
+    return " ".join(_identity().form_opinion(topic, opinion, reasoning, kind, rests_on))
 
 
 def get_opinion(topic: str):
     """Retrieves the character's previously formed opinion on a topic, if any. Args: topic (str)."""
     o = _identity().get_opinion(topic)
+    if o and local_mark.visible([o]).kept:
+        return local_mark.note(1, "opinion", "opinions")
     return o["opinion"] if o else f"No opinion formed yet on '{topic}'."
 
 
 def add_interest(interest: str):
     """Adds something to the character's persistent interests. Args: interest (str)."""
-    _identity().add_interest(interest)
+    if not _identity().add_interest(interest, dated=True):
+        return f"Nothing was added: the owner removed '{interest}'."
     return f"Added '{interest}' to interests."
 
 
 def add_dislike(dislike: str):
     """Adds something to the character's persistent dislikes. Args: dislike (str)."""
-    _identity().add_dislike(dislike)
+    if not _identity().add_dislike(dislike, dated=True):
+        return f"Nothing was added: the owner removed '{dislike}'."
     return f"Added '{dislike}' to dislikes."
 
 

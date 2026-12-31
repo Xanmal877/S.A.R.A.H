@@ -62,6 +62,8 @@ def render_section(home, state) -> str:
     expected = _expected(state)
     hope = f"; she gives it {expected} to work" if expected else ""
     lines = [HEADER, _line(f"Now{paused}: {_doing(home, state)}{hope}."), _line(f"Why: {_why(state)}", 260)]
+    if state["kept"]:
+        lines.append(_line("She keeps: " + " ".join(state["kept"][-2:]), 150))
     lines += [_line(f"- {clock_text(home, row['at'])}, {row['label']}: {row['noticed']}", 110)
               for row in state["history"][-3:]]
     facts = _facts(home, state)
@@ -91,6 +93,8 @@ def operator_view(home, state) -> list[str]:
     lines.append("known facts:")
     lines += [f"  {_line(key)}: {_line(fact['value'])} (learned {clock_text(home, fact['at'])})"
               for key, fact in state["facts"].items()] or ["  none"]
+    if state["kept"]:
+        lines += ["what she keeps:", *(f"  {_line(line)}" for line in state["kept"])]
     lines.append("recent history:")
     lines += [f"  {clock_text(home, row['at'])} {'ok  ' if row['succeeded'] else 'no  '}"
               f"{_line(row['label'])}: {_line(row['noticed'])}" for row in state["history"][-8:]] or ["  none"]

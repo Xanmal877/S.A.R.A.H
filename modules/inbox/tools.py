@@ -5,9 +5,8 @@ reopening are the operator's (`sarah_ctl.py inbox`)."""
 from datetime import date
 import re
 
-from modules.inbox import store, view
-from modules.memory import provenance, recall
 from modules.inbox import schedule, store, view
+from modules.memory import local_mark, provenance, recall
 from modules.redaction import redact
 from modules.soul.identity_state.identity_state import active_character_id, active_person_id
 
@@ -54,14 +53,16 @@ def list_inbox(project: str = "", limit: int = LIST_LIMIT):
     except (OSError, ValueError) as e:
         return f"Error: the inbox could not be read: {e}"
     today = date.today().isoformat()
-    found = view.ordered(rows, today, project)
+    seen = local_mark.visible(rows)
+    kept = sum(item["state"] == "open" for item in rows if local_mark.hidden(item))
+    found = view.ordered(seen, today, project)
     if not found:
-        return "No open items in the inbox."
+        return local_mark.with_note("No open items in the inbox.", kept, "inbox item", "inbox items")
     shown = found[:max(1, min(limit, LIST_LIMIT))]
     lines = [view.line(item, today) for item in shown]
     if len(found) > len(shown):
         lines.append(f"({len(found) - len(shown)} more open items)")
-    return "\n".join(lines)
+    return local_mark.with_note("\n".join(lines), kept, "inbox item", "inbox items")
 
 
 def _asked_to_finish(item) -> bool:

@@ -30,8 +30,9 @@ from modules.perception import ScreenWatcher, screen_exclusions, screen_grant
 from modules.personaMapper import PersonaMapper
 from modules.redaction import redact
 from modules.reflection import ReflectionScheduler
-from modules.soul.goals import own_goals
-from modules.soul.goals.commitment import choose_goal
+from modules.soul.goals import events, roots
+from modules.memory import local_mark
+from modules.soul.goals.commitment import carried, shown_decision, choose_goal
 from modules.soul.goals.rounds import finish_round, focus_lines, watch_results
 
 logger = logging.getLogger("SarahStateMachine")
@@ -59,6 +60,8 @@ class SarahStateMachine:
         self.agent = agent
         self.currentState = None
         self.isProcessingState = False
+
+        self.observe_events = events.observe
 
         # LLM Integration Modules
         self.llm_client = LLMClient.from_node_config()
@@ -188,6 +191,8 @@ class SarahStateMachine:
             goal_dec, goal_focus = self._goal_focus()
             selected = goal_dec.get("selected") if goal_dec else None
             world_state = self._autonomous_world_state(selected["title"] if selected else None)
+            world_state = carried(getattr(self.agent, "character_id", "sarah"), goal_dec,
+                                  world_state, self.screen_allowed)
 
             # observe_only=True restricts her to a read-only observe
             # allowlist (policy, see ToolOrchestrator) - she may never act.
@@ -215,8 +220,9 @@ class SarahStateMachine:
             self._tools_run = list(ran) if isinstance(ran, list) else []
             refused = getattr(orchestrator, "tools_refused", None)
             self._tools_refused = list(refused) if isinstance(refused, list) else []
-            self._report_reflection(response_text, goal_dec)
-            self._finish_goal_round(goal_dec, response_text, succeeded)
+            with local_mark.after(orchestrator):
+                self._report_reflection(response_text, goal_dec)
+                self._finish_goal_round(goal_dec, response_text, succeeded)
             return True
         except asyncio.TimeoutError:
             logger.warning(f"Reflection timeout after {self.orchestrator_timeout_s}s")
@@ -238,10 +244,11 @@ class SarahStateMachine:
     def _tend_own_goals(self) -> None:
         try:
             character_id = getattr(self.agent, "character_id", "sarah")
-            own_goals.expire(character_id)
-            own_goals.consider(character_id, self.agent.soul.mental_state.drives)
+            roots.tend(character_id, self.agent.soul.mental_state,
+                       observe=getattr(self, "observe_events", None))
         except Exception as e:  # noqa: BLE001 - her own goals must never break the loop
             logger.warning("Could not tend own goals: %s", e)
+
     def _held_by_usage(self) -> bool:
         """A usage limit or pause is known, not broken: the round reports `limit`."""
         if not usage.held(getattr(self, "llm_client", None)):
@@ -279,6 +286,8 @@ class SarahStateMachine:
                 getattr(self.agent, "character_id", "sarah"),
                 drives=self.agent.soul.mental_state.drives,
             )
+            goal_dec = shown_decision(getattr(self.agent, "character_id", "sarah"), goal_dec,
+                                      self.screen_allowed)
         except Exception as e:  # noqa: BLE001 - selection must never break the loop
             logger.warning("Could not choose a goal: %s", e)
             goal_dec = None

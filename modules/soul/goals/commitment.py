@@ -1,12 +1,18 @@
 """Stay with a chosen goal across rounds (#94). select_goal stays pure; this remembers."""
 
+from contextlib import contextmanager
+import logging
 import os
+import time
 from datetime import datetime, timedelta
 
 from modules import operator_stop
-from modules.memory.json_file_store import edit_json, load_json, state_dir
+from modules.memory import local_mark
+from modules.memory.json_file_store import _read_json, edit_json, load_json, locked_json, state_dir
 from modules.soul.goals import goal_selection
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
+
+logger = logging.getLogger("Commitment")
 
 MAX_ROUNDS_IN_A_ROW = 6
 REST = timedelta(hours=6)
@@ -25,8 +31,23 @@ def read_state(character_id: str) -> dict:
     return load_json(_path(character_id), _default())
 
 
+def _set_aside_unreadable(path: str) -> None:
+    """This is her own bookkeeping: a damaged file must not stop all goal work for good."""
+    with locked_json(path):
+        try:
+            _read_json(path, _default())
+        except (ValueError, RecursionError):
+            aside = f"{path}.unreadable-{time.strftime('%Y%m%dT%H%M%S')}"
+            os.replace(path, aside)
+            logger.warning("The commitment file was unreadable; kept it as %s and started afresh", aside)
+
+
+@contextmanager
 def edit_state(character_id: str):
-    return edit_json(_path(character_id), _default())
+    path = _path(character_id)
+    _set_aside_unreadable(path)
+    with edit_json(path, _default()) as state:
+        yield state
 
 
 def _deadline(goal: dict):
@@ -47,11 +68,11 @@ def is_overdue(goal: dict, now: datetime = None) -> bool:
     return due is not None and due < (now or datetime.now())
 
 
-def _key(goal: dict, now: datetime) -> tuple:
+def _key(goal: dict, now: datetime, held_back: bool) -> tuple:
     """Smaller goes first; her own goals come after anything a user asked for."""
     return (goal.get("origin") == "self",
             goal_selection.STATUS_RANK.get(goal.get("status"), 99),
-            -goal.get("priority", 3), not due_soon(goal, now))
+            -goal.get("priority", 3), held_back, not due_soon(goal, now))
 
 
 def _pick(state: dict, order: list, keys: dict, now: datetime) -> tuple:
@@ -77,7 +98,7 @@ def _commit(state: dict, decision: dict, goals: dict, now: datetime) -> dict:
     candidates = [c for c in decision["candidates"] if c["goal_id"] in goals]
     if not candidates:
         return decision
-    keys = {c["goal_id"]: _key(goals[c["goal_id"]], now) for c in candidates}
+    keys = {c["goal_id"]: _key(goals[c["goal_id"]], now, c["held_back"]) for c in candidates}
     order = sorted(candidates, key=lambda c: keys[c["goal_id"]])
     focused = next((c for c in candidates if c["goal_id"] == state["focus"]), None)
     chosen, why = ((focused, "the operator asked me to focus on this") if focused
@@ -105,3 +126,23 @@ def choose_goal(character_id: str, *, drives=None, now: datetime = None) -> dict
         decision = _commit(state, decision, goals, now)
         focus = state["focus"]
     return {**decision, "focus": focus, "started": now.isoformat(timespec="microseconds")}
+
+
+def _goal_of(character_id: str, decision: dict) -> dict:
+    selected = (decision or {}).get("selected")
+    return (get_goal_store(character_id).get_goal(selected["goal_id"]) or {}) if selected else {}
+
+
+def shown_decision(character_id: str, decision: dict, local_model: bool) -> dict:
+    """The decision as this model may read it: a marked goal is its id and "kept local"."""
+    if local_model or not _goal_of(character_id, decision).get(local_mark.FIELD):
+        return decision
+    selected = {**decision["selected"], "title": "kept local", "rationale": "", "next_action": ""}
+    return {**decision, "selected": selected, "reason": "its words are kept on this computer"}
+
+
+def carried(character_id: str, decision: dict, context: str, local_model: bool) -> str:
+    """A local model that is given a marked goal's words is marked."""
+    if local_model and _goal_of(character_id, decision).get(local_mark.FIELD):
+        return local_mark.LocalContext(context)
+    return context

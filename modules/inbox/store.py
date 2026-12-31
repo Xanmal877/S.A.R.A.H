@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import unicodedata
 
+from modules.memory import local_mark
 from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
 
 logger = logging.getLogger("Inbox")
@@ -233,7 +234,7 @@ def add(character, person, text, *, source, kind="task", project="", priority="n
         stamp = now.isoformat(timespec="seconds")
         item = {"id": box["count"], **fields, "state": "open", "source": source, "created": stamp,
                 "changed": stamp, "history": [{"at": stamp, "by": source, "changes": {}}]}
-        box["items"].append(item)
+        box["items"].append(local_mark.mark(item))
     return item, True
 
 
@@ -255,4 +256,9 @@ def change(character, person, item_id, changes: dict, *, by, only_from=None, now
         stamp = now.isoformat(timespec="seconds")
         item.update({name: new for name, (_, new) in differs.items()}, changed=stamp)
         item["history"] = [*item["history"], {"at": stamp, "by": by, "changes": differs}][-HISTORY_LIMIT:]
+        if differs.keys() & LIMITS.keys():
+            if by == "operator":  # restated by the operator
+                item.pop(local_mark.FIELD, None)
+            elif local_mark.stamp():
+                item[local_mark.FIELD] = True
     return item

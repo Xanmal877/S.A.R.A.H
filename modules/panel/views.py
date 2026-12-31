@@ -14,6 +14,7 @@ from modules.inner_world.report import operator_view
 from modules.inner_world.world import clock_text, weather_at
 from modules.files import shared
 from modules.llmClient import LLMClient
+from modules.memory import remember
 from modules.memory.semantic_memory import get_semantic_store, source_kind_label
 from modules.panel import sections
 from modules.panel.shape import action as _action
@@ -221,6 +222,15 @@ def _personality(ctl, character) -> dict:
         confirm="Freeze her personality? Her experiences will change nothing until you unfreeze it.")]}
 
 
+def _saved_actions(fact) -> list:
+    """A Forget button for what she saved from his words without asking (#125)."""
+    if not remember.saved_unasked(fact):
+        return []
+    confirm = (f"Forget “{fact['value']}”? Its text is erased here and from recent conversation "
+               "and journal. This cannot be undone.")
+    return [_action("Forget", "memory.forget", confirm=confirm, danger=True, id=str(fact["fact_id"]))]
+
+
 def _fact(character, fact) -> dict:
     about = fact.get("person_id")
     hers = fact.get("source_kind") in _HER_KINDS
@@ -229,9 +239,11 @@ def _fact(character, fact) -> dict:
     source = source_kind_label(fact.get("source_kind"))
     if fact.get("source_note"):
         source += f": {fact['source_note']}"
-    return _item(f"fact-{fact['fact_id']}", fact["topic"], hers=hers, tag=tag, ref=fact["fact_id"], fields=[
+    return _item(f"fact-{fact['fact_id']}", fact["topic"], hers=hers, tag=tag, ref=fact["fact_id"],
+                 actions=_saved_actions(fact), fields=[
         ("Remembered", fact["value"], hers),
         ("She also inferred", contradiction, True)], facts=[
+        ("Saved", when(fact["created_at"]) if remember.saved_unasked(fact) else None),
         ("Source", source),
         ("About", person(character, about)),
         ("Confidence", f"{fact['confidence']:.0%}")])
@@ -239,9 +251,12 @@ def _fact(character, fact) -> dict:
 
 def _memory(ctl, character) -> dict:
     facts = get_semantic_store(character).retrieve(limit=100, max_limit=100, hypotheses=True, strict=True)
-    facts.sort(key=lambda f: not (f.get("hypothesis") or f["status"] == "hypothesis"))
-    return {"items": [_fact(character, fact) for fact in facts],
-            "note": "Read only. At most 100 facts are shown." if facts else ""}
+    facts.sort(key=lambda f: (not remember.saved_unasked(f),
+                              not (f.get("hypothesis") or f["status"] == "hypothesis")))
+    note = "Read only. At most 100 facts are shown."
+    if any(map(remember.saved_unasked, facts)):
+        note = "Saved from your words come first and can be forgotten here. At most 100 facts are shown."
+    return {"items": [_fact(character, fact) for fact in facts], "note": note if facts else ""}
 
 
 _KINDS = {"autonomous": "Her reflection", "outcome": "What an action did",
@@ -275,6 +290,7 @@ SECTIONS = (  # id, title, reader, what an empty one says
     ("home", "Her home", _home, ""),
     ("personality", "Personality", _personality, ""),
     ("memory", "What she remembers", _memory, "No facts stored."),
+    ("opinions", "Opinions and interests", sections.opinions, "She holds none yet."),
     ("lessons", "What she learned from actions", sections.learned, "No checked experience yet."),
     ("journal", "Journal", _journal, "The journal is empty."),
     ("decided", "Past requests", _decided, "No finished requests."),

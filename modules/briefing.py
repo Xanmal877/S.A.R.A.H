@@ -36,7 +36,7 @@ def _short(text, width=WIDTH) -> str:
 
 
 def _proposal_line(entry) -> str:
-    what = f"{words.sentence(entry['tool'], entry.get('args'))} ({entry['id']})"
+    what = f"{redact(words.sentence(entry['tool'], entry.get('args')))} ({entry['id']})"
     if _interrupted(entry):
         return f"interrupted, outcome unknown: {what}"
     if entry["status"] not in ("proposed", "approved"):
@@ -107,6 +107,8 @@ def _since(character, now):
     window = digest._Window(now.date(), 2)
     ran = digest._runs(character, window)[1]
     did = [f"did {len(ran)} approved action(s), latest {ran[0]}"] if ran else []
+    if count := digest.saved_unasked(character, window):
+        did.append(f"saved {count} fact(s) from your words without asking")
     said = [line[line.index("her words:"):] for line in digest._rounds(character, window)[1]]
     return (did + said)[:3]
 

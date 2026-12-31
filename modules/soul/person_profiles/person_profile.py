@@ -25,6 +25,7 @@ import os
 from datetime import datetime
 from typing import Optional
 
+from modules.memory import local_mark
 from modules.memory.json_file_store import edit_json, load_json, state_dir
 from modules.memory.semantic_memory import require_source_kind, source_kind_label
 
@@ -81,6 +82,7 @@ class PersonProfileStore:
     def _edit(self, person_id: str):
         """Yield a person's latest committed profile (blank if new), then save it."""
         with edit_json(self.storage_path, _empty()) as state:
+            new = person_id not in state["people"] and local_mark.stamp()
             yield state["people"].setdefault(person_id, {
                 "person_id": person_id,
                 "display_name": "",
@@ -88,6 +90,7 @@ class PersonProfileStore:
                 "preferences": {},
                 "consent_boundaries": {},
                 "provenance": [],
+                **({local_mark.FIELD: True} if new else {}),
             })
 
     # ── person lifecycle ─────────────────────────────────────────────
@@ -112,7 +115,9 @@ class PersonProfileStore:
         require_source_kind(source_kind)
         with self._edit(person_id) as profile:
             if display_name is not None and display_name.strip():
+                marked = local_mark.stamp({local_mark.FIELD: profile.get("name_local_only")})
                 profile["display_name"] = display_name.strip()
+                profile["name_local_only"] = marked
             self._provenance(profile, source, source_kind, confidence,
                              datetime.now().isoformat())
         return profile
@@ -148,7 +153,7 @@ class PersonProfileStore:
             "recorded_at": datetime.now().isoformat(),
         }
         with self._edit(person_id) as profile:
-            profile["relationship_notes"].append(record)
+            profile["relationship_notes"].append(local_mark.mark(record))
             self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
 
@@ -173,7 +178,8 @@ class PersonProfileStore:
             "recorded_at": datetime.now().isoformat(),
         }
         with self._edit(person_id) as profile:
-            profile["preferences"][pref_key] = record
+            previous = profile["preferences"].get(pref_key)
+            profile["preferences"][pref_key] = local_mark.mark(record, previous)
             self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
 
@@ -197,7 +203,8 @@ class PersonProfileStore:
             "recorded_at": datetime.now().isoformat(),
         }
         with self._edit(person_id) as profile:
-            profile["consent_boundaries"][boundary_key] = record
+            previous = profile["consent_boundaries"].get(boundary_key)
+            profile["consent_boundaries"][boundary_key] = local_mark.mark(record, previous)
             self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
 
@@ -242,28 +249,34 @@ class PersonProfileStore:
         profile = self._people.get(person_id)
         if profile is None:
             return ""
-        name = profile.get("display_name") or person_id
-        if profile.get("display_name"):
-            lines = [f"Profile for {name}"]
+        named = self.shown_name(person_id)
+        if named:
+            lines = [f"Profile for {named}{local_mark.label({local_mark.FIELD: profile.get('name_local_only')})}"]
         else:
             lines = [f"Profile (no display name set)"]
-
-        notes = profile.get("relationship_notes", [])
+        notes = local_mark.visible(profile.get("relationship_notes", []))
         if notes:
-            most_recent = notes[-1]
-            kind = source_kind_label(most_recent.get("source_kind"))
-            lines.append(
-                f"Recent relationship note: {most_recent['note']} "
-                f"(confidence {most_recent['confidence']}, from {most_recent['source']}, {kind})"
-            )
-        prefs = profile.get("preferences", {})
-        if prefs:
-            lines.append("Preferences: " + "; ".join(
-                f"{k} = {v['value']}" for k, v in prefs.items()
-            ))
-        boundaries = profile.get("consent_boundaries", {})
-        if boundaries:
-            lines.append("Consent boundaries: " + "; ".join(
-                f"{k} = {v['value']}" for k, v in boundaries.items()
-            ))
-        return "\n".join(lines)
+            lines.append(_note_line(notes[-1]))
+        kept = notes.kept
+        for field, heading in (("preferences", "Preferences"), ("consent_boundaries", "Consent boundaries")):
+            rows = local_mark.visible(profile.get(field, {}).items(), lambda item: item[1].get(local_mark.FIELD))
+            kept += rows.kept
+            if rows:
+                lines.append(f"{heading}: " + "; ".join(
+                    f"{k} = {v['value']}{local_mark.label(v)}" for k, v in rows))
+        return local_mark.with_note("\n".join(lines), kept, "profile note", "profile notes")
+
+    def shown_name(self, person_id: str) -> str:
+        """The display name, or "" when there is none this reader may see."""
+        profile = self._people.get(person_id) or {}
+        if local_mark.hidden({local_mark.FIELD: profile.get("name_local_only")}):
+            return ""
+        if profile.get("name_local_only"):
+            local_mark.turn_on()
+        return profile.get("display_name") or ""
+
+
+def _note_line(note: dict) -> str:
+    kind = source_kind_label(note.get("source_kind"))
+    return (f"Recent relationship note: {note['note']} (confidence {note['confidence']}, "
+            f"from {note['source']}, {kind}){local_mark.label(note)}")

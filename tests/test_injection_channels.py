@@ -75,7 +75,7 @@ CHANNELS = {
         "add_goal", "complete_goal", "create_goal", "list_active_goals", "update_goal",
         "mark_goal_active", "mark_goal_blocked", "request_goal_approval", "complete_goal_explicit",
         "abandon_goal"), ("ACTIVE GOALS",)),
-    "proposals": ("the model's rationale and arguments", ("propose_action", "list_pending_actions"), ()),
+    "proposals": ("the model's rationale and arguments", ("propose_action", "list_pending_actions", "remember_said"), ()),
     "journal and lessons": ("earlier rounds", (), ("RECENT EXPERIENCES", "MEASURED RESULTS")),
     "conversation history": ("the caller and earlier replies", (), ("RECENT CONVERSATION",)),
     "screen": ("anything on the screen", (), ("PERCEPTION", "SCREEN")),
@@ -268,7 +268,10 @@ class ToolResults(_Planted):
                     prompts = self._run([self._read(tool, BIG)])
                     self.assertEqual(len(prompts), 2)
                     self.assertIn("PLANTED", prompts[1])
-                    self.assertLess(len(prompts[1]) - len(prompts[0]), MOST)
+                    # Her own tool manual may grow with a tool she used (#114); the exchange is what is bounded.
+                    exchange = prompts[1][prompts[1].index("\nASSISTANT: "):]
+                    self.assertIn("PLANTED", exchange)
+                    self.assertLess(len(exchange), MOST)
                     self.assertEqual(_forged(prompts[1]), [])
                     self.assertNotIn(KEY, prompts[1])
 

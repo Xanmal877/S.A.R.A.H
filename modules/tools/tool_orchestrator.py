@@ -14,12 +14,13 @@ from modules.files import shared as shared_folders
 from modules.files.tools import local_caller as local_file_caller
 from modules.evals.voice import style_prompt
 from modules.llmClient import NAMED_ERRORS
-from modules.memory import provenance
+from modules.memory import local_mark, provenance, remember
 from modules.memory.conversation import record_turn
 from modules.memory.json_file_store import state_dir
 from modules.soul.experience import postconditions
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.tools.executor import ToolTimeout, executor
+from modules.tools.tool_groups import SHOW_TOOLS, ToolView
 from modules.tools.tool_registry import registry, validate_arguments
 
 logger = logging.getLogger("ToolOrchestrator")
@@ -104,6 +105,15 @@ LOCAL_PAGE_REFUSAL = ("Refused: that page is on this machine or its network, whi
                       "and the reasoning model is cloud-routed.")
 
 
+def reads_local_data(tool_name, args) -> bool:
+    """Whether what this call returns stays on this computer, so what is made from it does too."""
+    if tool_name == "read_shared_file":
+        return not (isinstance(args.get("path"), str) and shared_search.cloud_may_read(args["path"]))
+    if tool_name in SHARED_FILE_TOOLS:
+        return not all(shared_folders.load().values())
+    return tool_name in LOCAL_ONLY_TOOLS or tool_name in COMMAND_TOOLS or opens_local_page(tool_name, args)
+
+
 def opens_local_page(tool_name, args) -> bool:
     from modules.browser.browser_controller import browser, is_local_url
     if tool_name == "browser_navigate":
@@ -157,6 +167,9 @@ _OBSERVE_ALLOWLIST = frozenset({
     "list_projects", "project_status",
 })
 
+# Unattended rounds keep every definition while all of them together stay this short.
+_UNATTENDED_WHOLE = 4000
+
 
 class ToolOrchestrator:
     """
@@ -197,6 +210,9 @@ class ToolOrchestrator:
         self.observe_only = observe_only
         self.tools_run = []  # what this request really handed to the executor
         self.tools_refused = []  # registered tools it asked for that did not run
+        self.saved = []  # facts the last request saved without asking (#125)
+        self._view = ToolView()  # what the current request has been shown (#114)
+        self.read_local_only = False  # the last request saw local-only data (#115)
         self._OBSERVE_ALLOWLIST = set(_OBSERVE_ALLOWLIST)
         # The effective allowlist actually used for dispatch (see below).
         self._effective_allowlist = self._compute_effective_allowlist()
@@ -222,6 +238,11 @@ class ToolOrchestrator:
         return observe
 
     def _get_tool_definitions(self):
+        return self._view.render(self._permitted_tools(), self._definition,
+                                 _UNATTENDED_WHOLE if self.observe_only else 0)
+
+    def _permitted_tools(self):
+        """Names this request may hear about at all; _refusal still decides each call."""
         tools = registry.list_tools()
         if self._effective_allowlist is not None:
             tools = {name: desc for name, desc in tools.items() if name in self._effective_allowlist}
@@ -229,34 +250,50 @@ class ToolOrchestrator:
             cloud_files = SHARED_FILE_TOOLS if shared_folders.any_cloud_folder() else frozenset()
             tools = {name: desc for name, desc in tools.items()
                      if name not in LOCAL_ONLY_TOOLS or name in cloud_files}
-        lines = []
-        for name, desc in tools.items():
-            schema = registry.get_tool(name)['args_schema']
-            if get_risk_category(name) == 'approval_required':
-                properties = dict(schema['properties'], proposal_id={'type': 'string'})
-                schema = dict(schema, properties=properties)
-            encoded = json.dumps(schema, separators=(',', ':'))
-            lines.append(f'- {name}: {desc} args_schema={encoded}')
-        return '\n'.join(lines)
+        if self.observe_only or not remember.offered():
+            tools = {name: desc for name, desc in tools.items() if name != remember.TOOL}
+        return tools
+
+    def _definition(self, name, desc):
+        schema = registry.get_tool(name)['args_schema']
+        if get_risk_category(name) == 'approval_required':
+            properties = dict(schema['properties'], proposal_id={'type': 'string'})
+            schema = dict(schema, properties=properties)
+        encoded = json.dumps(schema, separators=(',', ':'))
+        return f'- {name}: {desc} args_schema={encoded}'
+
+    def _refresh_definitions(self, messages, shown):
+        """A tool she used brings its group's definitions into the prompt."""
+        current = self._get_tool_definitions()
+        if current != shown:
+            messages[0]["content"] = messages[0]["content"].replace(shown, current, 1)
+        return current
 
     async def process_request(self, user_request, system_context=""):
-        self.tools_run, self.tools_refused = [], []
+        self.tools_run, self.tools_refused, self.saved = [], [], []
+        self._view = ToolView(user_request, getattr(self.agent, "currentTask", "") or "")
         person_id = None if self.observe_only else active_person_id.get()
         # An autonomous round has no caller, so nothing she files there can count as said by one.
         words = provenance.caller_words.set(() if self.observe_only else (str(user_request),))
         acting = audit_log.acting.set("autonomous" if self.observe_only else audit_log.acting.get())
+        attended = remember.request.set(
+            None if self.observe_only else remember.Request(self.saved, self.local_data_allowed))
         try:
             return await self._process_in_scope(user_request, system_context, person_id)
         finally:
+            remember.request.reset(attended)
             audit_log.acting.reset(acting)
             provenance.caller_words.reset(words)
 
     async def _process_in_scope(self, user_request, system_context, person_id):
-        with character_scope(self.character_id, person_id):
+        seen = getattr(system_context, local_mark.FIELD, False) is True
+        with character_scope(self.character_id, person_id), \
+                local_mark.scope(self.local_data_allowed, seen) as scope:
             messages = self._request_messages(user_request, system_context)
             reply = await self._run_decisions(messages)
             if person_id:
                 self._remember_turn(person_id, user_request, reply)
+            self.read_local_only = scope.marked
             return reply
 
     def _remember_turn(self, person_id, user_request, reply):
@@ -309,6 +346,8 @@ class ToolOrchestrator:
                 "'proposal_id' argument with the exact same args you proposed. Without an approved "
                 "matching proposal the action is refused."
             )
+            if remember.offered():
+                approval += remember.INSTRUCTION
         return approval
 
     def _system_prompt(self, identity, tool_defs, approval):
@@ -374,6 +413,7 @@ class ToolOrchestrator:
         return isinstance(args.get("path"), str) and shared_search.cloud_may_read(args["path"])
 
     async def _run_decisions(self, messages):
+        shown = self._get_tool_definitions()
         for i in range(self.max_iterations):
             if refused := operator_stop.refusal():
                 return refused
@@ -402,7 +442,8 @@ class ToolOrchestrator:
             tool_name = decision["tool"]
             args = decision["args"]
             ran_before = len(self.tools_run)
-            result = self._refusal(tool_name, args)
+            result = (self._view.show(args, self._permitted_tools(), self._definition)
+                      if tool_name == SHOW_TOOLS else self._refusal(tool_name, args))
             if result is None:
                 info = registry.get_tool(tool_name)
                 if not info:
@@ -413,15 +454,20 @@ class ToolOrchestrator:
                     validate_arguments(info, args)
                 except (TypeError, ValueError):
                     self._audit_refusal(tool_name, "invalid arguments")
-                    return "Error: Invalid tool arguments."
-                try:
-                    result = await self._execute_gated(tool_name, args, proposal_id)
-                except Exception as exc:
-                    logger.error("Tool dispatch failed: %s", type(exc).__name__)
-                    return "Error: Tool outcome unknown. Check the action record before retrying."
+                    result = self._view.explain(tool_name, self._permitted_tools(), self._definition)
+                    if result is None:
+                        return "Error: Invalid tool arguments."
+                else:
+                    self._view.used(tool_name)
+                    try:
+                        result = await self._execute_gated(tool_name, args, proposal_id)
+                    except Exception as exc:
+                        logger.error("Tool dispatch failed: %s", type(exc).__name__)
+                        return "Error: Tool outcome unknown. Check the action record before retrying."
             if len(self.tools_run) == ran_before and registry.get_tool(tool_name):
                 self.tools_refused.append(tool_name)
             self._append_exchange(messages, response, tool_name, result)
+            shown = self._refresh_definitions(messages, shown)
         return "Error: Maximum reasoning iterations reached without a final answer."
 
     def _append_exchange(self, messages, response, tool_name, result):
@@ -474,6 +520,8 @@ class ToolOrchestrator:
             return str(e)
         finally:
             local_file_caller.reset(caller)
+            if reads_local_data(tool_name, args):
+                local_mark.turn_on()
 
     async def _consume_and_execute(self, tool_name, args, proposal_id):
         store = _proposal_active_store()
@@ -485,6 +533,7 @@ class ToolOrchestrator:
         # exactly this one time. The proposal is already single-use; whether
         # the run succeeds or fails it must NEVER run again from this id.
         self.tools_run.append(tool_name)
+        kept = local_mark.visible([consumed]).kept  # a marked proposal marks what its run writes
         try:
             result = await executor.execute(tool_name, **args)
         except asyncio.CancelledError:
@@ -505,7 +554,9 @@ class ToolOrchestrator:
         success = not (isinstance(result, str) and result.startswith(("Error", operator_stop.PREFIX)))
         recorded = await postconditions.record_verified(
             store, proposal_id, tool_name, args, result, success, self._interpret_outcome)
-        if tool_name in COMMAND_TOOLS and not self.local_data_allowed:
+        if reads_local_data(tool_name, args):
+            local_mark.turn_on()
+        if (kept or tool_name in COMMAND_TOOLS) and not self.local_data_allowed:
             result = command_output_withheld(tool_name, proposal_id, success)
         return postconditions.heard(result, recorded)
 

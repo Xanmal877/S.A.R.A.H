@@ -7,7 +7,9 @@ import os
 import stat
 from typing import Optional
 
+from modules.memory import local_mark
 from modules.memory.json_file_store import character_store, locked_json, state_dir, write_json_atomic
+from modules.soul.identity_state import opinions as rules
 
 
 def _open_snapshot(path, flags):
@@ -80,34 +82,55 @@ class IdentityState:
     def relationship_notes(self):
         return self.to_dict()["relationship_notes"]
 
-    def form_opinion(self, topic: str, opinion: str, reasoning: str = ""):
+    def form_opinion(self, topic: str, opinion: str, reasoning: str = "", kind: str = "",
+                     rests_on: str = "") -> list:
+        kind, basis, source_time, notes = rules.classify(
+            self.character_id, active_person_id.get(), kind, rests_on)
         with self._edit() as state:
-            state["opinions"][topic] = {"opinion": opinion, "reasoning": reasoning, "updated_at": _now()}
+            row = {"opinion": opinion, "reasoning": reasoning, "updated_at": _now(),
+                   "kind": kind, "basis": basis}
+            said = rules.write(state, topic, row, source_time)
+        return [said, *notes]
+
+    def forget_quoting(self, quoted):
+        if not os.path.exists(self.storage_path):
+            return
+        with self._edit() as state:
+            rules.erase(state, quoted)
 
     def get_opinion(self, topic: str):
         return self.to_dict()["opinions"].get(topic)
 
-    def add_interest(self, interest: str):
-        self._append_unique("interests", interest)
+    def add_interest(self, interest: str, dated: bool = False) -> bool:
+        return self._append_unique("interests", interest, dated)
 
-    def add_dislike(self, dislike: str):
-        self._append_unique("dislikes", dislike)
+    def add_dislike(self, dislike: str, dated: bool = False) -> bool:
+        return self._append_unique("dislikes", dislike, dated)
 
-    def _append_unique(self, field, value):
+    def _append_unique(self, field, value, dated) -> bool:
+        """False when the owner removed it: it does not come back by itself."""
         with self._edit() as state:
+            if rules.was_removed(state, field.removesuffix("s"), value):
+                return False
             if value not in state[field]:
                 state[field].append(value)
+                if dated:
+                    rules.date(state, field, value, "her")
+                if local_mark.stamp():
+                    state.setdefault(local_mark.FIELD, {}).setdefault(field, []).append(value)
+        return True
 
     def add_relationship_note(self, note: str):
         with self._edit() as state:
             notes = state["relationship_notes"]
             if not any(isinstance(row, dict) and row.get("note") == note for row in notes):
-                notes.append({"note": note, "timestamp": _now()})
+                notes.append(local_mark.mark({"note": note, "timestamp": _now()}))
 
     def add_goal(self, goal: str):
         with self._edit() as state:
             if _active_legacy_goal(state, goal) is None:
-                state["goals"].append({"goal": goal, "status": "active", "created_at": _now()})
+                row = {"goal": goal, "status": "active", "created_at": _now()}
+                state["goals"].append(local_mark.mark(row))
 
     def complete_goal(self, goal: str) -> bool:
         with self._edit() as state:
@@ -119,17 +142,32 @@ class IdentityState:
 
     def summary(self, max_opinions: int = 5, max_notes: int = 5) -> str:
         state = self.to_dict()
-        parts = []
+        parts, kept = [], 0
         for field in ("interests", "dislikes"):
-            if state[field]:
-                parts.append(f"{field.capitalize()}: " + ", ".join(state[field]))
-        recent = list(state["opinions"].items())[-max_opinions:] if max_opinions > 0 else []
+            marks = state.get(local_mark.FIELD, {}).get(field, [])
+            values = local_mark.visible(state[field], marks.__contains__)
+            kept += values.kept
+            if values:
+                parts.append(f"{field.capitalize()}: " + ", ".join(
+                    value + local_mark.label({local_mark.FIELD: value in marks}) for value in values))
+        opinions = local_mark.visible(state["opinions"].items(), lambda item: item[1].get(local_mark.FIELD))
+        recent = opinions[-max_opinions:] if max_opinions > 0 else []
         if recent:
-            parts.append("Recent opinions: " + "; ".join(f"{topic}: {data['opinion']}" for topic, data in recent))
-        notes = state["relationship_notes"][-max_notes:] if max_notes > 0 else []
-        if notes:
-            parts.append("Relationship notes: " + "; ".join(row["note"] for row in notes))
-        return "\n".join(parts) if parts else "(no stored opinions/interests/relationship notes yet)"
+            parts.append("Recent opinions: " + "; ".join(
+                f"{topic}: {data['opinion']}{local_mark.label(data)} ({_tag(data)})"
+                for topic, data in recent))
+            if any(_tag(data) == "view" for _, data in recent):
+                parts.append("A view is your own opinion, not an established fact.")
+        notes = local_mark.visible(state["relationship_notes"])
+        shown = notes[-max_notes:] if max_notes > 0 else []
+        if shown:
+            parts.append("Relationship notes: " + "; ".join(row["note"] + local_mark.label(row) for row in shown))
+        text = "\n".join(parts) if parts else "(no stored opinions/interests/relationship notes yet)"
+        return local_mark.with_note(text, kept + opinions.kept + notes.kept, "personal note", "personal notes")
+
+
+def _tag(row) -> str:
+    return rules.kind_of(row) + (", set by the operator" if row.get("by") == rules.OWNER else "")
 
 
 def _now():
