@@ -60,6 +60,17 @@ class Honest(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(line.startswith("waiting for you: "), line)
             self.assertIn(f"(approve {entry['id']})", line)
 
+    async def test_a_call_that_could_only_fail_is_not_filed(self):
+        def propose(**args):
+            return json.dumps({"tool": "propose_action", "args": {"tool": "add_semantic_fact", "args": args}})
+
+        await self.ask(propose(fact="We work best at night"), propose(topic="work", value="best at night"), say("ok"))
+        told = self.client.generate_decision.await_args_list[1].args[0]
+        self.assertIn("nothing was filed", told)
+        self.assertIn("topic (needed), value (needed)", told)
+        [entry] = self.store.list_pending()
+        self.assertEqual((entry["args"]["topic"], entry["args"]["value"]), ("work", "best at night"))
+
     async def test_filing_does_not_use_up_what_may_be_remembered(self):
         remember._check_limits([], ["proposal-1", "goal-1"] * 5)
         with self.assertRaises(remember._Refused):

@@ -24,7 +24,7 @@ from modules.soul.action_proposals.action_proposals import (
 from modules.memory import provenance, remember
 from modules.soul.goals import asked
 from modules.soul.identity_state.identity_state import active_person_id
-from modules.tools.tool_registry import registry
+from modules.tools.tool_registry import registry, validate_arguments
 
 
 NO_LASTS = timedelta(days=7)
@@ -35,6 +35,18 @@ def _about(tool, args):
     """What an action is about: its service, container or package, else its exact arguments."""
     from modules.soul.experience.lessons import subject_of  # it reads proposals
     return tool, subject_of(tool, args).removesuffix(".service") or args
+
+
+def _cannot_run(info, args) -> str:
+    """What is wrong with the arguments, or "". Without it he approves a call that can only fail."""
+    try:
+        validate_arguments(info, args)
+    except (TypeError, ValueError) as e:
+        takes = ", ".join(name + (" (needed)" if name in info["args_schema"].get("required", ()) else "")
+                          for name in info["args_schema"]["properties"])
+        return (f"Refused: these arguments do not fit, so nothing was filed: {e}. It takes: {takes}. "
+                "Propose it again.")
+    return ""
 
 
 def _show(proposal_id):
@@ -94,6 +106,8 @@ def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
     if info and isinstance(args, dict):
         # The operator approves the provenance that will be stored, not the one she claimed (#79).
         args, notes = provenance.model_args(info["args_schema"]["properties"], args)
+        if asking and (wrong := _cannot_run(info, args)):
+            return wrong
     wanted = (tool, args, active_person_id.get() or person_id or None)
     for row in store.list_pending(limit=None):
         if (row["tool"], row["args"], row["person_id"]) == wanted:
