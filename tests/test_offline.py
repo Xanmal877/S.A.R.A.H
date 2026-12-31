@@ -2,14 +2,18 @@
 by command, and the same Sarah across a swap. No model or network is used."""
 import asyncio
 import os
+from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import requests
 
 from modules import llmClient, operator_stop, recovery, usage
+from modules.files import shared
+from modules.inbox import store as inbox
 from modules.llmClient import LLMClient
+from modules.soul.action_proposals import get_action_proposal_store
 from modules.tools.tool_orchestrator import ToolOrchestrator
 
 LOCAL = "gemma4:e4b"
@@ -90,6 +94,70 @@ class Table(Home):
             self.assertIn(sentence, sarah_ctl._model_status())
             self.assertIn(sentence, words.model_line(client, False))
             self.assertIn(sentence, [finding.text for finding in reach.model_route(None)])
+
+
+class WithoutModel(Home):
+    def cli(self, *lines, reply=requests.exceptions.ConnectionError()):
+        """Run the interactive CLI on `lines`; returns (what it printed, model requests)."""
+        import io
+        import sarah_cli
+
+        behaviour = {"side_effect": reply} if isinstance(reply, BaseException) else {"return_value": reply}
+        printed = io.StringIO()
+        with patch.object(LLMClient, "from_node_config", return_value=LLMClient(model=LOCAL)), \
+                patch.object(LLMClient, "_request_local", **behaviour) as request, \
+                patch("builtins.input", side_effect=[*lines, "quit"]), \
+                patch.object(sarah_cli.tts, "speak", AsyncMock()), patch("sys.stdout", printed):
+            asyncio.run(sarah_cli.run_interactive())
+        return printed.getvalue(), request.call_count
+
+    def items(self):
+        return inbox.items("sarah", inbox.OPERATOR)
+
+    def test_fixed_phrases_work_and_say_there_is_no_model(self):
+        out, asked = self.cli("note buy milk", "task call Ada", "idea a red door", "my list", "done 2")
+        self.assertEqual([(i["kind"], i["text"], i["state"]) for i in self.items()],
+                         [("note", "buy milk", "open"), ("task", "call Ada", "done"),
+                          ("idea", "a red door", "open")])
+        self.assertEqual(out.count("I am answering without my model. "), 5)
+        self.assertEqual(asked, 5)
+
+    def test_brief_files_and_status_answer(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        Path(folder, "plan.txt").write_text("the blue kettle\n")
+        shared.share(folder, False)
+        out, _ = self.cli("brief", "find plan", "search kettle", "status")
+        for part in ("plan.txt", "plan.txt:1: the blue kettle", "model route:"):
+            self.assertIn(part, out)
+
+    def test_a_working_model_is_never_bypassed(self):
+        reply = {"response": '{"final_answer": "the model speaks"}'}
+        out, _ = self.cli("note buy milk", "my list", reply=reply)
+        self.assertEqual(out.count("the model speaks"), 2)
+        self.assertEqual(self.items(), [])
+
+    def test_approval_and_memory_are_not_done_without_the_model(self):
+        store = get_action_proposal_store("sarah")
+        proposal = store.propose("restart_service", {"service": "x"}, rationale="why", evidence="seen")
+        out, _ = self.cli(f"approve {proposal}", "remember I like tea")
+        self.assertEqual(store.get(proposal)["status"], "proposed")
+        self.assertNotIn("I am answering without my model", out)
+        self.assertEqual(self.items(), [])
+
+    def test_lost_words_are_offered_as_a_note_and_never_sent_later(self):
+        out, asked = self.cli("tell me about owls", "yes")
+        self.assertIn("I have not kept what you said, and I will not send it later.", out)
+        self.assertEqual([i["text"] for i in self.items()], ["tell me about owls"])
+        self.assertEqual(asked, 1)
+        out, _ = self.cli("tell me about bats", "no")
+        self.assertIn("Not kept.", out)
+        self.assertEqual(len(self.items()), 1)
+
+    def test_a_stop_is_said_and_nothing_is_done_in_its_place(self):
+        operator_stop.stop("test", by="operator")
+        out, asked = self.cli("note buy milk")
+        self.assertIn(recovery.say("stopped"), out)
+        self.assertEqual((asked, self.items()), (0, []))
 
 
 if __name__ == "__main__":

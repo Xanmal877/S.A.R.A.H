@@ -43,7 +43,7 @@ ROWS = {
     "no_model": Row("No model is configured.", _USE, _NOT_UNTIL),
     "blocked": Row("The configured model route is not supported, so nothing is sent to it.", _USE, _NOT_UNTIL),
     "unfinished": Row("My model did not finish its reply.", "", "Trying again now can help."),
-    "stopped": Row("You stopped me.", "sarah_ctl.py resume", "Trying again helps after that."),
+    "stopped": Row("The operator stopped me.", "sarah_ctl.py resume", "Trying again helps after that."),
     "owner_limit": Row("The daily request limit you set is reached.", "sarah_ctl.py usage limit",
                        "It starts again tomorrow."),
     "autonomous_limit": Row("The daily limit for my own thinking is reached.", "sarah_ctl.py usage limit",
@@ -169,7 +169,13 @@ def forget() -> None:
     _failed.set(None)
 
 
-def explain(client, step: bool = True) -> str | None:
-    """The plain words for the last request's failure, or None if the model answered."""
-    reply = _failed.get()
-    return None if reply is None else say(classify(reply, client), step)
+def failed() -> bool:
+    """Whether the last request to the model failed."""
+    return _failed.get() is not None
+
+
+def explain(client, step: bool = True, reply: str = "") -> str | None:
+    """The plain words for why there is no answer, or None if there is one."""
+    if (lost := _failed.get()) is not None:
+        return say(classify(lost, client), step)
+    return say("stopped", step) if str(reply).startswith(operator_stop.PREFIX) else None

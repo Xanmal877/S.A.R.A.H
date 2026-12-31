@@ -46,7 +46,7 @@ def build_session() -> Session:
             reply = await orchestrator.process_request(
                 text, system_context=assemble_character_context(
                     agent, local_model=orchestrator.local_data_allowed, request=text))
-        return recovery.explain(llm_client) or reply
+        return recovery.explain(llm_client, reply=reply) or reply
 
     return Session(stt, stt, tts, time.monotonic, think=think, waker=WakeWordListener(),
                    stop_all=lambda reason: operator_stop.stop(reason, by="voice"),

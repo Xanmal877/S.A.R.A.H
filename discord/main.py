@@ -357,7 +357,7 @@ async def GenerateResponse(message, personality_id: str, model_name: str):
                 agent=None, local_model=orchestrator.local_data_allowed,
                 request=message.content)
             reply = await orchestrator.process_request(message.content, system_context=system_context)
-            return recovery.explain(llm_client, step=False) or reply
+            return recovery.explain(llm_client, False, reply) or reply
     except Exception:
         logger.exception("Error in GenerateResponse")
         return None
