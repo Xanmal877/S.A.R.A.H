@@ -29,6 +29,11 @@ from modules.soul.person_profiles import _active_store
 
 _HOLDS_BACK = frozenset("no not never dont don t cannot won without unless except only but if stop "
                         "nicht kein keine nie niemals ohne nur aber wenn".split())
+# A permitting sentence holds these, the boundary's name and the value, and nothing else.
+_PERMITS = frozenset("yes yeah ok okay sure i you we me us my your our the a an this that it is are am do "
+                     "may can to of with and now sarah use share take keep have allow allowed fine consent "
+                     "agree go ahead".split())
+_ASKS = frozenset("is are am do does did can could may might should would shall will".split())
 
 
 OTHERS = "Refused: the current caller identity cannot be overridden."
@@ -108,19 +113,24 @@ def set_person_preference(person_id: str, pref_key: str, value: str,
     return happened or f"Recorded preference '{pref_key}' for person '{person_id}'."
 
 
+def _permits(sentence, about, value) -> bool:
+    said = provenance._words(sentence).split()
+    given = provenance._words(value)
+    if not about or "?" in sentence or f" {given} " not in f" {' '.join(said)} " or said[0] in _ASKS:
+        return False
+    if _HOLDS_BACK & set(said) or not all(any(recall._same_word(t, w) for w in said) for t in about):
+        return False
+    known = _PERMITS.union(given.split())
+    return all(word in known or any(recall._same_word(t, word) for t in about) for word in said)
+
+
 def _allowed_now(boundary, value) -> bool:
     """One plain sentence of this very request names the boundary and gives the value: a "yes" to
     something else, a question, a refusal or somebody else's words loosen nothing."""
     about = recall.terms(str(boundary).replace("_", " "))
-    for words in caller_words.get():
-        for sentence in re.split(r"(?<=[.!?;:])\s+|\n", str(words)):
-            said = provenance._words(sentence)
-            if (f" {provenance._words(value)} " in f" {said} " and about
-                    and all(any(recall._same_word(term, word) for word in said.split()) for term in about)
-                    and not _HOLDS_BACK & set(said.split())
-                    and "?" not in sentence and not remember._REPORTED.search(sentence)):
-                return True
-    return False
+    return any(_permits(sentence, about, value)
+               for words in caller_words.get() if not remember._REPORTED.search(str(words))
+               for sentence in re.split(r"(?<=[.!?;])\s+|\n", str(words)) if provenance._words(sentence))
 
 
 def set_person_consent_boundary(person_id: str, boundary_key: str, value: str,
