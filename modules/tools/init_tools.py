@@ -65,6 +65,7 @@ from modules.system.containers import (
     start_container,
     stop_container,
 )
+from modules.system.check_machine import check_machine
 from modules.system.file_watcher import check_new_downloads, diff_directory
 from modules.system.git_tools import git_commit, git_diff, git_log, git_pull, git_status
 from modules.system.journal import get_recent_logs
@@ -110,6 +111,7 @@ def _register_system_tools():
     registry.register("describe_skill", describe_skill, "Says what one of your tools needs, whether it can work here, its permission and how its approved runs went. Args: name (str).")
     registry.register('tool_dispatch_check', tool_dispatch_check, 'Checks local tool dispatch without invoking any actions.')
     registry.register("get_system_info", get_system_info, "Retrieves detailed system information (distro, uptime, CPU, RAM, Disks).")
+    registry.register("check_machine", check_machine, "Looks at one thing on this machine. Args: what (clock|network|battery|temperatures|updates|uptime|folders; folders: local model only).")
     registry.register("install_package", install_package, "Installs a system package using the package manager (requires sudo).")
     registry.register("remove_package", remove_package, "Removes a system package (requires sudo).")
     registry.register("search_packages", search_packages, "Searches for a package in the repository.")
@@ -119,7 +121,7 @@ def _register_system_tools():
     registry.register("stop_service", stop_service, "Stops a systemd service (requires sudo).")
     registry.register("restart_service", restart_service, "Restarts a systemd service (requires sudo).")
     registry.register("list_failed_services", list_failed_services, "Lists all failed systemd services.")
-    registry.register("run_command", run_command, "Runs an arbitrary shell command. Args: command (str), use_sudo (bool).")
+    registry.register("run_command", run_command, "Runs an arbitrary shell command. Args: command (str), use_sudo (bool). Clock, network, battery, updates: use check_machine.")
     registry.register("run_remote_command", run_remote_command, "Runs a shell command on a remote machine over SSH. The host must currently be a discovered hive peer. Args: host (str), command (str), use_sudo (bool).")
     registry.register("speak", speak, "Speaks text out loud through this machine's speakers via local TTS. Args: text (str).")
 

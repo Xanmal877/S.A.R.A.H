@@ -23,6 +23,7 @@ from modules.soul.experience import postconditions
 from modules.soul.goals import asked
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.soul.person_profiles import relationship
+from modules.system import check_machine
 from modules.tools.executor import ToolTimeout, executor
 from modules.tools import skill_catalogue
 from modules.tools.tool_groups import SHOW_TOOLS, ToolView
@@ -106,6 +107,8 @@ SHARED_FILE_TOOLS = frozenset({"find_files", "search_files", "read_shared_file",
 COMMAND_TOOLS = frozenset({"run_command", "run_remote_command", "push_file_to_peer", "pull_file_from_peer"})
 # Pages on this machine or its network (Gitea, Nextcloud, routers) stay local too.
 BROWSER_PAGE_TOOLS = frozenset({"browser_read_page", "browser_accessibility_tree", "browser_network_log"})
+PRIVATE_TOPIC_REFUSAL = ("Refused: folder names stay on this machine: only a local model sees them, "
+                         "and never unattended.")
 LOCAL_PAGE_REFUSAL = ("Refused: that page is on this machine or its network, which stays local, "
                       "and the reasoning model is cloud-routed.")
 
@@ -116,7 +119,8 @@ def reads_local_data(tool_name, args) -> bool:
         return not (isinstance(args.get("path"), str) and shared_search.cloud_may_read(args["path"]))
     if tool_name in SHARED_FILE_TOOLS:
         return not all(shared_folders.load().values())
-    return tool_name in LOCAL_ONLY_TOOLS or tool_name in COMMAND_TOOLS or opens_local_page(tool_name, args)
+    return (tool_name in LOCAL_ONLY_TOOLS or tool_name in COMMAND_TOOLS or check_machine.private(tool_name, args)
+            or opens_local_page(tool_name, args))
 
 
 def opens_local_page(tool_name, args) -> bool:
@@ -141,6 +145,12 @@ def _caller_request(text):
     return first + newline + contained(rest)
 
 
+def _use_instead(tool_name):
+    if tool_name != "run_command":
+        return ""
+    return f" Clock, network, battery or updates: {check_machine.TOOL} needs no approval."
+
+
 def command_output_withheld(tool_name, proposal_id, success):
     return (f"{tool_name} {'ran' if success else 'failed'}. Its output stays on this machine because the "
             f"reasoning model is cloud-routed; the operator can read it with `sarah_ctl.py show {proposal_id}`.")
@@ -153,7 +163,7 @@ def local_only_refusal(tool_name):
 
 _OBSERVE_ALLOWLIST = frozenset({
     "get_recent_logs", "get_recent_changes", "get_identity_summary",
-    "get_system_info", "service_status", "list_failed_services",
+    "get_system_info", "check_machine", "service_status", "list_failed_services",
     "list_containers", "list_images", "container_logs",
     "list_media_players", "media_status",
     "list_windows", "git_status", "git_log", "git_diff",
@@ -449,6 +459,10 @@ class ToolOrchestrator:
             logger.warning("Blocked a local-only tool for a cloud-routed model")
             self._audit_refusal(tool_name, "local only")
             return local_only_refusal(tool_name)
+        if (self.observe_only or not self.local_data_allowed) and check_machine.private(tool_name, args):
+            logger.warning("Blocked a private machine topic")
+            self._audit_refusal(tool_name, "local only")
+            return PRIVATE_TOPIC_REFUSAL
         if not self.local_data_allowed and opens_local_page(tool_name, args):
             logger.warning("Blocked a local page for a cloud-routed model")
             self._audit_refusal(tool_name, "local page")
@@ -457,7 +471,8 @@ class ToolOrchestrator:
             logger.warning("Blocked disallowed tool call")
             self._audit_refusal(tool_name, "not permitted here")
             if self.observe_only:
-                return "Action requires operator approval and was not executed. Only observe tools are allowed."
+                return ("Action requires operator approval and was not executed. Only observe tools are allowed."
+                        + _use_instead(tool_name))
             return "Error: tool is not permitted in this context."
         return None
 
@@ -696,5 +711,5 @@ class ToolOrchestrator:
             f"Action '{tool_name}' requires operator approval and was not "
             f"executed. This operation is classified as approval-required. "
             f"Propose it (propose_action) and, once the operator approves, "
-            f"resubmit with the approved proposal id."
+            f"resubmit with the approved proposal id." + _use_instead(tool_name)
         )

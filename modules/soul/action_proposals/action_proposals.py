@@ -185,7 +185,7 @@ def _sanitize_args(args) -> dict:
 # orchestrator's observe allowlist, but used for the *non-observe* approval
 # gate (observe-only is stricter and governed separately).
 READONLY_TOOLS = {
-    "get_system_info", "search_packages", "service_status", "list_failed_services",
+    "get_system_info", "check_machine", "search_packages", "service_status", "list_failed_services",
     "list_containers", "list_images", "container_logs",
     "list_media_players", "media_status", "get_clipboard", "list_windows",
     "git_status", "git_log", "git_diff", "get_recent_logs", "get_recent_changes",

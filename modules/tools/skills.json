@@ -2,6 +2,7 @@
   "describe_skill": {"needs": [], "example": {"name": "restart_service"}},
   "tool_dispatch_check": {"needs": [], "example": {}},
   "get_system_info": {"needs": [{"module": "psutil"}], "example": {}},
+  "check_machine": {"needs": [{"module": "psutil"}], "example": {"what": "uptime"}},
   "install_package": {"needs": [{"program": ["pacman"]}, {"program": ["sudo"]}], "example": {"package": "htop"}},
   "remove_package": {"needs": [{"program": ["pacman"]}, {"program": ["sudo"]}], "example": {"package": "htop"}},
   "search_packages": {"needs": [{"program": ["pacman"]}], "example": {"query": "htop"}},

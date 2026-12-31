@@ -12,8 +12,9 @@ GROUPS = {
            "read_shared_file list_windows get_clipboard check_new_downloads remember_said"),
     "skills": ("what a tool needs", "tool tools skill skills", "describe_skill"),
     "machine": ("shell, change history",
-                "command shell terminal script sudo run machine computer system disk cpu ram uptime change",
-                "run_command record_change get_recent_changes tool_dispatch_check"),
+                "command shell terminal script sudo run machine computer system disk cpu ram uptime change "
+                "clock battery temperature network internet online",
+                "check_machine run_command record_change get_recent_changes tool_dispatch_check"),
     "services": ("systemd",
                  "service daemon systemd systemctl unit failing failed",
                  "service_status start_service stop_service restart_service list_failed_services"),
