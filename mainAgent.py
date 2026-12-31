@@ -28,6 +28,8 @@ from modules.perception import ScreenWatcher, screen_exclusions, screen_grant
 from modules.personaMapper import PersonaMapper
 from modules.redaction import redact
 from modules.reflection import ReflectionScheduler
+from modules.soul.goals import own_goals
+from modules.soul.goals.rounds import finish_round, watch_results
 
 logger = logging.getLogger("SarahStateMachine")
 
@@ -186,6 +188,7 @@ class SarahStateMachine:
             orchestrator = ToolOrchestrator(
                 self.llm_client, agent=self.agent, observe_only=True,
             )
+            succeeded = watch_results(orchestrator)
             response_text = await asyncio.wait_for(
                 orchestrator.process_request(
                     self._autonomous_prompt(world_state, goal_focus),
@@ -203,12 +206,31 @@ class SarahStateMachine:
             refused = getattr(orchestrator, "tools_refused", None)
             self._tools_refused = list(refused) if isinstance(refused, list) else []
             self._report_reflection(response_text, goal_dec)
+            self._finish_goal_round(selected, succeeded)
             return True
         except asyncio.TimeoutError:
             logger.warning(f"Reflection timeout after {self.orchestrator_timeout_s}s")
         except Exception as e:
             logger.exception("Error in reflection task: %s", e)
         return False
+
+    def _finish_goal_round(self, selected, succeeded) -> None:
+        """Best-effort: goal bookkeeping must never fail a usable round."""
+        if not selected:
+            return
+        try:
+            finish_round(getattr(self.agent, "character_id", "sarah"), selected, succeeded=succeeded,
+                         mental_state=self.agent.soul.mental_state)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Could not record the goal round: %s", e)
+
+    def _tend_own_goals(self) -> None:
+        try:
+            character_id = getattr(self.agent, "character_id", "sarah")
+            own_goals.expire(character_id)
+            own_goals.consider(character_id, self.agent.soul.mental_state.drives)
+        except Exception as e:  # noqa: BLE001 - her own goals must never break the loop
+            logger.warning("Could not tend own goals: %s", e)
 
     @property
     def screen_allowed(self) -> bool:
@@ -232,6 +254,7 @@ class SarahStateMachine:
 
     def _goal_focus(self):
         """Deterministic goal for this turn; selection never creates or governs goals."""
+        self._tend_own_goals()
         goal_dec = None
         try:
             from modules.soul.goals.goal_selection import select_goal

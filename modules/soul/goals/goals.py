@@ -77,6 +77,9 @@ PRIORITY_MIN = 1
 PRIORITY_MAX = 5
 PRIORITY_DEFAULT = 3
 
+OPTIONAL_FIELDS = ("origin", "template", "desired_outcome", "deadline", "paused", "paused_at",
+                   "checkpoint")
+
 # Bound for context / model-visible goal recall.
 ACTIVE_GOALS_LIMIT = 6
 
@@ -139,21 +142,55 @@ class GoalStore:
                     priority: int = PRIORITY_DEFAULT, next_action: str = "",
                     person_id: str = None, blocker: str = None,
                     linked_episode_ids=None, linked_fact_ids=None,
-                    status: str = "proposed") -> Optional[str]:
+                    status: str = "proposed", **extra) -> Optional[str]:
         """Reuse an exact live request. Never merge different owners or evidence."""
         title = (title or "").strip()
         if not title:
             logger.warning("Goal title must be non-empty; refusing to create.")
             return None
         status = status if status in GOAL_STATUSES else "proposed"
-        gid = _new_goal_id()
-        created = _now_iso()
-        entry = {
-            "goal_id": gid,
+        entry = self._new_entry(title, status, rationale=rationale, source=source,
+                                priority=priority, next_action=next_action, person_id=person_id,
+                                blocker=blocker, linked_episode_ids=linked_episode_ids,
+                                linked_fact_ids=linked_fact_ids, **extra)
+        with locked_json(self.storage_path):
+            goals = self._load()
+            if status in NON_TERMINAL_STATUSES:
+                existing = self._find_live_duplicate(goals, entry, status)
+                if existing is not None:
+                    return existing["goal_id"]
+            goals[entry["goal_id"]] = entry
+            self._save(goals)
+            return entry["goal_id"]
+
+    def create_chosen(self, choose) -> Optional[str]:
+        """Create what `choose(goals)` asks for, deciding and writing under one lock."""
+        with locked_json(self.storage_path):
+            goals = self._load()
+            fields = choose(goals)
+            if fields is None:
+                return None
+            entry = self._new_entry(**fields)
+            goals[entry["goal_id"]] = entry
+            self._save(goals)
+            return entry["goal_id"]
+
+    def _new_entry(self, title: str, status: str = "proposed", *, rationale: str = "",
+                   source: str = "internal", priority: int = PRIORITY_DEFAULT,
+                   next_action: str = "", person_id: str = None, blocker: str = None,
+                   linked_episode_ids=None, linked_fact_ids=None, created_at: str = None,
+                   **optional) -> dict:
+        if optional.keys() - set(OPTIONAL_FIELDS):
+            raise TypeError("Unknown goal field(s)")
+        created = created_at or _now_iso()
+        first = {"title": title, "status": status, "priority": _clamp_priority(priority),
+                 "source": source or "internal"}
+        return {
+            "goal_id": _new_goal_id(),
             "title": title,
             "rationale": rationale or "",
-            "source": source or "internal",
-            "priority": _clamp_priority(priority),
+            "source": first["source"],
+            "priority": first["priority"],
             "status": status,
             "created_at": created,
             "updated_at": created,
@@ -163,27 +200,27 @@ class GoalStore:
             "person_id": person_id or None,
             "linked_episode_ids": [int(i) for i in (linked_episode_ids or []) if i is not None],
             "linked_fact_ids": [int(i) for i in (linked_fact_ids or []) if i is not None],
-            "history": [{
-                "at": created,
-                "action": "create",
-                "new": {
-                    "title": title,
-                    "status": status,
-                    "priority": _clamp_priority(priority),
-                    "source": source or "internal",
-                },
-                "source": source or "internal",
-            }],
+            "history": [{"at": created, "action": "create", "new": first,
+                         "source": first["source"]}],
+            # Only set values are stored, so a goal without them looks as it always did.
+            **{key: value for key, value in optional.items() if value},
         }
+
+    def set_fields(self, goal_id: str, *, audit_actor: str = None, **optional) -> Optional[dict]:
+        """Operator and runtime fields of a live goal; no model tool reaches this."""
+        if optional.keys() - set(OPTIONAL_FIELDS):
+            raise TypeError("Unknown goal field(s)")
         with locked_json(self.storage_path):
             goals = self._load()
-            if status in NON_TERMINAL_STATUSES:
-                existing = self._find_live_duplicate(goals, entry, status)
-                if existing is not None:
-                    return existing["goal_id"]
-            goals[gid] = entry
+            g = goals.get(goal_id)
+            if g is None or g["status"] in ("completed", "abandoned"):
+                return None
+            g.update(optional)
+            if audit_actor:
+                g["history"].append({"at": _now_iso(), "action": "set", "new": optional,
+                                     "source": audit_actor})
             self._save(goals)
-            return gid
+            return dict(g)
 
     def _find_live_duplicate(self, goals: dict, entry: dict, status: str) -> Optional[dict]:
         fields = entry.keys() - {"goal_id", "created_at", "updated_at", "history", "status"}

@@ -1,0 +1,125 @@
+"""Goals of her own (#94): fixed texts, chosen by her drives, finished by the runtime."""
+
+from datetime import datetime, timedelta
+
+from modules import operator_stop
+from modules.soul.goals.goal_selection import ACTIONABLE_STATUSES, _drive_value
+from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
+
+SELF = "self"
+MAX_PER_DAY = 3
+MAX_ROUNDS = 3
+MAX_AGE = timedelta(hours=24)
+BOREDOM_RELIEF = 0.1
+
+_FIELDS = ("id", "drive", "minimum", "title", "rationale", "desired_outcome", "next_action",
+           "tools", "cooldown_days")
+TEMPLATES = tuple(dict(zip(_FIELDS, row)) for row in (
+    ("failed-services", "purpose", 0.7, "Check whether any service has failed",
+     "A quiet failure on this machine is worth noticing early.",
+     "I know whether a service is failing.", "List the failed services.",
+     ("list_failed_services",), 2),
+    ("machine-health", "purpose", 0.8, "Look at how this machine is doing",
+     "Knowing the machine I live on helps me help.",
+     "I know the current load, memory and disk state.", "Read the system information.",
+     ("get_system_info",), 3),
+    ("recent-changes", "explore", 0.4, "Find out what changed recently",
+     "I am curious what is different since I last looked.",
+     "I know the latest recorded changes.", "Read the recent changes.",
+     ("get_recent_changes",), 2),
+    ("containers", "explore", 0.5, "See which containers are running",
+     "I want to know what else runs here.",
+     "I know which containers exist and their state.", "List the containers.",
+     ("list_containers",), 3),
+    ("remember", "social_need", 0.7, "Think back on what we have shared",
+     "I miss company and want to remember it well.",
+     "I recalled something worth bringing up.", "Search my memory.",
+     ("retrieve_memory",), 2),
+    ("who-i-am", "recreation", 0.7, "Revisit my own interests",
+     "Some time on what I like.", "I have looked at my interests again.",
+     "Read my identity summary.", ("get_identity_summary",), 3),
+    ("what-plays", "recreation", 0.8, "See what is playing",
+     "Something to share, if anything is on.", "I know whether anything is playing.",
+     "Check the media players.", ("media_status", "list_media_players"), 4),
+    ("quiet-check", "rest", 0.35, "Take a quiet look around",
+     "A light task while I am worn down.", "I know nothing obvious needs attention.",
+     "Read the system information.", ("get_system_info",), 3),
+))
+_BY_ID = {t["id"]: t for t in TEMPLATES}
+
+
+def satisfying_tools(goal: dict) -> tuple:
+    return _BY_ID.get(goal.get("template"), {}).get("tools", ())
+
+
+def _is_open(goal: dict) -> bool:
+    return goal["status"] in NON_TERMINAL_STATUSES
+
+
+def _user_work_waits(goal: dict) -> bool:
+    return (goal.get("origin") != SELF and not goal.get("paused")
+            and goal.get("person_id") is None and goal["status"] in ACTIONABLE_STATUSES)
+
+
+def _qualifying(mine: list, drives, now: datetime):
+    """The strongest drive's template that is off cooldown; ties go by id."""
+    found = []
+    for template in TEMPLATES:
+        value = _drive_value(drives, template["drive"])
+        since = (now - timedelta(days=template["cooldown_days"])).isoformat()
+        cooling = any(g.get("template") == template["id"] and g["created_at"] > since for g in mine)
+        if value >= template["minimum"] and not cooling:
+            found.append((-value, template["id"], template))
+    return min(found)[2] if found else None
+
+
+def _new_fields(template: dict, now: datetime) -> dict:
+    return {"title": template["title"], "rationale": template["rationale"],
+            "next_action": template["next_action"], "source": SELF, "priority": 1,
+            "created_at": now.isoformat(timespec="microseconds"), "origin": SELF,
+            "template": template["id"], "desired_outcome": template["desired_outcome"]}
+
+
+def consider(character_id: str, drives, now: datetime = None):
+    """Create at most one goal of her own; returns its id or None."""
+    if operator_stop.is_stopped():
+        return None
+    now = now or datetime.now()
+
+    def choose(goals):
+        mine = [g for g in goals.values() if g.get("origin") == SELF]
+        today = sum(g["created_at"][:10] == now.date().isoformat() for g in mine)
+        if (today >= MAX_PER_DAY or any(map(_is_open, mine))
+                or any(_is_open(g) and _user_work_waits(g) for g in goals.values())):
+            return None
+        template = _qualifying(mine, drives, now)
+        return None if template is None else _new_fields(template, now)
+
+    return get_goal_store(character_id).create_chosen(choose)
+
+
+def expire(character_id: str, now: datetime = None) -> None:
+    """Give up her own goals after a day; one the operator paused waits for them."""
+    now = now or datetime.now()
+    store = get_goal_store(character_id)
+    for goal in store.list_active(limit=None):
+        if (goal.get("origin") == SELF and not goal.get("paused")
+                and now - datetime.fromisoformat(goal["created_at"]) >= MAX_AGE):
+            store.abandon_goal(goal["goal_id"], "Not finished within 24 hours.", audit_actor=SELF)
+
+
+def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_state=None) -> None:
+    """After a round the runtime, never the model, finishes or gives up her own goal."""
+    if goal.get("origin") != SELF:
+        return
+    store = get_goal_store(character_id)
+    used = sorted(set(succeeded) & set(satisfying_tools(goal)))
+    if used:
+        done = store.complete_goal(goal["goal_id"], f"Checked with {', '.join(used)}.",
+                                   audit_actor=SELF)
+        needs = getattr(mental_state, "needs", None)
+        if done and needs is not None:
+            needs.boredom = max(0.0, min(1.0, needs.boredom - BOREDOM_RELIEF))
+    elif rounds >= MAX_ROUNDS:
+        store.abandon_goal(goal["goal_id"], f"No check succeeded in {MAX_ROUNDS} rounds.",
+                           audit_actor=SELF)
