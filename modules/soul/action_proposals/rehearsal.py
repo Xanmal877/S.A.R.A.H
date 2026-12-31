@@ -34,6 +34,15 @@ def already(tool, found) -> bool:
     return bool(states) and tool not in _AGAIN and all(state is row.expected for state in states)
 
 
+def pointless(tool, found) -> str:
+    """Why filing it achieves nothing as things are; empty when it may achieve something."""
+    if not found:
+        return ""
+    why = ["it is already as wanted"] if already(tool, found) else []
+    why += [f"it needs {what}, which is not here" for what in found.get("missing") or []]
+    return " and ".join(why)
+
+
 def _target(tool, args, found) -> list:
     names = [lessons._name(name) for name in postconditions.names_of(tool, args)]
     states, words = found.get("states") or [], WORDS.get(tool)

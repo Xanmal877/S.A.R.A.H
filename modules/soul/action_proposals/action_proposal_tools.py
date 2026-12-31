@@ -16,6 +16,8 @@ from modules import audit_log
 from modules.soul.action_proposals import _active_store, rehearsal, render_proposals
 from modules.soul.action_proposals.action_proposals import (
     PROPOSAL_LIST_LIMIT,
+    RISK_APPROVAL_REQUIRED,
+    _rehearse,
     _sanitize_args,
     get_risk_category,
 )
@@ -85,17 +87,25 @@ def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
                     "Do not propose it again.")
     if audit_log.acting.get() == "autonomous" and (day := _said_no(store, tool, args)):
         return f"Refused: the operator said no to this on {day}. Leave it, unless he asks for it himself."
+    risk = get_risk_category(tool)
+    found = _rehearse(tool, args) if risk == RISK_APPROVAL_REQUIRED else None
+    if why := rehearsal.pointless(tool, found):
+        if audit_log.acting.get() == "autonomous":
+            return f"Refused: not filed, {why}. It is filed if he asks for it himself."
+        notes_after = f" Say that {why}; it is filed because it was asked for."
+    else:
+        notes_after = ""
     pid = store.propose(
         tool, args, rationale=rationale, evidence=evidence,
         risk_category=risk_category, goal_id=goal_id, person_id=person_id,
-        ttl_seconds=ttl_seconds,
+        ttl_seconds=ttl_seconds, rehearsed=found,
     )
     if pid is None:
         return "Failed to create action proposal (empty tool or storage error)."
-    risk = get_risk_category(tool)
     note = "".join(f" Filed with a change: {n}" for n in notes)
     if tried := rehearsal.line(store.get(pid)):
         note += f" Tried out: {tried}."
+    note += notes_after
     return (f"Proposed action id={pid} tool='{tool}' (risk: {risk}). It has not run.{note} The operator "
             "decides later, so do not run or propose it now. Finish anything else, then give final_answer.")
 

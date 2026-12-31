@@ -156,5 +156,25 @@ class Shown(Base):
         return out.getvalue()
 
 
+class Pointless(Base):
+    def test_already_as_wanted_is_said_and_filed_only_when_he_asks(self):
+        refused = self.alone("start_service", service="bluetooth")
+        self.assertIn("not filed, it is already as wanted", refused)
+        self.assertEqual(self.store.list_pending(limit=None), [])
+        said = self.ask("start_service", service="bluetooth")
+        self.assertIn("Say that it is already as wanted", said)
+        self.assertEqual(self.only()["tool"], "start_service")
+
+    def test_a_missing_need_is_said_and_filed_only_when_he_asks(self):
+        self.lacking = ["program playerctl"]
+        self.assertIn("not filed, it needs program playerctl", self.alone("media_next", player="x"))
+        self.assertEqual(self.store.list_pending(limit=None), [])
+        self.assertIn("needs program playerctl, which is not here", self.ask("media_next", player="x"))
+        self.assertTrue(self.only())
+
+    def test_a_restart_of_a_running_service_is_still_worth_filing(self):
+        self.assertIn("Proposed action", self.alone())
+
+
 if __name__ == "__main__":
     unittest.main()
