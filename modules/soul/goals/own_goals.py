@@ -102,7 +102,8 @@ ANSWERS = {
 }
 # The questions about things she looks after, with the answers that mean all is well there (#165).
 IN_ORDER = {"failed-services": ("none",), "machine-health": ("fine",), "service-failed": ("running",),
-            "disk-low": ("fine",), "backup-failed": ("fine",), "project-problem": ("nothing open",)}
+            "disk-low": ("fine",), "backup-failed": (),  # its question reads memory and disks, not the backup
+            "project-problem": ("nothing open",)}
 _BY_ID = {**{t["id"]: t for t in TEMPLATES}, **STARTING}
 for _id, _template in _BY_ID.items():
     _template["answers"] = ANSWERS[_id]
