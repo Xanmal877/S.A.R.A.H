@@ -7,7 +7,7 @@ import os
 
 from modules import audit_log, backup, upgrade
 from modules.memory.json_file_store import daemon_lock, private_dirs, state_root, write_json_atomic
-from modules.snapshot import Refused, actions
+from modules.snapshot import Refused, actions, form
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES
 from modules.soul.goals.own_goals import SELF
 
@@ -17,13 +17,14 @@ _AT_FDCWD, _RENAME_EXCHANGE = -100, 2
 def install(path, growth, *, replace: bool = False) -> dict:
     """{"backup": path or None, "previous": where the old state went or None}."""
     with actions.opened(path, growth) as (manifest, scratch):
-        for entry in manifest["files"]:
-            if entry["path"].endswith("/goals.json"):
-                _pause_own_goals(scratch / entry["path"])
+        stores = [form.stored(entry["path"]) for entry in manifest["files"]]
+        for path_in in stores:
+            if path_in.endswith("/goals.json"):
+                _pause_own_goals(scratch / path_in)
         root = state_root()
         with daemon_lock():
             made = _prepare(root, replace)
-            previous = _swap(root, scratch, [entry["path"] for entry in manifest["files"]])
+            previous = _swap(root, scratch, stores)
     audit_log.note("state.imported", "snapshot", "replaced" if made else "into a clean state", "operator")
     return {"backup": made, "previous": previous}
 

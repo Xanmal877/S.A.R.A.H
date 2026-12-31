@@ -12,13 +12,13 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from modules import upgrade
 from modules.memory.json_file_store import private_dirs, state_root
-from modules.snapshot import Refused, archive, check, content, parts
+from modules.snapshot import Refused, archive, check, content, form, parts
 
-FORMAT = 1
 MANIFEST = "MANIFEST.json"
 _PATH = re.compile(r"state/([^/.\x00-\x1f][^/\x00-\x1f]{0,63})/([a-z_.]+)")
 _FIELDS = {"format": int, "commit": str, "at": str, "parts": list, "left_out": list, "files": list,
            "seal": str}
+_FIELDS_BY_FORMAT = {1: _FIELDS, form.FORMAT: {**_FIELDS, "about": list}}
 _ENTRY = {"path": str, "part": str, "bytes": int, "sha256": str, "records": int}
 
 
@@ -45,7 +45,7 @@ def _collect(root, left, growth) -> tuple:
             if not stat.S_ISREG(path.lstat().st_mode):
                 raise Refused(f"{name} of {folder.name} is not a plain file")
             data, records = content.packed(path, name, folder.name, left, growth)
-            member = f"state/{folder.name}/{name}"
+            member = f"state/{folder.name}/{form.member(name)}"
             members[member] = data
             entries.append({"path": member, "part": part, "bytes": len(data),
                             "sha256": hashlib.sha256(data).hexdigest(), "records": records})
@@ -54,15 +54,12 @@ def _collect(root, left, growth) -> tuple:
     return members, entries
 
 
-def _left_out(root, left, growth) -> list:
-    """What is here and not in the file, with the reason."""
-    found = [path.name for path in root.iterdir() if path.name != "state"]
-    found += [path.name for path in (root / "state").glob("*")]
-    for folder in _characters(root):
-        found += [path.name for path in folder.iterdir()]
-    reasons = {name: parts.OUT[name] for name in found if name in parts.OUT}
+def _left_out(left, growth) -> list:
+    """What a snapshot does not hold, with the reason. The same on every computer, so that an
+    imported state exports to the same file."""
+    reasons = dict(parts.OUT)
     reasons.update({name: "left out with --without" for name, part in parts.table(growth).items()
-                    if part in left and name in found})
+                    if part in left})
     if "people" in left:
         reasons["other people's records"] = "left out with --without people"
     return [{"name": name, "why": why} for name, why in sorted(reasons.items())]
@@ -78,13 +75,19 @@ def export(dest, growth, without=()) -> dict:
     if os.path.lexists(dest):
         raise Refused(f"{dest} exists already")
     members, entries = _collect(root, left, growth)
-    manifest = {"format": FORMAT, "commit": upgrade.code_version(),
+    included = sorted({entry["part"] for entry in entries})
+    docs = form.docs(included)
+    manifest = {"format": form.FORMAT, "commit": upgrade.code_version(),
                 "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "parts": sorted({entry["part"] for entry in entries}),
-                "left_out": _left_out(root, left, growth), "files": entries}
+                "parts": included, "left_out": _left_out(left, growth), "files": entries,
+                "about": [_about(name, data) for name, data in docs.items()]}
     manifest["seal"] = _seal(manifest)
-    _write(dest, {MANIFEST: json.dumps(manifest, indent=2).encode(), **members}, growth)
+    _write(dest, {MANIFEST: json.dumps(manifest, indent=2).encode(), **docs, **members}, growth)
     return manifest
+
+
+def _about(name, data) -> dict:
+    return {"path": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
 def _write(dest, members, growth):
@@ -117,20 +120,32 @@ def _place(partial, dest):
 def _manifest(members: dict, growth) -> dict:
     manifest = json.loads(members.pop(MANIFEST).decode("utf-8"))
     version = manifest.get("format")
-    if type(version) is int and version > FORMAT:
+    if type(version) is int and version > form.FORMAT:
         raise Refused("a newer S.A.R.A.H wrote this file; update this installation first")
-    if version != FORMAT or {key: type(value) for key, value in manifest.items()} != _FIELDS:
+    if type(version) is not int or {key: type(value) for key, value in manifest.items()} \
+            != _FIELDS_BY_FORMAT.get(version):
         raise Refused("its list of contents is not one this code knows")
     if manifest["seal"] != _seal(manifest):
         raise Refused("its list of contents was changed")
-    listed = [entry["path"] for entry in manifest["files"]]
+    listed = [entry["path"] for entry in [*manifest["files"], *manifest.get("about", [])]]
     if len(set(listed)) != len(listed) or set(listed) != set(members):
         raise Refused("its files do not match its list of contents")
+    table = parts.table(growth) if version == 1 else form.table(parts.table(growth))
     for entry in manifest["files"]:
-        _check_entry(entry, members, parts.table(growth))
+        _check_entry(entry, members, table)
     if manifest["parts"] != sorted({entry["part"] for entry in manifest["files"]}):
         raise Refused("its parts do not match its files")
+    if version != 1:
+        _check_docs(manifest, members)
     return manifest
+
+
+def _check_docs(manifest, members):
+    """The README and schemas are there and whole. Nothing ever reads what they say."""
+    wanted = [form.README, *map(form.doc_name, manifest["parts"])]
+    if [entry["path"] for entry in manifest["about"]] != wanted or any(
+            entry != _about(entry["path"], members[entry["path"]]) for entry in manifest["about"]):
+        raise Refused("its README or schemas are not the ones its list says")
 
 
 def _check_entry(entry, members, table):
@@ -144,22 +159,38 @@ def _check_entry(entry, members, table):
 
 
 def _unpack(members, manifest, scratch, growth):
-    """Write every file anew into the scratch root, checking its content."""
+    """Write every store file anew into the scratch root, checking its content."""
     for entry in manifest["files"]:
         _, character, name = entry["path"].split("/")
-        path = scratch / entry["path"]
-        private_dirs(path.parent)
         data = members[entry["path"]]
-        with open(path, "xb", opener=lambda p, flags: os.open(p, flags, 0o600)) as stream:
-            stream.write(data)
-        if name in content.DATABASES:
-            rows = content.rows_of(path, name, character, sealed=True)
-            records = len(rows)
-            path.write_bytes(content.database_bytes(name, rows))
+        store = name if manifest["format"] == 1 else form.stored(name)
+        path = scratch / "state" / character / store
+        private_dirs(path.parent)
+        if manifest["format"] != 1 and store in content.DATABASES:
+            data, records = content.built(data, store, character, entry["part"])
+            _create(path, data)
         else:
-            records = content.count(name, content.parse(data, name, growth))
+            _create(path, data)
+            records = _unpacked(path, store, character, data, manifest["format"], entry["part"], growth)
         if records != entry["records"]:
             raise Refused(f"{name} does not hold the number of records its list says")
+
+
+def _create(path, data):
+    with open(path, "xb", opener=lambda p, flags: os.open(p, flags, 0o600)) as stream:
+        stream.write(data)
+
+
+def _unpacked(path, name, character, data, version, part, growth) -> int:
+    """The number of records of a file written as it came; a format 1 database is rebuilt."""
+    if name in content.DATABASES:
+        rows = content.rows_of(path, name, character, sealed=True)
+        path.write_bytes(content.database_bytes(name, rows))
+        return len(rows)
+    parsed = content.parse(data, name, growth)
+    if version != 1:
+        form.fits(parsed, part, name, name)
+    return content.count(name, parsed)
 
 
 @contextmanager
