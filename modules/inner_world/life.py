@@ -105,7 +105,8 @@ class InnerLife:
             "noticed": fill(outcome["notices"], state["objects"], weather),
             "learned": dict(learned), "reason": activity["reason"],
             "numbers": activity["numbers"]}][-HISTORY_LIMIT:]
-        state["last_done"][action["id"]] = now
+        if outcome["succeeded"]:  # a failed try was not done; only what she learned holds her back
+            state["last_done"][action["id"]] = now
         state["activity"] = None
         state["next_decision"] = now + DECIDE_EVERY
         self.on_change()

@@ -19,7 +19,6 @@ class LiveWorld:
         state = store.load_state(character_id, home)
         self.life = InnerLife(home, state, on_change=self._write)
         self._last = None
-        self._seen = None
         self.broken = False
         self._write()
 
@@ -52,14 +51,8 @@ class LiveWorld:
         self.life.tick(elapsed, mental_state)
 
     def _read_pause(self):
-        """Picks up `sarah_ctl.py world pause`, reading the file only when it changed."""
-        try:
-            changed = store.state_path(self.character_id).stat().st_mtime_ns
-        except FileNotFoundError:
-            return
-        if changed == self._seen:
-            return
-        self._seen = changed
+        """Picks up `sarah_ctl.py world pause`. Read every tick: file times are too coarse to
+        show that a write happened."""
         try:
             saved = store.saved(self.character_id)
         except ValueError:
