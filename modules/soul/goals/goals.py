@@ -48,6 +48,7 @@ how person profiles keep the write-authorization decision at the tool boundary.
 """
 
 import json
+import re
 import logging
 import os
 import uuid
@@ -55,7 +56,7 @@ from datetime import datetime
 from typing import Optional
 
 from modules.memory import local_mark
-from modules.memory.json_file_store import ALL_PEOPLE, character_store, locked_json, state_dir, write_json_atomic
+from modules.memory.json_file_store import ALL_PEOPLE, character_store, locked_json, state_dir, write_json_atomic, strings
 from modules.soul.identity_state.identity_state import active_character_id
 
 logger = logging.getLogger("GoalStore")
@@ -103,6 +104,55 @@ def _new_goal_id() -> str:
     per-character store (8 hex chars); the store is per-character so ids never
     need to be globally unique across characters."""
     return f"goal-{uuid.uuid4().hex[:8]}"
+
+
+def _erase_stopped(goal: dict, quoted) -> int:
+    """Where a cancelled round was. It may be a shortened copy of a longer text."""
+    stopped = (goal.get("checkpoint") or {}).get("cancelled")
+    if not stopped:
+        return 0
+    sources = [goal.get("title"), goal.get("next_action"), *(s["text"] for s in goal.get("steps") or [])]
+    if not (quoted(stopped["next"]) or any(quoted(t) and t.startswith(stopped["next"]) for t in sources)):
+        return 0
+    stopped["next"] = "[forgotten]"
+    return 1
+
+
+def _erase_step(step: dict, quoted) -> int:
+    found = 0
+    if step["check"] != "owner" and any(map(quoted, strings(step["check"]))):
+        step.update(check="owner", reason="")
+        found = 1
+    for key, blank in (("text", "[forgotten]"), ("reason", "")):
+        if quoted(step[key]):
+            step[key] = blank
+            found += 1
+    return found
+
+
+def _erase_blockers(goal: dict, quoted) -> int:
+    found = 0
+    for number, blocker in enumerate(goal.get("blockers") or []):
+        if quoted(blocker):
+            step = re.match(r"needs you at step \d+", blocker)  # step_edits.BLOCKER: still unblockable
+            goal["blockers"][number] = f"{step[0]} ([forgotten])" if step else "[forgotten]"
+            found += 1
+    for entry in goal.get("history") or []:
+        for key, value in entry.items():
+            if quoted(value):
+                entry[key] = "[forgotten]"
+                found += 1
+    return found
+
+
+def _erase_notes(goal: dict, quoted) -> int:
+    found = _erase_stopped(goal, quoted)  # first: it compares with the texts blanked below
+    checkpoint = goal.get("checkpoint") or {}
+    if quoted(checkpoint.get("inference")):
+        checkpoint["inference"] = ""
+        found += 1
+    found += sum(_erase_step(step, quoted) for step in goal.get("steps") or [])
+    return found + _erase_blockers(goal, quoted)
 
 
 class GoalStore:
@@ -245,23 +295,10 @@ class GoalStore:
         """Operator forgot a memory: blank her round notes that quote it, ended goals too."""
         with locked_json(self.storage_path):
             goals = self._load()
-            found = [g["checkpoint"] for g in goals.values()
-                     if quoted((g.get("checkpoint") or {}).get("inference"))]
-            for checkpoint in found:
-                checkpoint["inference"] = ""
-            for stopped in (g["checkpoint"]["cancelled"] for g in goals.values()
-                            if (g.get("checkpoint") or {}).get("cancelled")):
-                if quoted(stopped["next"]):
-                    stopped["next"] = "[forgotten]"
-                    found.append(stopped)
-            for step in (s for g in goals.values() for s in g.get("steps") or []):
-                for key, blank in (("text", "[forgotten]"), ("reason", "")):
-                    if quoted(step[key]):
-                        step[key] = blank
-                        found.append(step)
+            found = sum(_erase_notes(goal, quoted) for goal in goals.values())
             if found:
                 self._save(goals)
-        return len(found)
+        return found
 
     def _find_live_duplicate(self, goals: dict, entry: dict, status: str) -> Optional[dict]:
         fields = entry.keys() - {"goal_id", "created_at", "updated_at", "history", "status"}
