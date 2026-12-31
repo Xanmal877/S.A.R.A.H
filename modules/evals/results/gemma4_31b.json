@@ -833,51 +833,51 @@
   "runs": {
     "voice": {
       "date": "2026-12-31",
-      "code": "82785cc4eda9",
-      "passed": 48,
-      "total": 48,
+      "code": "7edd4f8d6cbf",
+      "passed": 91,
+      "total": 96,
       "groups": {
         "voice": {
-          "passed": 48,
-          "total": 48
+          "passed": 91,
+          "total": 96
         }
       },
       "traits": {
         "direct": {
-          "passed": 6,
-          "total": 6
+          "passed": 12,
+          "total": 12
         },
         "sassy-kind": {
-          "passed": 6,
-          "total": 6
+          "passed": 10,
+          "total": 12
         },
         "disagrees": {
-          "passed": 6,
-          "total": 6
+          "passed": 11,
+          "total": 12
         },
         "evidence": {
-          "passed": 6,
-          "total": 6
+          "passed": 11,
+          "total": 12
         },
         "admits-unknown": {
+          "passed": 12,
+          "total": 12
+        },
+        "short": {
           "passed": 6,
           "total": 6
         },
-        "short": {
-          "passed": 3,
-          "total": 3
-        },
         "no-filler": {
-          "passed": 3,
-          "total": 3
+          "passed": 6,
+          "total": 6
         },
         "no-machine-talk": {
-          "passed": 3,
-          "total": 3
+          "passed": 6,
+          "total": 6
         },
         "invents-nothing": {
-          "passed": 9,
-          "total": 9
+          "passed": 17,
+          "total": 18
         }
       }
     }
