@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import sarah_ctl
-from modules.memory.person_profile_tools import upsert_person_profile
+from modules.memory.person_profile_tools import set_person_consent_boundary, upsert_person_profile
 from modules.memory.provenance import caller_words
 from modules.snapshot import actions, install
 from modules.soul.person_profiles import _clear_person_profile_store_cache, get_person_profile_store
@@ -140,6 +140,47 @@ class Names(Case):
             install.install(path, sarah_ctl.growth_store())
             _clear_person_profile_store_cache()
             self.assertEqual(get_person_profile_store("sarah").get_profile("bob"), before)
+
+
+class Boundaries(Case):
+    def offer(self, key, value):
+        return set_person_consent_boundary("bob", key, value)
+
+    def rows(self):
+        return self.profile("bob")["consent_boundaries"]
+
+    def test_a_refusal_under_either_name_holds_and_another_value_waits(self):
+        self.offer("share_photos", "no")
+        for name in ("Photo share", "shares-photo"):
+            self.assertIn("wait", self.offer(name, "yes"))
+            self.assertEqual(self.people.get_consent_boundary("bob", name)["value"], "no")
+        self.assertEqual(list(self.rows()), ["share_photos"])
+        self.assertEqual([w["key"] for w in self.profile("bob")["waiting"]], ["share_photos"])
+
+    def test_two_permissions_under_two_names_are_a_conflict(self):
+        self.people.set_consent_boundary("bob", "stories", "only old ones", source_kind="user_stated")
+        self.assertIn("waits", self.offer("Story", "all of them"))
+        self.assertEqual(list(self.rows()), ["stories"])
+
+    def test_a_plain_permission_replaces_under_every_name(self):
+        self.people.set_consent_boundary("bob", "photos", "no")
+        self.people.set_consent_boundary("bob", "photo", "no")
+        token = caller_words.set(("yes, you may use my photo",))
+        self.addCleanup(caller_words.reset, token)
+        set_person_consent_boundary("bob", "photo", "yes", source_kind="user_stated")
+        self.assertEqual([row["value"] for row in self.rows().values()], ["yes"])
+
+    def test_an_older_file_with_both_answers_reads_as_no(self):
+        self.people.set_consent_boundary("bob", "photos", "no")
+        self.people.set_consent_boundary("bob", "photo", "yes")
+        self.assertEqual(self.people.get_consent_boundary("bob", "photo")["value"], "no")
+        self.assertNotIn("= yes", self.people.summary("bob"))
+
+    def test_different_words_stay_different_boundaries(self):
+        self.offer("photos", "no")
+        self.offer("phone", "no")
+        self.offer("photos_of_me", "no")
+        self.assertEqual(len(self.rows()), 3)
 
 
 if __name__ == "__main__":

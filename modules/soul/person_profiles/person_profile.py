@@ -270,8 +270,9 @@ class PersonProfileStore:
         return dict(profile.get("preferences", {}).get(pref_key, {}))
 
     def get_consent_boundary(self, person_id: str, boundary_key: str):
-        profile = self._people.get(person_id, {})
-        return dict(profile.get("consent_boundaries", {}).get(boundary_key, {}))
+        """A refusal under another name of this boundary holds."""
+        rows = self._people.get(person_id, {}).get("consent_boundaries", {})
+        return dict(rows.get(waiting.refused_as(rows, boundary_key) or boundary_key, {}))
 
     # ── helpers ───────────────────────────────────────────────────────
     @staticmethod
@@ -319,7 +320,7 @@ class PersonProfileStore:
             held = {k: v if isinstance(v, dict) and "value" in v else {"value": "no (the record is not readable)"}
                     for k, v in profile.get(field, {}).items()}
             if field == "consent_boundaries":
-                held = {**waiting.not_yet(profile), **held}
+                held = waiting.in_force({**waiting.not_yet(profile), **held})
             rows = local_mark.visible(held.items(), lambda item: item[1].get(local_mark.FIELD))
             kept += rows.kept
             if rows:
