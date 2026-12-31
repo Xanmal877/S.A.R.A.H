@@ -164,18 +164,26 @@ def _world(paused, ctl, character, body) -> tuple:
     return True, f"Inner world {'paused' if paused else 'resumed'}."
 
 
-def _memory_forget(ctl, character, body) -> tuple:
+def _saved_fact(character, body):
     """Only what she saved from his words has a button; everything else stays on the command line."""
     number = body.get("id", "")
-    fact = None
-    if number.isascii() and number.isdigit() and len(number) < 12:
-        fact = get_semantic_store(character).get_fact(int(number))
-    if fact is None or not remember.saved_unasked(fact):
+    if not (number.isascii() and number.isdigit() and len(number) < 12):
+        return None
+    fact = get_semantic_store(character).get_fact(int(number))
+    return fact if fact is not None and remember.saved_unasked(fact) else None
+
+
+def _memory_forget(everywhere, ctl, character, body) -> tuple:
+    fact = _saved_fact(character, body)
+    if fact is None:
         return False, "There is no saved fact with that id."
+    if everywhere and views.forget_seen(character, fact)[1] != body.get("seen"):
+        return False, _CHANGED
     said = []
     code = ctl.cmd_forget_fact(
         Namespace(character=character, fact_id=fact["fact_id"], reason="forgotten from the panel",
-                  whole_topic=False), lambda text, error=False: said.append(str(text)))
+                  whole_topic=False, everywhere=everywhere, yes=everywhere),
+        lambda text, error=False: said.append(str(text)))
     return code == 0, "\n".join(said)
 
 
@@ -197,7 +205,8 @@ ACTIONS = {
     "personality.unfreeze": _unfreeze,
     "inbox.add": _inbox_add,
     "inbox.done": _inbox_done,
-    "memory.forget": _memory_forget,
+    "memory.forget": _bind(_memory_forget, False),
+    "memory.forget_everywhere": _bind(_memory_forget, True),
     "focus.on": _focus_on,
     "focus.off": _focus_off,
     "world.pause": _bind(_world, True),

@@ -238,6 +238,12 @@ def add(character, person, text, *, source, kind="task", project="", priority="n
     return item, True
 
 
+def rewrite(character, person, item_id, change) -> None:
+    """Operator forgot something: `change(item)` edits the record and its history in place."""
+    with _editing(character, person) as box:
+        change(_find(box["items"], item_id))
+
+
 def change(character, person, item_id, changes: dict, *, by, only_from=None, now=None) -> dict:
     """Set the named fields and record what they were. `only_from`: states this is allowed in."""
     now = now or datetime.now()

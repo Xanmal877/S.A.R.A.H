@@ -33,6 +33,59 @@ def quoting(texts):
     return lambda text: isinstance(text, str) and any(needle in text.casefold() for needle in needles)
 
 
+FORGOTTEN = "[forgotten]"
+# Words the program reads; a forgotten text that happens to match one must not change it.
+_KEPT_KEYS = frozenset(("goal_id", "status", "state", "origin", "template", "person_id", "source", "by",
+                        "action", "field", "tool", "kind", "parent", "at", "created_at", "updated_at",
+                        "created", "changed", "paused_at", "deadline", "due", "priority"))
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+def scrubbed(value, blank):
+    """A copy of a record with `blank` applied to every text a person or model wrote in it."""
+    if isinstance(value, str):
+        return blank(value)
+    if isinstance(value, list):
+        return [scrubbed(item, blank) for item in value]
+    if not isinstance(value, dict):
+        return value
+    return {key: item if key in _KEPT_KEYS and isinstance(item, str) else scrubbed(item, blank)
+            for key, item in value.items()}
+
+
+def sentence_blank(texts, quoted):
+    """Text -> the same text with every sentence that quotes `texts` replaced."""
+    needles = [text.strip() for text in texts if isinstance(text, str) and len(text.strip()) >= MIN_CHARS]
+
+    def blank(text):
+        if not quoted(text):
+            return text
+        hits = [found.span() for needle in needles
+                for found in re.finditer(re.escape(needle), text, re.IGNORECASE)]
+        ends = [found.span() for found in _SENTENCE_END.finditer(text)]
+        parts, start = [], 0
+        for stop, after in [*ends, (len(text), len(text))]:
+            hit = any(first < stop and last > start for first, last in hits)
+            parts.append((FORGOTTEN if hit else text[start:stop]) + text[stop:after])
+            start = after
+        done = "".join(parts)
+        return FORGOTTEN if quoted(done) or not hits else done
+    return blank
+
+
+def _close_hers(character_id, texts, quoted) -> None:
+    """A goal of her own that quotes the words is closed and its text erased at once."""
+    from modules.soul.goals import controls
+
+    store, blank = get_goal_store(character_id), sentence_blank(texts, quoted)
+    for goal_id, goal in store.to_dict()["goals"].items():
+        if goal.get("origin") != "self" or scrubbed(goal, blank) == goal:
+            continue
+        if goal["status"] not in ("completed", "abandoned"):
+            controls.apply(character_id, "drop", goal_id, "forgotten")
+        store.rewrite(goal_id, lambda record: record.update(scrubbed(record, blank)))
+
+
 def retelling(texts):
     """A predicate for a turn that tells one of `texts` in other words: it holds a name from it or
     at least half of its content words. For the recent conversation only, which is gone after a day
@@ -78,6 +131,7 @@ def erase_quotes(character_id, texts) -> dict:
     # Last: a damaged file here must not leave the copies above in place.
     notifications.erase_held(quoted)
     get_identity_state(character_id).forget_quoting(quoted)
+    _close_hers(character_id, texts, quoted)
     get_goal_store(character_id).erase_checkpoints(quoted)
     get_person_profile_store(character_id).erase_where(quoted)
     _unlink_quoting(character_id, quoted)

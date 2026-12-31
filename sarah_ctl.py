@@ -120,9 +120,11 @@ from modules import snapshot  # noqa: E402
 from modules.bodies import view as body_view  # noqa: E402
 from modules.snapshot import actions as snapshot_actions  # noqa: E402
 from modules.snapshot import install as snapshot_install  # noqa: E402
+from modules.snapshot import kept as snapshot_kept  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory import remember  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
+from modules.memory import forget_left  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
 from modules.memory.json_file_store import StateBusy, daemon_lock, state_root, write_json_atomic  # noqa: E402
 from modules.memory import episode_source  # noqa: E402
@@ -612,6 +614,8 @@ def cmd_goals(args) -> int:
     try:
         if args.action in (None, "list"):
             print("\n".join(_indented(line) for line in goal_controls.listing(args.character)))
+        elif args.action == "erase":
+            print(forget_left.erase_goal(args.character, args.goal_id))
         elif args.action == "steps" and args.step_action == "list":
             print("\n".join(_indented(line) for line in step_edits.listing(args.character, args.goal_id)))
         elif args.action == "steps":
@@ -634,7 +638,8 @@ def _add_goal_commands(sub):
     for name, text in (("list", "list open goals"), ("focus", "work on this goal first"),
                        ("unfocus", "clear the focus"), ("pause", "stop working on a goal"),
                        ("resume", "allow a paused goal again"), ("drop", "abandon a goal"),
-                       ("under", "put a goal under a parent goal"), ("out", "take a goal out of its parent")):
+                       ("under", "put a goal under a parent goal"), ("out", "take a goal out of its parent"),
+                       ("erase", "drop a goal and erase its text (irreversible)")):
         action = actions.add_parser(name, help=text)
         if name not in ("list", "unfocus"):
             action.add_argument("goal_id")
@@ -788,7 +793,30 @@ def cmd_dispute(args) -> int:
     return 0
 
 
-def _forget(what: str, item_id: int, forget, texts, character, derived=(), say=_say) -> int:
+def _everywhere(character, texts, yes, say) -> int:
+    """Rewrite his own goals and items too, after asking."""
+    try:
+        goals, items = forget_left.quoting_his(character, texts)
+        if not goals and not items:
+            return 0
+        if not yes:
+            try:
+                answer = input(f"Rewrite {len(goals)} goal(s) and {len(items)} inbox item(s) of yours "
+                               "that quote it? [y/N] ")
+            except EOFError:
+                answer = ""
+            if answer.strip().casefold() not in ("y", "yes"):
+                say("Your goals and items were left as they are.")
+                return 0
+        say(forget_left.rewrite(character, texts))
+    except (OSError, ValueError) as e:
+        say(f"Your goals and items were NOT all rewritten: {e}", error=True)
+        return 1
+    return 0
+
+
+def _forget(what: str, item_id: int, forget, texts, character, derived=(), say=_say,
+            everywhere=False, yes=False) -> int:
     try:
         count = forget()
     except (ValueError, OSError, sqlite3.Error) as e:
@@ -808,7 +836,9 @@ def _forget(what: str, item_id: int, forget, texts, character, derived=(), say=_
         return 1
     say(f"Copies erased: {copies['journal']} journal entries, {copies['conversation']} conversation "
         f"turns, {copies['proposals']} action proposals (pending ones are rejected). Backups keep theirs.")
-    return 0
+    failed = _everywhere(character, texts, yes, say) if everywhere else 0
+    say("\n".join(forget_left.left(character, texts)))
+    return failed
 
 
 def _fact_texts(store, fact_id, whole_topic) -> list:
@@ -826,7 +856,8 @@ def cmd_forget_fact(args, say=_say) -> int:
     store = get_semantic_store(args.character)
     texts = _fact_texts(store, args.fact_id, args.whole_topic)
     return _forget("fact", args.fact_id, lambda: store.forget_fact(
-        args.fact_id, args.reason, whole_topic=args.whole_topic), texts, args.character, say=say)
+        args.fact_id, args.reason, whole_topic=args.whole_topic), texts, args.character, say=say,
+        everywhere=getattr(args, "everywhere", False), yes=getattr(args, "yes", False))
 
 
 def cmd_remember(args) -> int:
@@ -1494,6 +1525,9 @@ def _add_memory_commands(sub):
     p.add_argument("--reason", required=True)
     p.add_argument("--whole-topic", action="store_true",
                    help="also erase every revision of this topic for the same person scope")
+    p.add_argument("--everywhere", action="store_true",
+                   help="also rewrite your goals and inbox items that quote it (asks first)")
+    p.add_argument("--yes", action="store_true", help="with --everywhere, do not ask")
     p.set_defaults(func=cmd_forget_fact)
 
     p = sub.add_parser("forget-episode", help="erase a stored episode (irreversible)")
@@ -1626,6 +1660,11 @@ def _snapshot_show(args) -> int:
     return 0
 
 
+def _snapshot_kept(args) -> int:
+    print(snapshot_kept.remove(args.remove) if args.remove is not None else "\n".join(snapshot_kept.lines()))
+    return 0
+
+
 def _snapshot_import(args) -> int:
     code, daemon, _ = _daemon_status()
     if code != 1:
@@ -1655,6 +1694,9 @@ def _add_snapshot_commands(sub):
     export.add_argument("--without", action="append", default=[], metavar="PART",
                         help="memories, people, home, ... (repeat or separate with commas)")
     export.set_defaults(func=cmd_snapshot, snapshot_func=_snapshot_export)
+    kept = actions.add_parser("kept", help="folders from before an import, with age and size")
+    kept.add_argument("--remove", metavar="NAME", help="delete this one (irreversible)")
+    kept.set_defaults(func=cmd_snapshot, snapshot_func=_snapshot_kept)
 
 
 def _add_backup_commands(sub):

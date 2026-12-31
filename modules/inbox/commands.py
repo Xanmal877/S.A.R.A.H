@@ -6,6 +6,7 @@ import re
 import sys
 
 from modules.inbox import schedule, store, view
+from modules.memory import forget_left
 
 FIELDS = ("text", "kind", "project", "priority", "due", "next_step", "at")
 
@@ -45,6 +46,10 @@ def _edit(args):
         raise store.InboxError("give at least one of --text --kind --project --priority --due --at --next")
     item = store.change(args.character, args.person, args.item_id, changes, by="operator")
     print(view.line(item, _today()))
+
+
+def _erase(args):
+    print(forget_left.erase_item(args.character, args.person, args.item_id))
 
 
 def _show(args):
@@ -92,6 +97,7 @@ ACTIONS = {
     "add": _add,
     "edit": _edit,
     "show": _show,
+    "erase": _erase,
     "done": lambda args: _move(args, "done", ("open",)),
     "drop": lambda args: _move(args, "dropped", ("open",)),
     "reopen": lambda args: _move(args, "open", ("done", "dropped")),
@@ -125,7 +131,8 @@ def add_inbox_commands(sub):
     parsers = {}
     for name, text in (("add", "add an item"), ("done", "mark an item done"), ("drop", "drop an item"),
                        ("edit", "change an item"), ("reopen", "open a done or dropped item"),
-                       ("show", "one item with its history")):
+                       ("show", "one item with its history"),
+                       ("erase", "erase an item's text and history (irreversible)")):
         parsers[name] = actions.add_parser(name, help=text)
         parsers[name].add_argument("--person", default=argparse.SUPPRESS)
         if name != "add":
