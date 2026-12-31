@@ -87,12 +87,7 @@ def write(character: str, proposal: dict, project: dict = None) -> bool:
             store.rewrite_moment(proposal["moment"], **row)
             return False
         person = proposal.get("person_id") or (None if goal_id else OPERATOR)
-        number = store.record(
-            "action", row.pop("content"), source="action_proposals", person_id=person, confidence=1.0,
-            salience=0.5 if goal_id else 0.3, goal_id=goal_id, source_kind="tool_evidence", **row)
-        if number is None:
-            return False
-        proposal["moment"] = number
+        proposal["moment"] = store.add_moment(person, goal_id, 0.5 if goal_id else 0.3, **row)
         return True
     except Exception as e:  # noqa: BLE001 - a decision stands with or without its memory
         logger.warning("Could not remember the action: %s", type(e).__name__)

@@ -129,7 +129,7 @@ from modules.memory import forget_left  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
 from modules.memory.json_file_store import StateBusy, daemon_lock, state_root, write_json_atomic  # noqa: E402
 from modules.memory import episode_source  # noqa: E402
-from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store  # noqa: E402
+from modules.memory.episodic_memory import NOT_ACTION_ONLY, _NOT_FORGOTTEN, get_episodic_store  # noqa: E402
 from modules.memory.semantic_memory import (  # noqa: E402
     _person_label,
     get_semantic_store,
@@ -447,7 +447,7 @@ def _memory_status(character: str) -> str:
                 [character], strict=True))
             for store, table, wanted in (
                 (get_semantic_store(character), "facts", "status = 'active'"),
-                (get_episodic_store(character), "episodes", _NOT_FORGOTTEN)))
+                (get_episodic_store(character), "episodes", f"{_NOT_FORGOTTEN} AND {NOT_ACTION_ONLY}")))
     except ValueError as e:
         return f"unreadable ({e})"
     return f"{facts} active facts, {episodes} episodes" if facts or episodes else "none stored"

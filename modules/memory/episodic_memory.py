@@ -96,6 +96,10 @@ _NOT_FORGOTTEN = (
 )
 
 
+# The goal-less memory of an action is its proposal once more: counts leave it to the proposals.
+NOT_ACTION_ONLY = "NOT (source = 'action_proposals' AND goal_id IS NULL)"
+
+
 # A cloud reader's rows, chosen by the database (local_mark.visible still looks at each).
 _HAS_MARK = f"SELECT 1 FROM pragma_table_info('episodes') WHERE name = '{local_mark.FIELD}'"
 _UNMARKED = f"({local_mark.FIELD} IS NULL OR {local_mark.FIELD} = 0)"
@@ -271,6 +275,19 @@ class EpisodicMemoryStore:
         except sqlite3.Error as e:
             logger.warning("episodic write failed for %s: %s", self.storage_path, e)
             return None
+
+    def add_moment(self, person_id: str, goal_id: str, salience: float, **row) -> int:
+        """An action's one memory. Numbered below zero, so it takes no number from the other
+        memories; the number is returned."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            number = conn.execute("SELECT MIN(COALESCE(MIN(id), 0), 0) - 1 FROM episodes").fetchone()[0]
+            conn.execute("INSERT INTO episodes (id, recorded_at, character_id, person_id, kind, content, "
+                         "source, confidence, salience, goal_id, source_kind) VALUES (?, ?, ?, ?, "
+                         "'action', '', 'action_proposals', 1.0, ?, ?, 'tool_evidence')",
+                         (number, row["recorded_at"], self.character_id, person_id, salience, goal_id))
+        self.rewrite_moment(number, **row)
+        return number
 
     def rewrite_moment(self, episode_id: int, *, content: str, recorded_at: str, metadata: dict,
                        project: str, origin: tuple, local_only: bool) -> None:

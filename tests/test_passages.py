@@ -173,6 +173,12 @@ class Moments(Case):
         for kind in ("decision", "attempt", "outcome"):
             self.assertEqual([r["id"] for r in self.rows(kinds=[kind], about=ME)], [row["id"]])
 
+    def test_action_memories_take_no_number_from_the_others(self):
+        for _ in range(2):
+            self.store.approve(self.propose())
+        self.assertEqual(self.episodes.record("note", "his own"), 1)
+        self.assertEqual(sorted(row["id"] for row in self.rows()), [-2, -1, 1])
+
     def test_a_rejection_is_a_decision_and_no_attempt(self):
         self.store.reject(self.propose())
         self.assertIn("rejected", self.rows(kinds=["decision"])[0]["content"])
@@ -195,8 +201,8 @@ class Moments(Case):
     def test_a_forgotten_memory_does_not_come_back_and_its_passage_is_the_proposal(self):
         pid = self.propose()
         self.store.approve(pid)
-        self.assertIn("nginx", self.source()[1])
-        self.assertEqual(self.ctl("forget-episode", "1", "--reason", "private")[0], 0)
+        self.assertIn("nginx", self.source(-1)[1])
+        self.assertEqual(self.ctl("forget-episode", "-1", "--reason", "private")[0], 0)
         self.run_it(pid, success=False)
         self.assertEqual(self.rows(), [])
         self.assertEqual(self.episodes.count(), 1)
