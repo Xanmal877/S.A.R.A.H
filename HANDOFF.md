@@ -29,6 +29,12 @@ The owner asked for a sprint until about 3 am. Everything below is built, review
 | #130 | Goals with up to 12 checked steps; a round in flight can be cancelled; checkpoints | `modules/soul/goals/{steps,step_rounds,cancel}.py` |
 | #131 | `snapshot export, show, import`: one checked file of who she is, not encrypted | `modules/snapshot/` |
 | #132 | Plans tried in a copy of what she believes, confidence, `world ask`, "she would rather" | `modules/inner_world/{plan,asking}.py` |
+| #133 | Four lines of typed observations in every request; model use and blocked work in the digest; long-run protocol | `modules/observation.py`, `scripts/long_run.py` |
+| #134 | Episodes by project; `episodes source ID` shows the original passage | `modules/memory/episode_source.py` |
+| #135 | Relationship events and familiarity (tone only); another person's records are on none of a caller's surfaces | `modules/soul/person_profiles/relationship.py`, `tests/test_household.py` |
+| #136 | `skills`: what each tool needs, may do and how often it worked | `modules/tools/skill_catalogue.py` |
+| #137 | One registry of her bodies, one owner each | `modules/bodies/` |
+| #138 | Independent review of #129 to #132: about a dozen defects fixed | `tests/test_sprint_review2.py` |
 | #127 | Opinions with a kind and source; he corrects them; a different one waits | `modules/soul/identity_state/` |
 
 **Owner's rulings that evening:** she may save what he tells her himself without asking, only his own words, visible and deletable; two pinned backup tests may include the audit log; one correction of a tool mistake per request (five older test files changed: nested contract, registration drift, argument types, transport contract, model decisions).
@@ -36,6 +42,8 @@ The owner asked for a sprint until about 3 am. Everything below is built, review
 **Evidence:** Gemma on KDXDesktop in throwaway homes (`~/XT/notes/sarah-1230/`): `eval-live.sh` 47 of 47 in talks, 37 of 38 in tasks (one garbled reply); `live-sprint.sh`: daemon, own goal, remember, a proposal rejected, hard kill, quiet time, stop and resume, brief, digest, audit chain; `live-forget.sh`: a forgotten fact is really gone. Real `~/.sarah` unchanged each time. The soak ran 14 simulated days without findings, before #122 to #127.
 
 **Open:** #128 (prompt time and disk writes with years of data).
+
+**Found live that evening and fixed:** an unattended round filed a rejected action again (now refused for a week, `tests/test_no_means_no.py`); goals he gave in chat belonged to him and no round worked on them (`goals.UNATTENDED`); one open goal would have asked a model 1440 times a day (rests after six rounds without a passed step).
 
 **Known weak spots:** paraphrases of a forgotten fact survive outside the recent conversation; the "backup failed" goal cannot read the reason; goal titles and inbox items are not touched by forgetting; finished goals and inbox items are kept forever; a statement he types in jest can be saved.
 

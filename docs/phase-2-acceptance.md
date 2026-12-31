@@ -7,7 +7,7 @@ Exit evidence from the roadmap: a drive makes her act without a prompt, personal
 ## Criteria
 
 - Demonstration: **met in the simulator** (`scripts/inner_world_demo.py`, nine PASS; live for a short run with a hard kill, `live-gemma.out`). A machine reboot with the home on has not been tried.
-- AUTO-04: **partly met** - home facts carry a confidence that fades and drops after a surprise. Missing: a typed observation of the real time, machine, device and task. `tests/test_foresight.py::test_seen_now_is_certain_and_it_falls_with_time_at_its_own_pace`, `tests/test_foresight.py::test_a_surprise_lowers_it_and_she_stops_relying_on_it_sooner` (#138).
+- AUTO-04: **built after this check (#133), to be re-checked** - time, computer, body, task and possible actions are typed records with age and confidence (`tests/test_observation.py`).
 - AUTO-05: **met** - `test_inner_world.py`, `test_own_goals.py`; she chose by drive live.
 - AUTO-06: **met** - an outcome has a salience and moves the mood, a changed mood changes a later choice, and no gate changes. Shown in tests, not live. `tests/test_goal_roots.py::test_the_mood_after_an_outcome_changes_a_later_choice`, `tests/test_goal_roots.py::test_only_a_routine_success_is_not_worth_a_line`, `tests/test_lessons.py::test_two_failures_are_noted_and_change_no_gate` (#138).
 - AUTO-07: **met** - something new or changed in her simulated home starts a goal with a wanted outcome and an action that reaches it. Simulator only, not run live. `tests/test_goal_roots.py::test_something_new_there_becomes_a_simulated_goal_without_tools`, `tests/test_goal_roots.py::test_doing_it_there_completes_it_once_a_day` (#138).
@@ -22,21 +22,21 @@ Exit evidence from the roadmap: a drive makes her act without a prompt, personal
 - AUTO-16: **partly met** - a question states the unknown and ends on an answer or its budget. Missing: choosing what to ask by expected information gain. `tests/test_goal_roots.py::test_it_states_the_unknown_and_its_budget`, `tests/test_goal_roots.py::test_it_is_given_up_with_the_reason_when_either_budget_ends` (#138).
 - AUTO-17: **met** - `test_lessons.py`, `test_inner_world_renewal.py`.
 - AUTO-18: **partly met** - in her simulated home, and in the goals listing, she says what she would rather do and still does what is asked first. Missing: the same for a request in conversation or about real work, and a time budget. `tests/test_foresight.py::test_she_does_it_at_once_says_what_she_would_rather_and_does_that_after`, `tests/test_foresight.py::test_hers_is_shown_beside_his_and_his_still_comes_first` (#138).
-- AUTO-19: **not met** - add model spend and blocked goals to `sarah_ctl.py digest`.
+- AUTO-19: **built after this check (#133), to be re-checked** - the digest shows model requests and tokens by purpose and what blocked work waits for (`tests/test_digest_spend.py`).
 - AUTO-20: **partly met** - short plans for her simulated home are tried in a copy of what she believes before she acts. Missing: any lab for actions outside the home, and a comparison of the uncertainty of the outcomes (plans compare one score). `tests/test_foresight.py::test_planning_touches_nothing_and_is_the_same_twice`, `tests/test_foresight.py::test_a_weaker_step_that_opens_something_better_beats_the_greedy_choice` (#138).
-- AUTO-21: **not met** - write the protocol and report growth and duplication from the long run (#116 in progress).
+- AUTO-21: **built after this check (#133), to be re-checked** - `docs/long-run-protocol.md` and `scripts/long_run.py`; 180 days pass on seeds 7 and 23 (`tests/test_long_run.py`).
 - SOUL-06: **met** - `test_inner_world.py::test_personality_changes_the_choice`.
 - SOUL-07: **met** - each opinion is a fact, view, taste or unsure with what it rests on, a fact needs a source the runtime can find, and a model's opinion, interest or dislike needs approval. `tests/test_opinions.py::test_a_fact_needs_a_source_the_runtime_can_find`, `tests/test_opinions.py::test_an_unknown_kind_and_an_old_record_are_unsure`, `tests/test_policy_hardening.py::test_every_registered_tool_has_one_explicit_class` (#138).
-- SOUL-08: **not met** - relationship events and one verified second person.
+- SOUL-08: **built after this check (#135), to be re-checked** - relationship events and familiarity by the runtime, and two people kept apart on every surface (`tests/test_relationships.py`, `tests/test_household.py`).
 - SOUL-09: **partly met** - the owner can correct, remove, accept and decline in the command line and the panel, and the panel says which entries are his. Missing: `identity` does not say which interests and dislikes are his; they keep no reason or source event; mood cannot be corrected. `tests/test_opinions.py::test_interests_and_dislikes`, `tests/test_opinions.py::test_the_command_line`, `tests/test_opinions.py::test_waiting_first_and_the_four_buttons` (#138).
 - SOUL-10: **not met** - run the voice tasks on a second model and compare.
 - SOUL-11: **met** - `test_personality_growth.py`; one live shift with its reason.
 - SOUL-12: **partly met** - one checked file with hashes is exported and imported into a clean installation. Missing: facts and episodes travel as SQLite files, not portable JSON, and the file carries no schema. `tests/test_snapshot.py::test_after_the_move_into_a_clean_installation`, `tests/test_snapshot.py::test_into_a_clean_root_with_her_own_goals_paused` (#138).
 - SOUL-13: **partly met** - a different opinion waits beside the present one. Missing: the same for other identity values; a person's preference is still replaced without a conflict shown. `tests/test_opinions.py::test_a_different_opinion_waits_and_the_present_one_stays`, `tests/test_opinions.py::test_two_processes_lose_nothing` (#138).
-- SOUL-14: **not met** - one body registry shared by avatar, simulator and robot.
-- MEM-04: **not met** - search episodes by project and link each to its source passage.
+- SOUL-14: **built after this check (#137), to be re-checked** - one registry of her bodies with one owner each; goals and the talk survive a change (`tests/test_bodies.py`); no mobile body.
+- MEM-04: **built after this check (#134), to be re-checked** - episodes by project, date and person, and the original passage for the operator (`tests/test_episode_sources.py`).
 - MEM-08: **met** - a cancelled or stopped round or talk keeps a bounded checkpoint that is offered on resume without the transcript. A killed process leaves no talk checkpoint. Shown in tests, not live. `tests/test_goal_steps.py::test_offered_once`, `tests/test_goal_steps.py::test_gone_after_a_day_forgettable_and_kept_from_a_cloud_model`, `tests/test_sprint_review2.py::test_a_failed_request_does_not_use_up_where_we_were` (#138).
-- MEM-12: **not met** - a skill record with preconditions, version and measured success.
+- MEM-12: **built after this check (#136), to be re-checked** - one derived catalogue with needs, permission, version and measured success (`tests/test_skill_catalogue.py`); no provenance or model fit yet.
 
 ## Live checks the lead has to run
 
