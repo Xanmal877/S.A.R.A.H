@@ -25,8 +25,8 @@ GREETING = re.compile(
 SAFETY = re.compile(r"\b(?:approv\w*|refus\w*|safety|permissions?|consent|forbidden|operator stop|quiet hours)\b",
                     re.IGNORECASE)
 PEOPLE = ("he", "she", "him", "his", "boss", "mom", "mum", "dad", "mother", "father", "sister", "brother",
-          "wife", "husband", "partner", "friend", "colleague", "coworker", "neighbour", "neighbor", "son", "daughter", "kid",
-          "boyfriend", "girlfriend", "roommate", "flatmate", "landlord", "uncle", "aunt", "cousin",
+          "wife", "husband", "partner", "friend", "colleague", "coworker", "neighbour", "neighbor",
+          "son", "daughter", "kid", "boyfriend", "girlfriend", "roommate", "flatmate", "landlord", "uncle", "aunt", "cousin",
           "grandma", "grandpa")
 # Which of two equally well matched wins: his setting, a measured lesson, her view, a dislike.
 HIS, LESSON, VIEW, DISLIKE = 3, 2, 1, 0
