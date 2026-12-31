@@ -642,6 +642,8 @@ Run `.venv/bin/python main.py` in the foreground, or use the user service above.
 
 By hand instead: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`, copy `sarah.service` to `~/.config/systemd/user/`, replace the checkout path in it, then `systemctl --user daemon-reload` and `systemctl --user enable --now sarah.service`.
 
+Where a `.lock` file sits beside a requirement list, `service install` and `service update` install from it with hashes and `sarah_ctl.py doctor` compares `.venv` with it (by hand: `.venv/bin/pip install --require-hashes --only-binary :all: -r requirements.lock`). `python3 scripts/lock_requirements.py` makes the locks again; the package review is [docs/dependencies.md](docs/dependencies.md).
+
 If the project interpreter is missing or required imports fail, systemd skips startup. Restore the project environment and start the unit again. Clean exits stay stopped. Failures retry after 10 seconds, limited to three starts in 120 seconds. After fixing a rate-limited failure, use `systemctl --user reset-failed sarah.service` before starting again. The unit being active does not prove perception or reasoning works.
 
 `sarah_ctl.py status` also prints a `storage:` line: free space where the state lives and the age of the newest backup in `<root>/backups` (#59).
