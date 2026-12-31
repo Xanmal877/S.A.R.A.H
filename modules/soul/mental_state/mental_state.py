@@ -99,7 +99,7 @@ class DrivesModule(DictAttrsMixin):
         "recreation": 0.0002,
         "purpose": 0.0001,
         "spirituality": 0.00005,
-        "competence": 0.0001,
+        "competence": 0.000001,  # under 0.1 a day, so that what happened outweighs the time that passed
     }
 
     def startup(self, existing_save: dict = {}, needs=None, mbti=None):

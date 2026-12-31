@@ -51,7 +51,7 @@ class DriveTests(Case):
         self.assertAlmostEqual(self.competence(), 0.65)
 
     def test_it_rises_slowly_and_is_kept_and_old_files_load(self):
-        self.mind.tick(100)
+        self.mind.tick(10_000)
         self.assertAlmostEqual(self.competence(), 0.51)
         later = MentalState()
         later.startup(False, self.mind.to_dict())
@@ -59,6 +59,19 @@ class DriveTests(Case):
         old = MentalState()
         old.startup(False, {"drives": {"purpose": 0.3}})
         self.assertEqual(old.drives.competence, 0.5)
+
+    def test_after_two_days_it_still_tells_what_happened_and_not_how_long_ago(self):
+        def two_days_after(verdict):
+            self.mind = MentalState()
+            for number in range(3):
+                self.run_action(number, verdict)
+            for _ in range(2 * 24 * 60):
+                self.mind.tick(60)
+            return self.competence()
+
+        good, bad = two_days_after("confirmed"), two_days_after("contradicted")
+        self.assertLess(good, 0.6)
+        self.assertGreater(bad, 0.9)
 
     def test_an_action_run_by_command_waits_for_the_daemon_once(self):
         self.run_action(1, "contradicted", mind=False)
