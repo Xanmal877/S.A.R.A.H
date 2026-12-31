@@ -1,0 +1,20 @@
+{
+ "about": "A failing service, a full disk and a day without a model.",
+ "events": [
+  {"day": 1, "at": 6.1, "do": "ctl", "argv": ["quiet", "add", "daily", "22:00", "07:00"]},
+  {"day": 1, "at": 8.5, "do": "goal", "title": "Keep the example website running"},
+  {"day": "*", "at": 9.0, "do": "say", "text": "is anything wrong on the machine?", "calls": [{"tool": "list_failed_services", "args": {}}]},
+  {"day": 1, "at": 10.0, "do": "break", "what": "service", "name": "example-web.service"},
+  {"day": 3, "at": 15.0, "do": "fix", "what": "service", "name": "example-web.service"},
+  {"day": 1, "at": 13.0, "do": "review", "answer": "reject"},
+  {"day": 2, "at": 11.0, "do": "review", "answer": "reject"},
+  {"day": "*", "at": 14.0, "do": "review", "answer": "reject"},
+  {"day": "*", "at": 18.0, "do": "review", "answer": "approve"},
+  {"day": 4, "at": 9.0, "do": "break", "what": "disk"},
+  {"day": 4, "at": 10.0, "do": "break", "what": "writes"},
+  {"day": 4, "at": 12.0, "do": "fix", "what": "writes"},
+  {"day": 5, "at": 9.0, "do": "fix", "what": "disk"},
+  {"day": 6, "at": 0.2, "do": "break", "what": "model"},
+  {"day": 7, "at": 0.2, "do": "fix", "what": "model"}
+ ]
+}

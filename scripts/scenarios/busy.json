@@ -1,0 +1,19 @@
+{
+ "about": "Ten open goals of his at once.",
+ "events": [
+  {"day": 1, "at": 6.1, "do": "ctl", "argv": ["quiet", "add", "daily", "22:00", "07:00"]},
+  {"day": 1, "at": 7.1, "do": "goal", "title": "Tidy made-up shelf number 1"},
+  {"day": 1, "at": 7.1, "do": "goal", "title": "Tidy made-up shelf number 2"},
+  {"day": 1, "at": 7.1, "do": "goal", "title": "Tidy made-up shelf number 3"},
+  {"day": 1, "at": 7.1, "do": "goal", "title": "Tidy made-up shelf number 4"},
+  {"day": 1, "at": 7.1, "do": "goal", "title": "Tidy made-up shelf number 5"},
+  {"day": 1, "at": 7.1, "do": "goal", "title": "Tidy made-up shelf number 6"},
+  {"day": 1, "at": 7.1, "do": "goal", "title": "Tidy made-up shelf number 7"},
+  {"day": 1, "at": 7.1, "do": "goal", "title": "Tidy made-up shelf number 8"},
+  {"day": 1, "at": 7.1, "do": "goal", "title": "Tidy made-up shelf number 9"},
+  {"day": 1, "at": 7.1, "do": "goal", "title": "Tidy made-up shelf number 10"},
+  {"day": "*", "at": 13.0, "do": "review", "answer": "reject"},
+  {"day": "*", "at": 18.0, "do": "review", "answer": "approve"},
+  {"day": 3, "at": 19.0, "do": "drop"}
+ ]
+}

@@ -1,0 +1,18 @@
+{
+ "about": "An ordinary week: talk, goals, answers to what she asks, two days away.",
+ "away": [4, 5],
+ "events": [
+  {"day": 1, "at": 6.1, "do": "ctl", "argv": ["quiet", "add", "daily", "22:00", "07:00"]},
+  {"day": "*", "at": 8.0, "do": "say", "text": "todo water the made-up fern", "calls": [{"tool": "add_inbox_item", "args": {"text": "water the made-up fern"}}]},
+  {"day": "*", "at": 9.0, "do": "say", "text": "remember the pretend meeting is on Tuesday", "calls": [{"tool": "remember_fact", "args": {"topic": "pretend meeting", "value": "Tuesday"}}]},
+  {"day": "*", "at": 12.5, "do": "say", "text": "how are you today?"},
+  {"day": 1, "at": 9.5, "do": "goal", "title": "Sort the example photo folder"},
+  {"day": 2, "at": 10.5, "do": "goal", "title": "Plan the invented garden shed"},
+  {"day": 6, "at": 9.5, "do": "goal", "title": "Write notes for the imaginary club"},
+  {"day": 1, "at": 10.0, "do": "review", "answer": "reject"},
+  {"day": "*", "at": 13.0, "do": "review", "answer": "approve"},
+  {"day": "*", "at": 17.0, "do": "review", "answer": "reject"},
+  {"day": 3, "at": 19.0, "do": "drop"},
+  {"day": 7, "at": 19.0, "do": "drop"}
+ ]
+}
