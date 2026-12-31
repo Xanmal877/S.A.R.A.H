@@ -133,7 +133,7 @@ def _to_kinds(kinds) -> list:
     return [str(k) for k in kinds]
 
 
-def _span_filters(since, until, goal_id, about) -> list:
+def _span_filters(since, until, goal_id, about, project) -> list:
     """(condition, parameter) pairs; `since` and `until` are local days, both included."""
     filters = []
     if since:
@@ -145,6 +145,8 @@ def _span_filters(since, until, goal_id, about) -> list:
         filters.append(("goal_id = ?", goal_id))
     if about:
         filters.append(("person_id = ?", about))
+    if project:
+        filters.append(("project = ?", project_name(project)))
     return filters
 
 
@@ -272,7 +274,8 @@ class EpisodicMemoryStore:
     def retrieve(self, query: str = None, *, person_id=ALL_PEOPLE,
                  kinds=None, limit: int = 20, rank: str = "salience", strict: bool = False,
                  max_limit: int = 200, terms: list = None, since: str = None,
-                 until: str = None, goal_id: str = None, about: str = None) -> list:
+                 until: str = None, goal_id: str = None, about: str = None,
+                 project: str = None) -> list:
         """Return episodes for this character matching the given filters.
 
         Args:
@@ -289,6 +292,7 @@ class EpisodicMemoryStore:
                 ranks by recorded_at only.
             since, until: local days (YYYY-MM-DD), both included. ValueError if not.
             goal_id, about: only that goal's, or only that person's, episodes.
+            project: only that project's episodes (ignoring case).
 
         When the terms name a period, the result is that period's episodes,
         matches first (recall.PeriodAnswer), and nothing from outside it.
@@ -297,7 +301,8 @@ class EpisodicMemoryStore:
         asked = getattr(terms, "period", None)
         if asked and not (since or until):
             return self._period_answer(terms, asked, limit, person_id=person_id, kinds=kinds,
-                                       goal_id=goal_id, about=about, strict=strict)
+                                       goal_id=goal_id, about=about, project=project,
+                                       strict=strict)
         where = ["character_id = ?", _NOT_FORGOTTEN]
         params: list = [self.character_id]
 
@@ -316,7 +321,9 @@ class EpisodicMemoryStore:
             where.append(clause)
             params.extend(like_params)
 
-        for condition, value in _span_filters(since, until, goal_id, about):
+        if project and os.path.exists(self.storage_path):
+            self._connect().close()  # an older database gets the column before it is searched
+        for condition, value in _span_filters(since, until, goal_id, about, project):
             where.append(condition)
             params.append(value)
 

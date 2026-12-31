@@ -121,5 +121,34 @@ class Recording(Case):
         self.assertEqual(self.row()["content"], "old one")
 
 
+class Searching(Case):
+    def note(self, content, project, day, person=ME):
+        self.episodes.record("note", content, project=project, person_id=person,
+                             recorded_at=f"2026-12-{day:02}T12:00:00")
+
+    def setUp(self):
+        super().setUp()
+        self.note("pump fixed", "Lighthouse", 20)
+        self.note("pump painted", "Lighthouse", 28)
+        self.note("lens cleaned", "lighthouse", 28, person="discord:2")
+        self.note("seeds sown", "garden", 28)
+
+    def test_the_operator_searches_by_project_date_and_person(self):
+        code, out = self.ctl("episodes", "--project", "LIGHTHOUSE", "--since", "2026-12-25",
+                             "--person", ME)
+        self.assertEqual(code, 0, out)
+        self.assertIn("pump painted", out)
+        for other in ("pump fixed", "lens cleaned", "seeds sown"):
+            self.assertNotIn(other, out)
+
+    def test_the_read_only_tool_searches_by_project_within_its_caller(self):
+        with self.request():
+            found = self.call("retrieve_episodes", project="Lighthouse")
+        self.assertIn("pump fixed", found)
+        self.assertIn("[project: lighthouse]", found)
+        self.assertNotIn("lens cleaned", found)
+        self.assertNotIn("seeds sown", found)
+
+
 if __name__ == "__main__":
     unittest.main()

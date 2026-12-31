@@ -85,7 +85,7 @@ def record_episode(kind: str, content: str, source: str = "local",
 
 def retrieve_episodes(query: str = "", kinds: str = None, limit: int = RELEVANT_MEMORY_LIMIT,
                       rank: str = "salience", person_id: str = None, since: str = "",
-                      until: str = "", goal_id: str = ""):
+                      until: str = "", goal_id: str = "", project: str = ""):
     """Retrieve relevant episodic memories for the current character. Read-only,
     bounded, and never crosses character/person boundaries.
 
@@ -93,7 +93,7 @@ def retrieve_episodes(query: str = "", kinds: str = None, limit: int = RELEVANT_
     separated, e.g. 'conversation,task'), limit (int, default 6), rank
     ('salience' or 'recency'), person_id (str, optional match; defaults to
     the current caller), since and until (str, optional local days YYYY-MM-DD,
-    both included), goal_id (str, optional)."""
+    both included), goal_id (str, optional), project (str, optional)."""
     store = _active_store()
     kind_list = None
     if kinds:
@@ -107,6 +107,7 @@ def retrieve_episodes(query: str = "", kinds: str = None, limit: int = RELEVANT_
         episodes = store.retrieve(
             query=query or None, person_id=active_person, kinds=kind_list,
             limit=limit, rank=rank, since=since, until=until, goal_id=goal_id,
+            project=project,
         )
     except ValueError as e:
         return f"Nothing retrieved: {e}. Dates are YYYY-MM-DD."
