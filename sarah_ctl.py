@@ -116,6 +116,7 @@ from modules.soul.identity_state.identity_state import active_character_id, get_
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store  # noqa: E402
 from modules.context import character_scope  # noqa: E402
 from modules.files.cli import add_files_commands  # noqa: E402
+from modules.projects.cli import add_project_commands  # noqa: E402
 from modules.inner_world import store as inner_world_store  # noqa: E402
 from modules.inner_world.config import inner_world_enabled  # noqa: E402
 from modules.inner_world.home import load_home  # noqa: E402
@@ -1443,6 +1444,7 @@ def _main() -> int:
                 _add_backup_commands, _add_panel_command, add_archive_commands):
         add(sub)
     add_files_commands(sub)
+    add_project_commands(sub)
     add_inbox_commands(sub)
     _add_lesson_commands(sub)
     _add_quiet_commands(sub)

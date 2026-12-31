@@ -87,10 +87,12 @@ LOCAL_ONLY_TOOLS = {
     "git_pull": "files", "git_commit": "files",
     "get_recent_logs": "logs", "container_logs": "logs",
     "find_files": "files", "search_files": "files", "read_shared_file": "files",
+    "list_projects": "files", "project_status": "files",
 }
 
 # A cloud model gets these only for folders the operator marked `cloud` (#99).
-SHARED_FILE_TOOLS = frozenset({"find_files", "search_files", "read_shared_file"})
+SHARED_FILE_TOOLS = frozenset({"find_files", "search_files", "read_shared_file",
+                               "list_projects", "project_status"})
 
 
 # A shell command can print any file, so with a cloud model its output stays here too.
@@ -152,6 +154,7 @@ _OBSERVE_ALLOWLIST = frozenset({
     # consumed by a human-driven caller, never by this loop.
     "propose_action", "list_pending_actions",
     "find_files", "search_files", "read_shared_file",
+    "list_projects", "project_status",
 })
 
 
