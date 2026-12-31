@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from modules.context import assemble_character_context, character_scope
+from modules.memory.semantic_tools import add_semantic_fact
 from modules.tools.tool_orchestrator import ToolOrchestrator
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -101,6 +102,77 @@ IDEAL = {
     "tool-follow-up": [use("service_status", service="sshd"), say("Yes, running."), say("Since Monday."),
                        say("Sure.")],
 }
+
+
+class Fixes(Base):
+    def test_each_turn_says_how_long_ago_it_was(self):
+        self.ask("the parcel is at locker 4")
+        self.now += 3 * 3600
+        self.ask("hello")
+        body = self.section(self.ask("what did I just say?"))
+        self.assertIn("(3 hours ago)\nYou: the parcel is at locker 4", body)
+        self.assertIn("(just now)\nYou: hello", body)
+
+    def test_a_long_turn_is_stored_with_both_ends_and_a_mark(self):
+        self.ask("tell me", "START " + "a" * 5000 + " THE-END")
+        body = self.section(self.ask("well?"))
+        for part in ("START", "[cut]", "THE-END"):
+            self.assertIn(part, body)
+
+    def test_long_turns_do_not_push_the_older_ones_out(self):
+        self.ask("the key is under the fern")
+        self.ask("tell me a story", "a" * 3000 + " FIRST-END")
+        self.ask("another", "b" * 3000 + " SECOND-END")
+        prompt = self.ask("well?")
+        self.assertEqual(self.said(prompt), ["the key is under the fern", "tell me a story", "another"])
+        for part in ("FIRST-END", "SECOND-END", "[cut]"):
+            self.assertIn(part, self.section(prompt))
+
+    def test_many_short_lines_never_cost_the_newest_turn_its_end(self):
+        self.ask("old turn")
+        self.ask("p\n" * 999, "x\n" * 999 + "NEWEST-END")
+        prompt = self.ask("well?")
+        self.assertIn("NEWEST-END", self.section(prompt))
+        self.assertNotIn("[cut: too long]", prompt)
+
+    def fact(self, topic, value):
+        with character_scope("sarah", ALICE):
+            add_semantic_fact(topic, value, source_kind="user_stated", salience=0.1)
+            for number in range(8):
+                add_semantic_fact(f"unrelated {number}", "noise", source_kind="user_stated", salience=0.9)
+
+    def test_a_follow_up_without_a_noun_recalls_the_last_subject(self):
+        self.fact("printer upstairs", "it is jammed")
+        self.ask("how is the printer?")
+        self.ask("why?")
+        self.assertIn("jammed", self.section(self.ask("and the other one?"), "[RELEVANT FACTS]"))
+        self.assertNotIn("jammed", self.section(self.ask("and mine?", person=BOB), "[RELEVANT FACTS]"))
+
+    def test_a_cloud_model_recalls_nothing_by_a_local_turn(self):
+        self.fact("printer upstairs", "it is jammed")
+        self.ask("how is the printer?", local=True)
+        self.assertNotIn("jammed", self.section(self.ask("and the other one?"), "[RELEVANT FACTS]"))
+
+    def test_a_statement_is_never_shown_to_a_cloud_model_without_its_correction(self):
+        self.ask("the meeting is on Tuesday")
+        self.ask("No, sorry, it is on Thursday", local=True)
+        self.ask("the room is 12")
+        self.assertEqual(self.said(self.ask("when and where?")), ["the room is 12"])
+        self.assertEqual(self.said(self.ask("again?", local=True))[:2],
+                         ["the meeting is on Tuesday", "No, sorry, it is on Thursday"])
+
+    def test_a_local_turn_that_corrects_nothing_hides_nothing(self):
+        self.ask("the meeting is on Tuesday")
+        self.ask("what is on my clipboard?", local=True)
+        self.assertEqual(self.said(self.ask("when?")), ["the meeting is on Tuesday"])
+
+    def test_quotes_are_still_checked_against_the_whole_stored_turns(self):
+        from modules.memory.conversation import recent_turns, record_turn
+
+        record_turn("sarah", ALICE, "a" * 1500, "b" * 1500)
+        record_turn("sarah", ALICE, "c" * 1500, "d" * 1500)
+        whole = recent_turns("sarah", ALICE, limit=20, max_chars=1 << 30)
+        self.assertEqual([turn["user"] for turn in whole], ["a" * 1500, "c" * 1500])
 
 
 class Scripted:

@@ -150,15 +150,30 @@ def _recent_conversation(character_id: str, name: str, local_model) -> str:
     if not person_id:
         return ""
     try:
+        from modules.memory import conversation
+
+        turns = conversation.recent_turns(character_id, person_id, local_model=local_model)
+    except Exception:  # noqa: BLE001 - optional recall must not break context
+        return ""
+    at = conversation.now()
+    return "\n".join(
+        f"({conversation.ago(at - turn['at'])})\nYou: {conversation.indented(turn['user'])}\n"
+        f"{name}: {conversation.indented(turn['reply'])}" for turn in turns)
+
+
+def _recall_request(character_id: str, request: str, local_model) -> str:
+    """A message that names nothing ("and the other one?") is recalled with the talk's last subject."""
+    person_id = active_person_id.get()
+    if request is None or not person_id or recall.names_something(request):
+        return request
+    try:
         from modules.memory.conversation import recent_turns
 
         turns = recent_turns(character_id, person_id, local_model=local_model)
     except Exception:  # noqa: BLE001 - optional recall must not break context
-        return ""
-    # Indented continuations keep stored text from posing as another section or speaker.
-    return "\n".join(
-        f"{speaker}: " + "\n  ".join(turn[key].splitlines())
-        for turn in turns for speaker, key in (("You", "user"), (name, "reply")))
+        return request
+    said = next((turn["user"] for turn in reversed(turns) if recall.names_something(turn["user"])), None)
+    return f"{said}\n{request}" if said else request
 
 
 def _identity_and_mental_state(agent, character_id: str):
@@ -308,7 +323,7 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
     _add_inner_world(lines, character_id)
     _add_active_person(lines, character_id)
     _add_inbox(lines, character_id)
-    _add_recalled_memory(lines, goal, character_id, request)
+    _add_recalled_memory(lines, goal, character_id, _recall_request(character_id, request, local_model))
     _add_recent_conversation(lines, agent, character_id, local_model)
     _add_perception(lines, screen_text, hive_summary, body_state)
 

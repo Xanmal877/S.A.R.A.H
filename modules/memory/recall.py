@@ -16,6 +16,12 @@ _STOPWORDS = frozenset((
     "were what when where which while who whom why will with would you your"
 ).split())
 
+# Words that point at an earlier subject and name none.
+_POINTING = frozenset((
+    "again another both else first instead last more next okay one ones other others really same "
+    "second still thanks then too what why yes"
+).split())
+
 _MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august",
            "september", "october", "november", "december")
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -107,6 +113,10 @@ def terms(text) -> list:
     wanted = Terms(list(dict.fromkeys(kept))[:MAX_TERMS])
     wanted.period = period(text)
     return wanted
+
+
+def names_something(text) -> bool:
+    return any(term not in _POINTING for term in terms(text))
 
 
 def like_clause(wanted: list, columns: tuple) -> tuple:
