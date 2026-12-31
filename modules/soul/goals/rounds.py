@@ -3,6 +3,7 @@
 import json
 
 from modules import operator_stop
+from modules.memory import local_mark
 from modules.redaction import redact
 from modules.soul.goals import own_goals
 from modules.soul.goals.commitment import edit_state
@@ -37,6 +38,8 @@ def _checkpoint(before: dict, ran: list, response: str, local: bool) -> dict:
     checkpoint = {"rounds": before.get("rounds", 0) + 1,
                   "tools": sorted({*before.get("tools", []), *ran}),
                   "inference": redact(response).strip()[:INFERENCE_LIMIT], "local": local}
+    if local_mark.on() or before.get(local_mark.FIELD):
+        checkpoint[local_mark.FIELD] = True
     while _size(checkpoint) > CHECKPOINT_LIMIT and checkpoint["inference"]:
         checkpoint["inference"] = checkpoint["inference"][:-(_size(checkpoint) - CHECKPOINT_LIMIT)]
     while _size(checkpoint) > CHECKPOINT_LIMIT and checkpoint["tools"]:
@@ -70,6 +73,8 @@ def finish_round(character_id: str, decision: dict, *, response: str, ran: list,
 def focus_lines(character_id: str, goal_id: str, local_model: bool) -> str:
     """What the [SELECTED GOAL] block adds about this goal's aim and earlier rounds."""
     goal = get_goal_store(character_id).get_goal(goal_id) or {}
+    if goal.get(local_mark.FIELD) and not local_model:
+        return ""
     lines = []
     if goal.get("desired_outcome"):
         lines.append(f"wanted: {goal['desired_outcome']}")

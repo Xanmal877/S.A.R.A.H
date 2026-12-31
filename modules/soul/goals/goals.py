@@ -54,6 +54,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
+from modules.memory import local_mark
 from modules.memory.json_file_store import ALL_PEOPLE, character_store, locked_json, state_dir, write_json_atomic
 from modules.soul.identity_state.identity_state import active_character_id
 
@@ -78,7 +79,7 @@ PRIORITY_MAX = 5
 PRIORITY_DEFAULT = 3
 
 OPTIONAL_FIELDS = ("origin", "template", "desired_outcome", "deadline", "paused", "paused_at",
-                   "checkpoint")
+                   "checkpoint", "local_only")
 
 # Bound for context / model-visible goal recall.
 ACTIVE_GOALS_LIMIT = 6
@@ -152,7 +153,7 @@ class GoalStore:
         entry = self._new_entry(title, status, rationale=rationale, source=source,
                                 priority=priority, next_action=next_action, person_id=person_id,
                                 blocker=blocker, linked_episode_ids=linked_episode_ids,
-                                linked_fact_ids=linked_fact_ids, **extra)
+                                linked_fact_ids=linked_fact_ids, local_only=local_mark.stamp(), **extra)
         with locked_json(self.storage_path):
             goals = self._load()
             if status in NON_TERMINAL_STATUSES:
@@ -263,6 +264,9 @@ class GoalStore:
             self._apply_linked_ids(g, "linked_fact_ids", linked_fact_ids, changes)
             if not changes:
                 return dict(g)
+            if local_mark.stamp() and any(key not in ("linked_episode_ids", "linked_fact_ids")
+                                          for key, _, _ in changes):
+                g[local_mark.FIELD] = True
             g["updated_at"] = now
             g["history"].append({
                 "at": now,
@@ -323,6 +327,9 @@ class GoalStore:
             now = _now_iso()
             g["status"] = new_status
             g["updated_at"] = now
+            # The runtime's own reasons are fixed words.
+            if (note or outcome) and audit_actor not in ("outcome_interpreter", "self") and local_mark.stamp():
+                g[local_mark.FIELD] = True
             if note:
                 g["blockers"] = (g["blockers"] or []) + [note]
             if new_status == "completed" and outcome:
@@ -455,9 +462,20 @@ def _person_label(character_id: str, person_id: str) -> str:
     except Exception:  # noqa: BLE001 - profiler store is optional for rendering
         return ""
     profile = get_person_profile_store(character_id).get_profile(person_id)
-    if profile is None:
+    if profile is None or local_mark.hidden({local_mark.FIELD: profile.get("name_local_only")}):
         return ""
     return profile.get("display_name") or ""
+
+
+def is_marked(goal: dict) -> bool:
+    return bool(goal.get(local_mark.FIELD) or (goal.get("checkpoint") or {}).get(local_mark.FIELD))
+
+
+def _kept_goal(goal: dict) -> str:
+    """A cloud model may still work on it: the id, the state, none of its words."""
+    paused = " · paused by the operator" if goal.get("paused") else ""
+    return (f"- {goal.get('goal_id')} [{goal.get('status')}] kept local · "
+            f"priority {goal.get('priority', PRIORITY_DEFAULT)}{paused}")
 
 
 def _render_goal(character_id: str, goal: dict) -> str:
@@ -469,6 +487,9 @@ def _render_goal(character_id: str, goal: dict) -> str:
     never shown: the person is labeled by display name only (or not at all),
     and links are summarized by count.
     """
+    if local_mark.hidden(goal):
+        return _kept_goal(goal)
+    local_mark.visible([goal], is_marked)
     gid = goal.get("goal_id")
     status = goal.get("status")
     title = goal.get("title")
@@ -497,7 +518,7 @@ def _render_goal(character_id: str, goal: dict) -> str:
         links.append(f"{len(goal['linked_fact_ids'])} fact(s)")
     if links:
         line += f" [linked: {', '.join(links)}]"
-    return "- " + line
+    return "- " + line + local_mark.label(goal)
 
 
 def render_goals(character_id: str, goals: list) -> str:

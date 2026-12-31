@@ -131,6 +131,7 @@ from modules.soul.action_proposals.action_proposals import (  # noqa: E402
 from modules.soul.identity_state.identity_state import active_character_id, get_identity_state  # noqa: E402
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store  # noqa: E402
 from modules.context import character_scope  # noqa: E402
+from modules.memory import local_mark  # noqa: E402
 from modules.files.cli import add_files_commands  # noqa: E402
 from modules.projects.cli import add_project_commands  # noqa: E402
 from modules.inner_world import store as inner_world_store  # noqa: E402
@@ -500,7 +501,7 @@ def cmd_facts(args) -> int:
         label = (_person_label(args.character, person) or person) if person else "general"
         print(f"#{fact['fact_id']}  {fact['status']}  {fact['source_kind']}  "
               f"{fact['confidence']:.2f}  {_quoted(fact['topic'])}  "
-              f"{_quoted(fact['value'])}  {label}")
+              f"{_quoted(fact['value'])}  {label}{local_mark.label(fact)}")
     return 0
 
 
@@ -553,7 +554,7 @@ def cmd_episodes(args) -> int:
         print("No episodes.")
     for ep in episodes:
         print(f"#{ep['id']}  {ep['recorded_at']}  {ep['kind']}  {ep['source']}  {ep['source_kind']}  "
-              f"{_quoted(ep['content'][:200])}")
+              f"{_quoted(ep['content'][:200])}{local_mark.label(ep)}")
     return 0
 
 
@@ -1014,7 +1015,8 @@ async def _run(args, say=_say) -> int:
     register_all_tools()
     try:
         # The proposal's own caller, as when it was filed: their memory stays theirs (#82).
-        with character_scope(args.character, entry.get("person_id")):
+        with character_scope(args.character, entry.get("person_id")), \
+                local_mark.scope(True, entry.get(local_mark.FIELD) is True):
             result = await executor.execute(tool, **entry["args"])
     except ToolTimeout as e:
         store.release(args.proposal_id)
@@ -1549,6 +1551,7 @@ def main() -> int:
 
 def _main() -> int:
     from modules.inbox.commands import add_inbox_commands
+    from modules.memory.local_records import add_local_only_commands
     from modules.memory.claude_archive import add_archive_commands
 
     ap = argparse.ArgumentParser(
@@ -1570,6 +1573,7 @@ def _main() -> int:
     add_files_commands(sub)
     add_project_commands(sub)
     add_inbox_commands(sub)
+    add_local_only_commands(sub)
     _add_lesson_commands(sub)
     _add_quiet_commands(sub)
     _add_usage_commands(sub)

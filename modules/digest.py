@@ -8,6 +8,7 @@ from functools import partial
 
 from modules import watchdog
 from modules.inner_world import store as inner_world_store
+from modules.memory import local_mark
 from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store
 from modules.memory.json_file_store import _read_json
 from modules.memory.semantic_memory import get_semantic_store, source_kind_label
@@ -126,21 +127,21 @@ def _by_source(rows) -> str:
 def _facts(character, window):
     rows = _new_rows(get_semantic_store(character), "facts", "created_at", "status != 'forgotten'",
                      character, window)
-    return _by_source(rows), [f"{r['topic']}: {r['value']} [{source_kind_label(r.get('source_kind'))}]"
+    return _by_source(rows), [f"{r['topic']}: {r['value']} [{source_kind_label(r.get('source_kind'))}]{local_mark.label(r)}"
                               for r in rows]
 
 
 def _episodes(character, window):
     rows = _new_rows(get_episodic_store(character), "episodes", "recorded_at", _NOT_FORGOTTEN,
                      character, window)
-    return _by_source(rows), [f"{r['kind']}: {r['content']} [{source_kind_label(r.get('source_kind'))}]"
+    return _by_source(rows), [f"{r['kind']}: {r['content']} [{source_kind_label(r.get('source_kind'))}]{local_mark.label(r)}"
                               for r in rows]
 
 
 def _goals(character, window):
     goals = GoalStore(character)._load().values()
-    opened = [f"opened: {g['title']}" for g in goals if g.get("created_at") in window]
-    closed = [f"{row['new']}: {g['title']}" for g in goals for row in g.get("history") or []
+    opened = [f"opened: {g['title']}{local_mark.label(g)}" for g in goals if g.get("created_at") in window]
+    closed = [f"{row['new']}: {g['title']}{local_mark.label(g)}" for g in goals for row in g.get("history") or []
               if row.get("field") == "status" and row.get("new") in ("completed", "abandoned")
               and row.get("at") in window]
     return f"{len(opened)} opened, {len(closed)} closed", closed + opened

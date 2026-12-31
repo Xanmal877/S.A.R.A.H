@@ -1,3 +1,4 @@
+from modules.memory import local_mark
 from modules.soul.identity_state.identity_state import (
     active_character_id,
     get_identity_state,
@@ -22,6 +23,8 @@ def form_opinion(topic: str, opinion: str, reasoning: str = ""):
 def get_opinion(topic: str):
     """Retrieves the character's previously formed opinion on a topic, if any. Args: topic (str)."""
     o = _identity().get_opinion(topic)
+    if o and local_mark.visible([o]).kept:
+        return local_mark.note(1, "opinion", "opinions")
     return o["opinion"] if o else f"No opinion formed yet on '{topic}'."
 
 

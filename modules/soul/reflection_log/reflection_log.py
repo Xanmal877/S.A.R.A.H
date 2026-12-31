@@ -52,6 +52,7 @@ import re
 import uuid
 from datetime import datetime
 
+from modules.memory import local_mark
 from modules.memory.json_file_store import character_store, edit_json, load_json, state_dir
 from modules.redaction import redact
 from modules.soul.identity_state.identity_state import active_character_id
@@ -163,6 +164,8 @@ class ReflectionLogStore:
             entry["refused"] = _names(refused)
         if verification in ("confirmed", "contradicted"):
             entry["verification"] = verification
+        if local is not False and local_mark.on():
+            entry[local_mark.FIELD] = True
         try:
             with edit_json(self.storage_path, _empty()) as state:
                 state["entries"].append(entry)
@@ -276,6 +279,7 @@ def recent_experiences_summary(character_id: str = None, *,
     if local_model is False:
         # A local model's reflections may describe the screen; they never reach a cloud one.
         entries = [entry for entry in entries if entry.get("local") is False]
+    local_mark.visible(entries[:limit])  # a local model that is given a marked entry is marked
     # Corrections stay in view while they are in the journal, or a restated claim could return.
     shown = entries[:limit]
     shown += [e for e in entries[limit:] if e.get("kind") == ENTRY_CORRECTION][:CORRECTIONS_SHOWN]

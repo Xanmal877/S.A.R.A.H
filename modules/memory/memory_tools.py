@@ -1,5 +1,6 @@
 import json
 
+from modules.memory import local_mark
 from modules.memory.change_history import ChangeHistory
 from modules.memory.persistent_memory import PersistentMemory
 from modules.memory.json_file_store import character_store
@@ -32,6 +33,8 @@ def store_memory(key: str, value: str):
 def retrieve_memory(key: str):
     """Retrieves a piece of information from long-term memory."""
     val = _memory().retrieve(key)
+    if val and local_mark.visible([_memory().marked()], lambda marks: marks.get(key)).kept:
+        return local_mark.note(1, "memory", "memories")
     return val if val else "No memory found for that key."
 
 def record_change(request: str, action: str, result: str, files_changed: list = None, backup_path: str = None):
@@ -42,4 +45,4 @@ def record_change(request: str, action: str, result: str, files_changed: list = 
 def get_recent_changes():
     """Retrieves the last few changes made to the system."""
     changes = _history().get_recent()
-    return json.dumps(changes, indent=2)
+    return local_mark.with_note(json.dumps(changes, indent=2), changes.kept, "change", "changes")

@@ -4,6 +4,7 @@ import os
 from datetime import datetime, timedelta
 
 from modules import operator_stop
+from modules.memory import local_mark
 from modules.memory.json_file_store import edit_json, load_json, state_dir
 from modules.soul.goals import goal_selection
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
@@ -105,3 +106,23 @@ def choose_goal(character_id: str, *, drives=None, now: datetime = None) -> dict
         decision = _commit(state, decision, goals, now)
         focus = state["focus"]
     return {**decision, "focus": focus, "started": now.isoformat(timespec="microseconds")}
+
+
+def _goal_of(character_id: str, decision: dict) -> dict:
+    selected = (decision or {}).get("selected")
+    return (get_goal_store(character_id).get_goal(selected["goal_id"]) or {}) if selected else {}
+
+
+def shown_decision(character_id: str, decision: dict, local_model: bool) -> dict:
+    """The decision as this model may read it: a marked goal is its id and "kept local"."""
+    if local_model or not _goal_of(character_id, decision).get(local_mark.FIELD):
+        return decision
+    selected = {**decision["selected"], "title": "kept local", "rationale": "", "next_action": ""}
+    return {**decision, "selected": selected, "reason": "its words are kept on this computer"}
+
+
+def carried(character_id: str, decision: dict, context: str, local_model: bool) -> str:
+    """A local model that is given a marked goal's words is marked."""
+    if local_model and _goal_of(character_id, decision).get(local_mark.FIELD):
+        return local_mark.LocalContext(context)
+    return context

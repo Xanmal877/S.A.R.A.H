@@ -2,6 +2,7 @@
 import logging
 
 from modules.inbox import store
+from modules.memory import local_mark
 
 logger = logging.getLogger("Inbox")
 
@@ -26,6 +27,9 @@ def ordered(rows, today: str, project=None, everything=False) -> list:
 
 
 def line(item, today: str) -> str:
+    if local_mark.hidden(item):
+        return f"#{item['id']}: kept local"
+    local_mark.visible([item])
     marks = []
     if item["state"] != "open":
         marks.append(item["state"])
@@ -39,7 +43,7 @@ def line(item, today: str) -> str:
     text = f"#{item['id']} {item['kind']}" + (f" [{', '.join(marks)}]" if marks else "") + f": {item['text']}"
     if item["next_step"]:
         text += f" (next: {item['next_step']})"
-    return store.one_line(text)
+    return store.one_line(text + local_mark.label(item))
 
 
 def today_lines(character, person, now, limit=TODAY_LINES) -> list:
@@ -55,5 +59,7 @@ def today_lines(character, person, now, limit=TODAY_LINES) -> list:
         return []
     today = now.strftime("%Y-%m-%d")
     width = TODAY_CHARS // TODAY_LINES - 1
-    lines = [f"- {line(item, today)}" for item in ordered(rows, today)[:count]]
-    return [text if len(text) <= width else text[:width - 1] + "…" for text in lines]
+    shown = local_mark.visible(ordered(rows, today))
+    lines = [f"- {line(item, today)}" for item in shown[:count]]
+    lines = [text if len(text) <= width else text[:width - 1] + "…" for text in lines]
+    return lines + ([local_mark.note(shown.kept, "inbox item", "inbox items")] if shown.kept else [])

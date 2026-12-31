@@ -21,7 +21,7 @@ store: a caller never sees another person's private facts.
 
 import json
 
-from modules.memory import provenance
+from modules.memory import local_mark, provenance
 
 from modules.memory.episodic_memory import _active_store as _active_episode_store
 from modules.memory.semantic_memory import (
@@ -51,6 +51,7 @@ def _check_episode_access(store, episode_id, bound_person) -> tuple:
         return None, f"No episode #{episode_id} found for the active character {store.character_id}."
     if bound_person is not None and episode.get("person_id") not in (None, bound_person):
         return None, "Refused: cannot consolidate another person's episode."
+    local_mark.visible([episode])  # what comes from a marked episode is marked
     return episode, None
 
 
@@ -131,7 +132,7 @@ def consolidate_episode(episode_id: int, topic: str, value: str, *,
         topic, value, person_id=fact_person,
         source_episode_id=episode_id, source_note=source_note,
         confidence=confidence, salience=salience, metadata=meta,
-        source_kind=source_kind, keep_stated=True,
+        source_kind=source_kind, keep_stated=True, quoted=provenance.quoted_fact(topic, value),
     )
     if fact_id is None:
         return "Failed to consolidate fact (storage error)."
@@ -178,7 +179,7 @@ def add_semantic_fact(topic: str, value: str, *, person_id: str = None,
         topic, value, person_id=fact_person,
         source_episode_id=source_episode_id, source_note=source_note,
         confidence=confidence, salience=salience, metadata=meta,
-        source_kind=source_kind, keep_stated=True,
+        source_kind=source_kind, keep_stated=True, quoted=provenance.quoted_fact(topic, value),
     )
     if fact_id is None:
         return "Failed to add fact (storage error)."
@@ -228,7 +229,7 @@ def retrieve_facts(topic: str = None, query: str = "", limit: int = RELEVANT_FAC
         active_only=True, limit=limit, hypotheses=True,
     )
     if not facts:
-        return "No matching facts found."
+        return local_mark.with_note("No matching facts found.", facts.kept, "fact", "facts")
     return render_facts(store.character_id, facts, with_ids=True)
 
 

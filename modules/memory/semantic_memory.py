@@ -54,7 +54,7 @@ import os
 import sqlite3
 from datetime import datetime
 
-from modules.memory import recall
+from modules.memory import local_mark, recall
 from modules.memory.sqlite_reader import read_rows
 from modules.memory.json_file_store import (
     ALL_PEOPLE,
@@ -98,18 +98,25 @@ def source_kind_label(source_kind: str) -> str:
     return _KIND_LABELS.get(source_kind, _KIND_LABELS["unknown"])
 
 
-def _has_source_kind(conn, table: str) -> bool:
-    return any(row["name"] == "source_kind"
-               for row in conn.execute(f"PRAGMA table_info({table})"))
+def _has_column(conn, table: str, column: str) -> bool:
+    return any(row["name"] == column for row in conn.execute(f"PRAGMA table_info({table})"))
 
 
-def add_source_kind_column(conn, table: str) -> None:
-    if _has_source_kind(conn, table):
+def add_column(conn, table: str, column: str, kind: str) -> None:
+    if _has_column(conn, table, column):
         return
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        if not _has_source_kind(conn, table):
-            conn.execute(f"ALTER TABLE {table} ADD COLUMN source_kind TEXT")
+        if not _has_column(conn, table, column):
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+
+
+def add_source_kind_column(conn, table: str) -> None:
+    add_column(conn, table, "source_kind", "TEXT")
+
+
+def add_local_only_column(conn, table: str) -> None:
+    add_column(conn, table, local_mark.FIELD, "INTEGER")
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS facts (
@@ -185,6 +192,7 @@ def _attach_hypotheses(facts: list) -> list:
         base = standing.get((fact["person_id"], fact["topic"]))
         if fact["status"] == "hypothesis" and base:
             base["hypothesis"] = fact["value"]
+            base[local_mark.FIELD] = base.get(local_mark.FIELD) or fact.get(local_mark.FIELD)
         else:
             merged.append(fact)
     return merged
@@ -217,6 +225,7 @@ class SemanticMemoryStore:
         with conn:
             conn.executescript(_SCHEMA)
         add_source_kind_column(conn, "facts")
+        add_local_only_column(conn, "facts")
         return conn
 
     # ── write / consolidation ────────────────────────────────────────
@@ -235,11 +244,18 @@ class SemanticMemoryStore:
     def add_fact(self, topic: str, value: str, **fields) -> int:
         return self.assert_fact(topic, value, **fields)[0]
 
+    def _insert(self, conn, params, quoted, previous) -> int:
+        """A revision of a marked fact stays marked unless the caller said it."""
+        fact_id = conn.execute(_INSERT, params).lastrowid
+        if not quoted and local_mark.stamp(previous):
+            conn.execute("UPDATE facts SET local_only=1 WHERE fact_id=?", (fact_id,))
+        return fact_id
+
     def _write_revision(self, conn, person_id, topic, value, source_kind,
-                        created_at, params, keep_stated) -> tuple:
+                        created_at, params, keep_stated, quoted) -> tuple:
         conn.execute("BEGIN IMMEDIATE")
-        current = {row["status"]: row for row in conn.execute(
-            "SELECT fact_id, value, source_kind, status FROM facts WHERE character_id=? "
+        current = {row["status"]: dict(row) for row in conn.execute(
+            "SELECT fact_id, value, source_kind, status, local_only FROM facts WHERE character_id=? "
             "AND person_id IS ? AND topic=? AND status IN ('active', 'hypothesis')",
             (self.character_id, person_id, topic))}
         active, held = current.get("active"), current.get("hypothesis")
@@ -254,21 +270,24 @@ class SemanticMemoryStore:
             if same(held):
                 return held["fact_id"], True
             self._supersede_scope(conn, person_id, topic, created_at, ("hypothesis",))
-            fact_id = conn.execute(_INSERT, params).lastrowid
+            fact_id = self._insert(conn, params, quoted, held or active)
             conn.execute("UPDATE facts SET status='hypothesis' WHERE fact_id=?", (fact_id,))
             return fact_id, False
         if same(active):
             if source_kind in _STATED_KINDS:
                 self._supersede_scope(conn, person_id, topic, created_at, ("hypothesis",))
+            if quoted:
+                conn.execute("UPDATE facts SET local_only=NULL WHERE fact_id=?", (active["fact_id"],))
             return active["fact_id"], True
         self._supersede_scope(conn, person_id, topic, created_at)
-        return conn.execute(_INSERT, params).lastrowid, False
+        return self._insert(conn, params, quoted, active), False
 
     def assert_fact(self, topic: str, value: str, *, person_id: str = None,
                     source_episode_id=None, source_note: str = None,
                     confidence: float = 0.5, salience: float = 0.5,
                     metadata: dict = None, created_at: str = None,
-                    source_kind: str = "inferred", keep_stated: bool = False) -> tuple:
+                    source_kind: str = "inferred", keep_stated: bool = False,
+                    quoted: bool = False) -> tuple:
         """Append a new fact revision, superseding any prior active revision in the
         same scope+topic. With `keep_stated` (every write the model makes), an
         inferred or generated value that contradicts a stated or observed fact is
@@ -301,8 +320,8 @@ class SemanticMemoryStore:
             conn = self._connect()
             try:
                 with conn:
-                    return self._write_revision(conn, person_id, topic, value,
-                                                source_kind, created_at, params, keep_stated)
+                    return self._write_revision(conn, person_id, topic, value, source_kind,
+                                                created_at, params, keep_stated, quoted)
             finally:
                 conn.close()
         except sqlite3.Error as e:
@@ -529,16 +548,20 @@ class SemanticMemoryStore:
             f"WHERE {' AND '.join(where)} "
             f"ORDER BY salience DESC, created_at DESC, fact_id DESC"
         )
-        if terms is None and not hypotheses:
+        if terms is None and not hypotheses and not local_mark.cloud():
             sql += " LIMIT ?"
             params.append(limit)
         rows = read_rows(self.storage_path, sql, params, strict=strict)
         facts = [self._row_to_fact(r) for r in rows]
+        kept = 0
+        if local_mark.cloud():
+            facts = local_mark.visible(facts)
+            kept = facts.kept
         if hypotheses:
             facts = _attach_hypotheses(facts)
         if terms is not None:
             facts = recall.rank(facts, terms, _fact_text)
-        return facts[:limit]
+        return local_mark.Kept(local_mark.visible(facts[:limit]), kept)
 
     def get_fact(self, fact_id: int):
         """Fetch a single fact owned by this character, or None."""
@@ -617,7 +640,7 @@ def _person_label(character_id: str, person_id: str) -> str:
     except Exception:  # noqa: BLE001 - profiler store is optional for rendering
         return ""
     profile = get_person_profile_store(character_id).get_profile(person_id)
-    if profile is None:
+    if profile is None or local_mark.hidden({local_mark.FIELD: profile.get("name_local_only")}):
         return ""
     name = profile.get("display_name") or ""
     return name
@@ -640,7 +663,7 @@ def fact_entries(character_id: str, facts: list, *, with_ids: bool = False) -> l
         parts.append(f"confidence {fact['confidence']:.2f}")
         if fact["status"] == "hypothesis":
             parts.append("unconfirmed")
-        tail = " - ".join(parts)
+        tail = " - ".join(parts) + local_mark.label(fact)
         if fact.get("source_episode_id"):
             tail += f" [from episode #{fact['source_episode_id']}]"
         number = f"#{fact['fact_id']} " if with_ids else ""
@@ -653,7 +676,8 @@ def fact_entries(character_id: str, facts: list, *, with_ids: bool = False) -> l
 def render_facts(character_id: str, facts: list, *, with_ids: bool = False) -> str:
     """Concise, model-visible rendering of the current facts."""
     entries = fact_entries(character_id, facts, with_ids=with_ids)
-    return "\n".join(body + tail for body, tail in entries)
+    text = "\n".join(body + tail for body, tail in entries)
+    return local_mark.with_note(text, getattr(facts, "kept", 0), "fact", "facts")
 
 
 def semantic_fact_summary(character_id: str = None, *, person_id: str = None,

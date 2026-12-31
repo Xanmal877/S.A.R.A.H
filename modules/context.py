@@ -14,7 +14,7 @@ import re
 from contextlib import contextmanager
 from datetime import datetime
 
-from modules.memory import recall
+from modules.memory import local_mark, recall
 from modules.soul.identity_state.identity_state import (
     active_character_id,
     active_person_id,
@@ -92,6 +92,9 @@ def _active_goals_context(person_id=None, character_id=None) -> str:
         for row in get_identity_state(cid).goals:
             if not isinstance(row, dict) or row.get("status") != "active":
                 continue
+            if local_mark.hidden(row):
+                continue
+            local_mark.visible([row])
             title = row.get("goal")
             if not isinstance(title, str) or not title or title in seen:
                 continue
@@ -104,23 +107,28 @@ def _active_goals_context(person_id=None, character_id=None) -> str:
         return ""
 
 
+def _with_kept(section: str, kept: int, store) -> str:
+    words = ("fact", "facts") if hasattr(store, "assert_fact") else ("memory", "memories")
+    return local_mark.with_note(section, kept, *words)
+
+
 def _recall_section(store, entries_for, goal: str, request: str, limit: int, **kind) -> str:
     """What the message asks about first; without a message, what fits the goal."""
     person_id = active_person_id.get()
     if request is None:
         rows = (store.retrieve(person_id=person_id, query=goal or None, limit=limit, **kind)
                 or store.retrieve(person_id=person_id, limit=limit, **kind))
-        return recall.bounded(entries_for(store.character_id, rows))
+        return _with_kept(recall.bounded(entries_for(store.character_id, rows)), rows.kept, store)
     matched = store.retrieve(person_id=person_id, terms=recall.terms(request),
                              limit=limit, **kind)
     entries = entries_for(store.character_id, matched)
     if isinstance(matched, recall.PeriodAnswer):
-        return recall.bounded(entries)
+        return _with_kept(recall.bounded(entries), matched.kept, store)
     top = store.retrieve(person_id=person_id, limit=len(matched) + GENERAL_LIMIT, **kind)
     general = [row for row in top if row not in matched][:GENERAL_LIMIT]
     if general:
         entries += [GENERAL_HEADING, *entries_for(store.character_id, general)]
-    return recall.bounded(entries)
+    return _with_kept(recall.bounded(entries), max(matched.kept, top.kept), store)
 
 
 def _memory_reminder_summary(goal: str, character_id: str, request: str = None) -> str:
@@ -169,7 +177,7 @@ def _recall_request(character_id: str, request: str, local_model) -> str:
     try:
         from modules.memory.conversation import recent_turns
 
-        turns = recent_turns(character_id, person_id, local_model=local_model)
+        turns = local_mark.visible(recent_turns(character_id, person_id, local_model=local_model))
     except Exception:  # noqa: BLE001 - optional recall must not break context
         return request
     said = next((turn["user"] for turn in reversed(turns) if recall.names_something(turn["user"])), None)
@@ -306,6 +314,15 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
       [PERCEPTION]   screen + hive + body, as provided
       [INNER WORLD]  her simulated home, only when enabled
     """
+    with local_mark.scope(local_model is True) as scope:
+        if screen_text or hive_summary:  # screen descriptions, this machine's and peers'
+            local_mark.turn_on()
+        text = _character_sections(agent, goal, screen_text, hive_summary, body_state,
+                                   local_model, request)
+    return local_mark.LocalContext(text) if scope.marked else text
+
+
+def _character_sections(agent, goal, screen_text, hive_summary, body_state, local_model, request) -> str:
     character_id = getattr(agent, "character_id", None) or active_character_id.get()
     identity_summary, mental_state_summary = _identity_and_mental_state(agent, character_id)
     if goal is None:
@@ -356,12 +373,20 @@ def assemble_autonomous_context(agent, screen_text: str = None, hive_summary: st
     bounded (at most a handful of newest entries, no raw ids/args) and, being a
     flat forward snapshot never written back, cannot recursively re-ingest its
     own output. The section is omitted entirely when the journal is empty."""
+    with local_mark.scope(local_model is True) as scope:
+        base = _autonomous_sections(agent, screen_text, hive_summary, body_state, local_model, request)
+    return local_mark.LocalContext(base) if scope.marked else base
+
+
+def _autonomous_sections(agent, screen_text, hive_summary, body_state, local_model, request) -> str:
     cid = getattr(agent, "character_id", "sarah")
     with character_scope(cid, None):
         base = assemble_character_context(
             agent, screen_text=screen_text, hive_summary=hive_summary, body_state=body_state,
             local_model=local_model, request=request,
         )
+    if getattr(base, "local_only", False):
+        local_mark.turn_on()
 
     # Bounded recent-experience recall: the newest journal entries (prior
     # autonomous reflection / action outcomes) for this character. Bounded to a

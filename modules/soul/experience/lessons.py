@@ -13,6 +13,7 @@ import re
 import time
 
 from modules import operator_stop
+from modules.memory import local_mark
 from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
 from modules.redaction import redact
 from modules.soul.experience.postconditions import CONFIRMED, CONTRADICTED, TABLE
@@ -74,7 +75,8 @@ def _checked(data):
         if (isinstance(row, dict) and isinstance(row.get("tool"), str) and isinstance(row.get("subject"), str)
                 and isinstance(row.get("results"), list)):
             subjects.append({"tool": _name(row["tool"]), "subject": _name(row["subject"]),
-                             "results": [r for r in row["results"] if _result_ok(r)][-RESULT_LIMIT:]})
+                             "results": [r for r in row["results"] if _result_ok(r)][-RESULT_LIMIT:],
+                             **({local_mark.FIELD: True} if row.get(local_mark.FIELD) else {})})
     return {"version": 1, "subjects": subjects[-SUBJECT_LIMIT:]}
 
 
@@ -192,6 +194,8 @@ def record(proposal, character_id):
             rows.remove(row)
         else:
             row = {"tool": tool, "subject": subject, "results": []}
+        if subject and proposal.get(local_mark.FIELD):  # the subject is the model's own word
+            row[local_mark.FIELD] = True
         row["results"] = [*row["results"], {
             "at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "verdict": verdict_of(proposal), "proposal": pid, "difference": difference}][-RESULT_LIMIT:]
@@ -235,7 +239,7 @@ def listing(character_id) -> list:
             line += f", {FAILING_NOTE}"
         if row["results"]:
             line += f" (last {row['results'][-1]['verdict']} {row['results'][-1]['at']})"
-        lines.append(line)
+        lines.append(line + local_mark.label(row))
     return lines
 
 
@@ -257,7 +261,7 @@ def _surprise_line(row, now):
 
 def context_section(character_id, now: datetime = None) -> str:
     """Repeated failures, then recent surprises; bounded, in fixed words, or nothing."""
-    rows = read(character_id)["subjects"][::-1]
+    rows = local_mark.visible(read(character_id)["subjects"][::-1])
     now = (now or datetime.now()).astimezone()
     lines = [f"- {_label(row)}: {FAILING_NOTE}" for row in rows if _failing(row["results"])]
     lines += filter(None, (_surprise_line(row, now) for row in rows if not _failing(row["results"])))
@@ -265,4 +269,6 @@ def context_section(character_id, now: datetime = None) -> str:
     for line in lines[:CONTEXT_LINES]:
         if len(section) + len(line) < CONTEXT_LIMIT:
             section += "\n" + line
+    if rows.kept:
+        section += "\n" + local_mark.note(rows.kept, "result", "results")
     return "" if section == CONTEXT_HEADING else section

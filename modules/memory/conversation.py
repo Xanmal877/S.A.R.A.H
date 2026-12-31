@@ -4,6 +4,7 @@ import re
 import time
 from pathlib import Path
 
+from modules.memory import local_mark
 from modules.memory.json_file_store import _read_json, edit_json, state_dir
 from modules.redaction import redact
 
@@ -128,6 +129,10 @@ def _within(newest_first, max_chars):
             break
         picked.append(turn)
     return picked
+        now = time.time()
+        turn = {"at": now, "user": _stored_text(user_text), "reply": _stored_text(reply), "local": local}
+        people.setdefault(person_id, []).append(local_mark.mark(turn))
+        _prune(people, now)
 
 
 def recent_turns(character_id, person_id, limit=8, max_chars=4000, *, local_model=None):
