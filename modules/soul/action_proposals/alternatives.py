@@ -207,6 +207,27 @@ def weigh(character_id, args, tool, rows) -> None:
             row["worked"], row["checked"] = rehearsal._record(records, row["tool"], subject)
 
 
+def predictions(proposals) -> dict:
+    """{tool: (right, checked)}: was the end state predicted for the filed action what the check found?"""
+    found = {}
+    for entry in proposals:
+        try:
+            filed = entry["rehearsal"]["compared"][0]
+            checked = entry.get("verification")
+            if checked not in postconditions.VERDICTS or filed["changes"] is None:
+                continue
+            right = (checked == postconditions.CONFIRMED) is not filed["refused"]
+        except (KeyError, TypeError, IndexError):
+            continue
+        was_right, of = found.get(entry["tool"], (0, 0))
+        found[entry["tool"]] = (was_right + right, of + 1)
+    return found
+
+
+def predicted(found) -> str:
+    return f"predictions right {found[0]} of {found[1]}" if found else ""
+
+
 def _others(count, words, unread) -> list:
     if count is None:
         return [f"not sure what else {unread}"]

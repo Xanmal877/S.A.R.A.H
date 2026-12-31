@@ -6,6 +6,7 @@ from modules.context import bounded_text, contained
 from modules.evals import results
 from modules.hive import config as hive_config
 from modules.memory import local_mark
+from modules.soul.action_proposals import alternatives
 from modules.soul.action_proposals.action_proposals import ActionProposalStore
 from modules.soul.experience.postconditions import CONTRADICTED
 from modules.soul.identity_state.identity_state import active_character_id
@@ -114,7 +115,13 @@ def _page(entry, rows, failure) -> str:
 
 def show(name, character) -> str:
     """One tool, for the operator."""
-    return _page(catalogue.entry(name), history.runs(character).get(name, []), _operator_failure)
+    page = _page(catalogue.entry(name), history.runs(character).get(name, []), _operator_failure)
+    right = alternatives.predicted(_predictions(character).get(name))
+    return f"{page}\nbefore a run: {right} checked runs" if right else page
+
+
+def _predictions(character) -> dict:
+    return alternatives.predictions(ActionProposalStore(character).peek())
 
 
 def _state_word(found) -> str:
@@ -137,6 +144,7 @@ def _models(routes) -> str:
 def listing(character, missing_only=False) -> str:
     runs, rows, lines = history.runs(character), catalogue.data(), []
     kinds, totals = catalogue.route_kinds(), tool_counts.totals()
+    right = _predictions(character)
     for name in sorted(registry.list_tools()):
         found = catalogue.needs(name, rows=rows)
         if missing_only and not catalogue.missing(found):
@@ -146,6 +154,8 @@ def listing(character, missing_only=False) -> str:
                 f"models: {_models(catalogue.routes(name, kinds))}")
         if name in runs or name in totals:
             line += f"; {_measured(name, runs.get(name, []), totals)}"
+        if name in right:
+            line += f"; {alternatives.predicted(right[name])}"
         lines.append(line)
     if not lines:
         return "No tool is missing anything that can be checked here."

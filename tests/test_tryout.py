@@ -21,6 +21,7 @@ from modules.context import character_scope
 from modules.files import shared
 from modules.panel import views
 from modules.soul.action_proposals import action_proposal_tools, alternatives, get_action_proposal_store, tryout
+from modules.tools.init_tools import register_all_tools
 import sarah_ctl
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -134,6 +135,24 @@ class Kept(Base):
         self.assertEqual(out.getvalue().count("compared      : "), 3)
         self.assertIn("start: changes nothing, it is running", json.dumps(views._proposal("sarah", entry, "t")))
         self.assertEqual({argv[:2] for argv in system.asked}, {("systemctl", "show")})
+
+
+class Predictions(Base):
+    def test_skills_says_how_often_the_prediction_was_right(self):
+        register_all_tools()
+        store = get_action_proposal_store("sarah")
+        states = System({"web": unit()})
+        compared, _ = self.compared(states, "restart_service", [True], service="web")
+        for verdict in ("confirmed", "confirmed", "contradicted", None):
+            pid = store.propose("restart_service", {"service": "web"}, rehearsed={"compared": compared})
+            store.approve(pid)
+            store.validate_and_consume(pid, "restart_service", {"service": "web"})
+            store.record_outcome(pid, "done", success=True, verification=verdict)
+        for command in (["skills"], ["skills", "restart_service"]):
+            with contextlib.redirect_stdout(io.StringIO()) as out, \
+                    patch.object(sys, "argv", ["sarah_ctl", *command]):
+                self.assertEqual(sarah_ctl.main(), 0)
+            self.assertIn("predictions right 2 of 3", out.getvalue())
 
 
 class Argv(Base):
@@ -313,12 +332,12 @@ class Hostile(Base):
                          [[str(self.folder / name)] for name in ("a", "c", "b")])
 
     def test_no_process_is_left_behind_and_time_runs_out(self):
-        tryout.attempt("setsid sleep 7.4321 >/dev/null 2>&1 & echo")
+        tryout.attempt("setsid sleep 27.4321 >/dev/null 2>&1 & echo")
         with patch.object(tryout, "SECONDS", 2):
-            found = tryout.attempt("sleep 7.4321")
+            found = tryout.attempt("sleep 27.4321")
         self.assertIn("longer than", found["stopped"])
         time.sleep(0.5)
-        left = [p for p in Path("/proc").glob("[0-9]*/cmdline") if self.read(p) == b"sleep\x007.4321\x00"]
+        left = [p for p in Path("/proc").glob("[0-9]*/cmdline") if self.read(p) == b"sleep\x0027.4321\x00"]
         self.assertEqual(left, [])
 
     def read(self, path):
