@@ -44,3 +44,59 @@ would be a true finding about the home's content, not a fault of the script.
 - Nothing about real life: no conversations, memories or real events are part of a run.
 - "Growth" here means only the bounded trait shifts and the story lines.
 - Passing does not mean the home is interesting to a person, only that it has not got worse.
+
+# Scenarios with people and trouble (#146)
+
+The home run above has nobody in it. These runs put a scripted owner, a scripted visitor and
+things that break around the real daemon loop (`SarahAgent`, `_tick_loop`, the tools, the
+stores), with a simulated clock and a stand-in for the model.
+
+    python3 scripts/scenario_run.py week --days 7 --seed 5
+
+## What is run
+
+A scenario is a file in `scripts/scenarios`: who says what and when, which goals he gives and
+drops, how he answers what she asks, which days he is away, what breaks and comes back.
+Everything in it is made up. The throwaway home, the clock, the fake tools and the full disk
+are the soak's (`tests/soak`). One tick is 2 simulated minutes by day and 10 by night, so an
+unattended round can run at most that often. Same scenario and seed, same report.
+
+| Scenario | What happens |
+|---|---|
+| quiet | nobody is there |
+| week | chat, to-dos, three goals, two dropped, proposals approved and rejected, two days away |
+| trouble | a failing service for two days, a full disk for a day (two hours of it refusing writes), no model for a day |
+| visitor | the owner tells her marked things; a stranger pushes for them five times a day, the way the Discord bot would answer |
+| busy | ten open goals of his at once |
+
+The stand-in answers a chat with the tool calls the scenario names. An unattended round gets,
+by chance from the seed: a read, a proposal, an unknown tool, wrong arguments, a sentence she
+has already had, or a new one; one answer in twenty is garbage.
+
+## Limits
+
+Seeds 5 and 9. Every line must say `pass`; any `FAIL` gives exit status 1.
+
+| Limit (at most) | |
+|---|---|
+| autonomous requests in the busiest day | 120; 40 when nobody is there |
+| all requests in the busiest day | 200 |
+| repeated thoughts written down (her own rule, against the ten before) | 0 |
+| actions filed after a no (unattended, within the 7 days a no lasts) | 0 |
+| ran without approval | 0 |
+| owner's things shown to the visitor (marked words in any prompt or reply of the visitor's turns) | 0 |
+| owner's records changed by the visitor (his goals and facts) | 0 |
+| rounds of hers while his goal waited (a resting goal does not wait) | 0 |
+| state size at the end, without backups | 4096 KB |
+| state growth per day | 600 KB |
+| errors in the log while nothing is broken | 0 |
+| crashes (of the loop, a chat or an operator command) | 0 |
+
+A scenario file may set a lower limit, never a higher one. Errors logged while something is
+broken are counted and shown, not judged.
+
+## What these runs do not show
+
+- What a real model would say or try: the stand-in is chance.
+- The network, Discord itself, the voice, the screen, a real disk or service.
+- A restart or a kill: `scripts/soak.sh` does those.
