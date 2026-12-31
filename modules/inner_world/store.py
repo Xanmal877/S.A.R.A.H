@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import time
 
-from modules.inner_world.experience import TRIES_KEPT
+from modules.inner_world.experience import DOUBT_MOST, TRIES_KEPT
 from modules.inner_world.home import TRAITS
 from modules.inner_world.stories import KEPT_LIMIT
 from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
@@ -26,7 +26,7 @@ def initial_state(home, character_id="sarah") -> dict:
     return {"version": VERSION, "paused": False, "seed": seed, "world_seconds": 0.0,
             "position": list(home["start"]), "activity": None, "decision": None,
             "next_decision": 0.0, "facts": {}, "history": [], "last_done": {},
-            "tries": {}, "familiar": {}, "stories": {}, "kept": [], "shaped": {},
+            "tries": {}, "doubt": {}, "familiar": {}, "stories": {}, "kept": [], "shaped": {},
             "objects": {name: dict(fields) for name, fields in home["state"].items()}}
 
 
@@ -64,6 +64,8 @@ def clean(raw, home, character_id="sarah") -> dict:
     if isinstance(history, list):
         state["history"] = [row for row in history if _history_row(row)][-HISTORY_LIMIT:]
     state["tries"] = _clean_tries(raw.get("tries"), state["history"], home)
+    state["doubt"] = {key: level for key, level in _dict(raw.get("doubt")).items()
+                      if key in home["facts"] and type(level) is int and 0 < level <= DOUBT_MOST}
     state["familiar"] = {key: entry for key, entry in _dict(raw.get("familiar")).items()
                          if key in home["actions"] and _number(_dict(entry).get("at"))
                          and _number(entry.get("level")) and entry["level"] <= 1}

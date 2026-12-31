@@ -1,6 +1,8 @@
 """World time, weather and object state. Pure functions of stored values."""
 import hashlib
 
+BELIEVED = 0.5
+
 
 def weather_at(home, seed, world_seconds) -> str:
     """The same seed and period always give the same weather."""
@@ -105,11 +107,22 @@ def fill(text, objects, around) -> str:
     return text
 
 
-def current_facts(home, facts, now) -> dict:
-    """What she knows that is not yet out of date."""
+def confidence(home, facts, key, now, doubt=None) -> float:
+    """1 when just seen. Halves each time the thing's `fades` passes, faster after surprises."""
+    rule = home["facts"][key]
+    fades = rule.get("fades", rule["holds"])
+    if fades is None:
+        return 1.0
+    age = max(0.0, now - facts[key]["at"])
+    return 0.5 ** (age * (1 + (doubt or {}).get(key, 0)) / fades)
+
+
+def current_facts(home, facts, now, doubt=None) -> dict:
+    """What she knows that is not yet out of date and that she still trusts."""
     result = {}
     for key, fact in facts.items():
         lasts = home["facts"][key]["holds"]
-        if lasts is None or now - fact["at"] < lasts:
+        if ((lasts is None or now - fact["at"] < lasts)
+                and confidence(home, facts, key, now, doubt) >= BELIEVED):
             result[key] = fact["value"]
     return result

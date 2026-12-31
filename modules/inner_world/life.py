@@ -48,7 +48,7 @@ class InnerLife:
             traits=mental_state.mbti.to_dict(), position=tuple(state["position"]),
             objects=state["objects"], facts=state["facts"], last_done=state["last_done"],
             now=state["world_seconds"], seed=state["seed"], tries=state["tries"],
-            familiar=state["familiar"])
+            familiar=state["familiar"], doubt=state["doubt"])
 
     def _around(self):
         state = self.state
@@ -110,6 +110,8 @@ class InnerLife:
             state["facts"][key] = {"value": value, "at": now}
         expected = experience.record(state, action["id"], outcome["succeeded"], now)
         surprise = abs(outcome["succeeded"] - expected)
+        experience.note_surprise(state, {*learned, *action.get("futile_while", {})},
+                                 surprise > experience.SURPRISE)
         noticed = fill(outcome["notices"], state["objects"], self._around())
         if surprise > experience.SURPRISE:
             noticed += f" That surprised her: she had given it {expected:.0%}."

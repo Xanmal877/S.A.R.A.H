@@ -9,9 +9,9 @@ RECENT_SECONDS = 4 * 3600
 
 
 def rank_actions(home, *, needs, drives, traits, position, objects, facts, last_done, now,
-                 seed=0, tries=None, familiar=None) -> list[dict]:
+                 seed=0, tries=None, familiar=None, doubt=None) -> list[dict]:
     """Every action with its full breakdown; available ones first, strongest first."""
-    known = current_facts(home, facts, now)
+    known = current_facts(home, facts, now, doubt)
     around = surroundings(home, seed, objects, now)
     tries, familiar = tries or {}, familiar or {}
     rows = []

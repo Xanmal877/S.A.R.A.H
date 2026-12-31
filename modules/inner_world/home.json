@@ -447,17 +447,17 @@
            }
       },
  "facts": {
-       "sky": {"says": "the sky was {value}", "holds": 3600},
-       "shelf": {"says": "the bookshelf is {value}", "holds": null},
-       "pond": {"says": "the pond was {value}", "holds": 21600},
-       "hill": {"says": "the hill was {value}", "holds": 28800},
-       "birds": {"says": "the bird table was {value}", "holds": 14400},
-       "apples": {"says": "the apple tree was {value}", "holds": 14400},
-       "clock": {"says": "the work on the workbench is {value}", "holds": null},
-       "flowers": {"says": "the flowers were {value}", "holds": 3600},
-       "reading": {"says": "the last book is {value}", "holds": 151200},
-       "glue": {"says": "the glue on the workbench is {value}", "holds": 216000},
-       "kettle": {"says": "the kettle was {value}", "holds": 7200}
+       "sky": {"says": "the sky was {value}", "holds": 3600, "fades": 3600},
+       "shelf": {"says": "the bookshelf is {value}", "holds": null, "fades": 1209600},
+       "pond": {"says": "the pond was {value}", "holds": 21600, "fades": 21600},
+       "hill": {"says": "the hill was {value}", "holds": 28800, "fades": 28800},
+       "birds": {"says": "the bird table was {value}", "holds": 14400, "fades": 14400},
+       "apples": {"says": "the apple tree was {value}", "holds": 14400, "fades": 14400},
+       "clock": {"says": "the work on the workbench is {value}", "holds": null, "fades": 1209600},
+       "flowers": {"says": "the flowers were {value}", "holds": 3600, "fades": 3600},
+       "reading": {"says": "the last book is {value}", "holds": 151200, "fades": 151200},
+       "glue": {"says": "the glue on the workbench is {value}", "holds": 216000, "fades": 216000},
+       "kettle": {"says": "the kettle was {value}", "holds": 7200, "fades": 7200}
       },
  "objects": [
          {
