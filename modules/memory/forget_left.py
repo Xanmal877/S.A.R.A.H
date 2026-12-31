@@ -3,6 +3,7 @@
 His goals and inbox items are his own work: nothing here changes one unless he asked.
 Nothing returns, prints or logs the words themselves.
 """
+import json
 import os
 from pathlib import Path
 import re
@@ -23,6 +24,7 @@ PARAPHRASE = "A paraphrase is not found by any of this."
 _ENDED = ("completed", "abandoned")
 _CHUNK = 1 << 20
 _ONLY_FORGOTTEN = re.compile(r"(?:\[forgotten\][\s.!?]*)+")
+_ESCAPE = re.compile(r'''\\(u[0-9a-fA-F]{4}|["\\/bfnrt])''')
 _STAMPED = re.compile(r"\d{8}T\d{6}Z")  # the names prune-backups removes
 
 
@@ -88,8 +90,7 @@ def _records(character, quoted) -> tuple:
 
 def _plain(data: bytes) -> str:
     """The bytes as text, with JSON's escapes undone."""
-    text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), data.decode("utf-8", "replace"))
-    text = text.replace("\\n", "\n").replace('\\"', '"')
+    text = _ESCAPE.sub(lambda m: json.loads(f'"{m[0]}"'), data.decode("utf-8", "replace"))
     return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
 
 
@@ -99,7 +100,8 @@ def _file_holds(path, quoted) -> bool:
     try:
         with open(path, "rb") as stream:
             while chunk := stream.read(_CHUNK):
-                if quoted(_plain(tail + chunk)):
+                # A database holds the words as they are, a JSON file escaped.
+                if quoted((tail + chunk).decode("utf-8", "replace")) or quoted(_plain(tail + chunk)):
                     return True
                 tail = chunk[-65536:]
     except OSError:

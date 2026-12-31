@@ -5,7 +5,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from modules.memory import forget_left
+from modules.memory.json_file_store import write_json_atomic
+from modules.panel.sections import profile_change_seen
+from modules.soul.experience import postconditions
 from modules.soul.goals import asked
+from modules.soul.person_profiles import waiting
 
 
 class Isolated(unittest.TestCase):
@@ -51,6 +56,43 @@ class AskedGoals(unittest.TestCase):
                          ["find out what Mum wants for her birthday"])
         self.assertEqual(asked.asked_for("My mum is visiting. Add a goal: tidy the spare room"),
                          ["tidy the spare room"])
+
+
+class Forgetting(Isolated):
+    def test_words_with_a_backslash_or_a_tab_are_still_found_in_a_backup(self):
+        for number, words in enumerate((r"the key is under C:\Users\robin\shed", "the key is\tunder the third pot")):
+            with self.subTest(words=words):
+                folder = f"backups/20261231T00000{number}Z"
+                write_json_atomic(os.path.join(self.root, folder, "facts.json"), {"value": words})
+                report = "\n".join(forget_left.left("sarah", [words]))
+                self.assertIn(f"backup 20261231T00000{number}Z", report)
+
+
+class WaitingBoundary(unittest.TestCase):
+    def test_a_refusal_added_under_another_name_makes_the_shown_change_old(self):
+        profile = {"consent_boundaries": {}, "preferences": {}, "provenance": []}
+
+        def record(value):
+            return {"value": value, "source": "model", "source_kind": "inferred", "confidence": 0.5,
+                    "recorded_at": "2026-12-31T00:00:00"}
+
+        waiting.write(profile, "consent_boundaries", "photo sharing", record("yes"), False)
+        row = profile["waiting"][0]
+        seen = profile_change_seen(profile, row)
+        waiting.write(profile, "consent_boundaries", "sharing photos", record("never"), False)
+        self.assertNotEqual(profile_change_seen(profile, row), seen)
+
+
+class UnitPatterns(unittest.TestCase):
+    def test_a_pattern_is_not_reported_as_one_running_unit(self):
+        async def two_units(argv):
+            return 0, ("LoadState=loaded\nActiveState=inactive\n\n"
+                       "LoadState=loaded\nActiveState=active\n"), ""
+
+        for name in ("web*", "web-?", "web[12]"):
+            with self.subTest(name=name), patch.object(postconditions, "_run", two_units):
+                found = asyncio.run(postconditions.look("start_service", {"service": name}, 2))
+                self.assertEqual(found, [None])
 
 
 if __name__ == "__main__":

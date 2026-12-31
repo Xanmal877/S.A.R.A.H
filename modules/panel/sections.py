@@ -176,7 +176,16 @@ def profile_change_seen(profile, row) -> str:
     section, key = row["section"], row["key"]
     present = (profile.get("display_name") if section == profile_waiting.NAME[0]
                else profile.get(section, {}).get(key))
-    return identity_seen([row, present])
+    also = _other_names(profile, section, key)  # accepting ends those too
+    return identity_seen([row, present, also] if also else [row, present])
+
+
+def _other_names(profile, section, key) -> dict:
+    """The same boundary held under another name."""
+    if section != "consent_boundaries":
+        return {}
+    rows = profile.get(section, {})
+    return {name: rows[name] for name in profile_waiting.same_boundary(rows, key) if name != key}
 
 
 def _profile_change(profile, row) -> dict:
@@ -189,6 +198,8 @@ def _profile_change(profile, row) -> dict:
         present = profile.get("display_name")
     else:
         present = profile.get(section, {}).get(key, {}).get("value")
+        also = [f"{held.get('value')} (as {name})" for name, held in _other_names(profile, section, key).items()]
+        present = "; ".join(filter(None, (present, *also)))
     hers = row.get("source_kind") != "user_stated"
     known = {"id": row["id"], "seen": profile_change_seen(profile, row)}
     return item(f"profile-{row['id']}", what, hers=hers, tag="Waiting for you",

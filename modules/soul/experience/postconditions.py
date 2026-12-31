@@ -33,6 +33,8 @@ class Postcondition(NamedTuple):
 
 
 def _unit_argv(name):
+    if set(name) & set("*?["):  # a pattern answers for several units, and the last one would count
+        return None
     return ["systemctl", "show", "--property=LoadState,ActiveState,Type", "--no-pager", "--", name]
 
 
