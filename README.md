@@ -240,6 +240,9 @@ These systems may use scoped identifiers for isolation, but they remain subordin
 
 ---
 
+Large state: `scripts/make_big_state.py DIR` fills an empty, throwaway state root with two years of made-up data.
+`scripts/measure_speed.py WORK_DIR` measures a small and a big one without network or model and prints one table (about 8 minutes).
+
 ## Context and Reasoning
 
 ### `modules/context.py`
