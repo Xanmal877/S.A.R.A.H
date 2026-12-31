@@ -274,6 +274,8 @@ It can compose:
 - recent autonomous experiences
 - available perception
 
+Every model request also carries four short lines read at that moment by `modules/observation.py`: time and time zone, this computer, the body in use, the running task and what can be done now. A reading that is missing or too old says `not known`; a simulated body is marked so; nothing is stored.
+
 The goal is to expose meaningful state without dumping raw internal storage or sensitive identifiers into model-visible text.
 
 ### `agents/{character_id}_identity.md`
@@ -346,7 +348,9 @@ python sarah_ctl.py digest [--day YYYY-MM-DD] [--days N]
 
 While it is quiet no autonomous round and no screen capture starts; chat, operator commands, needs, the simulated home and health checks go on. Her notifications are held (the newest 20) and arrive as one summary afterwards. `critical` passes only when the runtime raises it, never when a model asks. A quiet hours file that cannot be read counts as quiet; `quiet clear` removes it.
 
-The digest is built from existing records, without a model.
+The digest is built from existing records, without a model. It includes model requests and tokens by purpose (tokens as the server reported them, no money) and the blocked goals and steps with what they wait for.
+
+`python3 scripts/long_run.py --days 180 --seed 7` lives her simulated home for half a year and judges the result against [docs/long-run-protocol.md](docs/long-run-protocol.md).
 
 ---
 

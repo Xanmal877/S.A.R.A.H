@@ -963,6 +963,11 @@ def _baseline(character: str) -> dict:
             for trait in personality_growth.TRAITS}
 
 
+def growth_store():
+    """For scripts/long_run.py: operator code hands the store on, nothing else imports it."""
+    return personality_growth
+
+
 def _trait_values(data: dict, baseline: dict) -> list:
     """(trait, baseline, shift, current) for each trait."""
     return [(trait, baseline[trait], shift, max(0, min(100, baseline[trait] + shift)))

@@ -6,15 +6,16 @@ from collections import Counter
 from datetime import date, datetime, timedelta
 from functools import partial
 
-from modules import watchdog
+from modules import usage, watchdog
 from modules.inner_world import store as inner_world_store
 from modules.memory import local_mark, remember
 from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store
-from modules.memory.json_file_store import _read_json
+from modules.memory.json_file_store import _read_json, state_root
 from modules.memory.semantic_memory import get_semantic_store, source_kind_label
 from modules.memory.sqlite_reader import read_rows
 from modules.reflection import reasons
 from modules.soul.action_proposals.action_proposals import ActionProposalStore, _interrupted
+from modules.soul.goals import steps
 from modules.soul.goals.goals import GoalStore
 from modules.soul.identity_state.identity_state import of_someone_else
 from modules.soul.reflection_log import reflection_log
@@ -166,6 +167,62 @@ def _goals(character, window):
     return f"{len(opened)} opened, {len(closed)} closed", closed + opened
 
 
+def _model_use(character, window):
+    """Requests are counted here; tokens are only what the server reported. All characters share them."""
+    saved = usage._load(state_root() / usage.FILE)
+    if saved is None:
+        raise ValueError("usage")
+    spent = {}
+    for day, rows in usage._clean(saved)["days"].items():
+        if day in window:
+            for key, row in rows.items():
+                total = spent.setdefault(key.rsplit("|", 1)[-1], Counter())
+                total.update({name: row[name] for name in ("requests", "input_tokens", "output_tokens")})
+    counts = (f"{sum(total['requests'] for total in spent.values())} request(s), all characters; "
+              "tokens as the server reported them")
+    if window.first < date.today() - timedelta(days=usage.KEEP_DAYS - 1):
+        counts += f" (only {usage.KEEP_DAYS} days are kept)"
+    return counts, [f"{name}: {total['requests']} request(s), {total['input_tokens']} tokens in, "
+                    f"{total['output_tokens']} out" for name, total in sorted(spent.items())]
+
+
+def _step_waits(step, finished):
+    if step["state"] in steps.FINISHED:
+        return None
+    if step.get("proposed"):
+        return "you to accept it"
+    if step["failures"] >= steps.MAX_FAILURES:
+        return f"you, after {step['failures']} failures: {step['reason']}"
+    after = [str(number) for number in step["after"] if number not in finished]
+    if after:
+        return f"step {' and '.join(after)}"
+    return "you to tick it" if step["check"] == steps.OWNER else None
+
+
+def _waiting(goal) -> list:
+    mine = goal.get("steps") or []
+    finished = {step["id"] for step in mine if step["state"] in steps.FINISHED}
+    label = local_mark.label(goal)
+    found = []
+    if goal["status"] == "blocked":
+        found.append(("goal", f"{goal['title']}: waits for {'; '.join(goal['blockers']) or 'no reason given'}{label}"))
+    elif goal["status"] == "awaiting_approval":
+        found.append(("goal", f"{goal['title']}: waits for your approval{label}"))
+    for step in mine:
+        if why := _step_waits(step, finished):
+            found.append(("step", f"{goal['title']}, step {step['id']} {step['text']}: waits for {why}{label}"))
+    return found
+
+
+def _blocked(character, window):
+    """As things stand now: a goal keeps no record of what it waited for on another day."""
+    live = [g for g in GoalStore(character)._load().values() if g["status"] not in ("completed", "abandoned")]
+    found = [row for goal in live for row in _waiting(goal)]
+    kinds = Counter(kind for kind, _ in found)
+    return (f"{kinds['goal']} goal(s), {kinds['step']} step(s), as of now",
+            [f"{kind}: {text}" for kind, text in found])
+
+
 def _personality(history_of, character, window):
     rows = [r for r in history_of(character) if r["trait"] is not None and r["at"] in window]
     lines = [f"{r['trait']} {r['delta']:+.2f}: {r['why']}{' (undone by you)' if r['undone'] else ''}"
@@ -208,6 +265,8 @@ _PARTS = (
     ("new facts", _facts),
     ("new episodes", _episodes),
     ("goals", _goals),
+    ("blocked", _blocked),
+    ("model use", _model_use),
     ("simulated home (not real)", _home),
     ("rounds held back by quiet time", _held_back),
 )
