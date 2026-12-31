@@ -1,5 +1,5 @@
 """Her life in the simulated home: choose, walk, do, find out."""
-from modules.inner_world import experience
+from modules.inner_world import experience, stories
 from modules.inner_world.choice import THRESHOLD, chosen, rank_actions
 from modules.inner_world.world import apply_changes, fill, holds, renew, surroundings
 
@@ -103,7 +103,7 @@ class InnerLife:
         action = self.home["actions"][activity["action"]]
         around = self._around()
         outcome = next(o for o in action["outcomes"] if holds(o["if"], state["objects"], around, now))
-        apply_changes(state["objects"], outcome.get("changes", {}), now)
+        apply_changes(state["objects"], outcome.get("changes", {}), now, around)
         _feel(mental_state, action, outcome["succeeded"])
         learned = outcome.get("learns", {})
         for key, value in learned.items():
@@ -113,10 +113,14 @@ class InnerLife:
         noticed = fill(outcome["notices"], state["objects"], self._around())
         if surprise > experience.SURPRISE:
             noticed += f" That surprised her: she had given it {expected:.0%}."
+        story = ""
+        if outcome["succeeded"]:
+            story = stories.advance(self.home, state, action["id"], around, now)
         state["history"] = [*state["history"], {
             "at": now, "action": action["id"], "label": action["label"],
             "succeeded": outcome["succeeded"],
-            "noticed": noticed, "expected": expected, "surprise": surprise,
+            "noticed": f"{noticed} {story}" if story else noticed, "story": story,
+            "expected": expected, "surprise": surprise,
             "learned": dict(learned), "reason": activity["reason"],
             "numbers": activity["numbers"]}][-HISTORY_LIMIT:]
         if outcome["succeeded"]:  # a failed try was not done; only what she learned holds her back
@@ -124,7 +128,16 @@ class InnerLife:
         state["activity"] = None
         state["next_decision"] = now + DECIDE_EVERY
         self.on_change()
-        self.on_outcome(action, outcome)
+        self.on_outcome({**action, "shapes": _shaping(state, action, around["day"])}
+                        if outcome["succeeded"] else action, outcome)
+
+
+def _shaping(state, action, day):
+    """A trait is shaped once a world day at most, so half a year of habits stays small."""
+    fresh = {trait: sign for trait, sign in action.get("shapes", {}).items()
+             if state["shaped"].get(trait) != day}
+    state["shaped"].update(dict.fromkeys(fresh, day))
+    return fresh
 
 
 def _feel(mental_state, action, succeeded):

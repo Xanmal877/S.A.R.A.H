@@ -507,7 +507,9 @@ python sarah_ctl.py world pause      # and: world resume
 python scripts/inner_world_demo.py   # accelerated demonstration on a throwaway state root
 ```
 
-Objects, actions, what renews and the lists of finds are data in `modules/inner_world/home.json`; a home saved by the first version keeps its progress. Her state is `inner_world.json` in the character's state directory, included in backups.
+The year turns in four seasons of 28 world days, and what grows, visits and can be found turns with it. There are books by the box, workbench projects that stay and change what is possible (a raft reaches the island), seeds saved for next year, rare sights on clear nights, and small stories that continue over weeks. A finished story leaves one line she keeps (30 at most): `world` shows them, her context shows the latest two.
+
+Objects, actions, seasons, stories, what renews and the lists of finds are data in `modules/inner_world/home.json`; a home saved by an earlier version keeps its progress. Her state is `inner_world.json` in the character's state directory, included in backups.
 
 ## Control panel
 

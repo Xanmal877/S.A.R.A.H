@@ -8,6 +8,8 @@ from pathlib import Path
 import time
 
 from modules.inner_world.experience import TRIES_KEPT
+from modules.inner_world.home import TRAITS
+from modules.inner_world.stories import KEPT_LIMIT
 from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
 
 logger = logging.getLogger("inner_world")
@@ -24,7 +26,7 @@ def initial_state(home, character_id="sarah") -> dict:
     return {"version": VERSION, "paused": False, "seed": seed, "world_seconds": 0.0,
             "position": list(home["start"]), "activity": None, "decision": None,
             "next_decision": 0.0, "facts": {}, "history": [], "last_done": {},
-            "tries": {}, "familiar": {},
+            "tries": {}, "familiar": {}, "stories": {}, "kept": [], "shaped": {},
             "objects": {name: dict(fields) for name, fields in home["state"].items()}}
 
 
@@ -65,10 +67,24 @@ def clean(raw, home, character_id="sarah") -> dict:
     state["familiar"] = {key: entry for key, entry in _dict(raw.get("familiar")).items()
                          if key in home["actions"] and _number(_dict(entry).get("at"))
                          and _number(entry.get("level")) and entry["level"] <= 1}
+    _clean_stories(state, raw, home)
     state["activity"] = _clean_activity(raw.get("activity"), home)
     if isinstance(_dict(raw.get("decision")).get("reason"), str):
         state["decision"] = raw["decision"]
     return state
+
+
+def _clean_stories(state, raw, home):
+    known = {story["id"] for story in home.get("stories", [])}
+    state["stories"] = {key: entry for key, entry in _dict(raw.get("stories")).items()
+                        if key in known and all(type(_dict(entry).get(part)) is int and entry[part] >= 0
+                                                for part in ("stage", "day"))
+                        and type(entry.get("told")) is bool}
+    kept = raw.get("kept")
+    if isinstance(kept, list):
+        state["kept"] = [line[:200] for line in kept if isinstance(line, str)][-KEPT_LIMIT:]
+    state["shaped"] = {key: day for key, day in _dict(raw.get("shaped")).items()
+                       if key in TRAITS and type(day) is int}
 
 
 def _clean_objects(objects, saved):
