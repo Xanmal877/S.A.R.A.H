@@ -58,8 +58,9 @@ def _load_held(path):
     """Call under the lock. An unreadable queue is set aside, not overwritten."""
     try:
         saved = _read_json(path, _empty())
-        if all(isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("at", "title", "message"))
-               for e in saved["held"]):
+        if "held" in saved and type(saved.get("dropped")) is int and all(
+                isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("at", "title", "message"))
+                for e in saved["held"]):
             return saved
     except ValueError as e:
         logger.warning("Held notifications are unreadable: %s", e)

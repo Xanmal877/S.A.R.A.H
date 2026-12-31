@@ -65,3 +65,14 @@ class NoSecretInNotices(Case):
         text = briefing.notice("sarah", datetime.now()) + "\n".join(briefing.build("sarah", datetime.now()))
         self.assertIn("proposal waiting", text)
         self.assertNotIn(secret, text)
+
+
+class DamagedHeldQueue(Case):
+    def test_a_queue_with_missing_fields_is_set_aside(self):
+        from modules import quiet_hours
+        path = os.path.join(self.root, "held_notifications.json")
+        quiet_hours.focus_on(1)
+        for damaged in ('{"version": 1}', '{"version": 1, "held": []}'):
+            with open(path, "w") as stream:
+                stream.write(damaged)
+            self.assertEqual(notifications.send_notification("Note", "hello"), notifications.HELD)
