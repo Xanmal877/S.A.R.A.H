@@ -226,6 +226,8 @@ The operator can look at and erase memories directly; the model cannot reach the
 
 A caller's recent turns are kept so a follow-up has something to refer to: `<state>/<character>/conversations.json`, at most 20 turns per caller, none older than 24 hours, each text redacted and cut to 2000 characters. They appear in that caller's context as `[RECENT CONVERSATION]` (newest turns first in the 4000-character budget) and survive a restart. Another caller, another character and the autonomous loop never see them. Error and operator-stop replies are not kept. This is transient context, not memory: nothing is consolidated from it. `sarah_ctl.py forget-conversation [--person ID]` erases one caller's turns or everyone's.
 
+Each turn says how long ago it was; long turns keep their start and end around a `[cut]` mark; a message that names nothing ("and the other one?") recalls by the talk's last subject; a cloud model does not get what was said before a correction it may not see (#117).
+
 The semantic and episodic databases are created owner-only (directory 0700, files 0600), and broader permissions on an existing database are tightened on its next write.
 
 ### Person profiles
@@ -715,6 +717,8 @@ python scripts/evaluate_model.py --model gemma4:31b --api-type ollama-cloud --re
 python scripts/evaluate_model.py --model gpt-6-luna --api-type hermes --repeat 3 --out luna.json
 python scripts/evaluate_model.py --compare gemma.json luna.json
 ```
+
+`--talks` runs the multi-turn talks in `modules/evals/talks.json` instead (follow-ups, corrections, a kept wish, a pause of hours, a second person), each turn with its own fixed checks.
 
 An Ollama Cloud key is read from your state root and kept in memory only. Use `--group` to run part of the set.
 
