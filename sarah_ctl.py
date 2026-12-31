@@ -792,7 +792,30 @@ def cmd_dispute(args) -> int:
     return 0
 
 
-def _forget(what: str, item_id: int, forget, texts, character, derived=(), say=_say) -> int:
+def _everywhere(character, texts, yes, say) -> int:
+    """Rewrite his own goals and items too, after asking."""
+    try:
+        goals, items = forget_left.quoting_his(character, texts)
+        if not goals and not items:
+            return 0
+        if not yes:
+            try:
+                answer = input(f"Rewrite {len(goals)} goal(s) and {len(items)} inbox item(s) of yours "
+                               "that quote it? [y/N] ")
+            except EOFError:
+                answer = ""
+            if answer.strip().casefold() not in ("y", "yes"):
+                say("Your goals and items were left as they are.")
+                return 0
+        say(forget_left.rewrite(character, texts))
+    except (OSError, ValueError) as e:
+        say(f"Your goals and items were NOT all rewritten: {e}", error=True)
+        return 1
+    return 0
+
+
+def _forget(what: str, item_id: int, forget, texts, character, derived=(), say=_say,
+            everywhere=False, yes=False) -> int:
     try:
         count = forget()
     except (ValueError, OSError, sqlite3.Error) as e:
@@ -812,8 +835,9 @@ def _forget(what: str, item_id: int, forget, texts, character, derived=(), say=_
         return 1
     say(f"Copies erased: {copies['journal']} journal entries, {copies['conversation']} conversation "
         f"turns, {copies['proposals']} action proposals (pending ones are rejected). Backups keep theirs.")
+    failed = _everywhere(character, texts, yes, say) if everywhere else 0
     say("\n".join(forget_left.left(character, texts)))
-    return 0
+    return failed
 
 
 def _fact_texts(store, fact_id, whole_topic) -> list:
@@ -831,7 +855,8 @@ def cmd_forget_fact(args, say=_say) -> int:
     store = get_semantic_store(args.character)
     texts = _fact_texts(store, args.fact_id, args.whole_topic)
     return _forget("fact", args.fact_id, lambda: store.forget_fact(
-        args.fact_id, args.reason, whole_topic=args.whole_topic), texts, args.character, say=say)
+        args.fact_id, args.reason, whole_topic=args.whole_topic), texts, args.character, say=say,
+        everywhere=getattr(args, "everywhere", False), yes=getattr(args, "yes", False))
 
 
 def cmd_remember(args) -> int:
@@ -1499,6 +1524,9 @@ def _add_memory_commands(sub):
     p.add_argument("--reason", required=True)
     p.add_argument("--whole-topic", action="store_true",
                    help="also erase every revision of this topic for the same person scope")
+    p.add_argument("--everywhere", action="store_true",
+                   help="also rewrite your goals and inbox items that quote it (asks first)")
+    p.add_argument("--yes", action="store_true", help="with --everywhere, do not ask")
     p.set_defaults(func=cmd_forget_fact)
 
     p = sub.add_parser("forget-episode", help="erase a stored episode (irreversible)")

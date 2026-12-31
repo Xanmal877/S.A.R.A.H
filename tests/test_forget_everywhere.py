@@ -101,5 +101,42 @@ class Listing(Case):
         self.assertEqual(self.goals.get_goal(goal)["status"], "abandoned")
 
 
+class Everywhere(Case):
+    def test_only_the_quoting_sentence_is_replaced(self):
+        goal = self.goals.create_goal(f"Tidy up. Then see if {CANARY}! Then rest.", status="active",
+                                      person_id=ME, rationale=CANARY.upper())
+        item = inbox.add("sarah", ME, f"Ring Bo.  Say {CANARY}.", source="operator")[0]
+        out = self.forget("--everywhere", "--yes")
+        saved = self.goals.get_goal(goal)
+        self.assertEqual((saved["status"], saved["title"], saved["rationale"]),
+                         ("active", "Tidy up. [forgotten] Then rest.", "[forgotten]"))
+        self.assertEqual(inbox.get("sarah", ME, item["id"])["text"], "Ring Bo. [forgotten]")
+        self.assertIn("Rewrote 1 goal(s) and 1 inbox item(s)", out)
+        self.assertEqual(self.holding(), [])
+
+    def test_a_goal_that_was_only_that_is_dropped(self):
+        goal = self.goals.create_goal(f"{CANARY}.", status="active", person_id=ME)
+        self.forget("--everywhere", typed="y")
+        self.assertEqual(self.goals.get_goal(goal)["status"], "abandoned")
+        self.assertEqual(self.holding(), [])
+
+    def test_it_asks_first_and_no_leaves_his_work(self):
+        goal = self.goals.create_goal(f"Check that {CANARY}", status="active", person_id=ME)
+        for typed in (None, "", "no"):
+            out = self.forget("--everywhere", typed=typed)
+            self.assertIn("left as they are", out)
+            self.assertIn(f"goals erase {goal}", out)
+        self.assertEqual(self.goals.get_goal(goal)["title"], f"Check that {CANARY}")
+
+    def test_another_persons_work_is_neither_shown_nor_rewritten(self):
+        goal = self.goals.create_goal(f"Check that {CANARY}", status="active", person_id="discord:7")
+        item = inbox.add("sarah", "discord:7", f"Tell Bo {CANARY}", source="chat")[0]
+        out = self.forget("--everywhere", "--yes")
+        self.assertNotIn(goal, out)
+        self.assertNotIn("Rewrote", out)
+        self.assertIn("goals.json: no command removes it", out)
+        self.assertEqual(inbox.get("sarah", "discord:7", item["id"])["text"], f"Tell Bo {CANARY}")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -11,7 +11,7 @@ import sqlite3
 from modules import audit_log
 from modules.inbox import store as inbox_store
 from modules.memory.episodic_memory import get_episodic_store
-from modules.memory.forget_quotes import FORGOTTEN, quoting
+from modules.memory.forget_quotes import FORGOTTEN, quoting, scrubbed, sentence_blank
 from modules.memory.json_file_store import state_root
 from modules.memory.semantic_memory import get_semantic_store
 from modules.memory.sqlite_reader import read_rows
@@ -21,6 +21,7 @@ from modules.soul.goals.goals import UNATTENDED, get_goal_store
 PARAPHRASE = "A paraphrase is not found by any of this."
 _ENDED = ("completed", "abandoned")
 _CHUNK = 1 << 20
+_ONLY_FORGOTTEN = re.compile(r"(?:\[forgotten\][\s.!?]*)+")
 _STAMPED = re.compile(r"\d{8}T\d{6}Z")  # the names prune-backups removes
 
 
@@ -149,6 +150,33 @@ def left(character, texts) -> list:
     if not lines:
         return [f"Nothing else here holds the words. {PARAPHRASE}"]
     return ["Still holding the words:", *(f"  {line}" for line in lines), PARAPHRASE]
+
+
+def rewrite(character, texts) -> str:
+    """He asked for everywhere: each quoting sentence in his goals and items is replaced."""
+    quoted = _quoting(texts)
+    blank = sentence_blank([*texts, *(" ".join(t.split()) for t in texts)], quoted)
+    goals, items = his_goals(character, quoted), his_items(character, quoted)
+    store = get_goal_store(character)
+    for goal_id in goals:
+        store.rewrite(goal_id, lambda record: record.update(scrubbed(record, blank)))
+        goal = store.to_dict()["goals"][goal_id]
+        if goal["status"] not in _ENDED and _ONLY_FORGOTTEN.fullmatch(goal["title"]):
+            controls.apply(character, "drop", goal_id, "only forgotten words were left")
+    for number in items:
+        inbox_store.rewrite(character, inbox_store.OPERATOR, number,
+                            lambda record: record.update(scrubbed(record, blank)))
+    audit_log.note("memory.rewritten", "goals and inbox", f"goals={len(goals)} items={len(items)}",
+                   "operator")
+    return f"Rewrote {len(goals)} goal(s) and {len(items)} inbox item(s) of yours."
+
+
+def quoting_his(character, texts) -> tuple:
+    """(goal ids, item numbers) that rewrite() would change."""
+    quoted = _quoting(texts)
+    if quoted is None:
+        return [], []
+    return his_goals(character, quoted), his_items(character, quoted)
 
 
 def erase_goal(character, goal_id) -> str:
