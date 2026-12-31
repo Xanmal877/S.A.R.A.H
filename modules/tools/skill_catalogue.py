@@ -1,9 +1,12 @@
 """One view over the tools she has (#136): nothing here is a second registry or store."""
 import ast
 import hashlib
+from importlib.util import find_spec
 import inspect
 import json
+import os
 from pathlib import Path
+import shutil
 import textwrap
 
 from modules.soul.action_proposals.action_proposals import get_risk_category
@@ -61,6 +64,80 @@ def version(info) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
 
 
+def _piper_voice():
+    from modules.audio.tts import DEFAULT_VOICE, VOICES_DIR
+
+    return Path(VOICES_DIR, f"{DEFAULT_VOICE}.onnx").exists()
+
+
+def _remember_on():
+    from modules.memory import remember
+
+    return remember.enabled()
+
+
+def _shared_folder():
+    from modules.files import shared
+
+    return bool(shared.load())
+
+
+_SETTINGS = {
+    "piper_voice": ("a downloaded Piper voice", _piper_voice),
+    "remember_on": ("saving your own words turned on (sarah_ctl.py remember on)", _remember_on),
+    "shared_folder": ("a shared folder (sarah_ctl.py files share)", _shared_folder),
+}
+
+
+def _display():
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def _session_bus():
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    return bool(os.environ.get("DBUS_SESSION_BUS_ADDRESS")
+                or (runtime and os.path.exists(os.path.join(runtime, "bus"))))
+
+
+_SESSIONS = {"display": ("a graphical display", _display), "bus": ("a desktop session bus", _session_bus)}
+
+
+def _installed(module) -> bool:
+    return find_spec(module) is not None
+
+
+def _need(need, installed):
+    """(what it is, whether it is there; None when only running it could tell)."""
+    ((kind, value),) = need.items()
+    if kind == "program":
+        return f"program {' or '.join(value)}", any(map(shutil.which, value))
+    if kind == "module":
+        return f"Python package {value}", installed(value)
+    if kind == "service":
+        return f"a running {value}", None
+    what, present = (_SETTINGS if kind == "setting" else _SESSIONS)[value]
+    return what, present()
+
+
+def needs(name, installed=_installed, rows=None) -> list:
+    """[(what, True, False or None)] for one tool, without running it or any process."""
+    row = (data() if rows is None else rows).get(name, {})
+    return [_need(need, installed) for need in row.get("needs", [])]
+
+
+def missing(found) -> list:
+    return [what for what, there in found if there is False]
+
+
+def unusable(installed=_installed) -> dict:
+    """{what is missing: [tools that cannot work here without it]}."""
+    rows, found = data(), {}
+    for name in rows:
+        for what in missing(needs(name, installed, rows)):
+            found.setdefault(what, []).append(name)
+    return found
+
+
 def entry(name) -> dict:
     info = registry.get_tool(name)
     extra = data().get(name, {})
@@ -68,4 +145,4 @@ def entry(name) -> dict:
             "output": _output(info["func"]), "group": group_of(name), "permission": permissions(name),
             "check": ("its effect is read back afterwards" if name in postconditions.TABLE
                       else "its effect is not checked"),
-            "version": version(info), "needs": extra.get("needs", []), "example": extra.get("example")}
+            "version": version(info), "needs": needs(name), "example": extra.get("example")}

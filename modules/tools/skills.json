@@ -23,7 +23,7 @@
   "get_memory_summary": {"needs": [], "example": {}},
   "consolidate_episode": {"needs": [], "example": {"episode_id": 1, "topic": "printer", "value": "in the hall"}},
   "add_semantic_fact": {"needs": [], "example": {"topic": "printer", "value": "in the hall"}},
-  "remember_said": {"needs": [{"setting": "remember_on"}], "example": {"words": "I prefer tea"}},
+  "remember_said": {"needs": [{"setting": "remember_on"}], "example": {"topic": "favourite drink", "words": "I prefer tea"}},
   "retract_semantic_fact": {"needs": [], "example": {"fact_id": 1, "reason": "the printer moved"}},
   "retrieve_facts": {"needs": [], "example": {"topic": "printer"}},
   "get_semantic_fact_summary": {"needs": [], "example": {}},

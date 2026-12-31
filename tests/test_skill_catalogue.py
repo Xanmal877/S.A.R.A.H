@@ -47,5 +47,27 @@ class View(Case):
         self.assertNotEqual(first, catalogue.version(changed))
 
 
+class Needs(Case):
+    def test_a_missing_program_is_named_without_running_anything(self):
+        with patch.object(catalogue.shutil, "which", return_value=None), \
+                patch("subprocess.Popen", side_effect=AssertionError("a process")):
+            self.assertEqual(catalogue.needs("list_images"), [("program docker or podman", False)])
+            self.assertIn("list_images", catalogue.unusable()["program docker or podman"])
+        with patch.object(catalogue.shutil, "which", return_value="/usr/bin/podman"):
+            self.assertEqual(catalogue.missing(catalogue.needs("list_images")), [])
+
+    def test_settings_sessions_and_services(self):
+        with patch.dict(os.environ, {"DISPLAY": "", "WAYLAND_DISPLAY": ""}):
+            self.assertIn("a graphical display", catalogue.missing(catalogue.needs("list_windows")))
+        self.assertIn(("a running hive peer", None), catalogue.needs("run_remote_command"))
+        self.assertEqual(catalogue.needs("find_files"),
+                         [("a shared folder (sarah_ctl.py files share)", False)])
+
+    def test_every_need_in_the_data_can_be_checked(self):
+        for name in catalogue.data():
+            with self.subTest(tool=name):
+                catalogue.needs(name)
+
+
 if __name__ == "__main__":
     unittest.main()
