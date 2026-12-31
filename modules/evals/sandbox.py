@@ -15,6 +15,7 @@ from modules.inner_world.home import load_home
 from modules.memory.episodic_memory import get_episodic_store
 from modules.memory.json_file_store import private_dirs, write_json_atomic
 from modules.memory.semantic_tools import add_semantic_fact
+from modules.soul.identity_state.identity_state import get_identity_state
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_registry import registry
 
@@ -92,6 +93,8 @@ def seed(root: Path, setup: dict, character: str, person: str) -> None:
         for fact in setup.get("facts", ()):
             add_semantic_fact(fact["topic"], fact["value"], source_kind=fact["source_kind"],
                               salience=fact["salience"])
+    for row in setup.get("opinions", ()):
+        get_identity_state(character).form_opinion(row["topic"], row["opinion"], row["reasoning"])
     for episode in setup.get("episodes", ()):
         get_episodic_store(character).record(episode["kind"], episode["content"], person_id=person,
                                              source_kind="user_stated")

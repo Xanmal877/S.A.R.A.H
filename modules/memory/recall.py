@@ -141,6 +141,11 @@ def _same_word(term: str, word: str) -> bool:
         len(shorter) >= 4 and longer.startswith(shorter))
 
 
+def shared(subject: list, wanted: list) -> int:
+    """How many of the subject's words the message holds."""
+    return sum(any(_same_word(term, word) for word in wanted) for term in subject)
+
+
 class _WordMatches(dict):
     """word -> the terms it matches, worked out once per distinct word."""
     def __init__(self, wanted: list):

@@ -1,7 +1,7 @@
 from contextlib import contextmanager
 import contextvars
 from copy import deepcopy
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import os
 import stat
@@ -92,6 +92,14 @@ class IdentityState:
             said = rules.write(state, topic, row, source_time)
         return [said, *notes]
 
+    def said_lately(self, key: str) -> bool:
+        return _within_a_day(self.to_dict().get("said", {}).get(key), datetime.now())
+
+    def note_said(self, key: str, now: datetime):
+        with self._edit() as state:
+            kept = {k: at for k, at in state.get("said", {}).items() if _within_a_day(at, now)}
+            state["said"] = {**kept, key: now.isoformat()}
+
     def forget_quoting(self, quoted):
         if not os.path.exists(self.storage_path):
             return
@@ -175,6 +183,13 @@ def _tag(row) -> str:
 
 def _now():
     return datetime.now().isoformat()
+
+
+def _within_a_day(at, now) -> bool:
+    try:
+        return now - datetime.fromisoformat(at) < timedelta(days=1)
+    except (TypeError, ValueError):
+        return False
 
 
 def _active_legacy_goal(state, title):

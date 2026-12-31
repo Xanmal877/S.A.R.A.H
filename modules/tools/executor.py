@@ -3,7 +3,7 @@ import logging
 
 from modules import operator_stop
 from modules.memory import provenance
-from modules.tools import tool_counts
+from modules.tools import time_budget, tool_counts
 from modules.tools.tool_registry import registry, validate_arguments
 
 logger = logging.getLogger("ToolExecutor")
@@ -63,6 +63,7 @@ class ToolExecutor:
             timeout_s = tool_info.get("timeout_s", DEFAULT_TIMEOUT_S)
         deadline = asyncio.timeout(timeout_s)
 
+        started = time_budget.clock()
         try:
             logger.info("Executing tool: %s", tool_name)
             async with deadline:
@@ -76,6 +77,8 @@ class ToolExecutor:
                 raise ToolTimeout(tool_name, timeout_s) from e
             logger.error("Tool %s raised %s", tool_name, type(e).__name__)
             return f"Error executing {tool_name}: {type(e).__name__}"
+        finally:
+            tool_counts.took(tool_name, time_budget.clock() - started)
         if notes and isinstance(result, str):
             result += " (" + " ".join(notes) + ")"
         return provenance.label_result(tool_name, result)

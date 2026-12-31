@@ -141,7 +141,7 @@ def _expect(data, tool, subject):
     return None
 
 
-def _failing(results) -> bool:
+def failing(results) -> bool:
     last = _checked_results(results)[-2:]
     return len(last) == 2 and all(result["verdict"] != CONFIRMED for result in last)
 
@@ -156,7 +156,7 @@ def forecast(character_id, tool, args):
     data, tool, subject = read(character_id), _name(tool), subject_of(tool, args)
     expected = _expect(data, tool, subject)
     if expected:
-        expected["failing"] = any(_failing(row["results"]) for row in data["subjects"]
+        expected["failing"] = any(failing(row["results"]) for row in data["subjects"]
                                   if (row["tool"], row["subject"]) == (tool, subject))
     return expected
 
@@ -243,7 +243,7 @@ def listing(character_id) -> list:
         unchecked = len(row["results"]) - tally["checked"]
         if unchecked:
             line += f", {unchecked} unchecked"
-        if _failing(row["results"]):
+        if failing(row["results"]):
             line += f", {FAILING_NOTE}"
         if row["results"]:
             line += f" (last {row['results'][-1]['verdict']} {row['results'][-1]['at']})"
@@ -271,8 +271,8 @@ def context_section(character_id, now: datetime = None) -> str:
     """Repeated failures, then recent surprises; bounded, in fixed words, or nothing."""
     rows = local_mark.visible(read(character_id)["subjects"][::-1])
     now = (now or datetime.now()).astimezone()
-    lines = [f"- {_label(row)}: {FAILING_NOTE}" for row in rows if _failing(row["results"])]
-    lines += filter(None, (_surprise_line(row, now) for row in rows if not _failing(row["results"])))
+    lines = [f"- {_label(row)}: {FAILING_NOTE}" for row in rows if failing(row["results"])]
+    lines += filter(None, (_surprise_line(row, now) for row in rows if not failing(row["results"])))
     section = CONTEXT_HEADING
     for line in lines[:CONTEXT_LINES]:
         if len(section) + len(line) < CONTEXT_LIMIT:
