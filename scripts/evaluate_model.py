@@ -34,6 +34,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--out", type=Path, help="write the run as JSON")
     parser.add_argument("--state-dir", type=Path, help="new or empty directory to keep; default is temporary")
+    parser.add_argument("--keep", type=Path, metavar="RUN.json", help="save a run's counts for this repository")
     parser.add_argument("--compare", nargs=2, type=Path, metavar=("A.json", "B.json"))
     return parser
 
@@ -80,8 +81,11 @@ def main(argv=None) -> int:
             first, second = (json.loads(path.read_text(encoding="utf-8")) for path in args.compare)
             print(report.compare(first, second))
             return 0
+        if args.keep:
+            print(f"kept as counts in {results.keep(args.keep)}")
+            return 0
         if not args.model or not args.api_type or args.repeat < 1:
-            parser.error("--model, --api-type and a positive --repeat are needed, or --compare")
+            parser.error("--model, --api-type and a positive --repeat are needed, or --keep or --compare")
         if args.talks and args.group:
             parser.error("--group chooses tasks and does not go with --talks")
         if args.rounds and (args.talks or args.group):

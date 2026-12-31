@@ -1,12 +1,15 @@
 """#158: tool fit and voice measured per model. Every model here is scripted."""
 import asyncio
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from modules.evals import fit
+from modules.evals import fit, results
 from modules.tools import skill_catalogue as catalogue
+from modules.tools import skill_report
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_registry import registry, validate_arguments
 
@@ -113,6 +116,47 @@ class Fit(Base):
         self.measure({"service_status": [use("service_status", service="sshd"),
                                          {"final_answer": "MARIGOLD"}]}, ["service_status"], out=out)
         self.assertNotIn("MARIGOLD", out.read_text())
+
+
+class Kept(Base):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.object(results, "DIR", self.tmp / "results"))
+        self.enterContext(patch.dict(os.environ, SARAH_STATE_DIR=str(self.tmp / "state")))
+        self.enterContext(patch.object(skill_report.hive_config, "load_config",
+                                       lambda: {"model": "gemma4:31b-cloud"}))
+
+    def keep(self, run):
+        path = self.tmp / "run.json"
+        path.write_text(json.dumps(run))
+        return json.loads(results.keep(path).read_text())
+
+    def fit_line(self, name="service_status"):
+        return next(line for line in skill_report.show(name, "sarah").splitlines()
+                    if line.startswith("model fit: "))
+
+    def test_a_model_never_measured_says_so(self):
+        self.assertEqual(self.fit_line(), "model fit: Gemma 4 31B: not measured")
+
+    def test_the_skill_page_shows_the_counts_until_the_tool_changes(self):
+        run, _ = self.measure({"service_status": [use("service_status", service="sshd")]}, ["service_status"])
+        run["model"] = "gemma4:31b-cloud"
+        run["tools"]["service_status"].update(date="2026-12-31", reply="MARIGOLD")
+        kept = self.keep(run)
+        self.assertEqual(self.fit_line(), "model fit: Gemma 4 31B: chose it 1 of 1, arguments right (December 31)")
+        self.assertNotIn("MARIGOLD", json.dumps(kept))
+        with patch.object(catalogue, "version", lambda info: "0000000000"):
+            self.assertEqual(self.fit_line(), "model fit: Gemma 4 31B: measured on an older version")
+
+    def test_a_task_run_becomes_counts(self):
+        rows = [{"id": "recall-x", "group": "recall", "passed": passed, "reply": "MARIGOLD"}
+                for passed in (True, False)]
+        kept = self.keep({"model": "gpt-6-luna", "api_type": "hermes", "results": rows})
+        self.assertEqual(kept["runs"]["tasks"]["groups"], {"recall": {"passed": 1, "total": 2}})
+        self.assertNotIn("MARIGOLD", json.dumps(kept))
+        self.assertEqual(results.title("gpt-6-luna"), "GPT 6 Luna")
+        with self.assertRaisesRegex(ValueError, "not a saved evaluation run"):
+            self.keep({"nothing": 1})
 
 
 if __name__ == "__main__":

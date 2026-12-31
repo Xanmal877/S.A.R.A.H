@@ -3,6 +3,8 @@ import json
 import sys
 
 from modules.context import bounded_text, contained
+from modules.evals import results
+from modules.hive import config as hive_config
 from modules.memory import local_mark
 from modules.soul.action_proposals.action_proposals import ActionProposalStore
 from modules.soul.experience.postconditions import CONTRADICTED
@@ -85,6 +87,13 @@ def _measured(name, rows, totals) -> str:
     return history.summary(rows)
 
 
+def _fit(entry) -> str:
+    """What each model was measured to do with this tool (#158)."""
+    model = hive_config.load_config().get("model")
+    found = results.lines(entry["name"], entry["version"], model if isinstance(model, str) else None)
+    return "; ".join(found) if found else "not measured"
+
+
 def _page(entry, rows, failure) -> str:
     needs = [f"  {what}: {_STATE[there]}" for what, there in entry["needs"]] or ["  nothing"]
     lines = [f"{entry['name']}: {entry['description']}",
@@ -93,6 +102,7 @@ def _page(entry, rows, failure) -> str:
              f"permission: {'; '.join(entry['permission'])}",
              f"comes from: built in, {entry['from']}; nothing is loaded from elsewhere",
              f"models here: {entry['routes']}",
+             f"model fit: {_fit(entry)}",
              "needs:", *needs,
              f"example: {json.dumps(entry['example'])}",
              f"afterwards: {entry['check']}",
