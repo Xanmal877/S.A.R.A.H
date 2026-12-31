@@ -1,9 +1,12 @@
 """One registry of her bodies, each with one owner (#137)."""
+import asyncio
 import unittest
 from unittest.mock import patch
 
-from modules.bodies import Body, Registry, start
+from modules.avatar import AvatarBridge, get_bridge, register_bridge
+from modules.bodies import Body, Registry, registry, start
 from modules.bodies.model import CHAT, HOME, ROBOT, SCREEN, VOICE
+from modules.robotics import RoboticsRuntime, register_runtime
 
 
 def settings(character, *, home=False, robot=None):
@@ -40,6 +43,34 @@ class OneOwner(unittest.TestCase):
             registry.claim(Body("sarah", SCREEN, at=("tcp", 1)))
         self.assertEqual(registry.of("sarah"), [])
         self.assertEqual(len(registry.of("tama")), 1)
+
+
+class LiveRegistries(unittest.TestCase):
+    def setUp(self):
+        registry.clear()
+        for table in ("modules.avatar.avatar_bridge._bridges", "modules.robotics.runtime._runtimes"):
+            self.enterContext(patch.dict(table, {}, clear=True))
+        self.addCleanup(registry.clear)
+
+    def test_bridge_and_robot_register_and_leave(self):
+        bridge = AvatarBridge("sarah", port=0)
+        robot = RoboticsRuntime("sarah", {"enabled": True, "mode": "sim"})
+        asyncio.run(robot.start())
+        self.assertTrue(register_bridge("sarah", bridge))
+        self.assertTrue(register_runtime("sarah", robot))
+        found = {b.kind: b for b in registry.of("sarah")}
+        self.assertEqual((found[SCREEN].there(), found[ROBOT].there(), found[ROBOT].real), (False, True, False))
+        asyncio.run(bridge.stop())
+        asyncio.run(robot.close())
+        self.assertEqual(registry.of("sarah"), [])
+
+    def test_a_replaced_bridge_does_not_take_the_new_one_away(self):
+        old, new = AvatarBridge("sarah", port=0), AvatarBridge("sarah", port=0)
+        register_bridge("sarah", old)
+        register_bridge("sarah", new)
+        asyncio.run(old.stop())
+        self.assertIs(get_bridge("sarah"), new)
+        self.assertEqual([b.holder for b in registry.of("sarah")], [new])
 
 
 if __name__ == "__main__":

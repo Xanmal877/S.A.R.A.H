@@ -27,7 +27,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from modules import operator_stop
+from modules import bodies, operator_stop
 
 from .config import load_robotics_config
 from .navigation import FakeWorld
@@ -41,8 +41,39 @@ logger = logging.getLogger("robotics.runtime")
 _runtimes: dict[str, RoboticsRuntime] = {}
 
 
-def register_runtime(character_id: str, runtime: RoboticsRuntime) -> None:
+def register_runtime(character_id: str, runtime: RoboticsRuntime) -> bool:
+    """False when that body is another character's."""
+    try:
+        if runtime.character_id != character_id:
+            raise bodies.BodyTaken(f"{character_id.capitalize()} cannot take that robot: "
+                                   f"it is {runtime.character_id.capitalize()}'s body.")
+        if runtime.enabled:
+            bodies.registry.claim(_body(character_id, runtime))
+    except bodies.BodyTaken as refused:
+        logger.warning("%s", refused)
+        return False
     _runtimes[character_id] = runtime
+    return True
+
+
+def _body(character_id: str, runtime: RoboticsRuntime) -> bodies.Body:
+    hardware = runtime.mode == "hardware"
+    return bodies.Body(
+        character_id, bodies.ROBOT, real=hardware, holder=runtime,
+        there=lambda: runtime.state is not None, detail=lambda: _telemetry(runtime),
+        at=("serial", runtime.config.get("port")) if hardware else None)
+
+
+def _telemetry(runtime: RoboticsRuntime) -> str | None:
+    state = runtime.state
+    if state is None:
+        return None
+    return (f"{'robot' if runtime.mode == 'hardware' else 'sim robot'}\n"
+            f"Position: {state.position}\n"
+            f"Heading: {state.heading}\n"
+            f"Battery: {state.battery:.1f}%\n"
+            f"Charging: {state.is_charging}\n"
+            f"Docked: {state.docked}")
 
 
 def get_runtime(character_id: str) -> RoboticsRuntime | None:
@@ -59,6 +90,7 @@ def unregister_runtime(character_id: str, runtime: RoboticsRuntime) -> None:
     """Remove ``runtime`` if it is still the registered instance."""
     if _runtimes.get(character_id) is runtime:
         _runtimes.pop(character_id, None)
+    bodies.registry.release(runtime)
 
 
 class RoboticsRuntime:
