@@ -27,7 +27,7 @@ from modules.soul.identity_state.identity_state import active_person_id
 from modules.soul.person_profiles import relationship
 from modules.system import check_machine
 from modules.tools.executor import ToolTimeout, executor
-from modules.tools import skill_catalogue, time_budget
+from modules.tools import skill_catalogue, time_budget, tool_counts
 from modules.tools.tool_groups import SHOW_TOOLS, ToolView
 from modules.tools.tool_registry import registry, validate_arguments
 
@@ -216,6 +216,7 @@ class ToolOrchestrator:
         self.character_name = character_name or getattr(agent, "characterName", self.character_id.capitalize())
         self.max_iterations = 5
         self.guard = None  # cancels an autonomous round in flight (#130)
+        self.announce = None  # where a chat prints what she is told before a slow tool starts (#160)
         self._model_calls, self._next_step = 0, ""
         # None = full registry (the desktop daemon, trusted local operator).
         # A set = hard allowlist - enforced in process_request's dispatch,
@@ -329,7 +330,7 @@ class ToolOrchestrator:
                 system_context = f"{system_context}\n\n{view.line}"
             messages = self._request_messages(user_request, system_context)
             self._model_calls, self._next_step = 0, "answer it"
-            self._reserve, self._closing, self._have = ANSWER_S, False, ""
+            self._reserve, self._closing, self._have, self._named = ANSWER_S, False, "", {}
             try:
                 reply = await self._run_decisions(messages)
             except asyncio.CancelledError:
@@ -338,6 +339,8 @@ class ToolOrchestrator:
                 raise
             finally:
                 self.read_local_only = scope.marked
+            if self._named and not reply.startswith(("Error:", operator_stop.PREFIX)):
+                reply = "\n".join([reply, *(f"(Named before starting: {note})" for note in self._named.values())])
             if person_id and reply.startswith(operator_stop.PREFIX) and self._model_calls:
                 self._keep_place(person_id, user_request)
             if view and not reply.startswith(("Error:", operator_stop.PREFIX)):
@@ -602,7 +605,8 @@ class ToolOrchestrator:
                 else:
                     self._view.used(tool_name)
                     try:
-                        result = await self._run_tool(tool_name, args, proposal_id)
+                        result = (self._does_not_fit(tool_name, proposal_id)
+                                  or await self._run_tool(tool_name, args, proposal_id))
                     except Exception as exc:
                         logger.error("Tool dispatch failed: %s", type(exc).__name__)
                         return "Error: Tool outcome unknown. Check the action record before retrying."
@@ -611,6 +615,25 @@ class ToolOrchestrator:
             self._append_exchange(messages, response, tool_name, result)
             shown = self._refresh_definitions(messages, shown)
         return "Error: Maximum reasoning iterations reached without a final answer."
+
+    def _does_not_fit(self, tool_name, proposal_id):
+        """Named once before it starts; asked for again, it starts: his request is never refused."""
+        left = time_budget.left()
+        if left is None or tool_name in self._named \
+                or (get_risk_category(tool_name) == "approval_required" and not proposal_id):
+            return None
+        usual = tool_counts.usual(tool_name)
+        if usual is None or usual <= left:
+            return None
+        note = f"{tool_name} takes {tool_counts.usual_words(usual)} and {max(0, int(left))} s are left."
+        other, how = time_budget.QUICKER.get(tool_name, (None, ""))
+        if other in self._permitted_tools() and (tool_counts.usual(other) or 0) < usual:
+            note += f" Quicker: {other}, which {how}."
+        self._named[tool_name] = note
+        if self.announce:
+            self.announce(note)
+        return (f"Not started yet: {note} If it is still what they asked, call it again; "
+                "otherwise answer and say it is left.")
 
     async def _ask_model(self, prompt):
         """None when his time ran out while the model was still thinking."""

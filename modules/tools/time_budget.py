@@ -29,6 +29,13 @@ LOOKS_BACK = re.compile(r"\b(?:did|was|were|happened|changed)\b")
 QUOTED = re.compile(r'"[^"]*"|`[^`]*`|\u201c[^\u201d]*\u201d')
 
 
+# Another way to the same end that the runtime knows of.
+QUICKER = {
+    "search_files": ("find_files", "finds by name only"),
+    "run_command": ("check_machine", "answers clock, network, battery or updates"),
+}
+
+
 class Budget(NamedTuple):
     ends: float
     said: str  # his own words for it

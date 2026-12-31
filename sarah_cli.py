@@ -128,6 +128,7 @@ async def run_interactive():
     llm_client = recovery.watch(LLMClient.from_node_config())
     orchestrator = ToolOrchestrator(llm_client, agent=agent)
     register_all_tools()
+    orchestrator.announce = _before_it_starts
     unkept = None
 
     while True:
@@ -166,11 +167,16 @@ async def run_interactive():
         except Exception as e:
             print(f"Error: {e}")
 
+def _before_it_starts(note):
+    print(f"S.A.R.A.H.: {note}")
+
+
 async def run_single_command(command):
     agent = SarahAgent()
     llm_client = recovery.watch(LLMClient.from_node_config())
     orchestrator = ToolOrchestrator(llm_client, agent=agent)
     register_all_tools()
+    orchestrator.announce = _before_it_starts
 
     active_person_id.set(LOCAL_OPERATOR_PERSON_ID)
     recovery.forget()

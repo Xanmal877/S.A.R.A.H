@@ -13,7 +13,7 @@ from modules.hive import config as hive_config
 from modules.soul.experience import lessons
 from modules.soul.identity_state.identity_state import get_identity_state
 from modules.soul.person_profiles import get_person_profile_store
-from modules.tools import time_budget
+from modules.tools import skill_report, time_budget, tool_counts
 from modules.tools.tool_orchestrator import ToolOrchestrator
 
 OWNER = "local:operator"
@@ -218,6 +218,47 @@ class HisTime(Clocked):
         with patch("modules.tools.tool_orchestrator.ANSWER_S", 0.05):
             reply = self.run_with(model, "I have 0 seconds. I have 1 second: check.")
         self.assertIn("Nothing was run", reply)
+
+class HerTimes(Clocked):
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(tool_counts.flush)
+
+    def timed(self, tool, seconds):
+        for _ in range(3):
+            tool_counts.took(tool, seconds)
+
+    def test_the_executor_keeps_how_long_and_nothing_else(self):
+        for _ in range(3):
+            self.ask(call("list_active_goals"), request="Check my goals.")
+        self.assertEqual(tool_counts.usual("list_active_goals"), 1)
+        tool_counts.flush()
+        saved = (os.path.join(os.environ["SARAH_STATE_DIR"], "tool_counts.json"))
+        with open(saved) as handle:
+            times = json.load(handle)["times"]
+        self.assertEqual(list(times.values()), [{"list_active_goals": [3] + [0] * 9}])
+        self.assertIn("usually 1 s", skill_report.listing("sarah"))
+
+    def test_too_few_runs_say_nothing(self):
+        tool_counts.took("list_active_goals", 2)
+        self.assertIsNone(tool_counts.usual("list_active_goals"))
+
+    def test_a_tool_that_does_not_fit_is_named_before_it_starts(self):
+        self.timed("search_files", 250)
+        said = []
+        model = self.steps(call("search_files", text="tax"), {"final_answer": "Left it."}, seconds=1)
+        reply = self.run_with(model, "I have 2 minutes: search my files for tax.", said)
+        self.assertEqual(self.ran, [])
+        self.assertIn("search_files takes usually 5 min", said[0])
+        self.assertIn("Quicker: find_files", said[0])
+        self.assertIn(said[0], reply)
+
+    def test_asked_for_again_it_starts(self):
+        self.timed("list_active_goals", 250)
+        again = call("list_active_goals")
+        model = self.steps(again, again, {"final_answer": "Done."}, seconds=1)
+        self.run_with(model, "I have 2 minutes: check my goals.")
+        self.assertEqual([name for name, _ in self.ran], ["list_active_goals"])
 
 
 if __name__ == "__main__":

@@ -83,8 +83,11 @@ def describe_skill(name: str):
 def _measured(name, rows, totals) -> str:
     """Approved runs come from proposals; tools that need no approval are counted as they run."""
     if name in totals or (not rows and tool_counts.counted(name)):
-        return tool_counts.summary(totals.get(name))
-    return history.summary(rows)
+        said = tool_counts.summary(totals.get(name))
+    else:
+        said = history.summary(rows)
+    usual = tool_counts.usual(name)
+    return said if usual is None else f"{said}; {tool_counts.usual_words(usual)}"
 
 
 def _fit(entry) -> str:
