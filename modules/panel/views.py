@@ -22,6 +22,8 @@ from modules.panel.shape import item as _item
 from modules.panel.words import date_word, model_line, person, sentence, time_left, when
 from modules.perception import screen_grant
 from modules.redaction import redact
+from modules.memory import local_mark
+from modules.soul.action_proposals import rehearsal
 from modules.soul.action_proposals.action_proposals import PENDING_STATUSES
 from modules.soul.experience import postconditions
 from modules.soul.goals.commitment import is_overdue, read_state
@@ -58,6 +60,11 @@ def _decision_actions(entry) -> list:
                     **known), reject]
 
 
+def _tried(entry) -> str:
+    said = rehearsal.line(entry) if entry["status"] in PENDING_STATUSES else ""
+    return said and said + local_mark.label(entry)
+
+
 def _proposal(character, entry, tag, actions=()) -> dict:
     said = sentence(entry["tool"], entry.get("args"))
     title = f"She wants to use {said}" if said == entry["tool"] else f"She wants to: {said}"
@@ -67,6 +74,7 @@ def _proposal(character, entry, tag, actions=()) -> dict:
                      ("Her evidence", entry.get("evidence"), True)], facts=[
                      ("For", person(character, entry.get("person_id"))),
                      ("Risk", str(entry.get("risk_category") or "").replace("_", " ")),
+                     ("Tried out", _tried(entry)),
                      ("Expires", time_left(entry.get("expires_at")))])
 
 

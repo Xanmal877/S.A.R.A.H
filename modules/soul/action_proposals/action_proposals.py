@@ -38,6 +38,7 @@ Proposal layout (a sibling of goals.json / identity_state.json):
         "actor": str|None,               # who approved/rejected (operator id)
         "outcome": str,                  # execution result / failure note
         "expectation": dict|None,        # from checked runs (experience/lessons.py); absent in old files
+        "rehearsal": dict|None,          # approval-required only (rehearsal.py); absent in old files
         "history": [{ at, action, field?, old?, new?, note?, actor? }]  # append-only audit
       }
     }
@@ -320,6 +321,16 @@ def _forecast(character_id: str, tool: str, args: dict):
         return None
 
 
+def _rehearse(tool: str, args: dict):
+    """Read what the action would meet. A proposal is filed with or without it."""
+    try:
+        from modules.soul.action_proposals import rehearsal
+        return rehearsal.look(tool, args)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Could not rehearse: %s", e)
+        return None
+
+
 class ActionProposalStore:
     """Persistent, versioned action-proposal store for a single character.
 
@@ -378,7 +389,7 @@ class ActionProposalStore:
     # ── lifecycle ────────────────────────────────────────────────────
     def propose(self, tool: str, args, *, rationale: str = "", evidence: str = "",
                 risk_category: str = None, goal_id: str = None, person_id: str = None,
-                ttl_seconds: int = DEFAULT_TTL_SECONDS) -> "Optional[str]":
+                ttl_seconds: int = DEFAULT_TTL_SECONDS, rehearsed: dict = None) -> "Optional[str]":
         """Create a new proposal in 'proposed' status and return its stable id
         (or None on invalid input). Storage failures propagate. `args` is sanitized to
         pure JSON. Only the classification table determines risk. `person_id`
@@ -406,6 +417,8 @@ class ActionProposalStore:
                                     resolved_person, ttl_seconds)
         pid = entry["id"]
         entry["expectation"] = _forecast(self.character_id, tool, entry["args"])
+        if entry["risk_category"] == RISK_APPROVAL_REQUIRED:
+            entry["rehearsal"] = rehearsed or _rehearse(tool, entry["args"])
         with self._transaction():
             if pid in self._proposals:
                 raise ValueError("Proposal ID already exists")
@@ -774,6 +787,8 @@ class ActionProposalStore:
                 clean = {field: scrub(entry.get(field)) for field in fields}
                 if all(clean[field] == entry.get(field) for field in fields):
                     continue
+                if clean["args"] != entry.get("args"):
+                    entry.pop("rehearsal", None)  # it describes the target the arguments named
                 entry.update({field: clean[field] for field in fields if field in entry})
                 if entry["status"] in PENDING_STATUSES:
                     entry["history"].append({
@@ -859,6 +874,7 @@ def _render_proposal(proposal: dict, expected: bool = False) -> str:
         else f"[{proposal.get('risk_category')}] {proposal.get('tool')}"
     parts = [head, proposal.get("status", "")]
     parts += _experience_notes(proposal, expected)
+    parts += _rehearsed_notes(proposal)
     if proposal.get("goal_id"):
         parts.append(f"goal {proposal['goal_id']}")
     if proposal.get("rationale"):
@@ -877,6 +893,14 @@ def _experience_notes(proposal: dict, expected: bool) -> list:
     if isinstance(found, dict) and found.get("failing"):
         notes.append(lessons.FAILING_NOTE)
     return notes
+
+
+def _rehearsed_notes(proposal: dict) -> list:
+    if proposal.get("status") not in PENDING_STATUSES or not proposal.get("rehearsal"):
+        return []
+    from modules.soul.action_proposals import rehearsal
+
+    return [rehearsal.line(proposal)]
 
 
 def render_proposals(proposals: list, expected: bool = False) -> str:
