@@ -68,7 +68,7 @@ def character_scope(character_id, person_id):
         active_character_id.reset(character)
 
 
-def _active_goals_context(person_id=None, character_id=None) -> str:
+def _active_goals_context(person_id=None, character_id=None, for_round: bool = False) -> str:
     """Bounded [ACTIVE GOALS] section, rendered from the explicit goal store.
 
     The explicit, versioned per-character goal store
@@ -84,7 +84,7 @@ def _active_goals_context(person_id=None, character_id=None) -> str:
     try:
         from modules.soul.goals.goals import active_goals_summary
 
-        section = active_goals_summary(cid, person_id=person_id)
+        section = active_goals_summary(cid, person_id=person_id, for_round=for_round)
         if section:
             return section
         seen = set()
@@ -299,7 +299,8 @@ def _add_measured_results(lines: list, character_id: str) -> None:
 
 def assemble_character_context(agent=None, *, goal: str = None, screen_text: str = None,
                                hive_summary: str = None, body_state: str = None,
-                               local_model: bool = None, request: str = None) -> str:
+                               local_model: bool = None, request: str = None,
+                               for_round: bool = False) -> str:
     """Assemble the character's full context into a single string.
 
     `agent` is the live BaseCharacter whose soul/state we read. When agent is
@@ -321,18 +322,19 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
         if screen_text or hive_summary:  # screen descriptions, this machine's and peers'
             local_mark.turn_on()
         text = _character_sections(agent, goal, screen_text, hive_summary, body_state,
-                                   local_model, request)
+                                   local_model, request, for_round)
     return local_mark.LocalContext(text) if scope.marked else text
 
 
-def _character_sections(agent, goal, screen_text, hive_summary, body_state, local_model, request) -> str:
+def _character_sections(agent, goal, screen_text, hive_summary, body_state, local_model, request,
+                        for_round) -> str:
     character_id = getattr(agent, "character_id", None) or active_character_id.get()
     identity_summary, mental_state_summary = _identity_and_mental_state(agent, character_id)
     if goal is None:
         goal = getattr(agent, "currentTask", "") or "Idle"
 
     lines = [f"[AGENT]\n{_quoted(identity_summary)}\nCurrent goal/task: {_quoted(goal)}"]
-    active_goals = _active_goals_context(person_id=active_person_id.get(), character_id=character_id)
+    active_goals = _active_goals_context(active_person_id.get(), character_id, for_round)
     if active_goals:
         lines.append(f"\n[ACTIVE GOALS] (explicit goal lifecycle, bounded)\n{_quoted(active_goals)}")
 
@@ -386,7 +388,7 @@ def _autonomous_sections(agent, screen_text, hive_summary, body_state, local_mod
     with character_scope(cid, None):
         base = assemble_character_context(
             agent, screen_text=screen_text, hive_summary=hive_summary, body_state=body_state,
-            local_model=local_model, request=request,
+            local_model=local_model, request=request, for_round=True,
         )
     if getattr(base, "local_only", False):
         local_mark.turn_on()

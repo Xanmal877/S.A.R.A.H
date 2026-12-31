@@ -543,10 +543,10 @@ def render_goals(character_id: str, goals: list) -> str:
 
 
 def active_goals_summary(character_id: str, *, person_id: str = None,
-                         limit: int = ACTIVE_GOALS_LIMIT) -> str:
+                         limit: int = ACTIVE_GOALS_LIMIT, for_round: bool = False) -> str:
     """A bounded summary of the store's live (non-terminal) goals for the given
     character/person scope, for the [ACTIVE GOALS] context section."""
-    return render_goals(
-        character_id,
-        get_goal_store(character_id).list_active(person_id=person_id, limit=limit),
-    )
+    goals = get_goal_store(character_id).list_active(person_id=person_id, limit=limit)
+    if for_round:  # a goal of her home is done there; listed as work, a model round takes it up
+        goals = [g for g in goals if g.get("template") != "home-novelty"]
+    return render_goals(character_id, goals)
