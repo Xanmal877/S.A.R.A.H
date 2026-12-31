@@ -53,3 +53,15 @@ class ForgettingReachesNewStores(Case):
         self.assertTrue(notifications.deliver_held())
         self.assertNotIn("blue pot", self.sent[0][1])
         self.assertIn("the build finished", self.sent[0][1])
+
+
+class NoSecretInNotices(Case):
+    def test_briefing_redacts_a_waiting_proposal(self):
+        from modules import briefing
+        from modules.soul.action_proposals import get_action_proposal_store
+        secret = "abcdefghij1234567890abcdefghij"
+        get_action_proposal_store("sarah").propose(
+            "run_command", {"command": f"deploy --token={secret}"}, rationale="r")
+        text = briefing.notice("sarah", datetime.now()) + "\n".join(briefing.build("sarah", datetime.now()))
+        self.assertIn("proposal waiting", text)
+        self.assertNotIn(secret, text)
