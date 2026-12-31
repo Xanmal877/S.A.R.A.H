@@ -95,6 +95,10 @@ def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
         notes_after = f" Say that {why}; it is filed because it was asked for."
     else:
         notes_after = ""
+    better = rehearsal.rather(store, tool, args) if found else None
+    if better and not _said_no(store, better[0], args):
+        found["rather"] = better[0]
+        notes_after += rehearsal.rather_line(tool, args, better)
     pid = store.propose(
         tool, args, rationale=rationale, evidence=evidence,
         risk_category=risk_category, goal_id=goal_id, person_id=person_id,

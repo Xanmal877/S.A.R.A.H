@@ -4,12 +4,16 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 from modules import operator_stop
+from modules.memory import local_mark
 from modules.soul.experience import lessons, postconditions
 from modules.tools import skill_catalogue
 
 FIELD = "rehearsal"
 LOOK_SECONDS = 2.0
 STALE = timedelta(minutes=10)
+ENOUGH = 5
+MARGIN = 0.3
+NAMED_AGAIN = timedelta(days=7)
 UNTRIABLE = "cannot be tried out beforehand"
 _now = datetime.now
 # tool -> (how a target reads when it is there or running, when it is not)
@@ -41,6 +45,52 @@ def pointless(tool, found) -> str:
     why = ["it is already as wanted"] if already(tool, found) else []
     why += [f"it needs {what}, which is not here" for what in found.get("missing") or []]
     return " and ".join(why)
+
+
+def _subject(tool, args) -> str:
+    return lessons.subject_of(tool, args).removesuffix(".service")
+
+
+def _record(rows, tool, subject) -> tuple:
+    """(worked, checked) of this tool on this target."""
+    verdicts = [result["verdict"] for row in rows
+                if row["tool"] == tool and row["subject"].removesuffix(".service") == subject
+                for result in row["results"] if result["verdict"] != lessons.UNCHECKED]
+    return verdicts.count(postconditions.CONFIRMED), len(verdicts)
+
+
+def _named_lately(proposals, other, subject) -> bool:
+    since = (_now() - NAMED_AGAIN).isoformat()
+    return any((row.get(FIELD) or {}).get("rather") == other and row["created_at"] > since
+               and _subject(row["tool"], row["args"]) == subject for row in proposals)
+
+
+def rather(store, tool, args):
+    """(other tool, its record, this one's) when another way to the same end has clearly done better."""
+    mine, subject = postconditions.TABLE.get(tool), _subject(tool, args)
+    if not mine or not subject:
+        return None
+    rows = local_mark.visible(lessons.peek(store.character_id)["subjects"])
+    worked, checked = own = _record(rows, tool, subject)
+    if checked < ENOUGH:
+        return None
+    better = []
+    for other, row in postconditions.TABLE.items():
+        theirs = _record(rows, other, subject)
+        if (other != tool and (row.argv, row.expected) == (mine.argv, mine.expected) and theirs[1] >= ENOUGH
+                and theirs[0] / theirs[1] - worked / checked >= MARGIN - 1e-9
+                and not skill_catalogue.missing(skill_catalogue.needs(other))):
+            better.append((theirs[0] / theirs[1], other, theirs))
+    if not better:
+        return None
+    _, other, theirs = max(better)
+    return None if _named_lately(store.peek(), other, subject) else (other, theirs, own)
+
+
+def rather_line(tool, args, found) -> str:
+    other, (worked, checked), own = found
+    return (f" What you would rather do: {other}, which has worked {worked} of {checked} times on "
+            f"{_subject(tool, args)} ({tool}: {own[0]} of {own[1]}). Say so once; this is filed as asked.")
 
 
 def _target(tool, args, found) -> list:

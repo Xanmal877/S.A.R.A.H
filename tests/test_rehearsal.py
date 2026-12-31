@@ -17,6 +17,7 @@ from modules.panel import views
 from modules.soul.action_proposals import get_action_proposal_store, rehearsal, render_proposals
 from modules.soul.action_proposals import action_proposal_tools as tools
 from modules.soul.action_proposals.action_proposals import APPROVAL_REQUIRED_TOOLS
+from modules.soul.experience import lessons
 from modules.tools import skill_catalogue
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_registry import registry
@@ -174,6 +175,44 @@ class Pointless(Base):
 
     def test_a_restart_of_a_running_service_is_still_worth_filing(self):
         self.assertIn("Proposed action", self.alone())
+
+
+class Rather(Base):
+    def history(self, tool, worked, runs=5):
+        for number in range(runs):
+            lessons.record({"tool": tool, "args": {"service": "bluetooth"}, "id": f"{tool}-{number}",
+                            "status": "executed", "verification": "confirmed" if number < worked else
+                            "contradicted"}, "sarah")
+
+    def test_the_clearly_better_way_is_named_once_and_his_is_still_filed(self):
+        self.out = INACTIVE
+        self.history("start_service", 1)
+        self.history("restart_service", 5)
+        said = self.ask("start_service", service="bluetooth")
+        self.assertIn("would rather do: restart_service, which has worked 5 of 5 times", said)
+        self.assertIn("worked 1 of 5 times", said)
+        self.assertEqual(self.only()["tool"], "start_service")
+        self.store.reject(self.only()["id"])
+        self.assertNotIn("would rather", self.ask("start_service", service="bluetooth"))
+        self.store.reject(self.only()["id"])
+        later = datetime.now() + timedelta(days=8)
+        with patch.object(rehearsal, "_now", lambda: later):
+            self.assertIn("would rather", self.ask("start_service", service="bluetooth"))
+
+    def test_too_few_runs_or_too_small_a_difference_names_nothing(self):
+        self.out = INACTIVE
+        for mine, theirs, runs in ((1, 4, 4), (3, 4, 5)):
+            with self.subTest(mine=mine, theirs=theirs):
+                lessons.forget("sarah", "start_service")
+                lessons.forget("sarah", "restart_service")
+                self.history("start_service", mine, runs)
+                self.history("restart_service", theirs, runs)
+                self.assertIsNone(rehearsal.rather(self.store, "start_service", {"service": "bluetooth"}))
+
+    def test_the_opposite_action_is_never_what_she_would_rather_do(self):
+        self.history("stop_service", 5)
+        self.history("restart_service", 1)
+        self.assertNotIn("would rather", self.ask())
 
 
 if __name__ == "__main__":
