@@ -136,6 +136,8 @@ def ended(store, goal: dict) -> None:
         left = [g for g in _children(goals).get(goal_id, ()) if _open(g)]
         for child in left:
             del child["parent"]
+            if goal.get("paused"):  # dropping a paused goal starts nothing
+                child.update(paused=True, paused_at=goal.get("paused_at", ""))
             _note(child, "out", goal_id, _SELF)
         if left:
             store._save(goals)
