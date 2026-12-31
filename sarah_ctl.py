@@ -396,7 +396,9 @@ def cmd_facts(args) -> int:
 def cmd_episodes(args) -> int:
     try:
         episodes = get_episodic_store(args.character).retrieve(
-            args.query, limit=args.limit, max_limit=args.limit, rank="recency", strict=True)
+            args.query, limit=args.limit, max_limit=args.limit, rank="recency", strict=True,
+            since=args.since, until=args.until, kinds=args.kind, about=args.person,
+            goal_id=args.goal)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 1
@@ -913,6 +915,11 @@ def _add_memory_commands(sub):
     p = sub.add_parser("episodes", help="list stored episodes, newest first")
     p.add_argument("--query")
     p.add_argument("--limit", type=int, default=50)
+    p.add_argument("--since", metavar="YYYY-MM-DD", help="from this local day")
+    p.add_argument("--until", metavar="YYYY-MM-DD", help="up to and including this local day")
+    p.add_argument("--kind")
+    p.add_argument("--person", help="only this person id, e.g. local:operator")
+    p.add_argument("--goal", help="only episodes linked to this goal id")
     p.set_defaults(func=cmd_episodes)
 
     p = sub.add_parser("forget-fact", help="erase a stored fact (irreversible)")

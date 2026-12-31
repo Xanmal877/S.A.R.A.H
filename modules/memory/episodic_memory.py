@@ -33,7 +33,7 @@ import json
 import logging
 import os
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from modules.memory import recall
 from modules.memory.semantic_memory import (
@@ -112,6 +112,21 @@ def _to_kinds(kinds) -> list:
     if isinstance(kinds, str):
         return [kinds]
     return [str(k) for k in kinds]
+
+
+def _span_filters(since, until, goal_id, about) -> list:
+    """(condition, parameter) pairs; `since` and `until` are local days, both included."""
+    filters = []
+    if since:
+        filters.append(("recorded_at >= ?", date.fromisoformat(str(since)).isoformat()))
+    if until:
+        after = date.fromisoformat(str(until)) + timedelta(days=1)
+        filters.append(("recorded_at < ?", after.isoformat()))
+    if goal_id:
+        filters.append(("goal_id = ?", goal_id))
+    if about:
+        filters.append(("person_id = ?", about))
+    return filters
 
 
 class EpisodicMemoryStore:
@@ -226,7 +241,8 @@ class EpisodicMemoryStore:
     # ── read ─────────────────────────────────────────────────────────
     def retrieve(self, query: str = None, *, person_id=ALL_PEOPLE,
                  kinds=None, limit: int = 20, rank: str = "salience", strict: bool = False,
-                 max_limit: int = 200, terms: list = None) -> list:
+                 max_limit: int = 200, terms: list = None, since: str = None,
+                 until: str = None, goal_id: str = None, about: str = None) -> list:
         """Return episodes for this character matching the given filters.
 
         Args:
@@ -241,8 +257,17 @@ class EpisodicMemoryStore:
                 table by them instead of by `rank`, and drops non-matches.
             rank: "salience" (default) ranks by salience then recency; "recency"
                 ranks by recorded_at only.
+            since, until: local days (YYYY-MM-DD), both included. ValueError if not.
+            goal_id, about: only that goal's, or only that person's, episodes.
+
+        When the terms name a period, the result is that period's episodes,
+        matches first (recall.PeriodAnswer), and nothing from outside it.
         """
         limit = max(1, min(int(limit), max_limit))
+        asked = getattr(terms, "period", None)
+        if asked and not (since or until):
+            return self._period_answer(terms, asked, limit, person_id=person_id, kinds=kinds,
+                                       goal_id=goal_id, about=about, strict=strict)
         where = ["character_id = ?", _NOT_FORGOTTEN]
         params: list = [self.character_id]
 
@@ -260,6 +285,10 @@ class EpisodicMemoryStore:
             clause, like_params = recall.like_clause(terms, ("content", "kind"))
             where.append(clause)
             params.extend(like_params)
+
+        for condition, value in _span_filters(since, until, goal_id, about):
+            where.append(condition)
+            params.append(value)
 
         if person_id is not ALL_PEOPLE:
             # Person-bound callers see their episodes plus general (NULL person)
@@ -281,6 +310,14 @@ class EpisodicMemoryStore:
         if terms is None:
             return episodes
         return recall.rank(episodes, terms, lambda e: f"{e['kind']} {e['content']}")[:limit]
+
+    def _period_answer(self, terms: list, asked: tuple, limit: int, **filters):
+        rows = self.retrieve(since=asked[0], until=asked[1], limit=1 << 31, max_limit=1 << 31,
+                             **filters)
+        matched = recall.rank(rows, terms, lambda e: f"{e['kind']} {e['content']}")
+        chosen = {e["id"] for e in matched}
+        matched += [e for e in rows if e["id"] not in chosen]
+        return recall.PeriodAnswer(matched[:limit])
 
     def get_by_id(self, episode_id: int):
         """Fetch a single episode owned by this character, or None.
@@ -378,6 +415,8 @@ def _person_label(character_id: str, person_id: str) -> str:
 def episode_entries(character_id: str, episodes: list) -> list:
     """(content, label tail) for each episode. Raw stable person ids are never
     shown: a person is labeled by display name only (or not at all when unknown)."""
+    if isinstance(episodes, recall.PeriodAnswer) and not episodes:
+        return [("no memories from that period", "")]
     entries = []
     for ep in episodes:
         parts = [""]

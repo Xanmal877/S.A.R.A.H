@@ -1,6 +1,7 @@
 """Which stored records answer a message, and how much of them reaches a prompt (#81)."""
 import re
 from collections import Counter
+from datetime import date, timedelta
 
 MAX_TERMS = 24
 RECORD_LIMIT = 500
@@ -14,6 +15,90 @@ _STOPWORDS = frozenset((
     "were what when where which while who whom why will with would you your"
 ).split())
 
+_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august",
+           "september", "october", "november", "december")
+_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_NUMBERS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+_PAST = re.compile(r"\b(did|was|were|happened|said|told|talked|discussed|mentioned|asked|went|made|"
+                   r"got|saw|had|done|finished|fixed|worked|remember|earlier)\b")
+_AHEAD = re.compile(r"\b(will|shall|tomorrow|next|remind|going to|schedule)\b")
+
+
+def _day(day: date) -> tuple:
+    return day, day
+
+
+def _iso_day(match, today):
+    try:
+        return _day(date.fromisoformat(match[0]))
+    except ValueError:
+        return None
+
+
+def _days_ago(match, today):
+    word = match[1]
+    count = int(word) if word.isdigit() else 1 if word == "a" else _NUMBERS.index(word) + 1
+    return _day(today - timedelta(days=count))
+
+
+def _last_week(match, today):
+    monday = today - timedelta(days=today.weekday())
+    return monday - timedelta(days=7), monday - timedelta(days=1)
+
+
+def _weekday(match, today):
+    back = (today.weekday() - _WEEKDAYS.index(match[1])) % 7 or 7
+    return _day(today - timedelta(days=back))
+
+
+def _month(match, today):
+    month = _MONTHS.index(match[1] or match[3]) + 1
+    year = int(match[2]) if match[2] else today.year - (month > today.month)
+    following = date(year + month // 12, month % 12 + 1, 1)
+    return date(year, month, 1), following - timedelta(days=1)
+
+
+# (pattern, days it names, only when the message looks back)
+_PERIODS = (
+    (r"\b\d{4}-\d\d-\d\d\b", _iso_day, False),
+    (r"\byesterday\b", lambda match, today: _day(today - timedelta(days=1)), False),
+    (rf"\b(\d{{1,3}}|a|{'|'.join(_NUMBERS)}) days? ago\b", _days_ago, False),
+    (r"\blast week\b", _last_week, False),
+    (r"\btoday\b", lambda match, today: _day(today), True),
+    (r"\bthis week\b", lambda match, today: (today - timedelta(days=today.weekday()), today), True),
+    (rf"\b(?:on|(?<!the )last) ({'|'.join(_WEEKDAYS)})\b", _weekday, True),
+    # "may" and "march" are also verbs: a month only where the clause ends or a year or subject follows.
+    (rf"\b(?:in|during|(?<!the )last) (?:({'|'.join(m for m in _MONTHS if m not in ('may', 'march'))})\b"
+     r"(?:\s+(20\d\d))?|(may|march)(?=\s*(?:$|[?.!,;]|20\d\d|(?:we|i)\b)))", None, True),
+)
+
+
+def period(text, today: date = None):
+    """The (first, last) local day a message asks about; None when it names none or more than one."""
+    text, today = str(text).casefold(), today or date.today()
+    looks_back = bool(_PAST.search(text)) and not _AHEAD.search(text)
+    found = set()
+    for pattern, days, needs_past in _PERIODS:
+        if needs_past and not looks_back:
+            continue
+        for match in re.finditer(pattern, text):
+            found.add((days or _month)(match, today))
+    found = {span for span in found if span and span[0] <= today}
+    return found.pop() if len(found) == 1 else None
+
+
+class Terms(list):
+    """A message's search words, with the period it asks about."""
+    period = None
+
+
+class PeriodAnswer(list):
+    """The records of an asked period. Nothing outside it is missing from the answer, so a caller
+    that pads an answer with other records (`row not in answer`, modules/context.py) adds none."""
+
+    def __contains__(self, record):
+        return True
+
 
 def _words(text) -> list:
     return re.findall(r"[^\W_]+", str(text).casefold())
@@ -22,7 +107,9 @@ def _words(text) -> list:
 def terms(text) -> list:
     kept = (word for word in _words(text)
             if word not in _STOPWORDS and (len(word) >= 3 or word.isdigit()))
-    return list(dict.fromkeys(kept))[:MAX_TERMS]
+    wanted = Terms(list(dict.fromkeys(kept))[:MAX_TERMS])
+    wanted.period = period(text)
+    return wanted
 
 
 def like_clause(wanted: list, columns: tuple) -> tuple:
