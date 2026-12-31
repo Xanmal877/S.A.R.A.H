@@ -29,6 +29,7 @@ from modules.personaMapper import PersonaMapper
 from modules.redaction import redact
 from modules.reflection import ReflectionScheduler
 from modules.soul.goals import own_goals
+from modules.soul.goals.commitment import choose_goal
 from modules.soul.goals.rounds import finish_round, watch_results
 
 logger = logging.getLogger("SarahStateMachine")
@@ -257,12 +258,12 @@ class SarahStateMachine:
         self._tend_own_goals()
         goal_dec = None
         try:
-            from modules.soul.goals.goal_selection import select_goal
-            goal_dec = select_goal(
+            goal_dec = choose_goal(
                 getattr(self.agent, "character_id", "sarah"),
                 drives=self.agent.soul.mental_state.drives,
             )
-        except Exception:  # noqa: BLE001 - selection must never break the loop
+        except Exception as e:  # noqa: BLE001 - selection must never break the loop
+            logger.warning("Could not choose a goal: %s", e)
             goal_dec = None
 
         selected = goal_dec["selected"] if goal_dec else None

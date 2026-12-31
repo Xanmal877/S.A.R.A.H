@@ -236,8 +236,9 @@ def select_goal(character_id: str = "sarah", *, drives=None, person_id=None) -> 
     # list_active() already drops terminal (completed/abandoned). From the
     # remaining non-terminal set we further exclude blocked/awaiting_approval
     # because they are not actionable.
-    non_terminal = store.list_active(person_id=person_id)
-    actionable = [g for g in non_terminal if g.get("status") in ACTIONABLE_STATUSES]
+    non_terminal = store.list_active(person_id=person_id, limit=None)
+    actionable = [g for g in non_terminal
+                  if g.get("status") in ACTIONABLE_STATUSES and not g.get("paused")]
 
     if not actionable:
         return {
