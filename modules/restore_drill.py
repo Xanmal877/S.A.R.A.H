@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from modules import backup
+from modules import audit_log, backup
 from modules.inbox import store as inbox_store
 from modules.inner_world import store as inner_world_store
 from modules.memory import conversation
@@ -108,6 +108,13 @@ def _load(label, count, character, warnings) -> bool:
     return not problem
 
 
+def _audit_log() -> bool:
+    problem, torn, count = audit_log.verify()
+    half = f", {len(torn)} half-written" if torn else ""
+    print("audit log: " + (f"FAILED ({problem})" if problem else f"{count} lines{half}"))
+    return problem is None
+
+
 def _set_aside() -> set:
     return set(state_root().rglob("*.unreadable-*"))
 
@@ -118,8 +125,9 @@ def main() -> int:
     folder = state_root() / "state"
     characters = sorted(p.name for p in folder.iterdir() if p.is_dir()) or ["sarah"]
     before = _set_aside()
-    loaded = [_load(label, count, character, warnings)
-              for character in characters for label, count in STORES]
+    loaded = [_audit_log()]  # first: loading a store may add a line
+    loaded += [_load(label, count, character, warnings)
+               for character in characters for label, count in STORES]
     renamed = sorted(_set_aside() - before)
     for path in renamed:
         print(f"FAILED: a load renamed a file to {path.relative_to(state_root())}")

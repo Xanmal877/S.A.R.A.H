@@ -45,6 +45,11 @@ Backups of the state root (secrets and browser data are never included):
     sarah_ctl verify-backup DIR [--drill]
     sarah_ctl restore DIR --yes      # daemon stopped; old state is moved aside
 
+The hash-chained log of permissions, actions and settings (never their contents):
+
+    sarah_ctl audit [--limit N] [--event E] [--since DATE]
+    sarah_ctl audit --verify         # first changed, missing or out-of-order line
+
 `run` uses the same store primitives the orchestrator's gate uses
 (ActionProposalStore.validate_and_consume -> executor.execute ->
 record_outcome -> interpret_outcome), so:
@@ -65,6 +70,7 @@ ActionProposalStore. Nothing here widens the autonomous loop's authority.
 """
 import argparse
 import asyncio
+from collections import deque
 import getpass
 import json
 import os
@@ -73,7 +79,7 @@ import shutil
 import sqlite3
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1133,6 +1139,51 @@ def cmd_world(args) -> int:
     return 0
 
 
+def cmd_audit(args) -> int:
+    try:
+        return _verify_audit() if args.verify else _list_audit(args)
+    except (OSError, ValueError) as e:
+        print(f"Could not read the audit log: {e}", file=sys.stderr)
+        return 1
+
+
+def _verify_audit() -> int:
+    problem, torn, count = audit_log.verify()
+    for where in torn:
+        print(f"{where}: half a line, left by an interrupted writer; the chain continues after it")
+    if problem:
+        print(f"FAILED at {problem}")
+        return 1
+    print(f"OK: {count} line(s) in {len(audit_log.names())} file(s) chain correctly. {AUDIT_PROOF}")
+    return 0
+
+
+def _list_audit(args) -> int:
+    since = date.fromisoformat(args.since).isoformat() if args.since else ""
+    found = deque((r for r in audit_log.records()
+                   if r["time"][:10] >= since and args.event in (None, r["event"])), maxlen=max(0, args.limit))
+    for r in found:
+        print("  ".join(filter(None, (str(r["number"]), r["time"], r["actor"], r["event"],
+                                      r["subject"], r["result"]))))
+    if not found:
+        print("No audit lines.")
+    return 0
+
+
+AUDIT_PROOF = ("This shows accidental or careless changes, not lines cut off the end; someone with full "
+               "access to the account could rebuild the whole chain.")
+
+
+def _add_audit_commands(sub):
+    p = sub.add_parser("audit", help="what was permitted, done and set (no contents); --verify the chain",
+                       description="The audit log, oldest of the shown lines first. --verify: " + AUDIT_PROOF)
+    p.add_argument("--limit", type=int, default=50, help="newest N lines (default 50)")
+    p.add_argument("--event", help="only this event, e.g. proposal.started")
+    p.add_argument("--since", metavar="YYYY-MM-DD", help="from this local day")
+    p.add_argument("--verify", action="store_true", help="check the hash chain over all kept files")
+    p.set_defaults(func=cmd_audit)
+
+
 class _TerminalSafe:
     """Shows control and text-direction characters as \\uXXXX, so text a model
     wrote cannot recolour, hide or rewrite what the operator reads."""
@@ -1180,6 +1231,7 @@ def _main() -> int:
     add_files_commands(sub)
     add_inbox_commands(sub)
     _add_lesson_commands(sub)
+    _add_audit_commands(sub)
     args = ap.parse_args()
     if args.func == "run":
         return asyncio.run(_run(args))
