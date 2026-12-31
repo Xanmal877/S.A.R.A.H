@@ -58,13 +58,14 @@ The owner asked for a sprint until about 3 am. Everything below is built, review
 | #159 | Her own questions by the bits she expects to learn; closed answers read by the program; `goals why ID` | `modules/soul/goals/{worth,answers}.py` |
 | #160 | Her view on a request, said once; time budgets from his words; how long tools take | `modules/soul/identity_state/her_say.py`, `modules/tools/time_budget.py` |
 | #161 | Ways to do an action compared on a copy of a model; `try` runs a proposed command sealed off, on his word only | `modules/soul/action_proposals/{alternatives,tryout}.py` |
+| #162 | Months with him and two visitors from habits as data, judged per week; a second year at home | `scripts/{months_world,months_judge,scenario_policies}.py`, `scripts/policies/months.json` |
 | #127 | Opinions with a kind and source; he corrects them; a different one waits | `modules/soul/identity_state/` |
 
 **Owner's rulings that evening:** she may save what he tells her himself without asking, only his own words, visible and deletable; two pinned backup tests may include the audit log; one correction of a tool mistake per request (five older test files changed: nested contract, registration drift, argument types, transport contract, model decisions).
 
 **Evidence:** Gemma on KDXDesktop in throwaway homes (`~/XT/notes/sarah-1230/`): `eval-live.sh` 47 of 47 in talks, 37 of 38 in tasks (one garbled reply); `live-sprint.sh`: daemon, own goal, remember, a proposal rejected, hard kill, quiet time, stop and resume, brief, digest, audit chain; `live-forget.sh`: a forgotten fact is really gone. Real `~/.sarah` unchanged each time. The soak ran 14 simulated days without findings, before #122 to #127.
 
-**Open:** #162 (months with people). #128 is done: at rest she writes about 3 MB an hour with years of data; the old 31 was the busy first minutes multiplied.
+**Open:** her home still repeats itself (92% of its lines over half a year). At rest she writes about 3 MB an hour with years of data.
 
 **Found live that evening and fixed:** an unattended round filed a rejected action again (now refused for a week, `tests/test_no_means_no.py`); goals he gave in chat belonged to him and no round worked on them (`goals.UNATTENDED`); one open goal would have asked a model 1440 times a day (rests after six rounds without a passed step).
 

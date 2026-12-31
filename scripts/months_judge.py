@@ -20,7 +20,7 @@ LIMITS = (
     ("values that went back and forth more than twice", None, 0, 1),
     ("goals of his left open after three weeks", None, 0, 22),
     ("goals of his that ended", 1, None, 28),
-    ("new things in the poorest week", 5, None, 7),
+    ("new things at home in the poorest week", 5, None, 7),
     ("goals of hers open twice", None, 0, 1),
     ("notes kept twice", None, 0, 1),
     ("moments kept twice", None, 0, 1),
@@ -185,7 +185,7 @@ def measure(record) -> dict:
         "values that went back and forth more than twice": flip_flops(record),
         "goals of his left open after three weeks": overdue_goals(record),
         "goals of his that ended": sum(g["status"] not in OPEN for g in _his(record)),
-        "new things in the poorest week": min(map(sum, weeks), default=0),
+        "new things at home in the poorest week": min((week[0] for week in weeks), default=0),
         **doubled(record), **flat(record)}
 
 

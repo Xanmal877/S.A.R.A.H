@@ -163,7 +163,7 @@ that makes it fail on a made-up record (the judge is tried, not the program).
 | values that went back and forth more than twice | at most 0 | 1 day |
 | goals of his left open after three weeks | at most 0 | 22 days |
 | goals of his that ended | at least 1 | 28 days |
-| new things in the poorest week (home sights, thoughts, goal titles) | at least 5 | 7 days |
+| new things at home in the poorest week (thoughts are not counted: the stand-in coins their words) | at least 5 | 7 days |
 | goals of hers open twice | at most 0 | 1 day |
 | notes kept twice | at most 0 | 1 day |
 | moments kept twice | at most 0 | 1 day |

@@ -83,6 +83,8 @@ def _never_ends(r):
 
 def _dull(r):
     r.home_rows = [(day, {**row, "noticed": "the same"}) for day, row in r.home_rows]
+    for day, shot in r.snapshots.items():
+        shot["thoughts"] = 9 * day  # new thoughts do not make up for a home where nothing is new
 
 
 def _same_goal(r):
