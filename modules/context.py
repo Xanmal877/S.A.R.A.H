@@ -204,7 +204,10 @@ def _add_active_person(lines: list, character_id: str) -> None:
     person_id = active_person_id.get()
     if person_id:
         from modules.soul.person_profiles import get_person_profile_store
-        summary = get_person_profile_store(character_id).summary(person_id)
+        from modules.soul.person_profiles import relationship
+        store = get_person_profile_store(character_id)
+        summary = "\n".join(filter(None, (store.summary(person_id),
+                                         relationship.tone_line(store.get_profile(person_id)))))
         if summary:
             lines.append(f"\n[ACTIVE PERSON] (the caller's known profile)\n{_quoted(summary)}")
 

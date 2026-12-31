@@ -131,7 +131,7 @@ from modules.memory.semantic_memory import (  # noqa: E402
 from modules.soul import personality_growth  # noqa: E402
 from modules.soul.goals import controls as goal_controls  # noqa: E402
 from modules.soul.goals import step_edits  # noqa: E402
-from modules.soul.person_profiles import get_person_profile_store  # noqa: E402
+from modules.soul.person_profiles import get_person_profile_store, relationship  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
 from modules.soul.experience import postconditions  # noqa: E402
@@ -518,6 +518,9 @@ def _indented(value) -> str:
     return ("\n" + " " * 16).join(str(value).splitlines() or [""])
 
 
+_OPERATOR = "local:operator"
+
+
 def _say(text, error=False) -> None:
     """Where the commands the panel shares put their answer; the panel passes its own."""
     print(text, file=sys.stderr if error else sys.stdout, flush=error)
@@ -538,6 +541,7 @@ def cmd_approve(args, say=_say) -> int:
     if updated is None:
         say(f"Proposal '{args.proposal_id}' could not be approved.", error=True)
         return 1
+    relationship.record(args.character, _OPERATOR, "proposal_approved", create=True)
     say(f"Approved {updated['id']} ({updated['tool']}). "
         f"It has NOT run. To execute it exactly once: "
         f"sarah_ctl run {updated['id']}")
@@ -559,6 +563,7 @@ def cmd_reject(args, say=_say) -> int:
     if updated is None:
         say(f"Proposal '{args.proposal_id}' could not be rejected.", error=True)
         return 1
+    relationship.record(args.character, _OPERATOR, "proposal_rejected", create=True)
     say(f"Rejected {updated['id']} ({updated['tool']}). It cannot be executed.")
     _interpret(updated, args.character, say)
     return 0
@@ -724,6 +729,7 @@ def cmd_dispute(args) -> int:
     if correction is None:
         print(f"Nothing changed: no journal entry '{args.entry_id}'.", file=sys.stderr)
         return 1
+    relationship.record(args.character, _OPERATOR, "correction", create=True)
     print(f"Marked {args.entry_id} inaccurate ({correction['id']}). The entry stays in the journal "
           "but no longer reaches her prompt; the correction does.")
     return 0
