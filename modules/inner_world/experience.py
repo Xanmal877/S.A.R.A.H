@@ -61,3 +61,16 @@ def note_surprise(state, kinds, surprised):
             state["doubt"][key] = min(level, DOUBT_MOST)
         else:
             state["doubt"].pop(key, None)
+
+
+def feel(mental_state, action, worked):
+    """An attempt always costs; only success eases. `worked` may be a chance she expects."""
+    changes = dict(action.get("costs", {}))
+    if worked:
+        for need, amount in action["eases"].items():
+            changes[need] = changes.get(need, 0.0) - amount * worked
+    needs = mental_state.needs
+    for need, amount in changes.items():
+        setattr(needs, need, max(0.0, min(1.0, getattr(needs, need) + amount)))
+    mental_state.drives.calculate_all(needs, mental_state.mbti)
+

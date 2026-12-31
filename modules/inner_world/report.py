@@ -82,6 +82,9 @@ def operator_view(home, state) -> list[str]:
              + ("  [PAUSED]" if state["paused"] else ""),
              f"activity: {_doing(home, state)} at {tuple(state['position'])}",
              f"reason: {_line(_why(state), 400)}"]
+    if state["plan"]:
+        lines.append("in mind for after: "
+                     + ", then ".join(home["actions"][step]["label"] for step in state["plan"]))
     if _expected(state):
         lines.append(f"expectation: {_expected(state)} that it works")
     numbers = (state["activity"] or {}).get("numbers")

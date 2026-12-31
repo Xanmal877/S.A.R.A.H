@@ -22,6 +22,11 @@ def is_night(home, world_seconds) -> bool:
     return hour >= 20 or hour < 6
 
 
+def season_of(home, day) -> str:
+    seasons = home["seasons"]
+    return seasons["names"][day // seasons["days"] % len(seasons["names"])]
+
+
 def surroundings(home, seed, objects, world_seconds) -> dict:
     """Everything a condition or a notice can name besides object state: the weather, night,
     and one value from each list, picked by a counter or by the seed and the world day."""
@@ -31,7 +36,7 @@ def surroundings(home, seed, objects, world_seconds) -> dict:
               "night": is_night(home, world_seconds), "day": day}
     seasons = home.get("seasons")
     if seasons:
-        around["season"] = seasons["names"][day // seasons["days"] % len(seasons["names"])]
+        around["season"] = season_of(home, day)
     for name, rule in home.get("lists", {}).items():
         if rule["by"] == "day":
             digest = hashlib.sha256(f"{seed}:{name}:{day // rule.get('days', 1)}".encode()).digest()

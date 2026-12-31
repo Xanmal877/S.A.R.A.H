@@ -25,7 +25,7 @@ def initial_state(home, character_id="sarah") -> dict:
     seed = int.from_bytes(hashlib.sha256(character_id.encode()).digest()[:4], "big")
     return {"version": VERSION, "paused": False, "seed": seed, "world_seconds": 0.0,
             "position": list(home["start"]), "activity": None, "decision": None,
-            "next_decision": 0.0, "facts": {}, "history": [], "last_done": {},
+            "next_decision": 0.0, "plan": [], "facts": {}, "history": [], "last_done": {},
             "tries": {}, "doubt": {}, "familiar": {}, "stories": {}, "kept": [], "shaped": {},
             "objects": {name: dict(fields) for name, fields in home["state"].items()}}
 
@@ -66,6 +66,9 @@ def clean(raw, home, character_id="sarah") -> dict:
     state["tries"] = _clean_tries(raw.get("tries"), state["history"], home)
     state["doubt"] = {key: level for key, level in _dict(raw.get("doubt")).items()
                       if key in home["facts"] and type(level) is int and 0 < level <= DOUBT_MOST}
+    kept = raw.get("plan")
+    if isinstance(kept, list):
+        state["plan"] = [step for step in kept if isinstance(step, str) and step in home["actions"]][:3]
     state["familiar"] = {key: entry for key, entry in _dict(raw.get("familiar")).items()
                          if key in home["actions"] and _number(_dict(entry).get("at"))
                          and _number(entry.get("level")) and entry["level"] <= 1}
