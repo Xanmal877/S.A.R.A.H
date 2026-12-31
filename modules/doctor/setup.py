@@ -1,0 +1,148 @@
+"""Python, packages and the config file."""
+import difflib
+from importlib.machinery import PathFinder
+from importlib.util import find_spec
+import json
+import shutil
+import sys
+
+from modules.doctor.finding import note, ok, plain_name, problem, warning
+from modules.hive import config
+from modules.robotics.config import DEFAULT_ROBOTICS_CONFIG
+
+MIN_PYTHON = (3, 11)
+REQUIRED = ("PIL", "psutil", "requests", "zeroconf")
+FEATURES = (
+    ("Voice", ("numpy", "sounddevice", "faster_whisper", "openwakeword", "piper"),
+     "numpy sounddevice faster-whisper openwakeword piper-tts"),
+    ("The browser", ("playwright", "playwright_stealth"), "playwright playwright-stealth"),
+    ("Discord", ("discord", "dotenv", "ollama", "yt_dlp", "aiohttp", "pytz"), "-r discord/requirements.txt"),
+)
+CAPTURE_PROGRAMS = ("spectacle", "grim", "gnome-screenshot")
+
+
+def _text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _positive(value):
+    return type(value) in (int, float) and value > 0
+
+
+def _count(value):
+    return type(value) is int and value > 0
+
+
+def _port(value):
+    return type(value) is int and 0 < value < 65536
+
+
+def _flag(value):
+    return type(value) is bool
+
+
+def _one_of(*allowed):
+    return lambda value: isinstance(value, str) and value in allowed
+
+
+def _optional(fits):
+    return lambda value: value is None or fits(value)
+
+
+SCHEMA = {
+    "role": (_one_of("peer", "core"), "peer or core"),
+    "port": (_port, "a port number"),
+    "node_name": (_optional(_text), "a name or null"),
+    "poll_interval": (_positive, "a number of seconds"),
+    "model": (_text, "a model name"),
+    "api_type": (_one_of("ollama", "openai", "openai-codex", "hermes", "ollama-cloud"),
+                 "ollama, openai, openai-codex, hermes or ollama-cloud"),
+    "base_url": (_optional(_text), "an address or null"),
+    "num_ctx": (_optional(_count), "a number of tokens or null"),
+    "auto_start_llama_server": (_flag, "true or false"),
+    "llama_model_path": (_text, "a file path"),
+    "llama_port": (_port, "a port number"),
+}
+SECTIONS = {
+    "inner_world": {"enabled": (_flag, "true or false")},
+    "robotics": dict(zip(DEFAULT_ROBOTICS_CONFIG, (
+        (_flag, "true or false"), (_one_of("sim", "hardware"), "sim or hardware"),
+        (_text, "a device path"), (_count, "a number")))),
+}
+
+
+def python_version(env):
+    have = ".".join(map(str, sys.version_info[:3]))
+    if sys.version_info[:2] >= MIN_PYTHON:
+        return ok(f"Python {have} is new enough.")
+    return problem(f"Python {have} is too old; {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer is needed.",
+                   "python3 -m venv .venv && .venv/bin/pip install -r requirements.txt")
+
+
+def _installed(env, name) -> bool:
+    """Looks in the project environment the daemon uses, or in this Python without one."""
+    sites = [str(path) for path in env.checkout.glob(".venv/lib/python*/site-packages")]
+    if sites:
+        return PathFinder.find_spec(name, sites) is not None
+    return find_spec(name) is not None
+
+
+def required_packages(env):
+    missing = [name for name in REQUIRED if not _installed(env, name)]
+    if not missing:
+        return ok("The required packages are installed.")
+    return problem(f"Required packages are missing: {', '.join(missing)}.",
+                   ".venv/bin/pip install -r requirements.txt")
+
+
+def optional_features(env):
+    found = []
+    for feature, modules, packages in FEATURES:
+        missing = [name for name in modules if not _installed(env, name)]
+        found.append(note(f"{feature} is not available: missing {', '.join(missing)}.",
+                          f".venv/bin/pip install {packages}") if missing
+                     else ok(f"{feature} has its packages."))
+    program = next((name for name in CAPTURE_PROGRAMS if shutil.which(name)), None)
+    found.append(ok(f"Screen capture can use {program}.") if program else
+                 note(f"Screen capture is not available: none of {', '.join(CAPTURE_PROGRAMS)} is installed."))
+    return found
+
+
+def _wrong(values, schema, prefix=""):
+    for key, value in values.items():
+        if key in schema:
+            fits, wanted = schema[key]
+            if not fits(value):
+                yield warning(f"Config setting {prefix}{key} has the wrong kind of value; it takes {wanted}.",
+                              "edit hive_config.json")
+            continue
+        close = difflib.get_close_matches(key, schema, 1)
+        meant = f"; did you mean {prefix}{close[0]}?" if close else "."
+        yield warning(f"Config setting {prefix}{plain_name(key)} is not known and does nothing{meant}",
+                      "edit hive_config.json")
+
+
+def config_file(env):
+    try:
+        with open(config.CONFIG_PATH, encoding="utf-8") as stream:
+            data = json.load(stream)
+    except FileNotFoundError:
+        return note("There is no config file, so the defaults are used.")
+    except (OSError, ValueError, RecursionError):
+        data = None
+    if not isinstance(data, dict):
+        return problem("The config file cannot be read as settings, so every default is used instead.",
+                       "python3 -m json.tool hive_config.json")
+    plain = {key: value for key, value in data.items() if key not in SECTIONS}
+    found = list(_wrong(plain, SCHEMA))
+    for name, schema in SECTIONS.items():
+        section = data.get(name, {})
+        if isinstance(section, dict):
+            found += _wrong(section, schema, f"{name}.")
+        else:
+            found.append(warning(f"Config setting {name} has the wrong kind of value; it takes a group.",
+                                 "edit hive_config.json"))
+    return found or ok("The config file is valid.")
+
+
+CHECKS = (python_version, required_packages, optional_features, config_file)
