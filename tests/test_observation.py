@@ -9,6 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from modules import bodies
+from modules.robotics.runtime import register_runtime, unregister_runtime
 from modules.tools.tool_orchestrator import ToolOrchestrator
 
 NOON = datetime(2027, 3, 4, 12, 30)
@@ -74,17 +76,20 @@ class Records(Case):
             self.assertEqual(self.by_name()["computer"].text(NOON), "not known")
         with patch("psutil.cpu_percent", return_value=0.0):
             self.assertIn("CPU not known", self.by_name()["computer"].text(NOON))
-        with patch.object(self.observation, "_get_robotics_runtime", return_value=None):
+        with patch.object(bodies.registry, "of", side_effect=OSError):
             self.assertEqual(self.by_name()["body"].text(NOON), "not known")
         self.assertEqual(self.observation.lines((), NOON).count("not known"), 5)
 
     def test_a_body_is_marked_simulated_or_unconfirmed(self):
-        for mode, state, said in (("sim", BODY, "at (3, 4) facing east, battery 81%, docked (simulated)"),
-                                  ("hardware", BODY, "docked (unconfirmed)"),
+        self.addCleanup(bodies.registry.clear)
+        for mode, state, said in (("sim", BODY, "Battery: 81.2% Charging: False Docked: True (simulated)"),
+                                  ("hardware", BODY, "Docked: True (unconfirmed)"),
                                   ("sim", None, "not known")):
-            runtime = SimpleNamespace(enabled=True, mode=mode, state=state)
-            with self.subTest(mode=mode, state=state), patch.object(
-                    self.observation, "_get_robotics_runtime", return_value=lambda _, r=runtime: r):
+            bodies.registry.clear()
+            runtime = SimpleNamespace(character_id="sarah", enabled=True, mode=mode, state=state, config={})
+            self.addCleanup(unregister_runtime, "sarah", runtime)
+            self.assertTrue(register_runtime("sarah", runtime))
+            with self.subTest(mode=mode, state=state):
                 self.assertIn(said, self.by_name()["body"].text(NOON))
 
     def test_four_short_lines_and_a_task_cannot_pose_as_a_section(self):

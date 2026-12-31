@@ -152,6 +152,9 @@ class OperatorSurfaces(_Household):
         self.assertIn("owlishgoal", text)
 
     def test_digest(self):
+        goals = get_goal_store("sarah")
+        for goal in goals.list_active(limit=None):
+            goals.mark_blocked(goal["goal_id"], "waits")
         text = digest.build("sarah", sarah_ctl._shift_history, date.today())
         for word in ("apricot", "bramble"):
             self.assertNotIn(word, text)

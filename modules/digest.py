@@ -216,7 +216,8 @@ def _waiting(goal) -> list:
 
 def _blocked(character, window):
     """As things stand now: a goal keeps no record of what it waited for on another day."""
-    live = [g for g in GoalStore(character)._load().values() if g["status"] not in ("completed", "abandoned")]
+    live = [g for g in GoalStore(character)._load().values() if g["status"] not in ("completed", "abandoned")
+            and not of_someone_else(g.get("person_id"))]
     found = [row for goal in live for row in _waiting(goal)]
     kinds = Counter(kind for kind, _ in found)
     return (f"{kinds['goal']} goal(s), {kinds['step']} step(s), as of now",

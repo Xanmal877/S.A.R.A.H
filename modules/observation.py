@@ -6,11 +6,10 @@ import platform
 
 import psutil
 
-from modules import operator_stop
-from modules.observationModule import _get_robotics_runtime
+from modules import bodies, operator_stop
 
 UNKNOWN = "not known"
-VALUE_LIMIT = 80
+VALUE_LIMIT = 100
 _LINES = (("time", "[NOW] "), ("computer", "computer: "), ("body", "body: "),
           ("task", "task: "), ("actions", "possible: "))
 
@@ -56,19 +55,14 @@ def _computer():
 
 
 def _body(character_id):
-    get_runtime = _get_robotics_runtime()
-    if get_runtime is None:
+    """From the registry of her bodies; one that runs but reports nothing is not known."""
+    running = [body for body in bodies.registry.of(character_id) if body.holder is not None]
+    robots = [body for body in running if body.kind == bodies.ROBOT]
+    if any(not body.there() for body in robots):
         return None, 0.0, True
-    runtime = get_runtime(character_id)
-    if runtime is None or not runtime.enabled:
-        return "none", 1.0, True
-    state, hardware = runtime.state, runtime.mode == "hardware"
-    if state is None:
-        return None, 0.0, hardware
-    charge = "docked" if state.docked else "charging" if state.is_charging else "undocked"
-    place = f"at {tuple(state.position)} facing {state.heading}"
+    said = bodies.registry.line(character_id)
     # Hardware state is the last acknowledged one and carries no time of its own.
-    return f"{place}, battery {state.battery:.0f}%, {charge}", 0.5 if hardware else 1.0, hardware
+    return said or "none", 0.5 if any(body.real for body in robots) else 1.0, all(body.real for body in robots)
 
 
 def _actions(observe_only):
@@ -84,7 +78,7 @@ def observe(character_id, task=None, observe_only=False, now=None) -> tuple:
     return (
         _read("time", "system clock", now, lambda: _time(now)),
         _read("computer", "psutil", now, _computer),
-        _read("body", "robotics runtime", now, lambda: _body(character_id), fresh_for=10.0),
+        _read("body", "registry of her bodies", now, lambda: _body(character_id), fresh_for=10.0),
         _read("task", "agent", now, lambda: (task or "none", 1.0, True)),
         _read("actions", "operator stop and round kind", now, lambda: _actions(observe_only)),
     )
