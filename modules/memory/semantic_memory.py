@@ -52,6 +52,7 @@ import os
 import sqlite3
 from datetime import datetime
 
+from modules.memory import recall
 from modules.memory.sqlite_reader import read_rows
 from modules.memory.json_file_store import (
     ALL_PEOPLE,
@@ -381,7 +382,8 @@ class SemanticMemoryStore:
     def retrieve(self, *, person_id=ALL_PEOPLE, topic: str = None,
                  query: str = None, active_only: bool = True,
                  limit: int = RELEVANT_FACT_LIMIT, strict: bool = False,
-                 include_forgotten: bool = False, max_limit: int = 50) -> list:
+                 include_forgotten: bool = False, max_limit: int = 50,
+                 terms: list = None) -> list:
         """Return facts for this character matching the given filters.
 
         Args:
@@ -396,6 +398,8 @@ class SemanticMemoryStore:
                 which is how consumers see the current truth without history.
             limit: bounded result cap (1..max_limit).
             include_forgotten: with active_only=False, list tombstones too.
+            terms: optional words of a message (recall.terms); ranks the whole
+                table by them instead of by salience, and drops non-matches.
         """
         limit = max(1, min(int(limit), max_limit))
         where = ["character_id = ?"]
@@ -414,6 +418,11 @@ class SemanticMemoryStore:
             where.append("(topic LIKE ? OR value LIKE ?)")
             params.extend([f"%{query}%", f"%{query}%"])
 
+        if terms is not None:
+            clause, like_params = recall.like_clause(terms, ("topic", "value"))
+            where.append(clause)
+            params.extend(like_params)
+
         if person_id is not ALL_PEOPLE:
             # Person-bound callers see their facts plus general (NULL person)
             # facts, never a different person's private facts.
@@ -423,11 +432,16 @@ class SemanticMemoryStore:
         sql = (
             f"SELECT * FROM facts "
             f"WHERE {' AND '.join(where)} "
-            f"ORDER BY salience DESC, created_at DESC, fact_id DESC LIMIT ?"
+            f"ORDER BY salience DESC, created_at DESC, fact_id DESC"
         )
-        params.append(limit)
+        if terms is None:
+            sql += " LIMIT ?"
+            params.append(limit)
         rows = read_rows(self.storage_path, sql, params, strict=strict)
-        return [self._row_to_fact(r) for r in rows]
+        facts = [self._row_to_fact(r) for r in rows]
+        if terms is None:
+            return facts
+        return recall.rank(facts, terms, lambda f: f"{f['topic']} {f['value']}")[:limit]
 
     def get_fact(self, fact_id: int):
         """Fetch a single fact owned by this character, or None."""
@@ -512,30 +526,33 @@ def _person_label(character_id: str, person_id: str) -> str:
     return name
 
 
-def render_facts(character_id: str, facts: list, *, with_ids: bool = False) -> str:
-    """Concise, model-visible rendering of facts.
-
-    Raw stable person ids are never shown: a person is labeled by display name
-    only (or not at all when unknown). Only active revisions are shown.
-    with_ids prefixes each line with its fact id so a tool caller can retract it.
-    """
-    active = [f for f in facts if f.get("status") == "active"]
-    if not active:
-        return ""
-    lines = []
-    for fact in active:
-        parts = [f"[{fact['topic']}] {fact['value']}"]
+def fact_entries(character_id: str, facts: list, *, with_ids: bool = False) -> list:
+    """(content, label tail) for each active fact. Raw stable person ids are never
+    shown: a person is labeled by display name only (or not at all when unknown).
+    with_ids prefixes each line with its fact id so a tool caller can retract it."""
+    entries = []
+    for fact in facts:
+        if fact.get("status") != "active":
+            continue
+        parts = [""]
         if fact.get("person_id"):
             label = _person_label(character_id, fact["person_id"])
             if label:
-                parts.append(f"about {label}")
+                parts.append(f"about {label[:80]}")
         parts.append(source_kind_label(fact.get("source_kind")))
         parts.append(f"confidence {fact['confidence']:.2f}")
-        line = " - ".join(parts)
+        tail = " - ".join(parts)
         if fact.get("source_episode_id"):
-            line += f" [from episode #{fact['source_episode_id']}]"
-        lines.append(f"- #{fact['fact_id']} " + line if with_ids else "- " + line)
-    return "\n".join(lines)
+            tail += f" [from episode #{fact['source_episode_id']}]"
+        number = f"#{fact['fact_id']} " if with_ids else ""
+        entries.append((f"- {number}[{fact['topic']}] {fact['value']}", tail))
+    return entries
+
+
+def render_facts(character_id: str, facts: list, *, with_ids: bool = False) -> str:
+    """Concise, model-visible rendering of the active facts."""
+    entries = fact_entries(character_id, facts, with_ids=with_ids)
+    return "\n".join(body + tail for body, tail in entries)
 
 
 def semantic_fact_summary(character_id: str = None, *, person_id: str = None,

@@ -192,6 +192,8 @@ This makes actions part of Sarah's continuity instead of disappearing after a to
 
 S.A.R.A.H. now has several distinct memory layers rather than one generic memory bucket.
 
+What you say decides what is recalled (#81): episodes and facts sharing a word with your message come first (in an autonomous round, with the selected goal's title), followed by at most two high-salience records marked as general and not matched. Matching is by whole words with simple suffix tolerance, not by meaning. Each record is cut at 500 characters and each section at 3000, and says so; stored text is not changed.
+
 ### Persistent memory
 
 Simple durable key/value memory.

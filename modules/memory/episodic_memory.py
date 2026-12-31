@@ -35,6 +35,7 @@ import os
 import sqlite3
 from datetime import datetime
 
+from modules.memory import recall
 from modules.memory.semantic_memory import (
     add_source_kind_column,
     require_source_kind,
@@ -225,7 +226,7 @@ class EpisodicMemoryStore:
     # ── read ─────────────────────────────────────────────────────────
     def retrieve(self, query: str = None, *, person_id=ALL_PEOPLE,
                  kinds=None, limit: int = 20, rank: str = "salience", strict: bool = False,
-                 max_limit: int = 200) -> list:
+                 max_limit: int = 200, terms: list = None) -> list:
         """Return episodes for this character matching the given filters.
 
         Args:
@@ -236,6 +237,8 @@ class EpisodicMemoryStore:
                 person_id). A caller never sees another person's private episodes.
             kinds: optional single kind or iterable of kinds.
             limit: bounded result cap (1..max_limit).
+            terms: optional words of a message (recall.terms); ranks the whole
+                table by them instead of by `rank`, and drops non-matches.
             rank: "salience" (default) ranks by salience then recency; "recency"
                 ranks by recorded_at only.
         """
@@ -253,6 +256,11 @@ class EpisodicMemoryStore:
             where.append("(content LIKE ? OR kind LIKE ?)")
             params.extend([f"%{query}%", f"%{query}%"])
 
+        if terms is not None:
+            clause, like_params = recall.like_clause(terms, ("content", "kind"))
+            where.append(clause)
+            params.extend(like_params)
+
         if person_id is not ALL_PEOPLE:
             # Person-bound callers see their episodes plus general (NULL person)
             # episodes, never a different person's private ones.
@@ -264,13 +272,15 @@ class EpisodicMemoryStore:
             if rank == "recency"
             else "salience DESC, recorded_at DESC, id DESC"
         )
-        sql = (
-            f"SELECT * FROM episodes "
-            f"WHERE {' AND '.join(where)} ORDER BY {order} LIMIT ?"
-        )
-        params.append(limit)
+        sql = f"SELECT * FROM episodes WHERE {' AND '.join(where)} ORDER BY {order}"
+        if terms is None:
+            sql += " LIMIT ?"
+            params.append(limit)
         rows = read_rows(self.storage_path, sql, params, strict=strict)
-        return [self._row_to_episode(r) for r in rows]
+        episodes = [self._row_to_episode(r) for r in rows]
+        if terms is None:
+            return episodes
+        return recall.rank(episodes, terms, lambda e: f"{e['kind']} {e['content']}")[:limit]
 
     def get_by_id(self, episode_id: int):
         """Fetch a single episode owned by this character, or None.
@@ -365,29 +375,28 @@ def _person_label(character_id: str, person_id: str) -> str:
     return name
 
 
-def render_episodes(character_id: str, episodes: list) -> str:
-    """Concise, model-visible rendering of episodes.
-
-    Raw stable person ids are never shown: a person is labeled by display name
-    only (or not at all when unknown).
-    """
-    if not episodes:
-        return ""
-    lines = []
+def episode_entries(character_id: str, episodes: list) -> list:
+    """(content, label tail) for each episode. Raw stable person ids are never
+    shown: a person is labeled by display name only (or not at all when unknown)."""
+    entries = []
     for ep in episodes:
-        prefix = f"[{ep['kind']}] {ep['content']}"
-        parts = [prefix]
+        parts = [""]
         if ep.get("person_id"):
             label = _person_label(character_id, ep["person_id"])
             if label:
-                parts.append(f"about {label}")
+                parts.append(f"about {label[:80]}")
         parts.append(source_kind_label(ep.get("source_kind")))
         parts.append(f"confidence {ep['confidence']:.2f}")
-        line = " - ".join(parts)
+        tail = " - ".join(parts)
         if ep.get("goal_id"):
-            line += f" [goal: {ep['goal_id']}]"
-        lines.append("- " + line)
-    return "\n".join(lines)
+            tail += f" [goal: {ep['goal_id']}]"
+        entries.append((f"- [{ep['kind']}] {ep['content']}", tail))
+    return entries
+
+
+def render_episodes(character_id: str, episodes: list) -> str:
+    """Concise, model-visible rendering of episodes."""
+    return "\n".join(body + tail for body, tail in episode_entries(character_id, episodes))
 
 
 def episodic_memory_summary(character_id: str = None, *, person_id: str = None,

@@ -35,7 +35,7 @@ async def run_interactive():
             active_person_id.set(LOCAL_OPERATOR_PERSON_ID)
             response = await orchestrator.process_request(
                 user_input, system_context=assemble_character_context(
-                    agent, local_model=orchestrator.local_data_allowed)
+                    agent, local_model=orchestrator.local_data_allowed, request=user_input)
             )
             print(f"S.A.R.A.H.: {response}")
             await tts.speak(response)
@@ -54,7 +54,7 @@ async def run_single_command(command):
 
     active_person_id.set(LOCAL_OPERATOR_PERSON_ID)
     response = await orchestrator.process_request(command, system_context=assemble_character_context(
-        agent, local_model=orchestrator.local_data_allowed))
+        agent, local_model=orchestrator.local_data_allowed, request=command))
     print(response)
 
 USAGE = """usage: sarah_cli.py [question ...]
