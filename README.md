@@ -292,6 +292,8 @@ It:
 
 The orchestrator supports trusted interactive operation, restricted external surfaces, and observe-only autonomous reflection.
 
+A prompt carries full tool definitions only for the groups the request, the current goal or a used tool calls for (`modules/tools/tool_groups.py`; a new tool needs a group). The other permitted tools are listed by name and she can ask with `show_tools` (#114). What is shown never changes what may run.
+
 ---
 
 ## Autonomous Reflection
