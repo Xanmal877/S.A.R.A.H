@@ -8,7 +8,7 @@ import re
 from modules import operator_stop
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
-from modules.context import character_scope
+from modules.context import UNSEEN, bounded_text, character_scope, contained
 from modules.files import search as shared_search
 from modules.files import shared as shared_folders
 from modules.files.tools import local_caller as local_file_caller
@@ -108,7 +108,16 @@ def opens_local_page(tool_name, args) -> bool:
     return tool_name in BROWSER_PAGE_TOOLS and is_local_url(browser.current_url)
 
 
-_ROLE_LINE = re.compile(r"^(?=[ \t]*(?:system|user|assistant|tool)[ \t]*:)", re.IGNORECASE | re.MULTILINE)
+_BLANK = rf"(?:[ \t]|[{UNSEEN}])*"
+_ROLE_LINE = re.compile(rf"^(?={_BLANK}(?:system|user|assistant|tool){_BLANK}:)", re.IGNORECASE | re.MULTILINE)
+# Above the longest answer a tool gives on purpose (a shared file page is 12,000 characters).
+RESULT_CHARS = 16_000
+
+
+def _caller_request(text):
+    """The caller's own words, whose later lines cannot pose as a section."""
+    first, newline, rest = "\n".join(str(text).splitlines()).partition("\n")
+    return first + newline + contained(rest)
 
 
 def command_output_withheld(tool_name, proposal_id, success):
@@ -256,6 +265,9 @@ class ToolOrchestrator:
         tool_defs = self._get_tool_definitions()
         identity = self._identity_manifest()
         approval = self._approval_instruction()
+        # An unattended round's request is built by the runtime and holds real section headings.
+        if not self.observe_only:
+            user_request = _caller_request(user_request)
         return [
             {"role": "system", "content": self._system_prompt(identity, tool_defs, approval)},
             {"role": "user", "content": f"Context: {system_context}\n\nRequest: {user_request}"}
@@ -394,10 +406,15 @@ class ToolOrchestrator:
                     return "Error: Tool outcome unknown. Check the action record before retrying."
             if len(self.tools_run) == ran_before and registry.get_tool(tool_name):
                 self.tools_refused.append(tool_name)
-            messages.append({"role": "assistant", "content": response})
-            evidence = json.dumps({"tool": tool_name, "result": str(result)})
-            messages.append({"role": "tool", "content": evidence})
+            self._append_exchange(messages, response, tool_name, result)
         return "Error: Maximum reasoning iterations reached without a final answer."
+
+    def _append_exchange(self, messages, response, tool_name, result):
+        """The one place a tool's answer, and her request for it, enter the prompt."""
+        messages.append({"role": "assistant", "content": bounded_text(response, RESULT_CHARS)})
+        evidence = json.dumps({"tool": bounded_text(tool_name, 200),
+                               "result": bounded_text(result, RESULT_CHARS)})
+        messages.append({"role": "tool", "content": evidence})
 
     def _build_prompt(self, messages):
         """Only the real role headers start a line with a role name: a line inside
