@@ -9,9 +9,13 @@ from unittest.mock import AsyncMock, patch
 from mainAgent import SarahStateMachine
 
 from modules import operator_stop, quiet_hours
+from modules.memory import conversation
+from modules.memory.forget_quotes import erase_quotes
 from modules.soul.goals import cancel, controls, step_edits, steps
 from modules.soul.goals.goals import get_goal_store, _clear_goal_store_cache
+from modules.soul.identity_state.identity_state import active_person_id
 from modules.tools.init_tools import register_all_tools
+from modules.tools.tool_orchestrator import ToolOrchestrator
 from modules.tools.tool_registry import registry
 
 
@@ -257,6 +261,58 @@ class Cancelling(Base):
         await asyncio.sleep(0.05)
         self.assertEqual(self.checkpoint()["tools"], ["list_failed_services"])
         self.assertEqual(self.checkpoint()["cancelled"]["running"], [])
+
+
+class TalkCheckpoint(Base):
+    ASKED = "please sort the holiday photographs"
+
+    def setUp(self):
+        super().setUp()
+        token = active_person_id.set("local:operator")
+        self.addCleanup(active_person_id.reset, token)
+
+    async def cut_off(self):
+        entered = asyncio.Event()
+
+        async def hang():
+            entered.set()
+            await asyncio.Event().wait()
+
+        task = asyncio.create_task(ToolOrchestrator(FakeModel(hang)).process_request(self.ASKED))
+        await asyncio.wait_for(entered.wait(), 5)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+
+    async def talk(self, model=None):
+        model = model or FakeModel()
+        await ToolOrchestrator(model).process_request("hello")
+        return model.asked[0]
+
+    async def test_offered_once(self):
+        await self.cut_off()
+        first = await self.talk()
+        self.assertIn("[WHERE WE WERE]", first)
+        self.assertIn(self.ASKED, first)
+        self.assertNotIn("[WHERE WE WERE]", await self.talk())
+
+    async def test_gone_after_a_day_forgettable_and_kept_from_a_cloud_model(self):
+        await self.cut_off()
+        cloud = FakeModel()
+        cloud.is_local = False
+        self.assertNotIn(self.ASKED, await self.talk(cloud))
+        with patch.object(conversation, "now", lambda: __import__("time").time() + conversation.MAX_AGE_S):
+            self.assertNotIn("[WHERE WE WERE]", await self.talk())
+        await self.cut_off()
+        erase_quotes("sarah", ["holiday photographs"])
+        self.assertNotIn("[WHERE WE WERE]", await self.talk())
+
+    async def test_goal_checkpoint_is_forgettable(self):
+        goal = self.store.create_goal("x", status="active", next_action="sort the holiday photographs")
+        from modules.soul.goals.rounds import cancel_round
+        cancel_round("sarah", {"selected": {"goal_id": goal}}, "quiet", [], [])
+        erase_quotes("sarah", ["holiday photographs"])
+        self.assertEqual(self.store.get_goal(goal)["checkpoint"]["cancelled"]["next"], "[forgotten]")
 
 
 if __name__ == "__main__":
