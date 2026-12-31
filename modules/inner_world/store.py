@@ -27,8 +27,9 @@ def initial_state(home, character_id="sarah") -> dict:
 
 
 def _number(value):
+    """A usable saved number: not negative, and small enough that adding a second still counts."""
     try:
-        return type(value) in (int, float) and math.isfinite(value) and value >= 0
+        return type(value) in (int, float) and math.isfinite(value) and 0 <= value < 1e12
     except OverflowError:
         return False
 
