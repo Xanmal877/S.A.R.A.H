@@ -12,6 +12,7 @@ from modules.daemon_log import cap_daemon_log
 from modules.health import RuntimeHealth
 from modules.inner_world import daemon as inner_world
 from modules.retention import Retention
+from modules.system import notifications
 from modules.tools.executor import probe_tool_dispatch
 
 from mainAgent import SarahStateMachine
@@ -122,6 +123,8 @@ async def _tick_loop(agent, health):
         # Reflection happens on 60s intervals in background (via scheduler gate)
         # Do NOT call screen_watcher.maybe_capture directly - scheduler handles it
         await agent.stateMachine.StateMachineLogic()
+        if notifications.holding():
+            await asyncio.to_thread(notifications.deliver_held)
 
         # Persist mood/needs/drives periodically, not every tick -
         # this is state, not a hot loop write. See modules/soul/persistence.py.
