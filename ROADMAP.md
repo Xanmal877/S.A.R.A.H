@@ -1,8 +1,8 @@
 # S.A.R.A.H. development roadmap
 
-**December 30, 2026 · Phase 1 is accepted by the owner. Phase 2 has started: its first demonstration passes in the simulator (#88).** Sarah's service came back by itself after a real reboot of KDXDesktop on December 25 (#16), and the owner accepted Phase 1 on December 30 with the gaps listed under "Known gaps" below. Owner ruling (#15): "Cloud is fine for chat and goals, screen stays local." Sarah on KDXDesktop is configured for OpenAI's Luna (`gpt-6-luna`, #28) through the sign-in Hermes keeps there (#92, owner: "No, use Hermes."); with a cloud model the screen is neither looked at nor sent, and clipboard, files, logs and command output stay local. `sarah.service` is not installed there.
+**December 30, 2026 · Phase 1 is accepted by the owner. Phase 2 has started: its first demonstration passes in the simulator (#88).** Sarah's service came back by itself after a real reboot of KDXDesktop on December 25 (#16), and the owner accepted Phase 1 on December 30 with the gaps listed under "Known gaps" below. Owner ruling (#15): "Cloud is fine for chat and goals, screen stays local." Sarah on KDXDesktop reasons with Gemma 4 31B on Ollama Cloud with the owner's key (#93, his choice on December 30); Luna through Hermes (#92) remains available; with a cloud model the screen is neither looked at nor sent, and clipboard, files, logs and command output stay local. `sarah.service` is not installed there.
 
-**Next:** more for her to do in the simulated home, and learning from checked results (LR-1). Luna runs on Hermes's sign-in since December 30 (#92). The Ollama cloud tags still need `ollama signin` on KDXDesktop (HTTP 401 on December 24); Luna does not.
+**Next:** more for her to do in the simulated home, and learning from checked results (LR-1). She reasons with Gemma 31B on Ollama Cloud since December 30 (#93).
 
 This follows the December 19 master roadmap, §7. The [October roadmap](docs/roadmap-2026-10-05.md) is a historical snapshot with different phase numbers. For test conditions and deployment limits, see the [handoff](HANDOFF.md).
 
