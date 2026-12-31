@@ -13,6 +13,8 @@ from modules.memory import local_mark
 from modules.soul.goals import events, own_goals, worth
 from modules.soul.goals.commitment import edit_state
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
+from modules.soul.experience import lessons
+from modules.soul.mental_state.mental_state import COMPETENCE_STEPS, competence_event
 
 logger = logging.getLogger("GoalRoots")
 
@@ -25,6 +27,7 @@ def tend(character_id: str, mental_state, *, observe=None, now: datetime = None,
     """One look per round: end what is over, then start at most one goal; returns its id."""
     now = now or datetime.now()
     own_goals.expire(character_id, now)
+    _take_due(character_id, mental_state)
     if operator_stop.is_stopped():
         return None
     waiting = _events(character_id, observe(character_id), now) if observe else []
@@ -39,6 +42,17 @@ def tend(character_id: str, mental_state, *, observe=None, now: datetime = None,
         _finish_home(character_id, lived[1])
     started = lived and _start_home(character_id, *lived, mental_state, now)
     return started or own_goals.consider(character_id, mental_state.drives, now)
+
+
+def _take_due(character_id: str, mental_state) -> None:
+    try:
+        due = lessons.take_due(character_id)
+    except (OSError, ValueError) as e:
+        logger.warning("Could not take what waited for her mood: %s", e)
+        return
+    for event in due:
+        if event in COMPETENCE_STEPS:
+            competence_event(mental_state, event)
 
 
 def _by_worth(character_id: str, waiting: list, now: datetime) -> list:

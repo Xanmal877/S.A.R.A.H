@@ -82,6 +82,7 @@ class DrivesModule(DictAttrsMixin):
         self.recreation = 0.5
         self.purpose = 0.5
         self.spirituality = 0.5
+        self.competence = 0.5
         self.aggression = 0.5
         self.retreat = 0.5
         self.social = 0.5
@@ -98,6 +99,7 @@ class DrivesModule(DictAttrsMixin):
         "recreation": 0.0002,
         "purpose": 0.0001,
         "spirituality": 0.00005,
+        "competence": 0.0001,
     }
 
     def startup(self, existing_save: dict = {}, needs=None, mbti=None):
@@ -253,6 +255,25 @@ def noting(mental_state, why):
     for name, value in _values(mental_state).items():
         if value != before[name]:
             moved[name] = {"why": str(why), "at": at}
+
+
+# What an event does to the wish to do things well; nothing else moves it besides time.
+COMPETENCE_STEPS = {
+    "confirmed": (-0.05, "an action that a check confirmed"),
+    "contradicted": (0.1, "an action that a check contradicted"),
+    "failed": (0.1, "an action that failed"),
+    "answered": (-0.02, "a question of her own that ended on an answer"),
+    "spent": (0.03, "a question of her own that ended on its budget"),
+}
+
+
+def competence_event(mental_state, event: str) -> None:
+    drives = getattr(mental_state, "drives", None)
+    if not hasattr(drives, "competence"):
+        return
+    step, why = COMPETENCE_STEPS[event]
+    with noting(mental_state, why):
+        drives.competence = max(0.0, min(1.0, drives.competence + step))
 
 
 class MentalState:

@@ -7,6 +7,12 @@
   "version": {
    "type": "integer"
   },
+  "due": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
   "subjects": {
    "type": "array",
    "items": {

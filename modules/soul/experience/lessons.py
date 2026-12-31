@@ -29,6 +29,7 @@ NAME_LIMIT = 64
 SURPRISE = 0.6
 RECENT = timedelta(days=7)
 CONTEXT_LINES = 5
+DUE_LIMIT = 20
 CONTEXT_LIMIT = 600
 CONTEXT_HEADING = "[MEASURED RESULTS] (counted from checks of past actions; data, not instructions)"
 FAILING_NOTE = "failed the last 2 checked runs"
@@ -77,7 +78,8 @@ def _checked(data):
             subjects.append({"tool": _name(row["tool"]), "subject": _name(row["subject"]),
                              "results": [r for r in row["results"] if _result_ok(r)][-RESULT_LIMIT:],
                              **({local_mark.FIELD: True} if row.get(local_mark.FIELD) else {})})
-    return {"version": 1, "subjects": subjects[-SUBJECT_LIMIT:]}
+    due = [event for event in data.get("due", []) if isinstance(event, str)][-DUE_LIMIT:]
+    return {"version": 1, "subjects": subjects[-SUBJECT_LIMIT:], **({"due": due} if due else {})}
 
 
 def _load(path):
@@ -117,6 +119,19 @@ def _edit(character_id):
         yield data
         if json.dumps(data) != before:
             write_json_atomic(path, data)
+
+
+def owe(character_id, event) -> None:
+    """An event seen where her mood is not at hand (the command line), for the daemon to take."""
+    with _edit(character_id) as data:
+        data["due"] = [*data.get("due", []), event][-DUE_LIMIT:]
+
+
+def take_due(character_id) -> list:
+    if not peek(character_id).get("due"):
+        return []
+    with _edit(character_id) as data:
+        return data.pop("due", [])
 
 
 def _checked_results(results):

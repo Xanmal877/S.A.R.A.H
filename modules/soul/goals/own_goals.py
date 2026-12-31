@@ -6,7 +6,7 @@ from modules import operator_stop
 from modules.soul.goals import answers, worth
 from modules.soul.goals.goal_selection import ACTIONABLE_STATUSES, _drive_value
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
-from modules.soul.mental_state.mental_state import noting
+from modules.soul.mental_state.mental_state import competence_event, noting
 
 SELF = "self"
 MAX_PER_DAY = 3
@@ -291,12 +291,16 @@ def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_s
         store.set_fields(goal["goal_id"], question=question)
     if used:
         _complete(store, goal, used, mental_state)
+        if found:
+            competence_event(mental_state, "answered")
         return
     why = _spent_out(store, question, spent, rounds, day)
     if why:
         if goal.get("question"):
             store.set_fields(goal["goal_id"], question={**question, "end": f"given up: {why}"})
         store.abandon_goal(goal["goal_id"], why, audit_actor=SELF)
+        if goal.get("question"):
+            competence_event(mental_state, "spent")
 
 
 def _complete(store, goal: dict, used: list, mental_state) -> None:
