@@ -9,6 +9,7 @@ from contextlib import AsyncExitStack
 
 from modules import operator_stop
 from modules.auto_backup import AutoBackup
+from modules.briefing import Daily
 from modules.daemon_log import cap_daemon_log
 from modules.health import RuntimeHealth
 from modules.inner_world import daemon as inner_world
@@ -113,6 +114,7 @@ async def _tick_loop(agent, health):
     tool_status = 'unknown'
     retention = Retention(agent.character_id)
     auto_backup = AutoBackup()
+    daily = Daily(agent.character_id)
     while True:
         # 1s tick cycle: regeneration, mental state, robotics, and perception scheduling
         # (perception capture, not reflection reasoning)
@@ -145,6 +147,7 @@ async def _tick_loop(agent, health):
         # rate-limited inside kick() (default every 15s) - this is not a
         # filesystem write per second.
         auto_backup.poll(health.status)
+        daily.poll()
         agent.watchdog.kick(_watchdog_heartbeat(agent, health, tool_status))
 
         # Wait before next cycle
