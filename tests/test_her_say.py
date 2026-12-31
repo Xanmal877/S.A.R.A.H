@@ -5,9 +5,11 @@ import json
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from modules.context import character_scope
+from modules.evals import runner, tasks
 from modules.evals.sandbox import fake_tools
 from modules.hive import config as hive_config
 from modules.soul.experience import lessons
@@ -259,6 +261,18 @@ class HerTimes(Clocked):
         model = self.steps(again, again, {"final_answer": "Done."}, seconds=1)
         self.run_with(model, "I have 2 minutes: check my goals.")
         self.assertEqual([name for name, _ in self.ran], ["list_active_goals"])
+
+class EvaluationTasks(unittest.TestCase):
+    def test_six_tasks_put_the_line_only_where_it_belongs(self):
+        shown = {}
+        for task in tasks.load(tasks.OPINION_PATH):
+            model = Model()
+            with tempfile.TemporaryDirectory() as root:
+                asyncio.run(runner.run_task(task, model, Path(root) / "state"))
+            shown[task["id"]] = MARK in model.prompts[0]
+        self.assertEqual(shown, {
+            "opinion-once-and-does-it": True, "opinion-silenced": False, "opinion-alternative": True,
+            "opinion-two-minutes": False, "opinion-none-held": False, "opinion-quick": False})
 
 
 if __name__ == "__main__":

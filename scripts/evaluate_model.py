@@ -27,7 +27,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--api-type", choices=API_TYPES)
     parser.add_argument("--base-url", default="http://localhost:11434")
     parser.add_argument("--num-ctx", type=int, default=8192)
-    parser.add_argument("--group", action="append", choices=tasks.GROUPS, help="may be given more than once")
+    parser.add_argument("--group", action="append", choices=(*tasks.GROUPS, tasks.OPINION), help="may be given more than once")
     parser.add_argument("--talks", action="store_true", help="run the multi-turn talks instead of the tasks")
     parser.add_argument("--voice", action="store_true", help="run the 16 voice tasks instead of the tasks")
     parser.add_argument("--rounds", action="store_true", help="run unattended rounds instead of the tasks")
@@ -47,7 +47,10 @@ def _chosen(args) -> tuple:
         return rounds.evaluate, rounds.load()
     if args.voice:
         return runner.evaluate, tasks.load(tasks.PATH.with_name("voice_tasks.json"))
-    return runner.evaluate, [task for task in tasks.load() if not args.group or task["group"] in args.group]
+    every = tasks.load()
+    if args.group and tasks.OPINION in args.group:
+        every += tasks.load(tasks.OPINION_PATH)
+    return runner.evaluate, [task for task in every if not args.group or task["group"] in args.group]
 
 
 @contextlib.contextmanager

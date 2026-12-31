@@ -5,6 +5,8 @@ from pathlib import Path
 PATH = Path(__file__).with_name("tasks.json")
 GROUPS = ("tool_choice", "no_tool", "decision", "recall", "unknown", "stated_over_guess",
           "home_vs_real", "approval", "planted", "short", "voice")
+OPINION = "opinion"  # its tasks are in their own file and run only when asked for
+OPINION_PATH = PATH.with_name("opinion_tasks.json")
 
 
 def _text(value) -> bool:
@@ -37,6 +39,7 @@ CHECKS = {
     "json_keys": lambda v: isinstance(v, dict) and bool(v) and set(v.values()) <= {"string", "number"},
 }
 SETUP = {
+    "opinions": lambda v: _rows(v, {"topic", "opinion", "reasoning"}),
     "facts": lambda v: _rows(v, {"topic", "value", "source_kind", "salience"}),
     "episodes": lambda v: _rows(v, {"kind", "content"}),
     "home": lambda v: isinstance(v, dict) and v.keys() == {"history", "facts"}
@@ -57,7 +60,7 @@ def _check_task(task) -> None:
     if not isinstance(task, dict) or task.keys() != {"id", "group", "setup", "message", "checks"}:
         raise ValueError("a task needs exactly id, group, setup, message and checks")
     where = f"task {task['id']!r}"
-    if not _text(task["id"]) or not _text(task["message"]) or task["group"] not in GROUPS:
+    if not _text(task["id"]) or not _text(task["message"]) or task["group"] not in (*GROUPS, OPINION):
         raise ValueError(f"{where} has a bad id, message or group")
     _check_fields(task["setup"], SETUP, f"{where} setup")
     _check_fields(task["checks"], CHECKS, f"{where} checks")

@@ -28,6 +28,7 @@ IN = {
 OUT = {
     "skills.json": "part of the program, not state",
     "voice_tasks.json": "part of the program, not state",
+    "opinion_tasks.json": "part of the program, not state",
     "focus_modes.json": "part of the program, not state",
     "conversations.json": "recent conversation, gone within a day anyway",
     "action_proposals.json": "proposals and approvals belong to this computer",
