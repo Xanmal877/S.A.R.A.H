@@ -6,25 +6,43 @@ THRESHOLD = 0.4
 WALK_COST = 0.002
 RECENT_PENALTY = 0.6
 RECENT_SECONDS = 4 * 3600
+WALK_SECONDS = 1.0
+
+
+def steps_to(home, position, cell) -> int | None:
+    """Cells to walk, or None. The walls never move, so each way is found once."""
+    ways = home.setdefault("ways", {})
+    if (position, cell) not in ways:
+        path = home["world"].path_to(position, cell)
+        ways[position, cell] = len(path) - 1 if path else None
+    return ways[position, cell]
+
+
+def learn_ways(home):
+    """Done once at the start, so that no decision pays for finding paths."""
+    cells = {action["cell"] for action in home["actions"].values()}
+    for position in {home["start"], *cells}:
+        for cell in cells:
+            steps_to(home, position, cell)
 
 
 def rank_actions(home, *, needs, drives, traits, position, objects, facts, last_done, now,
-                 seed=0, tries=None, familiar=None) -> list[dict]:
+                 seed=0, tries=None, familiar=None, doubt=None, around=None) -> list[dict]:
     """Every action with its full breakdown; available ones first, strongest first."""
-    known = current_facts(home, facts, now)
-    around = surroundings(home, seed, objects, now)
+    known = current_facts(home, facts, now, doubt)
+    around = around or surroundings(home, seed, objects, now)
     tries, familiar = tries or {}, familiar or {}
     rows = []
     for action in home["actions"].values():
-        path = home["world"].path_to(position, action["cell"])
-        walk = WALK_COST * (len(path) - 1) if path else 0.0
+        steps = steps_to(home, position, action["cell"])
+        walk = WALK_COST * (steps or 0)
         why = experience.curious(action, tries, last_done, facts, known)
         rows.append({
             **_weigh(action, needs, drives, traits, tries.get(action["id"]), familiar.get(action["id"]), now),
             "walk": walk, "recent": _recent_penalty(last_done.get(action["id"]), now),
             "curious": why,
             "curiosity": experience.CURIOSITY * max(0.0, drives["explore"]) if why else 0.0,
-            "blocked": _blocked(action, path, objects, around, known, now),
+            "blocked": _blocked(action, steps, objects, around, known, now),
         })
     for row in rows:
         row["pull"] = row.pop("base") + row["curiosity"] - row["walk"] - row["recent"]
@@ -61,8 +79,8 @@ def _recent_penalty(done_at, now):
     return RECENT_PENALTY * max(0.0, min(1.0, 1.0 - (now - done_at) / RECENT_SECONDS))
 
 
-def _blocked(action, path, objects, around, known, now):
-    if path is None:
+def _blocked(action, steps, objects, around, known, now):
+    if steps is None:
         return "she cannot get there"
     if not holds(action.get("when", {}), objects, around, now):
         return "not possible as things are"

@@ -1,9 +1,8 @@
 """Her life in the simulated home: choose, walk, do, find out."""
-from modules.inner_world import experience, stories
-from modules.inner_world.choice import THRESHOLD, chosen, rank_actions
+from modules.inner_world import asking, experience, plan, stories
+from modules.inner_world.choice import THRESHOLD, WALK_SECONDS, chosen, learn_ways, rank_actions
 from modules.inner_world.world import apply_changes, fill, holds, renew, surroundings
 
-WALK_SECONDS = 1.0
 DECIDE_EVERY = 60.0
 HISTORY_LIMIT = 200
 _DONE = 1e-9
@@ -14,6 +13,7 @@ class InnerLife:
 
     def __init__(self, home, state, on_change=None, on_outcome=None):
         self.home, self.state = home, state
+        learn_ways(home)
         self.on_change = on_change or (lambda: None)
         self.on_outcome = on_outcome or (lambda action, outcome: None)
 
@@ -21,6 +21,8 @@ class InnerLife:
         if self.state["paused"]:
             return
         remaining = float(delta)
+        if pending(self.state):
+            self._take_request(mental_state)
         while remaining > _DONE:
             activity = self.state["activity"]
             if activity is None:
@@ -48,31 +50,74 @@ class InnerLife:
             traits=mental_state.mbti.to_dict(), position=tuple(state["position"]),
             objects=state["objects"], facts=state["facts"], last_done=state["last_done"],
             now=state["world_seconds"], seed=state["seed"], tries=state["tries"],
-            familiar=state["familiar"])
+            familiar=state["familiar"], doubt=state["doubt"])
 
     def _around(self):
         state = self.state
         return surroundings(self.home, state["seed"], state["objects"], state["world_seconds"])
 
+    def _take_request(self, mental_state):
+        """What he asked starts at once; whatever she was at is left."""
+        state, asked = self.state, self.state["asked"]
+        state["answered"] = asked["seq"]
+        action = self.home["actions"][asked["action"]]
+        now = state["world_seconds"]
+        if not asking.possible(self.home, state, action["id"]):
+            reason = f"He asked her to {action['label']}, but that is not possible as things are."
+            state["decision"] = {"at": now, "action": None, "reason": reason, "ranked": []}
+        else:
+            row = next(row for row in self.rank(mental_state) if row["id"] == action["id"])
+            reason = f"He asked her to {action['label']}. {asked['says']}".strip()
+            state["decision"] = {"at": now, "action": action["id"], "reason": reason, "ranked": []}
+            state["plan"], state["promised"] = list(asked["after"]), bool(asked["after"])
+            current = state["activity"]
+            if current and current["action"] == action["id"]:
+                current["reason"] = reason
+            else:
+                self._start(row, reason)
+        self.on_change()
+
+    def _start(self, row, reason):
+        there = tuple(self.state["position"]) == self.home["actions"][row["id"]]["cell"]
+        self.state["activity"] = {
+            "action": row["id"], "phase": "doing" if there else "walking", "walked": 0.0,
+            "progress": 0.0, "started": self.state["world_seconds"], "reason": reason,
+            "numbers": {key: row[key] for key in
+                        ("pull", "eased", "drive_value", "factor", "walk", "recent", "curiosity",
+                         "expected")}}
+
+    def _think(self, mental_state, ranked):
+        """(what she does now, the reason, what she has in mind after it, the plans)."""
+        needs = mental_state.needs.to_dict()
+        kept = self.state["plan"] if self.state["promised"] else []
+        self.state["promised"] = False
+        row = next((r for r in ranked if r["id"] in kept[:1] and r["blocked"] is None
+                    and r["pull"] >= THRESHOLD), None)
+        if row:
+            reason = _reason(row, ranked, needs, self.home) + " It is what she kept for afterwards."
+            return row, reason, kept[1:], []
+        pick = chosen(ranked)
+        if not pick:
+            return None, _reason(None, ranked, needs, self.home), [], []
+        plans = plan.think(self.home, self.state, mental_state, ranked, self._around())
+        pick = next(row for row in ranked if row["id"] == plans[0]["steps"][0])
+        reason = f"{_reason(pick, ranked, needs, self.home)} {plan.sentence(self.home, plans)}"
+        return pick, reason, plans[0]["steps"][1:], plans
+
     def _decide(self, mental_state):
         renew(self.home, self.state["objects"], self.state["facts"], self._around(),
               self.state["world_seconds"])
         ranked = self.rank(mental_state)
-        pick = chosen(ranked)
+        pick, reason, after, plans = self._think(mental_state, ranked)
         now = self.state["world_seconds"]
-        reason = _reason(pick, ranked, mental_state.needs.to_dict(), self.home)
+        self.state["plan"] = after
         self.state["decision"] = {"at": now, "action": pick and pick["id"], "reason": reason,
-                                  "ranked": ranked[:4]}
+                                  "ranked": ranked[:4], "plans": plans,
+                                  "played": sum(len(p["steps"]) for p in plans)}
         if pick is None:
             self.state["next_decision"] = now + DECIDE_EVERY
             return
-        there = tuple(self.state["position"]) == self.home["actions"][pick["id"]]["cell"]
-        self.state["activity"] = {
-            "action": pick["id"], "phase": "doing" if there else "walking", "walked": 0.0,
-            "progress": 0.0, "started": now, "reason": reason,
-            "numbers": {key: pick[key] for key in
-                        ("pull", "eased", "drive_value", "factor", "walk", "recent", "curiosity",
-                         "expected")}}
+        self._start(pick, reason)
         self.on_change()
 
     def _walk(self, remaining, activity):
@@ -104,12 +149,16 @@ class InnerLife:
         around = self._around()
         outcome = next(o for o in action["outcomes"] if holds(o["if"], state["objects"], around, now))
         apply_changes(state["objects"], outcome.get("changes", {}), now, around)
-        _feel(mental_state, action, outcome["succeeded"])
+        experience.feel(mental_state, action, outcome["succeeded"])
         learned = outcome.get("learns", {})
         for key, value in learned.items():
             state["facts"][key] = {"value": value, "at": now}
         expected = experience.record(state, action["id"], outcome["succeeded"], now)
         surprise = abs(outcome["succeeded"] - expected)
+        if plan.unexpected(action, outcome, expected):
+            state["plan"] = []  # what she had in mind after it no longer stands
+        experience.note_surprise(state, {*learned, *action.get("futile_while", {})},
+                                 surprise > experience.SURPRISE)
         noticed = fill(outcome["notices"], state["objects"], self._around())
         if surprise > experience.SURPRISE:
             noticed += f" That surprised her: she had given it {expected:.0%}."
@@ -132,6 +181,10 @@ class InnerLife:
                         if outcome["succeeded"] else action, outcome)
 
 
+def pending(state) -> bool:
+    return bool(state["asked"]) and state["asked"]["seq"] > state["answered"]
+
+
 def _shaping(state, action, day):
     """A trait is shaped once a world day at most, so half a year of habits stays small."""
     fresh = {trait: sign for trait, sign in action.get("shapes", {}).items()
@@ -140,31 +193,18 @@ def _shaping(state, action, day):
     return fresh
 
 
-def _feel(mental_state, action, succeeded):
-    """A failed attempt still costs; only success eases."""
-    changes = dict(action.get("costs", {}))
-    if succeeded:
-        for need, amount in action["eases"].items():
-            changes[need] = changes.get(need, 0.0) - amount
-    needs = mental_state.needs
-    for need, amount in changes.items():
-        setattr(needs, need, max(0.0, min(1.0, getattr(needs, need) + amount)))
-    mental_state.drives.calculate_all(needs, mental_state.mbti)
-
-
 def _reason(pick, ranked, needs, home):
     if pick is None:
         best = ranked[0]
         return (f"Nothing calls her: the strongest pull is to {best['label']} at {best['pull']:.2f}, "
                 f"and it takes {THRESHOLD:.2f}.")
     eases = ", ".join(f"{need} {needs[need]:.2f}" for need in home["actions"][pick["id"]]["eases"])
-    others = [row for row in ranked[1:] if row["blocked"] is None]
-    then = f"; next was to {others[0]['label']} at {others[0]['pull']:.2f}" if others else ""
-    notes = [note for note in (_change_from(pick, ranked, home), pick["curious"]) if note]
+    change = _change_from(pick, ranked, home) if pick is ranked[0] else None
+    notes = [note for note in (change, pick["curious"]) if note]
     aside = f" ({'; '.join(notes)})" if notes else ""
     return (f"She chose to {pick['label']}{aside}: it answers {eases}, her {pick['drive']} drive is "
             f"{pick['drive_value']:.2f}, her personality weighs it x{pick['factor']:.2f} and she gives it "
-            f"{pick['expected']:.0%} to work, so it pulls {pick['pull']:.2f}{then}.")
+            f"{pick['expected']:.0%} to work, so it pulls {pick['pull']:.2f}.")
 
 
 def _change_from(pick, ranked, home):

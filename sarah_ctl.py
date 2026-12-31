@@ -26,6 +26,7 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl episodes [--query Q]
     sarah_ctl profiles [--person ID]   # each note, preference and consent, with its source
     sarah_ctl world [pause|resume]     # her simulated home, when enabled
+    sarah_ctl world ask ACTION         # ask her to do something there
     sarah_ctl identity                 # her interests, dislikes, opinions and notes
     sarah_ctl identity correct NAME "new wording" --reason R  # or remove NAME --reason R
     sarah_ctl identity accept ID       # a waiting change of hers; or decline ID
@@ -149,10 +150,14 @@ from modules.context import character_scope  # noqa: E402
 from modules.memory import local_mark  # noqa: E402
 from modules.files.cli import add_files_commands  # noqa: E402
 from modules.projects.cli import add_project_commands  # noqa: E402
+from modules.inner_world import asking  # noqa: E402
 from modules.inner_world import store as inner_world_store  # noqa: E402
 from modules.inner_world.config import inner_world_enabled  # noqa: E402
 from modules.inner_world.home import load_home  # noqa: E402
+from modules.inner_world.life import InnerLife  # noqa: E402
 from modules.inner_world.report import operator_view  # noqa: E402
+from modules.soul.mental_state.mental_state import MentalState  # noqa: E402
+from modules.soul.persistence import load_mental_state  # noqa: E402
 from modules.tools.executor import ToolTimeout, executor  # noqa: E402
 from modules.tools.init_tools import register_all_tools  # noqa: E402
 
@@ -1364,7 +1369,8 @@ def _add_memory_commands(sub):
     p.set_defaults(func=cmd_personality)
 
     p = sub.add_parser("world", help="her simulated home: activity, reason, objects, history")
-    p.add_argument("action", nargs="?", choices=("pause", "resume"))
+    p.add_argument("action", nargs="?", choices=("pause", "resume", "ask"))
+    p.add_argument("name", nargs="*", help="with ask: an action of her home")
     p.set_defaults(func=cmd_world)
 
     p = sub.add_parser("profiles", help="what Sarah holds about each person, with where it came from")
@@ -1665,6 +1671,8 @@ def cmd_world(args) -> int:
         print("not enabled")
         return 0
     try:
+        if args.action == "ask":
+            return _world_ask(args.character, " ".join(args.name))
         if args.action:
             inner_world_store.set_paused(args.character, args.action == "pause")
             print(f"inner world {'paused' if args.action == 'pause' else 'resumed'}")
@@ -1675,6 +1683,30 @@ def cmd_world(args) -> int:
         print(f"Could not read the inner world: {e}", file=sys.stderr)
         return 1
     print("\n".join(operator_view(home, state)) if state else "enabled; she has not lived there yet")
+    return 0
+
+
+def _world_ask(character: str, name: str) -> int:
+    """Only an action of her home; nothing outside it can be asked for here."""
+    home = load_home()
+    action_id = asking.find(home, name)
+    if action_id is None:
+        known = ", ".join(sorted(home["actions"]))
+        print(f"She has no such thing to do at home. Ask for one of: {known}", file=sys.stderr)
+        return 1
+    state = inner_world_store.read_state(character, home) or inner_world_store.initial_state(home, character)
+    label = home["actions"][action_id]["label"]
+    if not asking.possible(home, state, action_id):
+        print(f"She cannot {label} as things are.", file=sys.stderr)
+        return 1
+    mind = MentalState()
+    mind.startup(False, load_mental_state(character))
+    ranked = InnerLife(home, state).rank(mind)
+    says, after = asking.weigh(home, state, mind, ranked, action_id)
+    inner_world_store.ask(character, action_id, says, after)
+    if says:
+        print(says)
+    print(f"She will {label} now." if not state["paused"] else f"She is paused; she will {label} when resumed.")
     return 0
 
 

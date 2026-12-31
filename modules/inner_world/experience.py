@@ -9,6 +9,7 @@ CURIOSITY = 0.3
 TRIES_KEPT = 20
 PRIOR, PRIOR_WEIGHT = 0.5, 2
 SURPRISE = 0.6
+DOUBT_MOST = 3
 
 
 def familiarity(entry, now) -> float:
@@ -50,3 +51,26 @@ def record(state, action_id, succeeded, now) -> float:
     level = min(1.0, familiarity(state["familiar"].get(action_id), now) + FAMILIAR_STEP)
     state["familiar"][action_id] = {"level": level, "at": now}
     return expected
+
+
+def note_surprise(state, kinds, surprised):
+    """A surprise makes her trust what she knows of those things for less long; being right mends it."""
+    for key in kinds:
+        level = state["doubt"].get(key, 0) + (1 if surprised else -1)
+        if level > 0:
+            state["doubt"][key] = min(level, DOUBT_MOST)
+        else:
+            state["doubt"].pop(key, None)
+
+
+def feel(mental_state, action, worked):
+    """An attempt always costs; only success eases. `worked` may be a chance she expects."""
+    changes = dict(action.get("costs", {}))
+    if worked:
+        for need, amount in action["eases"].items():
+            changes[need] = changes.get(need, 0.0) - amount * worked
+    needs = mental_state.needs
+    for need, amount in changes.items():
+        setattr(needs, need, max(0.0, min(1.0, getattr(needs, need) + amount)))
+    mental_state.drives.calculate_all(needs, mental_state.mbti)
+

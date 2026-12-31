@@ -50,6 +50,8 @@ def _build(data):
     for key, fact in data["facts"].items():
         _require(isinstance(fact["says"], str) and (fact["holds"] is None or _number(fact["holds"])),
                  f"fact {key} needs says and holds")
+        _require("fades" not in fact or (_number(fact["fades"]) and fact["fades"] > 0),
+                 f"fact {key}: fades must be a positive number")
     state = _initial_state(data["objects"])
     lists = data.get("lists", {})
     seasons = _check_seasons(data.get("seasons"))

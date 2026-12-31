@@ -4,7 +4,7 @@ import logging
 from modules.inner_world import store
 from modules.inner_world.config import inner_world_enabled
 from modules.inner_world.home import load_home
-from modules.inner_world.world import clock_text, current_facts, weather_at
+from modules.inner_world.world import clock_text, confidence, current_facts, weather_at
 
 HEADER = ("[INNER WORLD] (your simulated home, not the user's real surroundings; "
           "nothing that happened there happened to real things)")
@@ -40,7 +40,7 @@ def _why(state) -> str:
 
 
 def _facts(home, state) -> list[str]:
-    known = current_facts(home, state["facts"], state["world_seconds"])
+    known = current_facts(home, state["facts"], state["world_seconds"], state["doubt"])
     return [home["facts"][key]["says"].replace("{value}", value) for key, value in known.items()]
 
 
@@ -82,6 +82,11 @@ def operator_view(home, state) -> list[str]:
              + ("  [PAUSED]" if state["paused"] else ""),
              f"activity: {_doing(home, state)} at {tuple(state['position'])}",
              f"reason: {_line(_why(state), 400)}"]
+    if state["asked"] and state["asked"]["seq"] > state["answered"]:
+        lines.append(f"asked to: {home['actions'][state['asked']['action']]['label']}")
+    if state["plan"]:
+        lines.append("in mind for after: "
+                     + ", then ".join(home["actions"][step]["label"] for step in state["plan"]))
     if _expected(state):
         lines.append(f"expectation: {_expected(state)} that it works")
     numbers = (state["activity"] or {}).get("numbers")
@@ -91,7 +96,8 @@ def operator_view(home, state) -> list[str]:
     lines += [f"  {name}: " + (", ".join(f"{k} {_line(v)}" for k, v in fields.items()) or "-")
               for name, fields in state["objects"].items()]
     lines.append("known facts:")
-    lines += [f"  {_line(key)}: {_line(fact['value'])} (learned {clock_text(home, fact['at'])})"
+    lines += [f"  {_line(key)}: {_line(fact['value'])} (learned {clock_text(home, fact['at'])}, confidence "
+              f"{confidence(home, state['facts'], key, now, state['doubt']):.2f})"
               for key, fact in state["facts"].items()] or ["  none"]
     if state["kept"]:
         lines += ["what she keeps:", *(f"  {_line(line)}" for line in state["kept"])]
