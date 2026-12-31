@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 import time
 
-from modules import operator_stop
+from modules import audit_log, operator_stop
 from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
 
 logger = logging.getLogger("PersonalityGrowth")
@@ -169,24 +169,32 @@ def experience(character_id, traits, why, source, now: datetime = None) -> None:
         _warn_once("recording an experience", e)
 
 
+def _undo_row(data, number) -> str | None:
+    for row in reversed(data["history"]):
+        if row["trait"] is None and row["id"] > number:
+            return "that change was already cleared by a reset"
+        if row["id"] == number and row["trait"] is not None:
+            if row["undone"]:
+                return "that change is already undone"
+            _move(data, row["trait"], -row["delta"])
+            row["undone"] = True
+            return None
+    return "there is no change with that id"
+
+
 def undo(character_id, number) -> str | None:
     """Reverses one change once. Returns why not, or None when done."""
     with _edit(character_id) as data:
-        for row in reversed(data["history"]):
-            if row["trait"] is None and row["id"] > number:
-                return "that change was already cleared by a reset"
-            if row["id"] == number and row["trait"] is not None:
-                if row["undone"]:
-                    return "that change is already undone"
-                _move(data, row["trait"], -row["delta"])
-                row["undone"] = True
-                return None
-    return "there is no change with that id"
+        refused = _undo_row(data, number)
+    if refused is None:
+        audit_log.note("personality.undo", "personality", f"change {number}", "operator")
+    return refused
 
 
 def set_frozen(character_id, frozen: bool) -> None:
     with _edit(character_id) as data:
         data["frozen"] = frozen
+    audit_log.note("personality.frozen" if frozen else "personality.unfrozen", "personality", actor="operator")
 
 
 def reset(character_id) -> None:
@@ -194,6 +202,7 @@ def reset(character_id) -> None:
         data["shifts"] = {}
         _record(data, datetime.now().astimezone().isoformat(timespec="seconds"), None, 0.0,
                 "Reset by the operator.", "operator")
+    audit_log.note("personality.reset", "personality", actor="operator")
 
 
 def summary(character_id) -> str:

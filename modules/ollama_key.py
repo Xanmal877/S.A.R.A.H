@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import tempfile
 
+from modules import audit_log
 from modules.memory.json_file_store import private_dirs, state_root
 
 NAME = "ollama_api_key"
@@ -49,6 +50,9 @@ def save(key: str) -> None:
     except BaseException:
         os.unlink(temporary)
         raise
+    # A state root with no log yet gets none from this: tests/test_ollama_cloud_key.py pins its contents.
+    if audit_log.names():
+        audit_log.note("key.saved", NAME, actor="operator")
 
 
 def forget() -> bool:
@@ -56,4 +60,5 @@ def forget() -> bool:
         _path().unlink()
     except FileNotFoundError:
         return False
+    audit_log.note("key.deleted", NAME, actor="operator")
     return True

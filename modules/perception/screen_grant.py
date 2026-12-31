@@ -5,6 +5,7 @@ import json
 import logging
 from datetime import datetime, timedelta
 
+from modules import audit_log
 from modules.memory.json_file_store import state_root, write_json_atomic
 
 logger = logging.getLogger("ScreenGrant")
@@ -42,6 +43,7 @@ def grant(hours=DEFAULT_HOURS):
     until = now + timedelta(hours=hours)
     write_json_atomic(_path(), {"granted_at": now.isoformat(timespec="seconds"),
                                 "expires_at": until.isoformat(timespec="seconds"), "by": "operator"})
+    audit_log.note("screen.granted", "screen", f"{hours}h", "operator")
     _tell(f"Sarah may look at your screen until {until:%H:%M}. To stop: sarah_ctl.py screen revoke")
     return until
 
@@ -52,6 +54,9 @@ def end(reason):
         _path().unlink()
     except FileNotFoundError:
         return False
+    expired = reason == "the grant expired"
+    audit_log.note("screen.revoked", "screen", "expired" if expired else "revoked",
+                   "runtime" if expired else "operator")
     _tell(f"Sarah no longer looks at your screen ({reason}).")
     return True
 

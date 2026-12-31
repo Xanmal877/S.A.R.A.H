@@ -7,7 +7,7 @@ import logging
 import time
 from datetime import datetime, timedelta
 
-from modules import operator_stop
+from modules import audit_log, operator_stop
 from modules.memory.semantic_memory import get_semantic_store
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store
 
@@ -26,6 +26,7 @@ def sweep(character_id, now=None) -> tuple[int, int]:
     if proposals or facts:
         logger.info("Retention: dropped %s finished proposal(s) and %s outdated fact revision(s) "
                     "older than %s days", proposals, facts, KEEP_DAYS)
+        audit_log.note("memory.expired", "retention", f"proposals={proposals} fact_revisions={facts}", "runtime")
     return proposals, facts
 
 
@@ -47,6 +48,7 @@ class Retention:
         self._task = asyncio.create_task(self._run())
 
     async def _run(self) -> None:
+        await asyncio.to_thread(audit_log.note_route)
         try:
             await asyncio.to_thread(sweep, self.character_id)
         except Exception as e:  # noqa: BLE001 - housekeeping must never break the loop

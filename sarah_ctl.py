@@ -78,7 +78,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from modules import backup, ollama_key, operator_stop, restore_drill, watchdog  # noqa: E402
+from modules import audit_log, backup, ollama_key, operator_stop, restore_drill, watchdog  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
@@ -518,6 +518,7 @@ def _forget(what: str, item_id: int, forget, texts, character, derived=()) -> in
         print(f"Nothing forgotten: no {what} #{item_id}, or it is already forgotten.",
               file=sys.stderr)
         return 1
+    audit_log.note("memory.forgotten", what, f"rows={count} derived={len(derived)}", "operator")
     print(f"Forgot {count} {what} row(s). The text is erased; a tombstone keeps the reason.")
     if derived:
         print(f"Also forgot {len(derived)} fact(s) consolidated from it.")
@@ -760,6 +761,8 @@ def cmd_expire(args) -> int:
     if not args.yes:
         print(f"Older than {args.older_than} days: {what}. Nothing changed; add --yes to expire them.")
         return 0
+    audit_log.note("memory.expired", "expire", " ".join(f"{name.replace(' ', '_')}={count}"
+                                                        for name, count in counts.items()), "operator")
     print(f"Expired {what}. Erased text keeps a tombstone; active facts, goals, open proposals "
           "and backups are untouched.")
     return 0
@@ -771,6 +774,8 @@ def cmd_forget_conversation(args) -> int:
     except (ValueError, OSError) as e:
         print(f"Nothing forgotten: {e}", file=sys.stderr)
         return 1
+    if count:
+        audit_log.note("memory.forgotten", "conversation", f"rows={count}", "operator")
     print(f"Forgot {count} conversation turn(s).")
     return 0
 
@@ -1044,6 +1049,8 @@ def cmd_lessons(args) -> int:
                 print("Usage: sarah_ctl lessons forget TOOL [SUBJECT]", file=sys.stderr)
                 return 2
             removed = lessons.forget(args.character, args.tool, args.subject)
+            if removed:
+                audit_log.note("memory.forgotten", "lessons", f"subjects={removed}", "operator")
             print(f"Forgot {removed} subject(s).")
             return 0 if removed else 1
         lines = lessons.listing(args.character)
@@ -1141,11 +1148,13 @@ class _TerminalSafe:
 
 def main() -> int:
     streams = sys.stdout, sys.stderr
+    acting = audit_log.acting.set("operator")
     sys.stdout, sys.stderr = _TerminalSafe(sys.stdout), _TerminalSafe(sys.stderr)
     try:
         return _main()
     finally:
         sys.stdout, sys.stderr = streams
+        audit_log.acting.reset(acting)
 
 
 def _main() -> int:

@@ -5,7 +5,7 @@ import math
 import os
 import re
 
-from modules import operator_stop
+from modules import audit_log, operator_stop
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
 from modules.context import character_scope
@@ -231,9 +231,11 @@ class ToolOrchestrator:
         person_id = None if self.observe_only else active_person_id.get()
         # An autonomous round has no caller, so nothing she files there can count as said by one.
         words = provenance.caller_words.set(() if self.observe_only else (str(user_request),))
+        acting = audit_log.acting.set("autonomous" if self.observe_only else audit_log.acting.get())
         try:
             return await self._process_in_scope(user_request, system_context, person_id)
         finally:
+            audit_log.acting.reset(acting)
             provenance.caller_words.reset(words)
 
     async def _process_in_scope(self, user_request, system_context, person_id):
@@ -330,16 +332,22 @@ class ToolOrchestrator:
         if not self.local_data_allowed and tool_name in LOCAL_ONLY_TOOLS \
                 and not self._cloud_folder_allows(tool_name, args):
             logger.warning("Blocked a local-only tool for a cloud-routed model")
+            self._audit_refusal(tool_name, "local only")
             return local_only_refusal(tool_name)
         if not self.local_data_allowed and opens_local_page(tool_name, args):
             logger.warning("Blocked a local page for a cloud-routed model")
+            self._audit_refusal(tool_name, "local page")
             return LOCAL_PAGE_REFUSAL
         if self._effective_allowlist is not None and tool_name not in self._effective_allowlist:
             logger.warning("Blocked disallowed tool call")
+            self._audit_refusal(tool_name, "not permitted here")
             if self.observe_only:
                 return "Action requires operator approval and was not executed. Only observe tools are allowed."
             return "Error: tool is not permitted in this context."
         return None
+
+    def _audit_refusal(self, tool_name, reason):
+        audit_log.note("tool.refused", audit_log.known_tool(tool_name), reason)
 
     def _cloud_folder_allows(self, tool_name, args):
         if tool_name not in SHARED_FILE_TOOLS or not shared_folders.any_cloud_folder():
@@ -381,11 +389,13 @@ class ToolOrchestrator:
             if result is None:
                 info = registry.get_tool(tool_name)
                 if not info:
+                    self._audit_refusal(tool_name, "unregistered")
                     return "Error: Unregistered tool."
                 proposal_id = args.pop("proposal_id", None)
                 try:
                     validate_arguments(info, args)
                 except (TypeError, ValueError):
+                    self._audit_refusal(tool_name, "invalid arguments")
                     return "Error: Invalid tool arguments."
                 try:
                     result = await self._execute_gated(tool_name, args, proposal_id)
@@ -423,10 +433,12 @@ class ToolOrchestrator:
         tools are refused outright regardless of any proposal).
         """
         if refused := operator_stop.refusal():
+            self._audit_refusal(tool_name, "operator stop")
             return refused
         risk = get_risk_category(tool_name)
         if risk == "approval_required":
             if not proposal_id:
+                self._audit_refusal(tool_name, "no approval")
                 return self._approval_required_message(tool_name)
             return await self._consume_and_execute(tool_name, args, proposal_id)
 
@@ -445,6 +457,7 @@ class ToolOrchestrator:
         store = _proposal_active_store()
         consumed = store.validate_and_consume(proposal_id, tool_name, args)
         if "error" in consumed:
+            self._audit_refusal(tool_name, "approval not usable")
             return consumed["error"]
         # Approved + exact match + atomically consumed: authorized to run
         # exactly this one time. The proposal is already single-use; whether
