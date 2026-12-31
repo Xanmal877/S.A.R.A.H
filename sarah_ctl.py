@@ -73,12 +73,13 @@ import shutil
 import sqlite3
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from modules import backup, ollama_key, operator_stop, restore_drill, watchdog  # noqa: E402
+from modules import quiet_hours  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
@@ -252,6 +253,8 @@ def cmd_status(args) -> int:
     print(f"memory: {_memory_status(args.character)}")
     print(f"storage: {_storage_status()}")
     print(f"screen: {_screen_status()}")
+    if why := quiet_hours.quiet():
+        print(f"quiet: {why}")
     return 3 if stopped and code == 0 else code
 
 
@@ -1083,6 +1086,92 @@ def _add_backup_commands(sub):
     p.set_defaults(func=cmd_restore)
 
 
+def cmd_quiet(args) -> int:
+    wanted = {"add": 3, "list": 0, "remove": 1, "clear": 0}[args.action]
+    if len(args.values) != wanted:
+        print("Use: quiet add mon-fri 22:00 07:00 | quiet list | quiet remove N | quiet clear",
+              file=sys.stderr)
+        return 1
+    try:
+        if args.action == "add":
+            print(f"Added: {quiet_hours.describe(quiet_hours.add(*args.values))} (local time).")
+        elif args.action == "remove":
+            print(f"Removed: {quiet_hours.describe(quiet_hours.remove(int(args.values[0])))}")
+        elif args.action == "clear":
+            quiet_hours.clear()
+            print("No quiet periods are set.")
+        else:
+            _print_quiet()
+    except (OSError, ValueError) as e:
+        print(f"Quiet hours unchanged: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _print_quiet() -> None:
+    try:
+        periods = quiet_hours.load()["periods"]
+    except (OSError, ValueError) as e:
+        raise ValueError(f"{quiet_hours.UNREADABLE}, so it counts as quiet ({e}); "
+                         "`sarah_ctl.py quiet clear` removes it") from None
+    for number, period in enumerate(periods, 1):
+        print(f"{number}. {quiet_hours.describe(period)}")
+    if not periods:
+        print("No quiet periods are set.")
+    print(f"now: {quiet_hours.quiet() or 'not quiet'}")
+
+
+def cmd_focus(args) -> int:
+    try:
+        if args.action == "on":
+            until = quiet_hours.focus_on(args.hours)
+            print(f"Focus on until {until:%Y-%m-%d %H:%M}. To end it: sarah_ctl.py focus off")
+        else:
+            print("Focus is off." if quiet_hours.focus_off() else "Focus was not on.")
+    except (OSError, ValueError) as e:
+        print(f"Focus unchanged: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _shift_history(character: str) -> list:
+    """Her personality changes, read without the store's rename of an unreadable file."""
+    try:
+        data = json.loads(personality_growth.path_of(character).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    return personality_growth._checked(data)["history"]
+
+
+def cmd_digest(args) -> int:
+    from modules import digest
+    try:
+        day = args.day and date.fromisoformat(args.day)
+        print(digest.build(args.character, _shift_history, day, args.days))
+    except (ValueError, OverflowError) as e:
+        print(f"No digest: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _add_quiet_commands(sub):
+    p = sub.add_parser("quiet", help="weekly quiet hours: add, list, remove, clear")
+    p.add_argument("action", choices=("add", "list", "remove", "clear"))
+    p.add_argument("values", nargs="*", help="add: DAYS FROM TO; remove: the number from list")
+    p.set_defaults(func=cmd_quiet)
+
+    p = sub.add_parser("focus", help="be quiet for the next hours, or end that")
+    p.add_argument("action", choices=("on", "off"))
+    p.add_argument("--hours", type=int, default=1,
+                   help=f"1 to {quiet_hours.MAX_FOCUS_HOURS} (default 1)")
+    p.set_defaults(func=cmd_focus)
+
+    p = sub.add_parser("digest", help="summary of a day from existing records, without a model")
+    p.add_argument("--day", help="YYYY-MM-DD, the last day covered (default: today)")
+    p.add_argument("--days", type=int, default=1, help="how many days ending there (default 1)")
+    p.set_defaults(func=cmd_digest)
+
+
 _NOT_FOR_TERMINALS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]")
 
 
@@ -1171,6 +1260,7 @@ def _main() -> int:
     add_files_commands(sub)
     add_inbox_commands(sub)
     _add_lesson_commands(sub)
+    _add_quiet_commands(sub)
     args = ap.parse_args()
     if args.func == "run":
         return asyncio.run(_run(args))

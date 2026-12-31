@@ -310,6 +310,21 @@ Sarah may inspect state, reason, choose goals, and suggest actions, but unattend
 
 This is a code-level policy, not merely a sentence in the system prompt.
 
+### Quiet hours, focus and the daily digest
+
+Only the operator sets these; there are no quiet hours by default and nothing is guessed from activity, the screen or the microphone.
+
+```bash
+python sarah_ctl.py quiet add mon-fri 22:00 07:00   # local time, may cross midnight
+python sarah_ctl.py quiet list                      # also: quiet remove N, quiet clear
+python sarah_ctl.py focus on --hours 2              # 1 to 12; focus off ends it
+python sarah_ctl.py digest [--day YYYY-MM-DD] [--days N]
+```
+
+While it is quiet no autonomous round and no screen capture starts; chat, operator commands, needs, the simulated home and health checks go on. Her notifications are held (the newest 20) and arrive as one summary afterwards. `critical` passes only when the runtime raises it, never when a model asks. A quiet hours file that cannot be read counts as quiet; `quiet clear` removes it.
+
+The digest is built from existing records, without a model.
+
 ---
 
 ## Tools and System Control

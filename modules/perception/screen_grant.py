@@ -29,8 +29,9 @@ def expires_at():
 
 
 def _tell(text):
-    from modules.system.notifications import send_notification
-    result = send_notification("S.A.R.A.H. screen", text)
+    from modules.system.notifications import from_operator, send_notification
+    with from_operator():  # consent messages are never held for quiet time (#97)
+        result = send_notification("S.A.R.A.H. screen", text)
     if result != "Notification sent.":
         logger.info("Screen grant notice not shown: %s", result)
 

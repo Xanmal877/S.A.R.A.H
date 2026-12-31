@@ -174,7 +174,7 @@ def component_outcomes(record: dict) -> tuple[bool, str]:
     outcomes = {}
     for name in ('perception', 'reflection', 'tool_dispatch', 'scheduler', 'storage', 'model'):
         value = record.get(name + '_status')
-        outcomes[name] = value if value in ('ok', 'disabled', 'skipped', 'stopped', *_BROKEN) else 'unknown'
+        outcomes[name] = value if value in ('ok', 'disabled', 'skipped', 'stopped', 'quiet', *_BROKEN) else 'unknown'
     degraded = not _BROKEN.isdisjoint(outcomes.values())
     return degraded, ', '.join(f'{name}={value}' for name, value in outcomes.items())
 
