@@ -430,6 +430,52 @@ class SemanticMemoryStore:
             conn.close()
         return values
 
+    # ── contradictions (operator only; no model tool) ────────────────
+    def contradictions(self) -> list:
+        """(standing fact, its unconfirmed hypothesis) pairs, oldest standing fact first."""
+        rows = read_rows(
+            self.storage_path,
+            "SELECT * FROM facts WHERE character_id=? AND status IN ('active', 'hypothesis') "
+            "ORDER BY created_at, fact_id", [self.character_id], strict=True)
+        facts = [self._row_to_fact(r) for r in rows]
+        held = {(f["person_id"], f["topic"]): f for f in facts if f["status"] == "hypothesis"}
+        return [(f, held[f["person_id"], f["topic"]]) for f in facts
+                if f["status"] == "active" and (f["person_id"], f["topic"]) in held]
+
+    def settle_contradiction(self, fact_id: int, keep: str, reason: str, by: str = "operator"):
+        """Make the "stated" or the "inferred" side of a standing fact's contradiction the
+        active, user_stated revision; both earlier rows stay as superseded history. Returns
+        the new fact id, or None when this fact has no open contradiction."""
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValueError("settling needs a reason")
+        if keep not in ("stated", "inferred"):
+            raise ValueError("keep must be 'stated' or 'inferred'")
+        pair = next((p for p in self.contradictions() if p[0]["fact_id"] == fact_id), None)
+        if pair is None:
+            return None
+        chosen, at = pair[keep == "inferred"], _now_iso()
+        settled = {"reason": reason, "by": by, "at": at, "kept": keep,
+                   "between": [fact["fact_id"] for fact in pair]}
+        metadata = chosen["metadata"] if isinstance(chosen["metadata"], dict) else {}
+        params = (self.character_id, chosen["person_id"], chosen["topic"], chosen["value"],
+                  chosen["source_episode_id"], chosen["source_note"], chosen["confidence"],
+                  chosen["salience"], at, json.dumps({**metadata, "settled": settled}), "user_stated")
+        conn = self._connect()
+        try:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                standing = [row[0] for row in conn.execute(
+                    "SELECT fact_id FROM facts WHERE character_id=? AND person_id IS ? AND topic=? "
+                    "AND status IN ('active', 'hypothesis') ORDER BY status",
+                    (self.character_id, chosen["person_id"], chosen["topic"]))]
+                if standing != settled["between"]:
+                    return None
+                self._supersede_scope(conn, chosen["person_id"], chosen["topic"], at)
+                return conn.execute(_INSERT, params).lastrowid
+        finally:
+            conn.close()
+
     # ── read ─────────────────────────────────────────────────────────
     def retrieve(self, *, person_id=ALL_PEOPLE, topic: str = None,
                  query: str = None, active_only: bool = True,

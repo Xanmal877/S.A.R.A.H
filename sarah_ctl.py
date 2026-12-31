@@ -393,6 +393,42 @@ def cmd_facts(args) -> int:
     return 0
 
 
+def _side(label: str, fact: dict) -> str:
+    return (f"  {label}: {_quoted(fact['value'])}  {fact['source_kind']}  "
+            f"{fact['confidence']:.2f}  {fact['created_at'][:19]}")
+
+
+def cmd_contradictions(args) -> int:
+    try:
+        pairs = get_semantic_store(args.character).contradictions()
+    except (ValueError, sqlite3.Error) as e:
+        print(e, file=sys.stderr)
+        return 1
+    if not pairs:
+        print("No contradictions.")
+    for standing, held in pairs:
+        person = standing["person_id"]
+        label = (_person_label(args.character, person) or person) if person else "general"
+        print(f"#{standing['fact_id']}  {_quoted(standing['topic'])}  {label}")
+        print(_side("stated", standing))
+        print(_side("inferred", held))
+    return 0
+
+
+def cmd_settle(args) -> int:
+    try:
+        new_id = get_semantic_store(args.character).settle_contradiction(
+            args.fact_id, args.keep, args.reason)
+    except (ValueError, OSError, sqlite3.Error) as e:
+        print(f"Nothing settled: {e}", file=sys.stderr)
+        return 1
+    if new_id is None:
+        print(f"Nothing settled: fact #{args.fact_id} has no open contradiction.", file=sys.stderr)
+        return 1
+    print(f"Kept the {args.keep} value as fact #{new_id}. Both earlier rows stay in the history.")
+    return 0
+
+
 def cmd_episodes(args) -> int:
     try:
         episodes = get_episodic_store(args.character).retrieve(
@@ -902,6 +938,14 @@ def _add_memory_commands(sub):
                    help="include superseded, retracted and forgotten rows")
     p.add_argument("--limit", type=int, default=50)
     p.set_defaults(func=cmd_facts)
+
+    p = sub.add_parser("contradictions", help="stated facts that she also inferred otherwise")
+    p.set_defaults(func=cmd_contradictions)
+    s = p.add_subparsers(dest="action").add_parser("settle", help="decide one; history is kept")
+    s.add_argument("fact_id", type=int, help="the standing fact's id")
+    s.add_argument("--keep", required=True, choices=("stated", "inferred"))
+    s.add_argument("--reason", required=True)
+    s.set_defaults(func=cmd_settle)
 
     p = sub.add_parser("journal", help="list her reflection journal, newest first")
     p.add_argument("--limit", type=int, default=50)
