@@ -1,4 +1,5 @@
 """What calls her. A pure ranking: the same inputs give the same order."""
+from modules.inner_world import experience
 from modules.inner_world.world import current_facts, holds, surroundings
 
 THRESHOLD = 0.4
@@ -8,25 +9,38 @@ RECENT_SECONDS = 4 * 3600
 
 
 def rank_actions(home, *, needs, drives, traits, position, objects, facts, last_done, now,
-                 seed=0) -> list[dict]:
+                 seed=0, tries=None, familiar=None) -> list[dict]:
     """Every action with its full breakdown; available ones first, strongest first."""
     known = current_facts(home, facts, now)
     around = surroundings(home, seed, objects, now)
+    tries, familiar = tries or {}, familiar or {}
     rows = []
     for action in home["actions"].values():
-        eased = sum(amount * needs[need] for need, amount in action["eases"].items())
-        drive = max(0.0, drives[action["drive"]])
-        factor = personality_factor(action.get("suits", {}), traits)
         path = home["world"].path_to(position, action["cell"])
         walk = WALK_COST * (len(path) - 1) if path else 0.0
-        recent = _recent_penalty(last_done.get(action["id"]), now)
+        why = experience.curious(action, tries, last_done, facts, known)
         rows.append({
-            "id": action["id"], "label": action["label"], "drive": action["drive"],
-            "eased": eased, "drive_value": drive, "factor": factor, "walk": walk, "recent": recent,
-            "pull": (eased + drive) * factor - walk - recent,
+            **_weigh(action, needs, drives, traits, tries.get(action["id"]), familiar.get(action["id"]), now),
+            "walk": walk, "recent": _recent_penalty(last_done.get(action["id"]), now),
+            "curious": why,
+            "curiosity": experience.CURIOSITY * max(0.0, drives["explore"]) if why else 0.0,
             "blocked": _blocked(action, path, objects, around, known, now),
         })
+    for row in rows:
+        row["pull"] = row.pop("base") + row["curiosity"] - row["walk"] - row["recent"]
     return sorted(rows, key=lambda row: (row["blocked"] is not None, -row["pull"], row["id"]))
+
+
+def _weigh(action, needs, drives, traits, tries, familiar, now):
+    eased = sum(amount * needs[need] for need, amount in action["eases"].items())
+    drive = max(0.0, drives[action["drive"]])
+    factor = personality_factor(action.get("suits", {}), traits)
+    expected = experience.chance(tries)
+    fresh = (eased + drive) * factor * experience.expectation_scale(expected)
+    familiarity = experience.familiarity_factor(familiar, now, max(needs[n] for n in action["eases"]))
+    return {"id": action["id"], "label": action["label"], "drive": action["drive"], "eased": eased,
+            "drive_value": drive, "factor": factor, "expected": expected,
+            "familiarity": familiarity, "dulled": fresh * (1.0 - familiarity), "base": fresh * familiarity}
 
 
 def chosen(ranked) -> dict | None:

@@ -19,7 +19,7 @@
   "pond": {"says": "the pond was {value}", "holds": 21600},
   "hill": {"says": "the hill was {value}", "holds": 28800},
   "birds": {"says": "the bird table was {value}", "holds": 14400},
-  "apples": {"says": "the apple tree was {value}", "holds": 28800},
+  "apples": {"says": "the apple tree was {value}", "holds": 14400},
   "clock": {"says": "the work on the workbench is {value}", "holds": null},
   "flowers": {"says": "the flowers were {value}", "holds": 3600}
  },
@@ -80,7 +80,7 @@
    ]}
   ]},
   {"id": "kettle", "name": "kettle", "cell": [0,3], "state": {"cups": 0}, "actions": [
-   {"id": "make_tea", "short": "tea", "label": "make tea and have a biscuit", "drive": "rest", "eases": {"thirst": 0.5, "hunger": 0.3},
+   {"id": "make_tea", "short": "tea", "label": "make tea and have a biscuit", "drive": "rest", "eases": {"thirst": 0.75, "hunger": 0.4},
     "suits": {"energy": -0.1}, "seconds": 300, "outcomes": [
     {"if": {}, "succeeded": true, "changes": {"kettle.cups": {"add": 1}}, "notices": "She had cup number {kettle.cups} of tea."}
    ]}
@@ -107,13 +107,13 @@
    {"id": "climb_hill", "label": "climb the small hill and look around", "short": "the hill", "drive": "explore", "eases": {"boredom": 0.75, "loneliness": 0.1}, "costs": {"fatigue": 0.08}, "suits": {"energy": 0.2, "mind": 0.2}, "shapes": {"nature": 1}, "seconds": 900, "when": {"night": false, "wet": false}, "futile_while": {"hill": "explored for now"}, "outcomes": [{"if": {"hill_find": "only wind and grass"}, "succeeded": false, "notices": "On the hill there was only wind and grass.", "learns": {"hill": "explored for now"}}, {"if": {}, "succeeded": true, "notices": "From the hill: {hill_find}.", "learns": {"hill": "explored for now"}}]}
   ]},
   {"id": "bird_table", "name": "bird table", "cell": [12,0], "state": {}, "actions": [
-   {"id": "feed_birds", "label": "put crumbs on the bird table and wait", "short": "the bird table", "drive": "social", "eases": {"loneliness": 0.7, "boredom": 0.2}, "costs": {}, "suits": {"nature": 0.3}, "seconds": 480, "when": {"night": false, "wet": false}, "futile_while": {"birds": "fed for now"}, "outcomes": [{"if": {"bird": "no bird at all"}, "succeeded": false, "notices": "She waited, and no bird came.", "learns": {"birds": "fed for now"}}, {"if": {}, "succeeded": true, "notices": "Her crumbs brought {bird}.", "learns": {"birds": "fed for now"}}]}
+   {"id": "feed_birds", "label": "put crumbs on the bird table and wait", "short": "the bird table", "drive": "social", "eases": {"loneliness": 0.95, "boredom": 0.2}, "costs": {}, "suits": {"nature": 0.3}, "seconds": 480, "when": {"night": false, "wet": false}, "futile_while": {"birds": "fed for now"}, "outcomes": [{"if": {"bird": "no bird at all"}, "succeeded": false, "notices": "She waited, and no bird came.", "learns": {"birds": "fed for now"}}, {"if": {}, "succeeded": true, "notices": "Her crumbs brought {bird}.", "learns": {"birds": "fed for now"}}]}
   ]},
   {"id": "apple_tree", "name": "apple tree", "cell": [15,6], "state": {}, "actions": [
-   {"id": "pick_apple", "label": "pick an apple and eat it under the tree", "short": "the apple tree", "drive": "rest", "eases": {"hunger": 0.45, "thirst": 0.35}, "costs": {}, "suits": {}, "seconds": 420, "when": {"night": false, "wet": false}, "futile_while": {"apples": "picked for now"}, "outcomes": [{"if": {}, "succeeded": true, "notices": "The apple was crisp and sweet.", "learns": {"apples": "picked for now"}}]}
+   {"id": "pick_apple", "label": "pick an apple and eat it under the tree", "short": "the apple tree", "drive": "rest", "eases": {"hunger": 0.45, "thirst": 0.45}, "costs": {}, "suits": {}, "seconds": 420, "when": {"night": false, "wet": false}, "futile_while": {"apples": "picked for now"}, "outcomes": [{"if": {}, "succeeded": true, "notices": "The apple was crisp and sweet.", "learns": {"apples": "picked for now"}}]}
   ]},
   {"id": "lantern_bench", "name": "lantern bench", "cell": [10,6], "state": {}, "actions": [
-   {"id": "lantern_watch", "label": "sit by the lantern and watch the night", "short": "the lantern bench", "drive": "social", "eases": {"loneliness": 0.6, "boredom": 0.35}, "costs": {}, "suits": {"nature": 0.2, "energy": -0.2}, "seconds": 600, "when": {"night": true, "wet": false}, "outcomes": [{"if": {}, "succeeded": true, "notices": "By the lantern: {night_visitor}."}]}
+   {"id": "lantern_watch", "label": "sit by the lantern and watch the night", "short": "the lantern bench", "drive": "social", "eases": {"loneliness": 0.9, "boredom": 0.35}, "costs": {}, "suits": {"nature": 0.2, "energy": -0.2}, "seconds": 600, "when": {"night": true, "wet": false}, "outcomes": [{"if": {}, "succeeded": true, "notices": "By the lantern: {night_visitor}."}]}
   ]}
  ]
 }
