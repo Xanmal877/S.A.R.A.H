@@ -937,12 +937,12 @@ def cmd_profiles(args) -> int:
             for key, entry in sorted(profile.get(section, {}).items()):
                 print(_profile_line(f"{label} {key}", entry.get("value"), entry))
         for row in profile.get("waiting", []):
-            label = profile_waiting.SECTIONS[row["section"]]
-            print(_profile_line(f"waiting {row['id']}, {label} {row['key']}", row.get("value"), row))
+            label = profile_waiting.label(row["section"], row["key"])
+            print(_profile_line(f"waiting {row['id']}, {label}", row.get("value"), row))
         for name, past in sorted(profile.get("history", {}).items()):
             section, _, key = name.partition(":")
             for row in past:
-                print(_profile_line(f"earlier {profile_waiting.SECTIONS[section]} {key}", row.get("value"), row))
+                print(_profile_line(f"earlier {profile_waiting.label(section, key)}", row.get("value"), row))
     return 0
 
 

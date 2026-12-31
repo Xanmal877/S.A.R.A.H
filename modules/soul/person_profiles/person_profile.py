@@ -116,9 +116,11 @@ class PersonProfileStore:
         require_source_kind(source_kind)
         with self._edit(person_id) as profile:
             if display_name is not None and display_name.strip():
-                marked = local_mark.stamp({local_mark.FIELD: profile.get("name_local_only")})
-                profile["display_name"] = display_name.strip()
-                profile["name_local_only"] = marked
+                record = {"value": display_name.strip(), "source": source, "source_kind": source_kind,
+                          "confidence": self._clamp_confidence(confidence),
+                          "recorded_at": datetime.now().isoformat()}
+                previous = {local_mark.FIELD: profile.get("name_local_only")}
+                waiting.set_name(profile, local_mark.mark(record, previous))
             self._provenance(profile, source, source_kind, confidence,
                              datetime.now().isoformat())
         return profile
@@ -242,14 +244,18 @@ class PersonProfileStore:
     # ── a model's changes ─────────────────────────────────────────────
     def offer(self, person_id: str, section: str, key: str, value: str, *, source: str,
               confidence: float, source_kind: str, said: bool) -> str:
-        """A model's write to a preference or boundary. "" when it is in force, else why not yet.
-        `said`: the runtime found the value in what the person said in this talk."""
+        """A model's write to a preference, boundary or name (waiting.NAME). "" when it is in force,
+        else why not yet. `said`: the runtime found the value in what the person said in this talk."""
         require_source_kind(source_kind)
         record = {"value": value, "source": source, "source_kind": source_kind,
                   "confidence": self._clamp_confidence(confidence),
                   "recorded_at": datetime.now().isoformat()}
         with self._edit(person_id) as profile:
+            if section == waiting.NAME[0]:
+                profile.setdefault(section, {})
             happened = waiting.write(profile, section, key, record, said)
+            if section == waiting.NAME[0]:
+                waiting.show_name(profile)
             if not happened:
                 self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return happened

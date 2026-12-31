@@ -10,6 +10,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import sarah_ctl
+from modules.memory.person_profile_tools import upsert_person_profile
+from modules.memory.provenance import caller_words
+from modules.snapshot import actions, install
 from modules.soul.person_profiles import _clear_person_profile_store_cache, get_person_profile_store
 
 ME = "local:operator"
@@ -75,6 +78,68 @@ class Notes(Case):
         for args in (("nothing", "--remove"), (numbers[0], "--text", " ")):
             self.assertEqual(self.ctl("profiles", "note", *args)[0], 1)
         self.assertEqual(self.profile()["relationship_notes"][0]["note"], "likes coffee")
+
+
+class Names(Case):
+    def say(self, words):
+        token = caller_words.set((words,))
+        self.addCleanup(caller_words.reset, token)
+
+    def name(self):
+        return self.profile("bob")["display_name"]
+
+    def waits(self):
+        return self.profile("bob").get("waiting", [])
+
+    def test_a_guess_waits_beside_a_stated_name(self):
+        self.say("call me Bobby")
+        upsert_person_profile("bob", "Bobby", source_kind="user_stated")
+        caller_words.set(())
+        self.assertIn("waits for the owner", upsert_person_profile("bob", "Robert"))
+        self.assertEqual(self.name(), "Bobby")
+        number = self.waits()[0]["id"]
+        self.assertIn(f"waiting {number}, display name: Robert", self.ctl("profiles")[1])
+        self.assertEqual(self.ctl("profiles", "accept", number)[0], 0)
+        self.assertEqual((self.name(), self.waits()), ("Robert", []))
+        self.assertIn("earlier display name: Bobby", self.ctl("profiles")[1])
+        self.assertIn("waits", upsert_person_profile("bob", "Rob"))
+        self.assertEqual(self.ctl("profiles", "decline", self.waits()[0]["id"])[0], 0)
+        self.assertEqual((self.name(), self.waits()), ("Robert", []))
+
+    def test_what_the_person_says_replaces_and_a_guessed_name_gives_way(self):
+        upsert_person_profile("bob", "Bo")
+        upsert_person_profile("bob", "Bobby")
+        self.assertEqual(self.name(), "Bobby")
+        self.say("I am Robert")
+        upsert_person_profile("bob", "Robert", source_kind="user_stated")
+        self.assertEqual((self.name(), self.waits()), ("Robert", []))
+
+    def test_a_name_from_before_records_is_not_guessed_over(self):
+        self.people.upsert_profile("bob", display_name="Bobby", source_kind="user_stated")
+        with self.people._edit("bob") as profile:
+            del profile["name"]
+        self.assertIn("waits", upsert_person_profile("bob", "Robert"))
+        self.assertEqual(self.name(), "Bobby")
+
+    def test_the_same_name_again_adds_no_history_and_stays_stated(self):
+        self.people.upsert_profile("bob", display_name="Bobby", source_kind="user_stated")
+        for _ in range(3):
+            self.people.upsert_profile("bob", display_name="Bobby", source="discord-author")
+        self.assertNotIn("history", self.profile("bob"))
+        self.assertIn("waits", upsert_person_profile("bob", "Robert"))
+
+    def test_a_waiting_name_moves_to_another_computer(self):
+        self.say("call me Bobby")
+        upsert_person_profile("bob", "Bobby", source_kind="user_stated")
+        caller_words.set(())
+        upsert_person_profile("bob", "Robert")
+        path = self.root / "she.tar"
+        actions.export(path, sarah_ctl.growth_store())
+        before = self.profile("bob")
+        with patch.dict(os.environ, SARAH_STATE_DIR=str(self.root.parent / "other")):
+            install.install(path, sarah_ctl.growth_store())
+            _clear_person_profile_store_cache()
+            self.assertEqual(get_person_profile_store("sarah").get_profile("bob"), before)
 
 
 if __name__ == "__main__":

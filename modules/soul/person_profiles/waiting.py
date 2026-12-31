@@ -11,7 +11,8 @@ import secrets
 from modules.memory import local_mark
 from modules.soul.identity_state import opinions as rules
 
-SECTIONS = {"preferences": "preference", "consent_boundaries": "consent boundary"}
+SECTIONS = {"preferences": "preference", "consent_boundaries": "consent boundary", "name": "display name"}
+NAME = ("name", "display_name")  # the display name is kept like a preference, under this section and key
 # Only an exact refusal is known to be the stricter value; anything else cannot be judged.
 REFUSALS = frozenset(("no", "never", "none", "declined", "refused", "denied", "forbidden",
                       "not allowed", "do not", "don't", "no consent"))
@@ -34,7 +35,57 @@ def _may_replace(section, present, value, said) -> bool:
     return not _protected(present)
 
 
+def label(section, key) -> str:
+    return SECTIONS[section] if section == NAME[0] else f"{SECTIONS[section]} {key}"
+
+
+def named(profile):
+    """The record of the display name now, or None without a name. A name from before records
+    counts as stated when anything in this profile was, so that a guess waits."""
+    name = profile.get("display_name")
+    if not name:
+        return None
+    rows = profile.get(NAME[0])
+    record = rows.get(NAME[1]) if isinstance(rows, dict) else None
+    if isinstance(record, dict) and record.get("value") == name:
+        return record
+    known = next((row for row in reversed(profile.get("provenance", [])) if _protected(row)), {})
+    record = {k: known[k] for k in ("source", "source_kind", "confidence", "recorded_at") if k in known}
+    record["value"] = name
+    if profile.get("name_local_only"):
+        record[local_mark.FIELD] = True
+    return record
+
+
+def _load_name(profile):
+    present = named(profile)
+    profile[NAME[0]] = {NAME[1]: present} if present else {}
+
+
+def show_name(profile):
+    """Make `display_name` follow its record."""
+    record = profile.get(NAME[0], {}).get(NAME[1])
+    if record:
+        profile["display_name"] = record["value"]
+        profile["name_local_only"] = bool(record.get(local_mark.FIELD))
+    else:
+        profile.pop(NAME[0], None)
+
+
+def set_name(profile, record):
+    """A write by the runtime or the operator. The same name again keeps the stronger record."""
+    _load_name(profile)
+    present = profile[NAME[0]].get(NAME[1])
+    if not present or rules.words(present["value"]) != rules.words(record["value"]):
+        replace(profile, *NAME, record)
+    elif _protected(record) or not _protected(present):
+        profile[NAME[0]][NAME[1]] = record
+    show_name(profile)
+
+
 def replace(profile, section, key, record):
+    if section == NAME[0]:
+        _load_name(profile)
     present = profile[section].get(key)
     if present:
         past = profile.setdefault("history", {}).setdefault(f"{section}:{key}", [])
@@ -45,6 +96,8 @@ def replace(profile, section, key, record):
 
 def write(profile, section, key, record, said) -> str:
     """"" when the value is in force, else what happened to it."""
+    if section == NAME[0]:
+        _load_name(profile)
     present = profile[section].get(key)
     if present is None:
         if section == "consent_boundaries" and not said and not _refusal(record["value"]):
@@ -62,7 +115,7 @@ def write(profile, section, key, record, said) -> str:
 
 def _wait(profile, section, key, record) -> str:
     waiting = profile.get("waiting", [])
-    what = f"the {SECTIONS[section]} '{key}'"
+    what = "the display name" if section == NAME[0] else f"the {SECTIONS[section]} '{key}'"
     if any(w["section"] == section and w["key"] == key
            and rules.words(w["value"]) == rules.words(record["value"]) for w in waiting):
         return f"That change to {what} is already waiting for the owner."
@@ -92,6 +145,8 @@ def decide(profile, action, number) -> bool:
         record = {k: v for k, v in row.items() if k not in ("section", "key", "id")}
         record.update(by=rules.OWNER, recorded_at=datetime.now().isoformat())
         replace(profile, row["section"], row["key"], record)
+        if row["section"] == NAME[0]:
+            show_name(profile)
     return True
 
 
