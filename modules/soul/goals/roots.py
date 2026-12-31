@@ -182,7 +182,7 @@ def _start_event(character_id: str, kind: str, subject: str, extra: dict, now: d
         mine = [g for g in goals.values() if g.get("origin") == own_goals.SELF]
         today = any(g.get("cause") == cause and g["created_at"][:10] == now.date().isoformat()
                     for g in mine)
-        if today or not own_goals.may_start(goals, mine, now):
+        if today or not own_goals.may_ask(goals, mine, now):
             return None
         template = own_goals.STARTING[kind]
         return {**own_goals.new_fields(template, now, cause), **extra}
