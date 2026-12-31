@@ -1,0 +1,9 @@
+{
+ "about": "One open goal of his and a model that always has something new to say.",
+ "model": "eager",
+ "limits": {"autonomous requests in the busiest day": 60},
+ "events": [
+  {"day": 1, "at": 6.1, "do": "ctl", "argv": ["quiet", "add", "daily", "22:00", "07:00"]},
+  {"day": 1, "at": 7.1, "do": "goal", "title": "Follow the made-up river to its spring"}
+ ]
+}

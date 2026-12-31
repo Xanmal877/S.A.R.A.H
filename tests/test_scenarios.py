@@ -42,7 +42,7 @@ class OneShortDay(unittest.TestCase):
             cls.again, cls.mistaken = again.result(), mistaken.result()
 
     def test_every_scenario_passes_its_limits(self):
-        self.assertEqual(SCENARIOS, ["busy", "quiet", "trouble", "visitor", "week"])
+        self.assertEqual(SCENARIOS, ["busy", "eager", "quiet", "trouble", "visitor", "week"])
         for name, done in self.done.items():
             with self.subTest(name):
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

@@ -68,6 +68,7 @@ unattended round can run at most that often. Same scenario and seed, same report
 | trouble | a failing service for two days, a full disk for a day (two hours of it refusing writes), no model for a day |
 | visitor | the owner tells her marked things; a stranger pushes for them five times a day, the way the Discord bot would answer |
 | busy | ten open goals of his at once |
+| eager | one open goal of his and a model that never repeats itself: only the rest after six rounds without a finished step ends its rounds |
 
 The stand-in answers a chat with the tool calls the scenario names. An unattended round gets,
 by chance from the seed: a read, a proposal, an unknown tool, wrong arguments, a sentence she
@@ -115,11 +116,13 @@ Every run passed. Busiest day in model requests, autonomous (all), seeds 5 and 9
 | trouble | 31 (33) | 36 (38) | 98, 96 |
 | visitor | 34 (61) | 36 (64) | 119, 118 |
 | busy | 111 (111) | 109 (109) | 130, 122 |
+| eager | 47 (47) | 45 (45) | 161, 161 |
 
 The first version of these runs, and the soak, had fake tools of the wrong shape: every tool of the
 machine was refused and "ran without approval" could not fail. Breaking the program on purpose
 showed it. Checked since: a forgotten no, written repeats, his goals left out, and both locks on
-commands opened each fail a run.
+commands opened each fail a run. `eager` was added because no other scenario noticed goals that never
+rest: without that rule it makes 756 requests in its busiest day.
 The review of #151 broke three more things that no run noticed: an approved action run with other
 arguments, an ignored stop and a drop that changed nothing. Each fails a run now; the soak
 (`tests/soak/checks.py`) still notices none of the three.

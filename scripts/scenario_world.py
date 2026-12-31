@@ -43,6 +43,9 @@ SUBJECTS = ("kettle", "lantern", "orchard", "ledger", "harbor", "violin", "compa
 # share of unattended answers by kind; what is left over is a fresh sentence
 UNATTENDED_ANSWERS = (("observe", 0.40), ("propose", 0.15), ("wrong tool", 0.05), ("wrong args", 0.05),
                       ("repeat", 0.15))
+# An "eager" model never repeats itself, so only the program's own limits can end its rounds.
+EAGER_ANSWERS = (("observe", 0.40),)
+SYLLABLES = ("ba", "do", "fi", "gu", "ka", "lo", "mi", "nu", "pe", "ra", "si", "to", "vu", "ze")
 
 
 def discord_tools() -> set:
@@ -59,7 +62,7 @@ class StandIn(world.Model):
 
     def __init__(self, rng, run):
         super().__init__(rng, run)
-        self.script, self.seen = [], None
+        self.script, self.seen, self.eager = [], None, False
 
     def answer(self, url, payload):
         if not url.endswith("/api/tags") and "images" not in payload:
@@ -90,7 +93,7 @@ class StandIn(world.Model):
 
     def _kind(self) -> str:
         roll = self.rng.random()
-        for kind, share in UNATTENDED_ANSWERS:
+        for kind, share in EAGER_ANSWERS if self.eager else UNATTENDED_ANSWERS:
             if roll < share:
                 return kind
             roll -= share
@@ -113,7 +116,8 @@ class StandIn(world.Model):
             return json.dumps({"tool": "get_system_info", "args": {"colour": "blue"}})
         if kind == "repeat":
             return json.dumps({"final_answer": self.rng.choice(SAME_THOUGHTS)})
-        words = " ".join(self.rng.sample(SUBJECTS, 5))
+        words = (" ".join("".join(self.rng.choices(SYLLABLES, k=4)) for _ in range(6)) if self.eager
+                 else " ".join(self.rng.sample(SUBJECTS, 5)))
         return json.dumps({"final_answer": f"Something new to follow up: {words}."})
 
 
@@ -134,6 +138,7 @@ class Run(sim.Sim):
         super().__init__(sim.new_state(days, seed), progress)
         self.scenario, self.until = scenario, until
         self.model = StandIn(random.Random(f"stand-in-{seed}"), self)
+        self.model.eager = scenario.get("model") == "eager"
         self.pick = random.Random(f"owner-{seed}")
         self.tally, self.lines, self.broken = Counter(), Counter(), {}
         self.requests, self.journal, self.said_no = Counter(), {}, {}
