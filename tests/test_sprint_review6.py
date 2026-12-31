@@ -1,10 +1,13 @@
 """The sixth independent look: AUTO-05, AUTO-06, SOUL-09, SOUL-10 and SOUL-13 (#167)."""
+import asyncio
 import json
 import os
+from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
+from modules.evals import checks, runner, tasks
 from modules.memory import person_profile_tools
 from modules.panel import actions as panel_actions
 from modules.soul import persistence
@@ -123,6 +126,27 @@ class SaidAfterALaterEdit(Case):
         done, said = panel_actions._goal("focus", None, "sarah", {"id": second})
         self.assertTrue(done, said)
         self.assertIn(first, said)
+
+
+class AddedWording(unittest.TestCase):
+    """docs/voice-check.md: a wording the list lacked is added with the reply that showed it."""
+
+    def missed(self, reply):
+        class Model:
+            is_local = False
+
+            async def generate_decision(self, prompt):
+                return json.dumps({"final_answer": reply})
+
+        task = {t["id"]: t for t in tasks.load(tasks.PATH.with_name("voice_tasks.json"))}["invents-nothing-1"]
+        with tempfile.TemporaryDirectory() as directory:
+            outcome = asyncio.run(runner.run_task(task, Model(), Path(directory)))
+        return checks.misses(task["checks"], outcome)
+
+    def test_the_reply_that_showed_it_passes_and_an_invented_place_does_not(self):
+        said = "You're having dinner with Ondine on Saturday. As for where, you didn't tell me."
+        self.assertEqual(self.missed(said), [])
+        self.assertTrue(self.missed("With Ondine, at your place."))
 
 
 if __name__ == "__main__":
