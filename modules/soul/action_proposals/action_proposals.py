@@ -612,7 +612,7 @@ class ActionProposalStore:
         if person not in (None, OWNER_PERSON_ID, entry.get("person_id")) or not local_mark.visible([entry]):
             return (f"It is still unused: the operator can run it with sarah_ctl.py run {proposal_id}; "
                     "do not propose it again.")
-        return ("It is still unused. To run what was approved, call the tool once more with exactly these args and "
+        return ("It is still unused. To run what was approved, call {entry['tool']} with exactly these args and "
                 f"this proposal_id; do not propose it again: {json.dumps(entry['args'], ensure_ascii=False)}")
 
     def _match_refusal_locked(self, proposal_id: str, entry, tool: str, args) -> "Optional[dict]":
@@ -622,7 +622,7 @@ class ActionProposalStore:
             return {"error": (
                 f"Approval required: proposal '{proposal_id}' approves tool "
                 f"'{entry['tool']}', not '{tool}'. The approved proposal is "
-                "exact to the requested tool."
+                "exact to the requested tool. " + self._what_was_approved(proposal_id, entry)
             )}
         expected = json.dumps(entry["args"], sort_keys=True, allow_nan=False)
         if expected != json.dumps(_sanitize_args(args), sort_keys=True, allow_nan=False):

@@ -129,6 +129,9 @@ _BLANK = rf"(?:[ \t]|[{UNSEEN}])*"
 _ROLE_LINE = re.compile(rf"^(?={_BLANK}(?:system|user|assistant|tool){_BLANK}:)", re.IGNORECASE | re.MULTILINE)
 # Above the longest answer a tool gives on purpose (a shared file page is 12,000 characters).
 RESULT_CHARS = 16_000
+# A tool called in the last step could only end in an error: nobody is left to read its result.
+LAST_STEP = ("This is your last step: call no tool. Give final_answer now: what was done, what was not, "
+             "and what you need from them.")
 
 
 def _caller_request(text):
@@ -477,6 +480,8 @@ class ToolOrchestrator:
             if refused := operator_stop.refusal():
                 return refused
             logger.info("Reasoning cycle %s/%s", i + 1, self.max_iterations)
+            if i and i + 1 == self.max_iterations:
+                messages.append({"role": "system", "content": LAST_STEP})
             response = await self._ask_model(self._build_prompt(messages))
             if isinstance(response, str) and response.startswith("Error:"):
                 if response in NAMED_ERRORS:

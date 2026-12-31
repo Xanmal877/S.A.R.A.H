@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 from modules.context import character_scope
 from modules.memory import local_mark
 from modules.soul.action_proposals import get_action_proposal_store
-from modules.tools.init_tools import register_all_tools
+from modules.tools.init_tools import register_all_tools, run_command
 from modules.tools.tool_orchestrator import ToolOrchestrator
 from modules.tools.tool_registry import registry
 
@@ -53,6 +53,33 @@ class GoAhead(unittest.IsolatedAsyncioTestCase):
         self.assertIn("He asked for it", told)
         self.assertIn("do not propose it again", told)
         self.assertEqual(self.ran, [APPROVED])
+
+    async def test_an_approval_used_for_another_tool_is_told_the_same(self):
+        found = self.approved()
+        client = AsyncMock(is_local=True)
+        client.generate_decision.side_effect = [
+            json.dumps({"tool": "run_command", "args": {"command": "true", "proposal_id": found}}),
+            json.dumps({"tool": "create_goal", "args": {**APPROVED, "proposal_id": found}}), DONE]
+        with patch.dict(registry.get_tool("run_command"), {"func": self.never()}), character_scope("sarah", OWNER):
+            await ToolOrchestrator(client).process_request("I approved it, go ahead.")
+        told = client.generate_decision.await_args_list[1].args[0]
+        self.assertIn("He asked for it", told)
+        self.assertEqual(self.ran, [APPROVED])
+
+    def never(self):
+        @functools.wraps(run_command)
+        def run(**args):
+            self.fail("a command ran on the approval of a goal")
+        return run
+
+    async def test_before_her_last_step_she_is_told_to_answer(self):
+        client = AsyncMock(is_local=True)
+        look = json.dumps({"tool": "list_active_goals", "args": {}})
+        client.generate_decision.side_effect = [look] * 4 + [DONE]
+        with character_scope("sarah", OWNER):
+            reply = await ToolOrchestrator(client).process_request("What are my goals?")
+        prompts = [call.args[0] for call in client.generate_decision.await_args_list]
+        self.assertEqual((reply, ["last step" in prompt for prompt in prompts]), ("done", [False] * 4 + [True]))
 
     async def test_a_guess_never_runs(self):
         found = self.approved()
