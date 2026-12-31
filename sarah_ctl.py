@@ -957,6 +957,31 @@ def _add_memory_commands(sub):
     p.set_defaults(func=cmd_forget_conversation)
 
 
+def cmd_lessons(args) -> int:
+    try:
+        if args.action:
+            if not args.tool:
+                print("Usage: sarah_ctl lessons forget TOOL [SUBJECT]", file=sys.stderr)
+                return 2
+            removed = lessons.forget(args.character, args.tool, args.subject)
+            print(f"Forgot {removed} subject(s).")
+            return 0 if removed else 1
+        lines = lessons.listing(args.character)
+    except (OSError, ValueError) as e:
+        print(f"Could not use the lessons: {e}", file=sys.stderr)
+        return 1
+    print("\\n".join(lines) or "No checked experience yet.")
+    return 0
+
+
+def _add_lesson_commands(sub):
+    p = sub.add_parser("lessons", help="what checked actions taught her; forget TOOL [SUBJECT]")
+    p.add_argument("action", nargs="?", choices=("forget",))
+    p.add_argument("tool", nargs="?")
+    p.add_argument("subject", nargs="?")
+    p.set_defaults(func=cmd_lessons)
+
+
 def _add_backup_commands(sub):
     p = sub.add_parser("backup", help="copy the state root, without secrets, to a private directory")
     p.add_argument("--to", metavar="DIR", help="new or empty directory (default: <root>/backups/<time>)")
@@ -1062,6 +1087,7 @@ def _main() -> int:
     for add in (_add_proposal_commands, _add_stop_commands, _add_memory_commands,
                 _add_backup_commands, add_archive_commands):
         add(sub)
+    _add_lesson_commands(sub)
     args = ap.parse_args()
     if args.func == "run":
         return asyncio.run(_run(args))
