@@ -2,6 +2,7 @@
 
 from datetime import datetime
 
+from modules.memory import local_mark
 from modules.soul.goals.commitment import edit_state, is_overdue, read_state
 from modules.soul.goals.goals import get_goal_store
 
@@ -18,7 +19,7 @@ def _describe(goal: dict, focus: str) -> list:
         flags.append("FOCUS")
     if goal.get("deadline"):
         flags.append(f"deadline {goal['deadline']}" + (" OVERDUE" if is_overdue(goal) else ""))
-    lines = [f"{goal['goal_id']}  {' '.join(flags)}", f"  {goal['title']}"]
+    lines = [f"{goal['goal_id']}  {' '.join(flags)}{local_mark.label(goal)}", f"  {goal['title']}"]
     checkpoint = goal.get("checkpoint")
     if checkpoint:
         lines.append(f"  checkpoint: {checkpoint.get('rounds', 0)} round(s); tools that ran: "

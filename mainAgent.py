@@ -31,7 +31,8 @@ from modules.personaMapper import PersonaMapper
 from modules.redaction import redact
 from modules.reflection import ReflectionScheduler
 from modules.soul.goals import own_goals
-from modules.soul.goals.commitment import choose_goal
+from modules.memory import local_mark
+from modules.soul.goals.commitment import carried, shown_decision, choose_goal
 from modules.soul.goals.rounds import finish_round, focus_lines, watch_results
 
 logger = logging.getLogger("SarahStateMachine")
@@ -188,6 +189,8 @@ class SarahStateMachine:
             goal_dec, goal_focus = self._goal_focus()
             selected = goal_dec.get("selected") if goal_dec else None
             world_state = self._autonomous_world_state(selected["title"] if selected else None)
+            world_state = carried(getattr(self.agent, "character_id", "sarah"), goal_dec,
+                                  world_state, self.screen_allowed)
 
             # observe_only=True restricts her to a read-only observe
             # allowlist (policy, see ToolOrchestrator) - she may never act.
@@ -215,8 +218,9 @@ class SarahStateMachine:
             self._tools_run = list(ran) if isinstance(ran, list) else []
             refused = getattr(orchestrator, "tools_refused", None)
             self._tools_refused = list(refused) if isinstance(refused, list) else []
-            self._report_reflection(response_text, goal_dec)
-            self._finish_goal_round(goal_dec, response_text, succeeded)
+            with local_mark.after(orchestrator):
+                self._report_reflection(response_text, goal_dec)
+                self._finish_goal_round(goal_dec, response_text, succeeded)
             return True
         except asyncio.TimeoutError:
             logger.warning(f"Reflection timeout after {self.orchestrator_timeout_s}s")
@@ -279,6 +283,8 @@ class SarahStateMachine:
                 getattr(self.agent, "character_id", "sarah"),
                 drives=self.agent.soul.mental_state.drives,
             )
+            goal_dec = shown_decision(getattr(self.agent, "character_id", "sarah"), goal_dec,
+                                      self.screen_allowed)
         except Exception as e:  # noqa: BLE001 - selection must never break the loop
             logger.warning("Could not choose a goal: %s", e)
             goal_dec = None

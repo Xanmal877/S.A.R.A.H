@@ -18,6 +18,7 @@ store: a caller never retrieves another person's private episodes.
 
 import json
 
+from modules.memory import local_mark
 from modules.memory.episodic_memory import (
     RELEVANT_MEMORY_LIMIT,
     _active_store,
@@ -91,7 +92,8 @@ def retrieve_episodes(query: str = "", kinds: str = None, limit: int = RELEVANT_
     except ValueError as e:
         return f"Nothing retrieved: {e}. Dates are YYYY-MM-DD."
     if not episodes:
-        return "No matching memories found."
+        return local_mark.with_note("No matching memories found.", getattr(episodes, "kept", 0),
+                                    "memory", "memories")
     return render_episodes(store.character_id, episodes)
 
 

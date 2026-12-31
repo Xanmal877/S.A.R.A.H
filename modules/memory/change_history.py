@@ -1,6 +1,7 @@
 import os
 from datetime import datetime
 
+from modules.memory import local_mark
 from modules.memory.json_file_store import edit_json, load_json, state_dir
 
 
@@ -27,7 +28,8 @@ class ChangeHistory:
             "backup_path": backup_path
         }
         with edit_json(self.history_path, []) as logs:
-            logs.append(entry)
+            logs.append(local_mark.mark(entry))
 
     def get_recent(self, limit=10):
-        return load_json(self.history_path, [])[-limit:]
+        seen = local_mark.visible(load_json(self.history_path, []))
+        return local_mark.Kept(local_mark.visible(seen[-limit:]), seen.kept)

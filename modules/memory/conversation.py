@@ -3,6 +3,7 @@ import logging
 import time
 from pathlib import Path
 
+from modules.memory import local_mark
 from modules.memory.json_file_store import _read_json, edit_json, state_dir
 from modules.redaction import redact
 
@@ -53,8 +54,8 @@ def record_turn(character_id, person_id, user_text, reply, *, local=None):
     with edit_json(_path(character_id), _empty()) as data:
         people = _checked(data)["people"]
         now = time.time()
-        people.setdefault(person_id, []).append(
-            {"at": now, "user": _stored_text(user_text), "reply": _stored_text(reply), "local": local})
+        turn = {"at": now, "user": _stored_text(user_text), "reply": _stored_text(reply), "local": local}
+        people.setdefault(person_id, []).append(local_mark.mark(turn))
         _prune(people, now)
 
 

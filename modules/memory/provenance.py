@@ -48,6 +48,12 @@ def said_by_caller(text) -> bool:
     return any(f" {quote} " in f" {_words(words)} " for words in said)
 
 
+def quoted_fact(topic, value) -> bool:
+    """A fact the caller said: the value in their words, and a topic of no other words."""
+    said = set(_words(" ".join(map(str, caller_words.get()))).split())
+    return said_by_caller(value) and set(_words(str(topic).replace("_", " ")).split()) <= said
+
+
 def _in_episode(episode_id, text) -> bool:
     quote = _words(text)
     if episode_id is None or not quote:

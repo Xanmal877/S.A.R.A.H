@@ -115,6 +115,7 @@ from modules.soul.action_proposals.action_proposals import (  # noqa: E402
 from modules.soul.identity_state.identity_state import active_character_id, get_identity_state  # noqa: E402
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store  # noqa: E402
 from modules.context import character_scope  # noqa: E402
+from modules.memory import local_mark  # noqa: E402
 from modules.files.cli import add_files_commands  # noqa: E402
 from modules.projects.cli import add_project_commands  # noqa: E402
 from modules.inner_world import store as inner_world_store  # noqa: E402
@@ -992,7 +993,8 @@ async def _run(args, say=_say) -> int:
     register_all_tools()
     try:
         # The proposal's own caller, as when it was filed: their memory stays theirs (#82).
-        with character_scope(args.character, entry.get("person_id")):
+        with character_scope(args.character, entry.get("person_id")), \
+                local_mark.scope(True, entry.get(local_mark.FIELD) is True):
             result = await executor.execute(tool, **entry["args"])
     except ToolTimeout as e:
         store.release(args.proposal_id)

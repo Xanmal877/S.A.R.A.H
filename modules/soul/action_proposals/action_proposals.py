@@ -74,6 +74,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from modules.memory.json_file_store import character_store, locked_json, state_dir, write_json_atomic
+from modules.memory import local_mark
 from modules.redaction import redact
 from modules.soul.identity_state.identity_state import active_character_id
 from modules.soul.identity_state.identity_state import active_person_id
@@ -302,7 +303,7 @@ def _new_proposal_entry(tool: str, args, rationale: str, evidence: str, goal_id:
             "actor": "model",
         }],
     }
-    return entry
+    return local_mark.mark(entry)
 
 
 def _forecast(character_id: str, tool: str, args: dict):
@@ -850,6 +851,6 @@ def _experience_notes(proposal: dict, expected: bool) -> list:
 
 def render_proposals(proposals: list, expected: bool = False) -> str:
     """Concise, bounded, model-visible rendering of proposals (no raw args)."""
-    if not proposals:
-        return ""
-    return "\n".join(_render_proposal(p, expected) for p in proposals)
+    shown = local_mark.visible(proposals)
+    text = "\n".join(_render_proposal(p, expected) + local_mark.label(p) for p in shown)
+    return local_mark.with_note(text, shown.kept, "pending proposal", "pending proposals")

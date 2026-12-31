@@ -20,6 +20,7 @@ DISCORD_ALLOWED_TOOLS). The write tools stay in the trusted local registry only
 until that design exists.
 """
 
+from modules.memory import local_mark
 from modules.soul.identity_state import active_person_id
 from modules.soul.person_profiles import _active_store
 
@@ -36,7 +37,7 @@ def upsert_person_profile(person_id: str, display_name: str = "", source: str = 
         person_id, display_name=display_name or None, source=source, confidence=confidence,
         source_kind=source_kind,
     )
-    name = profile.get("display_name") or person_id
+    name = store.shown_name(person_id) or person_id
     return f"Profile for '{name}' (id: {person_id}) recorded."
 
 
@@ -62,10 +63,14 @@ def get_person_profile(person_id: str):
 def list_person_profiles():
     """List known people (stable ids + display names) for the current character."""
     store = _active_store()
-    people = store.list_profiles()
+    people = local_mark.visible(store.to_dict()["people"].values())
+    if not people and people.kept:
+        return local_mark.note(people.kept, "person", "people")
     if not people:
         return "No person profiles recorded yet."
-    return "\n".join(f"- {p['display_name'] or p['person_id']} (id: {p['person_id']})" for p in people)
+    lines = "\n".join(f"- {store.shown_name(p['person_id']) or p['person_id']} (id: {p['person_id']})"
+                      for p in people)
+    return local_mark.with_note(lines, people.kept, "person", "people")
 
 
 def set_person_preference(person_id: str, pref_key: str, value: str,

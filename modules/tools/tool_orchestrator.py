@@ -14,7 +14,7 @@ from modules.files import shared as shared_folders
 from modules.files.tools import local_caller as local_file_caller
 from modules.evals.voice import style_prompt
 from modules.llmClient import NAMED_ERRORS
-from modules.memory import provenance
+from modules.memory import local_mark, provenance
 from modules.memory.conversation import record_turn
 from modules.memory.json_file_store import state_dir
 from modules.soul.experience import postconditions
@@ -102,6 +102,15 @@ COMMAND_TOOLS = frozenset({"run_command", "run_remote_command", "push_file_to_pe
 BROWSER_PAGE_TOOLS = frozenset({"browser_read_page", "browser_accessibility_tree", "browser_network_log"})
 LOCAL_PAGE_REFUSAL = ("Refused: that page is on this machine or its network, which stays local, "
                       "and the reasoning model is cloud-routed.")
+
+
+def reads_local_data(tool_name, args) -> bool:
+    """Whether what this call returns stays on this computer, so what is made from it does too."""
+    if tool_name == "read_shared_file":
+        return not (isinstance(args.get("path"), str) and shared_search.cloud_may_read(args["path"]))
+    if tool_name in SHARED_FILE_TOOLS:
+        return not all(shared_folders.load().values())
+    return tool_name in LOCAL_ONLY_TOOLS or tool_name in COMMAND_TOOLS or opens_local_page(tool_name, args)
 
 
 def opens_local_page(tool_name, args) -> bool:
@@ -197,6 +206,7 @@ class ToolOrchestrator:
         self.observe_only = observe_only
         self.tools_run = []  # what this request really handed to the executor
         self.tools_refused = []  # registered tools it asked for that did not run
+        self.read_local_only = False  # the last request saw local-only data (#115)
         self._OBSERVE_ALLOWLIST = set(_OBSERVE_ALLOWLIST)
         # The effective allowlist actually used for dispatch (see below).
         self._effective_allowlist = self._compute_effective_allowlist()
@@ -250,11 +260,14 @@ class ToolOrchestrator:
             provenance.caller_words.reset(words)
 
     async def _process_in_scope(self, user_request, system_context, person_id):
-        with character_scope(self.character_id, person_id):
+        seen = getattr(system_context, local_mark.FIELD, False) is True
+        with character_scope(self.character_id, person_id), \
+                local_mark.scope(self.local_data_allowed, seen) as scope:
             messages = self._request_messages(user_request, system_context)
             reply = await self._run_decisions(messages)
             if person_id:
                 self._remember_turn(person_id, user_request, reply)
+            self.read_local_only = scope.marked
             return reply
 
     def _remember_turn(self, person_id, user_request, reply):
@@ -462,6 +475,8 @@ class ToolOrchestrator:
             return str(e)
         finally:
             local_file_caller.reset(caller)
+            if reads_local_data(tool_name, args):
+                local_mark.turn_on()
 
     async def _consume_and_execute(self, tool_name, args, proposal_id):
         store = _proposal_active_store()
@@ -472,6 +487,7 @@ class ToolOrchestrator:
         # exactly this one time. The proposal is already single-use; whether
         # the run succeeds or fails it must NEVER run again from this id.
         self.tools_run.append(tool_name)
+        kept = local_mark.visible([consumed]).kept  # a marked proposal marks what its run writes
         try:
             result = await executor.execute(tool_name, **args)
         except asyncio.CancelledError:
@@ -492,7 +508,9 @@ class ToolOrchestrator:
         success = not (isinstance(result, str) and result.startswith(("Error", operator_stop.PREFIX)))
         recorded = await postconditions.record_verified(
             store, proposal_id, tool_name, args, result, success, self._interpret_outcome)
-        if tool_name in COMMAND_TOOLS and not self.local_data_allowed:
+        if reads_local_data(tool_name, args):
+            local_mark.turn_on()
+        if (kept or tool_name in COMMAND_TOOLS) and not self.local_data_allowed:
             result = command_output_withheld(tool_name, proposal_id, success)
         return postconditions.heard(result, recorded)
 
