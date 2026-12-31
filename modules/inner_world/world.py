@@ -46,7 +46,8 @@ def surroundings(home, seed, objects, world_seconds) -> dict:
             index = objects[item][field]
         items = rule["items"]
         if isinstance(items, dict):
-            items = items[around["season"]]
+            later = seasons and day >= seasons["days"] * len(seasons["names"])  # she has seen a whole year
+            items = (rule.get("then", {}) if later else {}).get(around["season"]) or items[around["season"]]
         around[name] = items[index % len(items)]
     return around
 
