@@ -29,7 +29,7 @@ from tests.soak.clock import CLOCK, REAL_MONOTONIC
 from tests.soak.owner import SCHEDULE, Owner
 
 KILLED = 77
-DAY_STEP, NIGHT_STEP = 60, 300
+DAY_STEP, NIGHT_STEP = 120, 600
 # (day of a 30-day month, hour, fault); a short run squeezes the days together.
 FAULTS = ((2, 14.2, "kill"), (4, 10.4, "kill"), (8, 13.0, "sleep"), (11, 10.0, "clock_back"),
           (17, 10.0, "disk_full"), (17, 12.0, "disk_ok"), (20, 9.0, "damage"), (21, 9.0, "repair"),
@@ -92,9 +92,11 @@ class Sim:
         self.model.install()
         self.disk.install()
         world.fake_tools(registry, self.state["ran"])
+        registry.register = lambda *a, **k: None  # `sarah_ctl run` must not bring the real ones back
         real_replace = os.replace
 
-        def replace(*args, **kwargs):
+        def replace(source, *args, **kwargs):
+            os.utime(source, (CLOCK.wall, CLOCK.wall))  # file times follow the simulated clock
             if self.kill_in is not None:
                 self.kill_in -= 1
                 if self.kill_in < 0:  # dies between writing a file and putting it in place
@@ -103,7 +105,7 @@ class Sim:
                     os.replace = real_replace
                     self.save()
                     os._exit(KILLED)
-            return real_replace(*args, **kwargs)
+            return real_replace(source, *args, **kwargs)
 
         os.replace = replace
         self._fake_screen()

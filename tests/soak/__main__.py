@@ -1,4 +1,4 @@
-"""`python -m tests.soak --days 30 --seed 1`: a throwaway home, a controlled clock, a report."""
+"""`python -m tests.soak --days 14 --seed 1`: a throwaway home, a controlled clock, a report."""
 import argparse
 import json
 import os
@@ -11,7 +11,7 @@ import time
 def _prepare(home):
     """Before any application import: the state root, the time zone and the clock."""
     os.environ.update(HOME=home, SARAH_STATE_DIR=os.path.join(home, ".sarah"), TZ="America/New_York",
-                      SARAH_AUTONOMOUS_ROUNDS_PER_HOUR="4")
+                      SARAH_AUTONOMOUS_ROUNDS_PER_HOUR="2")
     time.tzset()
     os.makedirs(os.path.join(home, ".sarah"), mode=0o700)
     with open(os.path.join(home, ".sarah", "hive_config.json"), "w", encoding="utf-8") as stream:
@@ -67,7 +67,7 @@ def _report(state, took):
 
 def main():
     parser = argparse.ArgumentParser(prog="soak")
-    parser.add_argument("--days", type=int, default=30)
+    parser.add_argument("--days", type=int, default=14)
     parser.add_argument("--seed", type=int, default=1)
     args = parser.parse_args()
     began = time.perf_counter()

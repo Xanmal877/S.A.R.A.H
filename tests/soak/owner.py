@@ -37,7 +37,7 @@ class Owner:
 
     def setup(self):
         self.ctl("quiet", "add", "daily", "22:00", "07:00")
-        self.ctl("usage", "limit", "--autonomous-requests", "150", "--all-requests", "200")
+        self.ctl("usage", "limit", "--autonomous-requests", "60", "--all-requests", "100")
 
     def ctl(self, *argv):
         """The real operator command; a refusal is normal, a crash is a finding."""

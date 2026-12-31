@@ -676,6 +676,10 @@ HOME="$(mktemp -d)" .venv/bin/python -m unittest discover -s tests -v
 bash tests/check_daemon.sh
 ```
 
+`bash scripts/soak.sh [--days N] [--seed S]` drives the real daemon loop through 14 simulated days (scripted model and owner, kills, suspend, full disk, damaged files) in a throwaway root.
+It prints file sizes, memory, the largest prompts and anything that broke a rule, and exits 1 if something did.
+`--days 30` takes about eight minutes; a one-day run with every fault is part of the suite.
+
 ---
 
 ## Model evaluation and voice
