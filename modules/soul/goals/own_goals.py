@@ -82,7 +82,7 @@ def _is_open(goal: dict) -> bool:
 
 
 def _user_work_waits(goal: dict) -> bool:
-    return (goal.get("origin") != SELF and not goal.get("paused")
+    return (goal.get("origin") != SELF and not goal.get("paused") and not goal.get("parts")
             and goal.get("person_id") is None and goal["status"] in ACTIONABLE_STATUSES)
 
 
@@ -144,7 +144,7 @@ def expire(character_id: str, now: datetime = None) -> None:
     now = now or datetime.now()
     store = get_goal_store(character_id)
     for goal in store.list_active(limit=None):
-        if (goal.get("origin") == SELF and not goal.get("paused")
+        if (goal.get("origin") == SELF and not goal.get("paused") and not goal.get("parts")
                 and now - datetime.fromisoformat(goal["created_at"]) >= MAX_AGE):
             store.abandon_goal(goal["goal_id"], "Not finished within 24 hours.", audit_actor=SELF)
 

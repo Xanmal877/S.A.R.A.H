@@ -57,6 +57,7 @@ from typing import Optional
 
 from modules.memory import local_mark
 from modules.memory.json_file_store import ALL_PEOPLE, character_store, locked_json, state_dir, write_json_atomic, strings
+from modules.soul.goals import family
 from modules.soul.identity_state.identity_state import active_character_id
 
 logger = logging.getLogger("GoalStore")
@@ -119,7 +120,7 @@ def _sound_check(check) -> bool:
 def sound_work(goal: dict) -> bool:
     """Whether steps and checkpoint have the types their readers expect; both may be absent."""
     rows, checkpoint = goal.get("steps", []), goal.get("checkpoint") or {}
-    if not isinstance(rows, list) or not isinstance(checkpoint, dict):
+    if not (isinstance(rows, list) and isinstance(checkpoint, dict) and isinstance(goal.get("parent", ""), str)):
         return False
     stopped = checkpoint.get("cancelled")
     if stopped and not (isinstance(stopped, dict) and isinstance(stopped.get("why"), str)
@@ -244,7 +245,7 @@ class GoalStore:
         """Create what `choose(goals)` asks for, deciding and writing under one lock."""
         with locked_json(self.storage_path):
             goals = self._load()
-            fields = choose(goals)
+            fields = choose(family.seen_all(goals))
             if fields is None:
                 return None
             entry = self._new_entry(**fields)
@@ -339,7 +340,7 @@ class GoalStore:
         return None
 
     def get_goal(self, goal_id: str) -> Optional[dict]:
-        return self._load().get(goal_id)
+        return family.seen(self._load(), goal_id)
 
     def update_goal(self, goal_id: str, *, title: str = None, rationale: str = None,
                     source: str = None, priority: int = None, next_action: str = None,
@@ -423,7 +424,7 @@ class GoalStore:
                 return None
             if g["status"] in ("completed", "abandoned"):
                 return None
-            if g["status"] not in allowed_from:
+            if g["status"] not in allowed_from or (new_status == "completed" and family.has_open(goals, goal_id)):
                 return None
             old = g["status"]
             now = _now_iso()
@@ -449,6 +450,8 @@ class GoalStore:
             })
             self._save(goals)
         _note_end(self.character_id, g, audit_actor)
+        if new_status in ("completed", "abandoned"):
+            family.ended(self, g)
         return dict(g)
 
     def activate_goal(self, goal_id: str, audit_actor: str = None) -> Optional[dict]:
@@ -487,7 +490,7 @@ class GoalStore:
     def _ordered(self):
         # Ordered by priority desc, then oldest-first for ties (creation order).
         return sorted(
-            self._load().values(),
+            family.seen_all(self._load()).values(),
             key=lambda g: (-g.get("priority", PRIORITY_DEFAULT), g.get("created_at", "")),
         )
 
@@ -620,6 +623,8 @@ def _render_goal(character_id: str, goal: dict) -> str:
             parts.append(f"about {label}")
     if goal.get("paused"):
         parts.append("paused by the operator")
+    if goal.get("parts"):
+        parts.append(family.progress(goal).replace("waits for you", "waits for him"))
     if goal.get("next_action"):
         parts.append(f"next: {goal['next_action']}")
     if goal.get("blockers"):

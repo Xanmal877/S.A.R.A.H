@@ -253,6 +253,7 @@ def select_goal(character_id: str = "sarah", *, drives=None, person_id=None) -> 
     actionable = [g for g in non_terminal
                   if g.get("status") in ACTIONABLE_STATUSES and not g.get("paused")
                   and not _waits_for_him(g)
+                  and not g.get("parts")  # worked on through the goals under it
                   and g.get("template") != "home-novelty"]  # her home is not worked in model rounds
 
     if not actionable:

@@ -153,6 +153,8 @@ Her goals also start from what happens (#126). The runtime, never a model or a w
 
 `sarah_ctl.py goals` lists open goals; `goals focus ID` / `unfocus`, `pause ID`, `resume ID` and `drop ID --reason "..."` steer them. Pausing, dropping or unfocusing the goal, a stop, quiet time starting or a higher goal of yours cancels a round in flight at the model call and before the next tool call; a tool already running finishes. The cancelled round keeps only its place, and the next one starts there. A talk that is cut off is offered again once within 24 hours. An approved proposal for a paused goal waits, unspent, until you resume it.
 
+A goal can stand under one parent (#142): `goals under CHILD PARENT`, `goals out CHILD`; same person, two levels, 20 under one parent. She works on the goals under it, not on the parent, which shows how many are done. Once all of them ended yours waits for you and hers closes. Pausing a parent pauses what is under it; dropping it lets them go free, or drops them too with `--with-children`.
+
 A goal can hold up to 12 steps (#130), each waiting for other steps and checked by a read-only tool or by you: `sarah_ctl.py goals steps add ID "text" [--after 1,2] [--tool T --args JSON --path P --want contains|equals|lacks|below|above --value V]`, and `list`, `tick`, `skip`, `retry`, `remove`, `move`, `accept`. A step is done only when its check passed or you tick it; after two failed checks the goal is blocked and says which step needs you. Steps she proposes for your goals wait for `accept`.
 
 #### `action_proposals/`

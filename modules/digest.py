@@ -15,6 +15,7 @@ from modules.memory.semantic_memory import get_semantic_store, source_kind_label
 from modules.memory.sqlite_reader import read_rows
 from modules.reflection import reasons
 from modules.soul.action_proposals.action_proposals import ActionProposalStore, _interrupted
+from modules.soul.goals import family
 from modules.soul.goals import steps
 from modules.soul.goals.goals import GoalStore
 from modules.soul.identity_state.identity_state import of_someone_else
@@ -208,6 +209,8 @@ def _waiting(goal) -> list:
         found.append(("goal", f"{goal['title']}: waits for {'; '.join(goal['blockers']) or 'no reason given'}{label}"))
     elif goal["status"] == "awaiting_approval":
         found.append(("goal", f"{goal['title']}: waits for your approval{label}"))
+    elif goal.get("parts") and not goal["parts"]["open"] and goal.get("origin") != "self":
+        found.append(("goal", f"{goal['title']}: {family.progress(goal)}{label}"))
     for step in mine:
         if why := _step_waits(step, finished):
             found.append(("step", f"{goal['title']}, step {step['id']} {step['text']}: waits for {why}{label}"))
@@ -216,7 +219,7 @@ def _waiting(goal) -> list:
 
 def _blocked(character, window):
     """As things stand now: a goal keeps no record of what it waited for on another day."""
-    live = [g for g in GoalStore(character)._load().values() if g["status"] not in ("completed", "abandoned")
+    live = [g for g in family.seen_all(GoalStore(character)._load()).values() if g["status"] not in ("completed", "abandoned")
             and not of_someone_else(g.get("person_id"))]
     found = [row for goal in live for row in _waiting(goal)]
     kinds = Counter(kind for kind, _ in found)

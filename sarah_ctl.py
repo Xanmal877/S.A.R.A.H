@@ -604,8 +604,9 @@ def cmd_goals(args) -> int:
             print(step_edits.apply(args.character, args.step_action, args.goal_id,
                                    **step_edits.given_on_command_line(args)))
         else:
+            given = {key: value for key in ("parent", "with_children") if (value := getattr(args, key, None))}
             print(goal_controls.apply(args.character, args.action, getattr(args, "goal_id", ""),
-                                      getattr(args, "reason", "")))
+                                      getattr(args, "reason", ""), **given))
     except (OSError, ValueError) as e:
         print(e, file=sys.stderr)
         return 1
@@ -618,12 +619,16 @@ def _add_goal_commands(sub):
     actions = p.add_subparsers(dest="action")
     for name, text in (("list", "list open goals"), ("focus", "work on this goal first"),
                        ("unfocus", "clear the focus"), ("pause", "stop working on a goal"),
-                       ("resume", "allow a paused goal again"), ("drop", "abandon a goal")):
+                       ("resume", "allow a paused goal again"), ("drop", "abandon a goal"),
+                       ("under", "put a goal under a parent goal"), ("out", "take a goal out of its parent")):
         action = actions.add_parser(name, help=text)
         if name not in ("list", "unfocus"):
             action.add_argument("goal_id")
         if name == "drop":
             action.add_argument("--reason", required=True)
+            action.add_argument("--with-children", action="store_true", help="drop the goals under it too")
+        if name == "under":
+            action.add_argument("parent", help="the goal it goes under")
     step_edits.add_commands(actions)
 
 
