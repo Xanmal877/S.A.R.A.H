@@ -55,13 +55,16 @@ The owner asked for a sprint until about 3 am. Everything below is built, review
 | #156 | Why, who and from which event a preference changed; his own entries; revisions; `me` | `modules/me.py`, `modules/soul/person_profiles/{changes,owner}.py`, `modules/soul/goals/seen.py` |
 | #157 | The words behind a memory are kept with it; every decided action is a memory; both travel in a snapshot | `modules/memory/passages.py`, `modules/soul/action_proposals/moments.py` |
 | #158 | Tool fit and voice measured per model | `modules/evals/{fit,results,traits}.py`, `docs/voice-check.md` |
+| #159 | Her own questions by the bits she expects to learn; closed answers read by the program; `goals why ID` | `modules/soul/goals/{worth,answers}.py` |
+| #160 | Her view on a request, said once; time budgets from his words; how long tools take | `modules/soul/identity_state/her_say.py`, `modules/tools/time_budget.py` |
+| #161 | Ways to do an action compared on a copy of a model; `try` runs a proposed command sealed off, on his word only | `modules/soul/action_proposals/{alternatives,tryout}.py` |
 | #127 | Opinions with a kind and source; he corrects them; a different one waits | `modules/soul/identity_state/` |
 
 **Owner's rulings that evening:** she may save what he tells her himself without asking, only his own words, visible and deletable; two pinned backup tests may include the audit log; one correction of a tool mistake per request (five older test files changed: nested contract, registration drift, argument types, transport contract, model decisions).
 
 **Evidence:** Gemma on KDXDesktop in throwaway homes (`~/XT/notes/sarah-1230/`): `eval-live.sh` 47 of 47 in talks, 37 of 38 in tasks (one garbled reply); `live-sprint.sh`: daemon, own goal, remember, a proposal rejected, hard kill, quiet time, stop and resume, brief, digest, audit chain; `live-forget.sh`: a forgotten fact is really gone. Real `~/.sarah` unchanged each time. The soak ran 14 simulated days without findings, before #122 to #127.
 
-**Open:** #128: with years of data a chat prompt now takes about 150 ms (was 300 to 450), but an idle hour still writes about 31 MB (target 20), because every round rewrites the whole `goals.json` to save its checkpoint.
+**Open:** #162 (months with people). #128 is done: at rest she writes about 3 MB an hour with years of data; the old 31 was the busy first minutes multiplied.
 
 **Found live that evening and fixed:** an unattended round filed a rejected action again (now refused for a week, `tests/test_no_means_no.py`); goals he gave in chat belonged to him and no round worked on them (`goals.UNATTENDED`); one open goal would have asked a model 1440 times a day (rests after six rounds without a passed step).
 
