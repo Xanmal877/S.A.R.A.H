@@ -93,16 +93,6 @@ class Modelled(unittest.TestCase):
         self.assertEqual(found[0]["others"], 1)
 
 
-def can_seal() -> bool:
-    import subprocess
-
-    try:
-        return subprocess.run(["bwrap", "--unshare-all", "--ro-bind", "/", "/", "true"],
-                              capture_output=True, timeout=20).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-
-
 @unittest.skipUnless(can_seal(), "bwrap cannot make namespaces here, or this is root")
 class Flood(Base):
     def test_thousands_of_empty_files_end_the_try(self):
