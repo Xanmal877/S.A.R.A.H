@@ -412,7 +412,7 @@ class EpisodicMemoryStore:
         if marks:
             light = local_mark.visible(light)
             where, kept = [*where, _UNMARKED], light.kept
-        best = [row["id"] for row in recall.rank(light, terms, _episode_text)[:limit]]
+        best = [row["id"] for row in recall.rank(light, terms, _episode_text, limit)]
         if not best:
             return [], kept
         chosen = ", ".join("?" for _ in best)

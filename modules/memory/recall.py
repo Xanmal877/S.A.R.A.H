@@ -179,13 +179,27 @@ def _hits(records: list, wanted: list, text_of) -> list:
     return hits
 
 
-def rank(records: list, wanted: list, text_of) -> list:
+def _contenders(hits: list, rarity: dict, limit: int) -> list:
+    """The hits that can still be among the first `limit`: none below them holds as much."""
+    sizes = Counter(matched for _, matched in hits)
+    reached = 0
+    for matched in sorted(sizes, key=lambda m: (len(m), rarity[m]), reverse=True):
+        reached += sizes[matched]
+        if reached >= limit:
+            least = (len(matched), rarity[matched])
+            return [hit for hit in hits if (len(hit[1]), rarity[hit[1]]) >= least]
+    return hits
+
+
+def rank(records: list, wanted: list, text_of, limit: int = None) -> list:
     """The records sharing a word with the terms: most distinct terms, then rarest. Among equals
     a stated or tool-shown fact precedes an inferred one, then salience and recency; facts of one
     topic keep together, newest first."""
     hits = _hits(records, wanted, text_of)
     found = Counter(chain.from_iterable(matched for _, matched in hits))
     rarity = {matched: sum(1 / found[term] for term in matched) for matched in {m for _, m in hits}}
+    if limit is not None:
+        hits = _contenders(hits, rarity, limit)
     scored, topic_salience = [], {}
     for record, matched in hits:
         topic = record.get("topic")
@@ -203,7 +217,7 @@ def rank(records: list, wanted: list, text_of) -> list:
                 record.get("recorded_at") or record.get("created_at") or "",
                 record.get("id") or record.get("fact_id") or 0)
 
-    return [hit[-1] for hit in sorted(scored, key=key, reverse=True)]
+    return [hit[-1] for hit in sorted(scored, key=key, reverse=True)[:limit]]
 
 
 def _one_line(text: str) -> str:

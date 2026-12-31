@@ -69,6 +69,16 @@ class SamePrompt(_Isolated):
             found = [w for w in finder(text.casefold()) if matches[w]]
             self.assertEqual(found, split, (text, list(wanted)))
 
+    def test_the_first_few_are_the_start_of_the_whole_ranking(self):
+        rng = random.Random(2)
+        for _ in range(400):
+            records = [{"id": i, "topic": rng.choice(("a", "b", None)), "salience": rng.choice((0.1, 0.9)),
+                        "source_kind": rng.choice(("user_stated", "inferred")),
+                        "text": " ".join(rng.choice(WORDS) for _ in range(3))} for i in range(30)]
+            wanted, limit = recall.terms(" ".join(rng.sample(WORDS, 3))), rng.randrange(1, 12)
+            whole = recall.rank(records, wanted, lambda r: r["text"])
+            self.assertEqual(recall.rank(records, wanted, lambda r: r["text"], limit), whole[:limit])
+
     def test_a_prompt_is_byte_for_byte_what_reading_every_row_gave(self):
         self.filled()
         active_person_id.set("local:operator")
