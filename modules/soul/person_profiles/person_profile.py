@@ -260,10 +260,11 @@ class PersonProfileStore:
                 self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return happened
 
-    def decide(self, action: str, number: str) -> bool:
-        """The owner's accept or decline of a waiting change."""
+    def decide(self, action: str, number: str, person_id: str = None) -> bool:
+        """The owner's accept or decline of a waiting change, of that person's profile if named."""
         with edit_json(self.storage_path, _empty()) as state:
-            return any(waiting.decide(profile, action, number) for profile in state["people"].values())
+            return any(waiting.decide(profile, action, number) for person, profile in state["people"].items()
+                       if person_id in (None, person))
 
     def get_preference(self, person_id: str, pref_key: str):
         profile = self._people.get(person_id, {})

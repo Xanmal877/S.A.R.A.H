@@ -303,6 +303,7 @@ def _journal(ctl, character) -> dict:
 
 SECTIONS = (  # id, title, reader, what an empty one says
     ("waiting", "Waiting for you", _waiting, "Nothing is waiting for you."),
+    ("profile", "Changes to your profile", sections.profile_changes, "No change to your profile waits."),
     ("now", "What she is doing", _now, ""),
     ("inbox", "Your inbox", sections.inbox, "No open items."),
     ("today", "Today", sections.today, ""),

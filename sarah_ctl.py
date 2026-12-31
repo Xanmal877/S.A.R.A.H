@@ -881,17 +881,18 @@ def _forget_person(character: str, person_id: str) -> int:
     return 0
 
 
-def cmd_profile_change(args) -> int:
+def cmd_profile_change(args, say=_say) -> int:
     try:
-        found = get_person_profile_store(args.character).decide(args.change, args.name)
+        found = get_person_profile_store(args.character).decide(args.change, args.name,
+                                                                getattr(args, "person", None))
     except (OSError, ValueError, KeyError) as e:
-        print(f"Could not change the profile: {e}", file=sys.stderr)
+        say(f"Could not change the profile: {e}", error=True)
         return 1
     if not found:
-        print(f"No waiting change '{args.name}'.", file=sys.stderr)
+        say(f"No waiting change '{args.name}'.", error=True)
         return 1
     audit_log.note("profile.changed", "waiting change", args.change, "operator")
-    print(identity_owner.DONE[args.change])
+    say(identity_owner.DONE[args.change])
     return 0
 
 

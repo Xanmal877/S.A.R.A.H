@@ -10,6 +10,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import sarah_ctl
+from test_panel import PanelCase
+from modules import audit_log
 from modules.memory.person_profile_tools import set_person_consent_boundary, upsert_person_profile
 from modules.memory.provenance import caller_words
 from modules.snapshot import actions, install
@@ -181,6 +183,44 @@ class Boundaries(Case):
         self.offer("phone", "no")
         self.offer("photos_of_me", "no")
         self.assertEqual(len(self.rows()), 3)
+
+
+class Panel(PanelCase):
+    def setUp(self):
+        super().setUp()
+        self.client.sign_in()
+        _clear_person_profile_store_cache()
+        self.addCleanup(_clear_person_profile_store_cache)
+        self.people = get_person_profile_store("sarah")
+        for person in (ME, "discord:7"):
+            self.people.set_preference(person, "drink", "tea", source_kind="user_stated")
+            self.people.offer(person, "preferences", "drink", f"coffee for {person}", source="chat",
+                              confidence=0.5, source_kind="inferred", said=False)
+
+    def held(self, person=ME):
+        return self.people.get_preference(person, "drink")["value"]
+
+    def test_only_the_owners_change_is_listed_and_accepted_as_the_operator(self):
+        [item] = self.client.items("profile")
+        self.assertNotIn("discord", json.dumps(self.client.state()["sections"][1]))
+        accept = item["actions"][0]
+        self.assertEqual(self.client.do(accept["do"], accept["args"])[0], 200)
+        self.assertEqual((self.held(), self.client.items("profile")), ("coffee for local:operator", []))
+        [entry] = [row for row in audit_log.records() if row["event"] == "profile.changed"]
+        self.assertEqual(entry["actor"], "operator")
+
+    def test_decline_keeps_what_was_stated(self):
+        decline = self.client.offered("profile", "profile.decline")
+        self.assertEqual(self.client.do(decline["do"], decline["args"])[0], 200)
+        self.assertEqual((self.held(), self.client.items("profile")), ("tea", []))
+
+    def test_an_old_click_or_another_persons_id_is_refused(self):
+        accept = self.client.offered("profile", "profile.accept")
+        other = self.people.get_profile("discord:7")["waiting"][0]["id"]
+        self.assertEqual(self.client.do(accept["do"], {**accept["args"], "id": other})[0], 409)
+        self.people.set_preference(ME, "drink", "water", source_kind="user_stated")
+        self.assertEqual(self.client.do(accept["do"], accept["args"])[0], 409)
+        self.assertEqual((self.held(), self.held("discord:7")), ("water", "tea"))
 
 
 if __name__ == "__main__":
