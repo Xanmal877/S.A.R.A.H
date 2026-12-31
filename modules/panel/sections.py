@@ -120,7 +120,8 @@ def _opinion_facts(row) -> list:
 
 def _waiting_change(state, row) -> dict:
     topic, hers = row["topic"], True
-    known = {"id": row["id"], "seen": identity_seen(row)}
+    known = {"id": row["id"], "seen": identity_seen(row),
+             "revision": str(opinion_rules.revision(state, "opinion", topic))}
     present = state["opinions"].get(topic, {})
     held = present.get("opinion")
     return item(f"change-{row['id']}", f"She would change her mind on {topic}", hers=hers,
