@@ -12,6 +12,8 @@ import sarah_ctl
 from modules.inbox import store as inbox
 from modules.memory.episodic_memory import _clear_episodic_store_cache, get_episodic_store
 from modules.memory.semantic_memory import _clear_semantic_store_cache, get_semantic_store
+from modules.panel import views
+from modules.panel.actions import ACTIONS
 from modules.soul.action_proposals import _clear_action_proposal_store_cache
 from modules.soul.goals.goals import _clear_goal_store_cache, get_goal_store
 from modules.soul.identity_state.identity_state import active_character_id, active_person_id
@@ -157,6 +159,47 @@ class Kept(Case):
         self.assertEqual(code, 0, out)
         self.assertFalse((self.root / self.NAME).exists())
         self.assertIn("No folder", self.ctl("snapshot", "kept")[1])
+
+
+class Panel(Case):
+    def setUp(self):
+        super().setUp()
+        self.number = get_semantic_store("sarah").add_fact(
+            "birds", CANARY, person_id=ME, source_kind="user_stated")
+        self.fact = get_semantic_store("sarah").get_fact(self.number)
+        saved = patch("modules.memory.remember.saved_unasked", return_value=True)
+        saved.start()
+        self.addCleanup(saved.stop)
+
+    def press(self, do, **args):
+        return ACTIONS[do](sarah_ctl, "sarah", {"id": str(self.number), **args})
+
+    def test_the_second_button_appears_only_when_his_work_quotes_it(self):
+        self.assertEqual([a["do"] for a in views._saved_actions("sarah", self.fact)], ["memory.forget"])
+        self.goals.create_goal(f"Check that {CANARY}", status="active", person_id=ME)
+        everywhere = views._saved_actions("sarah", self.fact)[1]
+        self.assertEqual(everywhere["do"], "memory.forget_everywhere")
+        self.assertIn("1 goal(s) and 0 inbox item(s)", everywhere["confirm"])
+
+    def test_yes_covers_only_what_was_shown(self):
+        self.goals.create_goal(f"Check that {CANARY}", status="active", person_id=ME)
+        seen = views._saved_actions("sarah", self.fact)[1]["args"]["seen"]
+        inbox.add("sarah", ME, f"Tell Bo {CANARY}", source="operator")
+        ok, said = self.press("memory.forget_everywhere", seen=seen)
+        self.assertFalse(ok, said)
+        self.assertTrue(self.holding())
+        seen = views._saved_actions("sarah", self.fact)[1]["args"]["seen"]
+        ok, said = self.press("memory.forget_everywhere", seen=seen)
+        self.assertTrue(ok, said)
+        self.assertNotIn(CANARY, said)
+        self.assertEqual(self.holding(), [])
+
+    def test_the_plain_button_lists_what_is_left(self):
+        goal = self.goals.create_goal(f"Check that {CANARY}", status="active", person_id=ME)
+        ok, said = self.press("memory.forget")
+        self.assertTrue(ok, said)
+        self.assertIn(f"goals erase {goal}", said)
+        self.assertEqual(self.goals.get_goal(goal)["title"], f"Check that {CANARY}")
 
 
 if __name__ == "__main__":

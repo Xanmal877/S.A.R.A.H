@@ -14,6 +14,7 @@ from modules.inner_world.report import operator_view
 from modules.inner_world.world import clock_text, weather_at
 from modules.files import shared
 from modules.llmClient import LLMClient
+from modules.memory import forget_left
 from modules.memory import remember
 from modules.memory.semantic_memory import get_semantic_store, source_kind_label
 from modules.panel import sections
@@ -244,13 +245,31 @@ def _personality(ctl, character) -> dict:
         confirm="Freeze her personality? Her experiences will change nothing until you unfreeze it.")]}
 
 
-def _saved_actions(fact) -> list:
+def forget_seen(character, fact) -> tuple:
+    """(what "everywhere" would rewrite, its mark), so a yes covers only what was shown."""
+    try:
+        goals, items = forget_left.quoting_his(character, [fact["value"]])
+    except (OSError, ValueError):
+        return None, ""
+    if not goals and not items:
+        return None, ""
+    return (len(goals), len(items)), sections.identity_seen([fact["value"], goals, items])
+
+
+def _saved_actions(character, fact) -> list:
     """A Forget button for what she saved from his words without asking (#125)."""
     if not remember.saved_unasked(fact):
         return []
     confirm = (f"Forget “{fact['value']}”? Its text is erased here and from recent conversation "
                "and journal. This cannot be undone.")
-    return [_action("Forget", "memory.forget", confirm=confirm, danger=True, id=str(fact["fact_id"]))]
+    actions = [_action("Forget", "memory.forget", confirm=confirm, danger=True, id=str(fact["fact_id"]))]
+    counts, seen = forget_seen(character, fact)
+    if counts:
+        both = (f"{confirm} Also rewrite {counts[0]} goal(s) and {counts[1]} inbox item(s) of yours "
+                "that quote it?")
+        actions.append(_action("Forget everywhere", "memory.forget_everywhere", confirm=both, danger=True,
+                               id=str(fact["fact_id"]), seen=seen))
+    return actions
 
 
 def _fact(character, fact) -> dict:
@@ -262,7 +281,7 @@ def _fact(character, fact) -> dict:
     if fact.get("source_note"):
         source += f": {fact['source_note']}"
     return _item(f"fact-{fact['fact_id']}", fact["topic"], hers=hers, tag=tag, ref=fact["fact_id"],
-                 actions=_saved_actions(fact), fields=[
+                 actions=_saved_actions(character, fact), fields=[
         ("Remembered", fact["value"], hers),
         ("She also inferred", contradiction, True)], facts=[
         ("Saved", when(fact["created_at"]) if remember.saved_unasked(fact) else None),
