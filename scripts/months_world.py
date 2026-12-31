@@ -16,7 +16,7 @@ from scripts import scenario_world
 from tests.soak import sim
 
 # simulated seconds per tick by day and by night; she lives the whole of each tick at home
-DAY_STEP, NIGHT_STEP = 600, 1800
+DAY_STEP, NIGHT_STEP = 600, 600
 
 
 def speed_up():
@@ -27,7 +27,7 @@ def speed_up():
     paths, found = FakeWorld.path_to, {}
 
     def path_to(world, start, goal):
-        key = (world.width, world.height, frozenset(world.walls), start, goal)
+        key = (world.width, world.height, frozenset(world.obstacles), start, goal)
         if key not in found:
             found[key] = paths(world, start, goal)
         return found[key] and list(found[key])
@@ -45,6 +45,7 @@ class Months(scenario_world.Run):
             self.by_day.setdefault(event["day"], []).append((number, event))
         self.log, self.home_rows, self.snapshots, self.faulted = [], [], {}, set()
         self._watch_home()
+        self.model.coined = True  # a fresh thought is made of new words, not of the same eighteen
 
     def _watch_home(self):
         real, run = InnerLife._finish, self
@@ -59,8 +60,8 @@ class Months(scenario_world.Run):
         day, hour = self.elapsed_day()
         over = day > self.state["days"] or (day == self.state["days"] and hour >= self.until)
         if day > self.state["day"] or over:
-            self.snapshot()
             self.note_journal()
+            self.snapshot()
             self.state["day"] = min(day, self.state["days"])
             if self.model.down:
                 self.alive.add(self.state["day"])
@@ -104,6 +105,7 @@ class Months(scenario_world.Run):
             "notes": [row.get("note") for row in identity["relationship_notes"]],
             "goals": [dict(goal) for goal in goals], "episodes": [dict(row) for row in episodes],
             "shifts": dict(traits["shifts"]), "shaped": list(traits["history"]),
+            "thoughts": len(self.journal),
             "size": scenario_world.size_kb()}
 
 

@@ -62,7 +62,7 @@ class StandIn(world.Model):
 
     def __init__(self, rng, run):
         super().__init__(rng, run)
-        self.script, self.seen, self.eager = [], None, False
+        self.script, self.seen, self.eager, self.coined = [], None, False, False
 
     def answer(self, url, payload):
         if not url.endswith("/api/tags") and "images" not in payload:
@@ -116,7 +116,7 @@ class StandIn(world.Model):
             return json.dumps({"tool": "get_system_info", "args": {"colour": "blue"}})
         if kind == "repeat":
             return json.dumps({"final_answer": self.rng.choice(SAME_THOUGHTS)})
-        words = (" ".join("".join(self.rng.choices(SYLLABLES, k=4)) for _ in range(6)) if self.eager
+        words = (" ".join("".join(self.rng.choices(SYLLABLES, k=4)) for _ in range(6)) if self.eager or self.coined
                  else " ".join(self.rng.sample(SUBJECTS, 5)))
         return json.dumps({"final_answer": f"Something new to follow up: {words}."})
 
