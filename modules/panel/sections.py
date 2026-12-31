@@ -233,7 +233,7 @@ def _own_entry(person, profile, section, key, row) -> dict:
     known = {"section": section, "id": key, "revision": str(row.get("revision", 0))}
     hers = row.get("by") != opinion_rules.OWNER and row.get("source_kind") != "user_stated"
     return item(f"own-{section}-{key}", what, hers=hers, tag="Unsure" if row.get("unsure") else "",
-                fields=[("Now", row.get("value"), hers), ("Why", change_log.why(row), False),
+                fields=[("Now", row.get("value"), hers), ("Why", change_log.why(row, to_owner=True), False),
                         ("Unsure", change_log.guesses(row) if row.get("unsure") else "", True)],
                 facts=[("Set by", change_log.who(row)),
                        ("Since", when(row["recorded_at"]) if row.get("recorded_at") else "unknown")],

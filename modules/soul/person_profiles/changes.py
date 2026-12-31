@@ -69,12 +69,13 @@ def who(record) -> str:
     return "your account" if record.get("source") == waiting.ACCOUNT else "her"
 
 
-def why(record) -> str:
+def why(record, to_owner=False) -> str:
+    """`to_owner`: the record is about the one who reads it."""
     given = record.get("why")
     if _owners(record):
         return given or NOT_RECORDED
     if record.get("source_kind") == "user_stated":
-        return IN_TALK
+        return "you said so in a talk" if to_owner else IN_TALK
     return f"her reason: {given}" if given else NOT_RECORDED
 
 

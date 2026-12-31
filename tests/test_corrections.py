@@ -22,6 +22,7 @@ from modules.soul import persistence
 from modules.soul.identity_state.identity_state import _clear_identity_state_cache, get_identity_state
 from modules.soul.mental_state import owner as mood_owner
 from modules.soul.mental_state.mental_state import MentalState
+from modules.soul.person_profiles import changes
 from modules.soul.person_profiles import _clear_person_profile_store_cache, get_person_profile_store
 from modules.soul.person_profiles import owner as profile_owner
 
@@ -275,6 +276,14 @@ class HerWritesAfterHis(Case):
         self.ctl("profiles", "set", "--person", ME, "preference", "drink", "tea")
         set_person_preference(ME, "drink", "coffee")
         self.assertEqual(people.get_preference(ME, "drink")["value"], "tea")
+
+
+
+class Wording(unittest.TestCase):
+    def test_his_own_page_speaks_to_him(self):
+        said = {"source_kind": "user_stated"}
+        self.assertEqual(changes.why(said, to_owner=True), "you said so in a talk")
+        self.assertEqual(changes.why(said), "he said so in a talk")
 
 
 if __name__ == "__main__":

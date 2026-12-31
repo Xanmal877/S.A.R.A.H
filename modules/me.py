@@ -56,7 +56,7 @@ def _his(profile) -> list:
         value = str(record.get("value"))
         if record.get("unsure"):
             value += f" (unsure: {changes.guesses(record)})"
-        lines.append(_entry(waiting.label(section, key), value, _set_by(record), changes.why(record),
+        lines.append(_entry(waiting.label(section, key), value, _set_by(record), changes.why(record, to_owner=True),
                             record.get("recorded_at"), ids.get((section, key), ""), record))
     lines += [f"  waiting {row['id']}, {waiting.label(row['section'], row['key'])}: {row.get('value')}"
               f"{local_mark.label(row)}" for row in profile.get("waiting", [])]
