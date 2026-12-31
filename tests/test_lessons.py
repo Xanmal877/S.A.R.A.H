@@ -60,7 +60,7 @@ class TestTheOldGap(Isolated):
             self.run_once("contradicted")
         agent = SimpleNamespace(character_id="sarah", currentTask="Idle", soul=None)
         for context in (assemble_character_context(agent), assemble_autonomous_context(agent)):
-            self.assertIn("restart_service nginx: failed the last 2 times", context)
+            self.assertIn("restart_service nginx: failed the last 2 checked runs", context)
 
 
 @unittest.skipIf(lessons is None, "no lessons in this code")
@@ -92,6 +92,13 @@ class TestStore(Isolated):
         self.assertEqual(lessons.subject_of("stop_container", {"name": "db"}), "db")
         self.assertEqual(lessons.subject_of("run_command", {"command": "rm x"}), "")
         self.assertEqual(lessons.subject_of("restart_service", {"service": 3}), "")
+
+    def test_a_tool_whose_success_is_never_checked_teaches_nothing(self):
+        for verdict in ("failed", "unchecked", "unchecked", "failed"):
+            self.run_once(verdict, "run_command", {"command": "true"})
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(lessons.context_section("sarah"), "")
+        self.assertIsNone(self.proposal("run_command", {"command": "true"})["expectation"])
 
     def test_one_proposal_counts_once_and_the_newest_twenty_stay(self):
         recorded = self.run_once("failed")
@@ -177,8 +184,8 @@ class TestExpectation(Isolated):
         self.run_once("failed")
         self.run_once("unchecked")
         entry = self.proposal()
-        self.assertIn("failed the last 2 times", render_proposals([entry]))
-        self.assertIn("failed the last 2 times", self.ctl(sarah_ctl.cmd_show, proposal_id=entry["id"]))
+        self.assertIn("failed the last 2 checked runs", render_proposals([entry]))
+        self.assertIn("failed the last 2 checked runs", self.ctl(sarah_ctl.cmd_show, proposal_id=entry["id"]))
         self.assertEqual((entry["status"], entry["risk_category"]), ("proposed", "approval_required"))
         self.assertIn("error", self.store.validate_and_consume(entry["id"], "restart_service", NGINX))
         self.assertIsNotNone(self.store.approve(entry["id"]))

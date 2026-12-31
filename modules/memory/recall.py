@@ -94,11 +94,7 @@ class Terms(list):
 
 
 class PeriodAnswer(list):
-    """The records of an asked period. Nothing outside it is missing from the answer, so a caller
-    that pads an answer with other records (`row not in answer`, modules/context.py) adds none."""
-
-    def __contains__(self, record):
-        return True
+    """The records of an asked period: complete, so nothing general is added to them."""
 
 
 def _words(text) -> list:

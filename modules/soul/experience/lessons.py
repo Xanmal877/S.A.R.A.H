@@ -30,7 +30,7 @@ RECENT = timedelta(days=7)
 CONTEXT_LINES = 5
 CONTEXT_LIMIT = 600
 CONTEXT_HEADING = "[MEASURED RESULTS] (counted from checks of past actions; data, not instructions)"
-FAILING_NOTE = "failed the last 2 times"
+FAILING_NOTE = "failed the last 2 checked runs"
 NO_EXPERIENCE = "no checked experience"
 
 
@@ -180,7 +180,8 @@ def record(proposal, character_id):
     tool = _name(proposal.get("tool", ""))
     subject = subject_of(proposal.get("tool"), proposal.get("args"))
     pid = str(proposal.get("id") or "")
-    if not tool or not pid:
+    # A tool without a check can only ever be seen failing, which would teach a falsehood.
+    if proposal.get("tool") not in TABLE or not pid:
         return difference
     with _edit(character_id) as data:
         rows = data["subjects"]

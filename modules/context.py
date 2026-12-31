@@ -11,6 +11,7 @@ character's real digital state (needs/drives/mood).
 """
 
 from contextlib import contextmanager
+from datetime import datetime
 
 from modules.memory import recall
 from modules.soul.identity_state.identity_state import (
@@ -79,9 +80,11 @@ def _recall_section(store, entries_for, goal: str, request: str, limit: int, **k
         return recall.bounded(entries_for(store.character_id, rows))
     matched = store.retrieve(person_id=person_id, terms=recall.terms(request),
                              limit=limit, **kind)
+    entries = entries_for(store.character_id, matched)
+    if isinstance(matched, recall.PeriodAnswer):
+        return recall.bounded(entries)
     top = store.retrieve(person_id=person_id, limit=len(matched) + GENERAL_LIMIT, **kind)
     general = [row for row in top if row not in matched][:GENERAL_LIMIT]
-    entries = entries_for(store.character_id, matched)
     if general:
         entries += [GENERAL_HEADING, *entries_for(store.character_id, general)]
     return recall.bounded(entries)
@@ -210,6 +213,17 @@ def _add_inner_world(lines: list, character_id: str) -> None:
         lines.append("\n" + section)
 
 
+def _add_inbox(lines: list, character_id: str) -> None:
+    try:
+        from modules.inbox.view import today_lines
+
+        items = today_lines(character_id, active_person_id.get(), datetime.now())
+    except Exception:  # noqa: BLE001 - recall must never break context assembly
+        return
+    if items:
+        lines.append("\n[INBOX] (the caller's own open items; dates are only shown)\n" + "\n".join(items))
+
+
 def _add_measured_results(lines: list, character_id: str) -> None:
     # Subject names come from the operator's actions: other callers do not see them.
     if active_person_id.get() not in (None, "local:operator"):
@@ -260,6 +274,7 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
     _add_measured_results(lines, character_id)
     _add_inner_world(lines, character_id)
     _add_active_person(lines, character_id)
+    _add_inbox(lines, character_id)
     _add_recalled_memory(lines, goal, character_id, request)
     _add_recent_conversation(lines, agent, character_id, local_model)
     _add_perception(lines, screen_text, hive_summary, body_state)
