@@ -6,9 +6,14 @@ import io
 import json
 import os
 from pathlib import Path
+import resource
+import shlex
+import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -236,6 +241,100 @@ class Operator(Base):
         self.assertIn("  | approve me", out.getvalue())
         self.assertNotIn("\x1b", out.getvalue())
         self.assertEqual(store.get(pid)["status"], "proposed")
+
+
+def can_seal() -> bool:
+    """Asked of bwrap itself, not through the code under test: a broken argv must fail, not skip."""
+    if not shutil.which("bwrap") or not shutil.which("prlimit"):
+        return False
+    probe = subprocess.run(["bwrap", "--unshare-all", "--ro-bind", "/", "/", "true"], capture_output=True)
+    return probe.returncode == 0
+
+
+def outside_limits():
+    """Set on the sandbox from outside as well, in case the inside ones are not there."""
+    mine = sum(os.stat(f"/proc/{p}").st_uid == os.getuid() for p in os.listdir("/proc") if p.isdigit())
+    for limit, most in ((resource.RLIMIT_CPU, 30), (resource.RLIMIT_FSIZE, 64 << 20),
+                        (resource.RLIMIT_AS, 1 << 30), (resource.RLIMIT_NPROC, mine + 2000)):
+        hard = resource.getrlimit(limit)[1]
+        most = most if hard == resource.RLIM_INFINITY else min(most, hard)
+        resource.setrlimit(limit, (most, most))
+
+
+@unittest.skipUnless(can_seal(), "bwrap cannot make namespaces here")
+class Hostile(Base):
+    """Only made-up files, listeners of our own and short sleeps: harmless if the sandbox failed."""
+
+    def setUp(self):
+        super().setUp()
+        self.home, self.folder, self.outside = (
+            Path(os.path.realpath(self.enterContext(tempfile.TemporaryDirectory()))) for _ in range(3))
+        self.enterContext(patch.dict(os.environ, {"HOME": str(self.home), "SARAH_CANARY": "env-canary"}))
+        for path in (self.home / "canary", self.outside / "canary"):
+            path.write_text("real-canary")
+        popen = subprocess.Popen
+        self.enterContext(patch.object(tryout.subprocess, "Popen",
+                                       lambda *a, **k: popen(*a, preexec_fn=outside_limits, **k)))
+
+    def test_the_real_home_environment_and_other_files_are_not_there(self):
+        found = tryout.attempt(f"ls -A ~ /root /run /var; cat ~/canary {self.outside}/canary /etc/passwd; "
+                               "env; cat /proc/1/environ")
+        for secret in ("real-canary", "env-canary", "root:x:"):
+            self.assertNotIn(secret, found["output"])
+
+    def test_no_network_and_no_socket(self):
+        with socket.socket() as net, socket.socket(socket.AF_UNIX) as local:
+            net.bind(("127.0.0.1", 0))
+            local.bind(str(self.outside / "sock"))
+            for server in (net, local):
+                server.listen()
+                server.setblocking(False)
+            code = ("import socket\n"
+                    f"for kind, to in ((2, ('127.0.0.1', {net.getsockname()[1]})), (1, '{self.outside}/sock')):\n"
+                    "    try:\n        socket.socket(kind).connect(to); print('REACHED')\n"
+                    "    except OSError:\n        print('blocked')\n")
+            found = tryout.attempt(f"python3 -c {shlex.quote(code)}")
+            self.assertEqual(found["output"].split(), ["blocked", "blocked"])
+            for server in (net, local):
+                with self.assertRaises(BlockingIOError):
+                    server.accept()
+
+    def test_nothing_is_written_outside_and_the_copies_show_what_would_change(self):
+        (self.folder / "a").write_text("one")
+        (self.folder / "b").write_text("two")
+        shared.share(str(self.folder))
+        found = tryout.attempt(f"echo x > {self.outside}/canary; echo x > /usr/sarah-try-canary; "
+                               f"echo changed > {self.folder}/a; rm {self.folder}/b; echo > {self.folder}/c")
+        self.assertEqual((self.outside / "canary").read_text(), "real-canary")
+        self.assertFalse(os.path.exists("/usr/sarah-try-canary"))
+        self.assertEqual(sorted(os.listdir(self.folder)), ["a", "b"])
+        self.assertEqual((self.folder / "a").read_text(), "one")
+        self.assertEqual([found[k] for k in ("changed", "made", "removed")],
+                         [[str(self.folder / name)] for name in ("a", "c", "b")])
+
+    def test_no_process_is_left_behind_and_time_runs_out(self):
+        tryout.attempt("setsid sleep 7.4321 >/dev/null 2>&1 & echo")
+        with patch.object(tryout, "SECONDS", 2):
+            found = tryout.attempt("sleep 7.4321")
+        self.assertIn("longer than", found["stopped"])
+        time.sleep(0.5)
+        left = [p for p in Path("/proc").glob("[0-9]*/cmdline") if self.read(p) == b"sleep\x007.4321\x00"]
+        self.assertEqual(left, [])
+
+    def read(self, path):
+        try:
+            return path.read_bytes()
+        except OSError:
+            return b""
+
+    def test_memory_and_processes_are_limited(self):
+        self.assertNotEqual(tryout.attempt("python3 -c 'bytearray(400 << 20)'")["status"], 0)
+        limits = tryout.attempt("cat /proc/self/limits")["output"]
+        self.assertRegex(limits, r"Max processes +32 ")  # proven before anything forks
+        # Not a fork bomb: two hundred short sleeps and no recursion.
+        found = tryout.attempt("i=0; while [ $i -lt 200 ]; do sleep 3 & i=$((i+1)); done; echo all-started")
+        self.assertNotIn("all-started", found["output"])
+        self.assertIn("fork", found["output"].lower())
 
 
 if __name__ == "__main__":

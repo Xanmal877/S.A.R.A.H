@@ -289,7 +289,8 @@ def _sealed_run(args: list, staging) -> tuple:
         proc.kill()  # the sandbox dies with it, and everything inside with the sandbox
         proc.wait()
         reader.join(5)
-        proc.stdout.close()
+        if not reader.is_alive():  # closing under a blocked read would wait with it
+            proc.stdout.close()
     return proc.returncode, why, kept.decode(errors="replace"), bool(cut)
 
 
