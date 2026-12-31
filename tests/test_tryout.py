@@ -263,6 +263,8 @@ class Operator(Base):
 
 
 def can_seal() -> bool:
+    if os.getuid() == 0:  # refused by design, and so is the pretended root of a user namespace
+        return False
     """Asked of bwrap itself, not through the code under test: a broken argv must fail, not skip."""
     if not shutil.which("bwrap") or not shutil.which("prlimit"):
         return False
