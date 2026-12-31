@@ -5,11 +5,16 @@ import unittest
 from datetime import datetime, timedelta
 from unittest.mock import Mock, patch
 
-from modules.soul.experience import lessons, outcome_interpreter, sureness
+from modules.soul.experience import lessons, outcome_interpreter
 from modules.soul.action_proposals import action_proposals as risk
 from modules.soul.goals import get_goal_store, goal_selection, own_goals, roots
 from modules.tools import tool_orchestrator
 from modules.tools.init_tools import register_all_tools
+
+try:
+    from modules.soul.experience import sureness
+except ImportError:  # the old code: each test below then fails on its own
+    sureness = None
 from modules.soul.mental_state import owner as mood_owner
 from modules.soul.mental_state.mental_state import MentalState
 
