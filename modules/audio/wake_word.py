@@ -1,4 +1,3 @@
-import asyncio
 import logging
 import os
 
@@ -7,6 +6,7 @@ import sounddevice as sd
 from openwakeword.model import Model
 
 from modules.audio.audio_config import CHUNK, SAMPLE_RATE
+from modules.audio.threads import stoppable
 
 logger = logging.getLogger("WakeWord")
 
@@ -22,7 +22,7 @@ DEFAULT_WAKE_WORD = "hey_jarvis"
 class WakeWordListener:
     """
     Always-on wake-word detection over the default microphone. `wait()`
-    blocks (off the event loop, via asyncio.to_thread) until the wake word
+    blocks (off the event loop, in a thread) until the wake word
     is heard, then returns - callers typically follow with recording +
     transcription (see modules/audio/stt.py).
     """
@@ -37,10 +37,10 @@ class WakeWordListener:
         self._model = Model(wakeword_model_paths=[model_path])
         self._key = f"{wake_word}_v0.1"
 
-    def _wait_sync(self):
+    def _wait_sync(self, stop):
         with sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16",
                              blocksize=CHUNK, device=self.device) as stream:
-            while True:
+            while not stop.is_set():
                 data, _ = stream.read(CHUNK)
                 score = self._model.predict(data[:, 0])[self._key]
                 if score >= self.threshold:
@@ -48,4 +48,4 @@ class WakeWordListener:
                     return
 
     async def wait(self):
-        await asyncio.to_thread(self._wait_sync)
+        await stoppable(self._wait_sync)

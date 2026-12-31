@@ -8,11 +8,16 @@ Usage: python3 sarah_voice.py
 import asyncio
 import logging
 import sys
+import time
 
 from agents.sarah import SarahAgent
-from modules import usage
+from modules import operator_stop, quiet_hours, usage
+from modules.audio import private_audio
+from modules.audio.keys import KeyPress
+from modules.audio.notes import InboxNotes
+from modules.audio.session import Session
 from modules.audio.stt import SpeechToText
-from modules.audio.tts import tts
+from modules.audio.tts import spoken_to, tts
 from modules.audio.wake_word import DEFAULT_WAKE_WORD, WakeWordListener
 from modules.context import assemble_character_context
 from modules.llmClient import LLMClient
@@ -24,48 +29,45 @@ from modules.tools.tool_orchestrator import ToolOrchestrator
 logging.basicConfig(level=logging.INFO)
 install_log_redaction()
 
+MIC_RETRY_S = 5.0
 
-async def main():
-    # Without this, stdout is fully block-buffered whenever it's not a
-    # live terminal (e.g. run in the background with `>` redirected to a
-    # log file) - every print() below would sit in memory and never reach
-    # the log until the buffer filled or the process exited. That's why
-    # "You: ..." / "S.A.R.A.H.: ..." never showed up when this ran as a
-    # background process before.
-    sys.stdout.reconfigure(line_buffering=True)
 
-    print(f"=== S.A.R.A.H. Voice Mode === (say \"{DEFAULT_WAKE_WORD.replace('_', ' ').title()}\" to talk, Ctrl+C to quit)")
-
+def build_session() -> Session:
     agent = SarahAgent()
     llm_client = LLMClient.from_node_config()
     orchestrator = ToolOrchestrator(llm_client, agent=agent)
     register_all_tools()
-    wake_word = WakeWordListener()
     stt = SpeechToText()
 
+    async def think(text):
+        active_person_id.set("local:operator")
+        with usage.purpose("chat"):
+            return await orchestrator.process_request(
+                text, system_context=assemble_character_context(
+                    agent, local_model=orchestrator.local_data_allowed, request=text))
+
+    return Session(stt, stt, tts, time.monotonic, think=think, waker=WakeWordListener(),
+                   stop_all=lambda reason: operator_stop.stop(reason, by="voice"),
+                   notes=InboxNotes(agent.character_id), keys=KeyPress(), quiet=quiet_hours.quiet)
+
+
+async def main():
+    # Redirected stdout is otherwise block-buffered, so nothing reaches a log until exit.
+    sys.stdout.reconfigure(line_buffering=True)
+    print(f"=== S.A.R.A.H. Voice Mode === (say \"{DEFAULT_WAKE_WORD.replace('_', ' ').title()}\" to talk, Ctrl+C to quit)")
+    print("Space or Enter interrupts her. The line '[microphone open ...]' shows when she listens.")
+    private_audio.sweep()
+    spoken_to.set(True)
+    session = build_session()
     while True:
         try:
-            await wake_word.wait()
-            print("Listening...")
-            text = await stt.listen_and_transcribe()
-            if not text.strip():
-                print("(heard nothing usable)")
-                continue
-
-            print(f"You: {text}")
-            active_person_id.set("local:operator")
-            with usage.purpose("chat"):
-                response = await orchestrator.process_request(
-                    text, system_context=assemble_character_context(
-                        agent, local_model=orchestrator.local_data_allowed, request=text)
-                )
-            print(f"S.A.R.A.H.: {response}")
-            await tts.speak(response)
-
+            await session.run_once()
+            if session.mic_failed:
+                await asyncio.sleep(MIC_RETRY_S)
         except KeyboardInterrupt:
             break
-        except Exception as e:
-            logging.exception(f"Voice loop error: {e}")
+        except Exception as error:
+            logging.error("Voice loop error: %s", type(error).__name__)
 
 
 if __name__ == "__main__":

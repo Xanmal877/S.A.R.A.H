@@ -458,6 +458,14 @@ wake word → speech-to-text → reasoning → text-to-speech
 
 The project currently uses components including openWakeWord, faster-whisper, and Piper.
 
+### Talking to her (`python3 sarah_voice.py`)
+
+Say "Hey Jarvis", then speak. A line `[microphone open: ...]` shows whenever she listens. These whole utterances are handled without a model: "stop" or "be quiet", "stop everything" (she asks you to say "confirm stop"; only the command line or the panel can resume), "never mind", "repeat that", and "take a note ...", "new task ..." and "new idea ...". A note goes to your inbox as said (no date is read from it); within 8 seconds "no" removes it and "change that" records it again. If the transcriber is unsure, or heard one unfamiliar word, she repeats it and waits 8 seconds for "yes". Nothing can be approved by voice.
+
+To interrupt her, say "stop", "never mind" or "Hey Jarvis", or press Space or Enter. Limits: there is no echo cancellation, only the words she is saying are ignored, so a "stop" she says herself hides yours, and loud speakers can drown you out or delay a spoken "stop" by a few seconds (headphones help; the key is immediate). She also listens for these while the model works, which costs transcription time.
+
+Recorded audio stays in memory. The speech being played is a private temporary file, removed afterwards or at the next start. Words reach conversation memory only as typed chat does. During quiet hours she speaks only in answer to speech: typed chat stays text.
+
 ---
 
 ## Robotics
