@@ -1,8 +1,25 @@
-# S.A.R.A.H. handoff | 2026-12-24 MST
+# S.A.R.A.H. handoff | 2026-12-30 MST
 
-**Phase 1 is open. Phase 2 has not started.** Only the owner's next reboot is left for #16. On Dec 24, after his "fix the open ones too", a temporary user service `sarah-reboot-test.service` was installed on KDXDesktop: a pinned clone of `19bfa9e` in `~/.cache/sarah-reboot-test` with a disposable home, on Luna, with autonomous rounds off. Its pre-reboot check passed. An hourly no-model cron job (`baf99b5247e3`, script `~/.hermes/profiles/saki/scripts/sarah-reboot-poll.sh` → `~/XT/notes/sarah-1224/reboot-test/poll.sh`) waits for a new boot ID and a 5-minute-old graphical session. It then runs the post-boot checks, removes the unit and its files (rehearsed on a dummy unit), closes #16 on PASS, and reports once. The owner ruled on cloud reasoning on December 24 (#15): "Cloud is fine for chat and goals, screen stays local." His real `~/.sarah` and `sarah.service` are untouched; no local model was loaded.
+**Phase 1 is accepted by the owner (December 30). Phase 2 is open and has not started.** The reboot test (#16) passed on December 25; its service, files and cron job are gone. His real `~/.sarah` is untouched and `sarah.service` is not installed on KDXDesktop. Known gaps carried out of Phase 1 are listed in `ROADMAP.md`.
 
-Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). The capability matrix is `docs/SARAH_Implementation_Matrix.csv`; the phase plan and the Dec 19/22 evidence are in `ROADMAP.md`; the desktop audit is `docs/desktop-integration.md`. The Dec 19 handoff is in git history (`git show 3fa2860:HANDOFF.md`).
+## December 30 batch (`task/sarah-batch-1230`)
+
+| Issue | Change |
+|---|---|
+| #80 | While the screen grant lasts, no capture is taken or described when an excluded application has a window that is not minimized (any virtual desktop), or when that cannot be checked. A second KWin script answers only yes or no, before and after each capture. `sarah_ctl.py screen exclude APP`, `allow APP`, `exclusions`. Perception reports `skipped`. The owner was shown the default list on December 30 and has not commented on it; he can edit it. |
+| #81 | The user's message (or the selected goal's title in an autonomous round) decides which episodes and facts are recalled, by whole words; at most two general records follow, labelled. 500 characters per record, 3000 per section. `modules/memory/recall.py`. |
+| #85 | An `inferred`/`generated` value from her tools never replaces a `user_stated`/`tool_evidence` fact; it is kept as an unconfirmed `hypothesis` until a statement or evidence settles it. The rule is the `keep_stated=True` argument on her two write tools (the only callers; a test enforces it), so direct store writes behave as before and `tests/test_fact_provenance.py` stayed untouched. |
+| #84 | After an approved service, container or package action that reported no error, a fixed read-only check records `confirmed`, `contradicted` or nothing (not checked). Contradicted counts as a failure for the goal and mood. `modules/soul/experience/postconditions.py`. |
+| #86 | `daemon.log` starts over at 10 MB and the watchdog files at 1 MB, each keeping one older copy; the reflection clock counts suspend. |
+| #87 | Owner: "Yes, 90 days is fine." The daemon drops finished proposals and superseded or retracted fact revisions after 90 days, at start and daily. Episodes and unconfirmed hypotheses are NOT included (he was not asked about them). `modules/retention.py`. |
+
+**Evidence:** full suite at `1fccd6c`: `Ran 808 tests` / `OK` (Mini, disposable HOME, no network); the December 24 baseline was 737. No pre-existing test was edited. Each new file was shown failing on the old behaviour. Live: the KWin verdict on KDXDesktop with his permission (`~/XT/notes/sarah-1230/live-exclusions.sh`: right yes and no, only verdicts in the journal, no capture), and #84's questions against real `systemctl` and Docker on the Mini (`live-postconditions.sh`, 7 of 7). **Not run live:** the daemon with these changes, a chat, a capture under a grant, a minimized excluded window, `pacman` checks, an approved action from start to verdict.
+
+**Known limits:** exclusions match part of a name (`signal` also hits unrelated apps) and do not see browser tabs; recall matches words, not meaning; she cannot retract a hypothesis herself (a new write or the operator's forget commands remove it); a service that exits by design and is not `oneshot` reads as contradicted after a start.
+
+**Still open from the December 24 lists below:** personality does not develop from experience (PD-1), no learning from verified outcomes yet (LR-1; #84 supplies the signal), episodes have no automatic retention. The sections below are the December 24 record; where they disagree with this one, this one is current.
+
+Work is tracked as Gitea issues on `PurpleX/S.A.R.A.H` (started December 24). The capability matrix is `docs/SARAH_Implementation_Matrix.csv` (its rows were not re-checked on December 30); the phase plan and evidence are in `ROADMAP.md`; the desktop audit is `docs/desktop-integration.md`. The owner ruled on cloud reasoning on December 24 (#15): "Cloud is fine for chat and goals, screen stays local."
 
 ## Delivery
 
