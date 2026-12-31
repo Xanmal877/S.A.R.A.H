@@ -65,6 +65,7 @@ from modules.system.containers import (
     start_container,
     stop_container,
 )
+from modules.system.check_machine import check_machine
 from modules.system.file_watcher import check_new_downloads, diff_directory
 from modules.system.git_tools import git_commit, git_diff, git_log, git_pull, git_status
 from modules.system.journal import get_recent_logs
@@ -110,6 +111,7 @@ def _register_system_tools():
     registry.register("describe_skill", describe_skill, "Says what one of your tools needs, whether it can work here, its permission and how its approved runs went. Args: name (str).")
     registry.register('tool_dispatch_check', tool_dispatch_check, 'Checks local tool dispatch without invoking any actions.')
     registry.register("get_system_info", get_system_info, "Retrieves detailed system information (distro, uptime, CPU, RAM, Disks).")
+    registry.register("check_machine", check_machine, "Looks at one thing on this machine. Args: what (clock|network|battery|temperatures|updates|uptime|folders; folders: local model only).")
     registry.register("install_package", install_package, "Installs a system package using the package manager (requires sudo).")
     registry.register("remove_package", remove_package, "Removes a system package (requires sudo).")
     registry.register("search_packages", search_packages, "Searches for a package in the repository.")

@@ -63,13 +63,14 @@ def _apt(done):
 
 def _folders(done):
     home = done.args[-1]
-    sizes = []
+    sizes, asked = [], False
     for row in done.stdout.split("\0"):
         kilobytes, _, path = row.partition("\t")
         name = os.path.basename(path)
+        asked |= kilobytes.isdigit() and path == home
         if kilobytes.isdigit() and os.path.dirname(path) == home and name.isprintable() and len(name) <= 100:
             sizes.append((int(kilobytes), name))
-    if not sizes:
+    if not sizes and not asked:
         return None
     biggest = [{"name": name, "gb": round(size / 1024 ** 2, 2)}
                for size, name in sorted(sizes, reverse=True)[:BIGGEST]]
@@ -95,7 +96,10 @@ def _network() -> dict:
 
 def _battery() -> dict:
     read = getattr(psutil, "sensors_battery", None)
-    found = read() if read else None
+    try:
+        found = read() if read else None
+    except OSError:
+        found = None
     if found is None:
         raise Unavailable("this machine has no battery that can be read")
     plugged = {} if found.power_plugged is None else {"plugged_in": bool(found.power_plugged)}
