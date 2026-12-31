@@ -71,6 +71,7 @@ class NewerStoresAreRefused(Case):
     def test_newer_briefing_and_projects_files_stop_an_older_daemon(self):
         from modules import upgrade
         from modules.memory.json_file_store import state_dir
+        os.makedirs(state_dir("sarah"), exist_ok=True)
         for name in ("briefing.json", "projects.json"):
             path = os.path.join(state_dir("sarah"), name)
             with open(path, "w") as stream:
