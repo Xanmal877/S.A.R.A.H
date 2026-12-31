@@ -136,6 +136,7 @@ from modules.soul import personality_growth  # noqa: E402
 from modules.soul.goals import controls as goal_controls  # noqa: E402
 from modules.soul.goals import step_edits  # noqa: E402
 from modules.soul.person_profiles import get_person_profile_store, relationship  # noqa: E402
+from modules.soul.person_profiles import waiting as profile_waiting  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
 from modules.soul.experience import postconditions  # noqa: E402
@@ -862,6 +863,20 @@ def _forget_person(character: str, person_id: str) -> int:
     return 0
 
 
+def cmd_profile_change(args) -> int:
+    try:
+        found = get_person_profile_store(args.character).decide(args.change, args.name)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"Could not change the profile: {e}", file=sys.stderr)
+        return 1
+    if not found:
+        print(f"No waiting change '{args.name}'.", file=sys.stderr)
+        return 1
+    audit_log.note("profile.changed", "waiting change", args.change, "operator")
+    print(identity_owner.DONE[args.change])
+    return 0
+
+
 def cmd_profiles(args) -> int:
     if getattr(args, "forget", False):
         return _forget_person(args.character, args.person)
@@ -884,6 +899,13 @@ def cmd_profiles(args) -> int:
         for section, label in (("preferences", "preference"), ("consent_boundaries", "consent")):
             for key, entry in sorted(profile.get(section, {}).items()):
                 print(_profile_line(f"{label} {key}", entry.get("value"), entry))
+        for row in profile.get("waiting", []):
+            label = profile_waiting.SECTIONS[row["section"]]
+            print(_profile_line(f"waiting {row['id']}, {label} {row['key']}", row.get("value"), row))
+        for name, past in sorted(profile.get("history", {}).items()):
+            section, _, key = name.partition(":")
+            for row in past:
+                print(_profile_line(f"earlier {profile_waiting.SECTIONS[section]} {key}", row.get("value"), row))
     return 0
 
 
@@ -1458,6 +1480,11 @@ def _add_memory_commands(sub):
     p.add_argument("--forget", action="store_true",
                    help="erase that person's profile, events, familiarity and conversation (irreversible)")
     p.set_defaults(func=cmd_profiles)
+    changes = p.add_subparsers(dest="change")
+    for name, text in (("accept", "put a waiting change in force"), ("decline", "drop a waiting change")):
+        change = changes.add_parser(name, help=text)
+        change.add_argument("name", help="waiting change id")
+        change.set_defaults(func=cmd_profile_change)
 
     p = sub.add_parser("expire", help="forget memories and finished proposals older than N days")
     p.add_argument("--older-than", type=int, required=True, metavar="DAYS")

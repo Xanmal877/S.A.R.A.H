@@ -1,0 +1,96 @@
+"""A model's change to a preference or consent boundary (SOUL-13).
+
+What the person or the operator stated stays, and a different value waits for the owner. A
+consent boundary only becomes stricter by itself. What the person says in this talk replaces
+at once. Whatever is replaced is kept as history.
+
+The functions take one profile inside a locked edit."""
+from datetime import datetime
+import secrets
+
+from modules.memory import local_mark
+from modules.soul.identity_state import opinions as rules
+
+SECTIONS = {"preferences": "preference", "consent_boundaries": "consent boundary"}
+# Only an exact refusal is known to be the stricter value; anything else cannot be judged.
+REFUSALS = frozenset(("no", "never", "none", "declined", "refused", "denied", "forbidden",
+                      "not allowed", "do not", "don't", "no consent"))
+
+
+def _refusal(value) -> bool:
+    return rules.words(value).strip(" .!") in REFUSALS
+
+
+def _protected(present) -> bool:
+    return (present.get("by") == rules.OWNER or present.get("source_kind") == "user_stated"
+            or str(present.get("source", "")).startswith("operator"))
+
+
+def _may_replace(section, present, value, said) -> bool:
+    if said:
+        return True
+    if section == "consent_boundaries":
+        return _refusal(value) and not _refusal(present.get("value"))
+    return not _protected(present)
+
+
+def replace(profile, section, key, record):
+    present = profile[section].get(key)
+    if present:
+        past = profile.setdefault("history", {}).setdefault(f"{section}:{key}", [])
+        past.append(dict(present, ended_at=datetime.now().isoformat()))
+        del past[:-rules.MAX_HISTORY]
+    profile[section][key] = record
+
+
+def write(profile, section, key, record, said) -> str:
+    """"" when the value is in force, else what happened to it."""
+    present = profile[section].get(key)
+    if present is None:
+        profile[section][key] = local_mark.mark(record)
+    elif rules.words(present.get("value")) == rules.words(record["value"]):
+        if said or not _protected(present):
+            profile[section][key] = local_mark.mark(record, present)
+    elif _may_replace(section, present, record["value"], said):
+        replace(profile, section, key, local_mark.mark(record, present))
+    else:
+        return _wait(profile, section, key, local_mark.mark(record, present))
+    return ""
+
+
+def _wait(profile, section, key, record) -> str:
+    waiting = profile.get("waiting", [])
+    what = f"the {SECTIONS[section]} '{key}'"
+    if any(w["section"] == section and w["key"] == key
+           and rules.words(w["value"]) == rules.words(record["value"]) for w in waiting):
+        return f"That change to {what} is already waiting for the owner."
+    if len(waiting) >= rules.MAX_WAITING:
+        return f"Nothing was kept: {rules.MAX_WAITING} changes are already waiting for the owner."
+    profile["waiting"] = [*waiting, dict(record, section=section, key=key, id=secrets.token_hex(3))]
+    return f"The present value of {what} stays. The new one waits for the owner."
+
+
+def decide(profile, action, number) -> bool:
+    """Accept or decline one waiting change; False when this profile does not have it."""
+    row = next((w for w in profile.get("waiting", []) if w["id"] == number), None)
+    if row is None:
+        return False
+    profile["waiting"] = [w for w in profile["waiting"] if w["id"] != number]
+    if action == "accept":
+        record = {k: v for k, v in row.items() if k not in ("section", "key", "id")}
+        record.update(by=rules.OWNER, recorded_at=datetime.now().isoformat())
+        replace(profile, row["section"], row["key"], record)
+    return True
+
+
+def erase(profile, quoted):
+    """Forgetting: waiting and past values that quote the erased words."""
+    def holds(key, row):
+        return quoted(key) or quoted(row.get("value"))
+
+    if "waiting" in profile:
+        profile["waiting"] = [w for w in profile["waiting"] if not holds(w["key"], w)]
+    for name, past in list(profile.get("history", {}).items()):
+        past[:] = [row for row in past if not holds(name, row)]
+        if not past:
+            del profile["history"][name]

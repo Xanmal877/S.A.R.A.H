@@ -21,6 +21,7 @@ until that design exists.
 """
 
 from modules.memory import local_mark
+from modules.memory.provenance import said_by_caller, said_now
 from modules.soul.identity_state import active_person_id
 from modules.soul.person_profiles import _active_store
 
@@ -96,9 +97,10 @@ def set_person_preference(person_id: str, pref_key: str, value: str,
     inferred (default), tool_evidence or generated)."""
     if _not_the_caller(person_id):
         return OTHERS
-    _active_store().set_preference(person_id, pref_key, value, source=source,
-                                   confidence=confidence, source_kind=source_kind)
-    return f"Recorded preference '{pref_key}' for person '{person_id}'."
+    said = source_kind == "user_stated" and said_by_caller(value)
+    happened = _active_store().offer(person_id, "preferences", pref_key, value, source=source,
+                                     confidence=confidence, source_kind=source_kind, said=said)
+    return happened or f"Recorded preference '{pref_key}' for person '{person_id}'."
 
 
 def set_person_consent_boundary(person_id: str, boundary_key: str, value: str,
@@ -109,11 +111,11 @@ def set_person_consent_boundary(person_id: str, boundary_key: str, value: str,
     source_kind (str, optional: user_stated, inferred (default), tool_evidence or generated)."""
     if _not_the_caller(person_id):
         return OTHERS
-    _active_store().set_consent_boundary(
-        person_id, boundary_key, value, source=source, confidence=confidence,
-        source_kind=source_kind,
-    )
-    return f"Recorded consent boundary '{boundary_key}' for person '{person_id}'."
+    # A boundary is loosened only by what is said in this very request, not by an older turn.
+    said = source_kind == "user_stated" and said_now(value)
+    happened = _active_store().offer(person_id, "consent_boundaries", boundary_key, value, source=source,
+                                     confidence=confidence, source_kind=source_kind, said=said)
+    return happened or f"Recorded consent boundary '{boundary_key}' for person '{person_id}'."
 
 
 def add_person_relationship_note(person_id: str, note: str,

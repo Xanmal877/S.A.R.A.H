@@ -13,10 +13,12 @@ import sarah_ctl
 from modules.memory.episodic_memory import _clear_episodic_store_cache, get_episodic_store
 from modules.memory.forget_quotes import erase_quotes
 from modules.memory.identity_tools import add_dislike, add_interest
+from modules.memory.person_profile_tools import set_person_consent_boundary, set_person_preference
 from modules.memory.provenance import caller_words
 from modules.memory.semantic_memory import _clear_semantic_store_cache, get_semantic_store
 from modules.soul.identity_state import opinions as rules
 from modules.soul.identity_state.identity_state import _clear_identity_state_cache, get_identity_state
+from modules.soul.person_profiles import _clear_person_profile_store_cache, get_person_profile_store
 
 REPO = Path(__file__).parents[1]
 
@@ -25,7 +27,8 @@ class Case(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())) / ".sarah"
         self.enterContext(patch.dict(os.environ, SARAH_STATE_DIR=str(self.root)))
-        for clear in (_clear_identity_state_cache, _clear_semantic_store_cache, _clear_episodic_store_cache):
+        for clear in (_clear_identity_state_cache, _clear_semantic_store_cache, _clear_episodic_store_cache,
+                      _clear_person_profile_store_cache):
             clear()
             self.addCleanup(clear)
 
@@ -82,6 +85,77 @@ class Reasons(Case):
         why = self.known("maps")["why"]
         self.assertIn("first reason", why)
         self.assertIn("second reason", why)
+
+
+class Preferences(Case):
+    def say(self, words):
+        token = caller_words.set((words,))
+        self.addCleanup(caller_words.reset, token)
+
+    def held(self, section="preferences", key="drink"):
+        return get_person_profile_store("sarah").get_profile("bob")[section][key]["value"]
+
+    def waits(self):
+        return get_person_profile_store("sarah").get_profile("bob").get("waiting", [])
+
+    def test_a_guess_waits_beside_what_was_stated(self):
+        self.say("my drink is tea")
+        set_person_preference("bob", "drink", "tea", source_kind="user_stated")
+        caller_words.set(())
+        self.assertIn("waits for the owner", set_person_preference("bob", "drink", "coffee"))
+        self.assertIn("already waiting", set_person_preference("bob", "drink", "coffee"))
+        set_person_preference("bob", "drink", "Tea")
+        set_person_preference("bob", "drink", "juice")
+        self.assertEqual((self.held(), [w["value"] for w in self.waits()]), ("tea", ["coffee", "juice"]))
+        number = self.waits()[0]["id"]
+        self.assertIn(f"waiting {number}, preference drink: coffee", self.ctl("profiles")[1])
+        self.assertEqual(self.ctl("profiles", "accept", number), (0, "Accepted.\n"))
+        self.assertEqual(self.ctl("profiles", "decline", self.waits()[0]["id"])[0], 0)
+        self.assertEqual((self.held(), self.waits()), ("coffee", []))
+        self.assertIn("earlier preference drink: tea", self.ctl("profiles")[1])
+        self.assertEqual(self.ctl("profiles", "accept", number)[0], 1)
+
+    def test_what_the_person_says_replaces_at_once(self):
+        self.say("my drink is tea, no wait, coffee")
+        set_person_preference("bob", "drink", "tea", source_kind="user_stated")
+        set_person_preference("bob", "drink", "coffee", source_kind="user_stated")
+        self.assertEqual((self.held(), self.waits()), ("coffee", []))
+        history = get_person_profile_store("sarah").get_profile("bob")["history"]
+        self.assertEqual([row["value"] for row in history["preferences:drink"]], ["tea"])
+
+    def test_a_boundary_only_becomes_stricter_by_itself(self):
+        set_person_consent_boundary("bob", "photos", "yes")
+        set_person_consent_boundary("bob", "photos", "no")
+        self.assertEqual(self.held("consent_boundaries", "photos"), "no")
+        for looser in ("yes", "no restrictions"):
+            self.assertIn("waits", set_person_consent_boundary("bob", "photos", looser))
+        self.assertEqual(self.held("consent_boundaries", "photos"), "no")
+        self.say("yes, you may use photos")
+        set_person_consent_boundary("bob", "photos", "yes", source_kind="user_stated")
+        self.assertEqual(self.held("consent_boundaries", "photos"), "yes")
+
+    def test_at_most_twenty_wait(self):
+        self.say("tea")
+        set_person_preference("bob", "drink", "tea", source_kind="user_stated")
+        said = [set_person_preference("bob", "drink", f"other {n}") for n in range(21)]
+        self.assertIn("already waiting", said[-1])
+        self.assertEqual(len(self.waits()), 20)
+
+    def test_forgetting_reaches_waiting_and_earlier_values(self):
+        self.say("tea from Grandmother Oline")
+        set_person_preference("bob", "drink", "tea from Grandmother Oline", source_kind="user_stated")
+        set_person_preference("bob", "drink", "rum from Uncle Torstein")
+        erase_quotes("sarah", ["rum from Uncle Torstein"])
+        self.assertEqual(self.waits(), [])
+
+    def test_two_processes_keep_both(self):
+        set_person_preference("bob", "drink", "water")
+        code = ("from modules.memory.person_profile_tools import set_person_preference\n"
+                "set_person_preference('bob', 'drink', '{}')")
+        self.processes(code.format("tea"), code.format("coffee"))
+        profile = get_person_profile_store("sarah").get_profile("bob")
+        past = [row["value"] for row in profile["history"]["preferences:drink"]]
+        self.assertEqual({*past, profile["preferences"]["drink"]["value"]}, {"water", "tea", "coffee"})
 
 
 if __name__ == "__main__":

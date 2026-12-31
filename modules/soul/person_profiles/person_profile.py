@@ -28,6 +28,7 @@ from typing import Optional
 from modules.memory import local_mark
 from modules.memory.json_file_store import edit_json, load_json, state_dir
 from modules.memory.semantic_memory import require_source_kind, source_kind_label
+from modules.soul.person_profiles import waiting
 
 # Schema version for a person profile file. Bump and add a migration path
 # (don't silently rewrite) if the on-disk shape ever changes.
@@ -141,11 +142,12 @@ class PersonProfileStore:
             return state["people"].pop(person_id, None) is not None
 
     def erase_where(self, quoted) -> int:
-        """Drop the relationship notes that quote something forgotten."""
+        """Drop the relationship notes that quote something forgotten, and earlier or waiting values."""
         def stays(note):
             return not quoted(note["note"])
 
-        if all(all(map(stays, p.get("relationship_notes", []))) for p in self._people.values()):
+        if (all(all(map(stays, p.get("relationship_notes", []))) for p in self._people.values())
+                and not any(p.get("waiting") or p.get("history") for p in self._people.values())):
             return 0
         with edit_json(self.storage_path, _empty()) as state:
             removed = 0
@@ -153,6 +155,7 @@ class PersonProfileStore:
                 kept = list(filter(stays, profile.get("relationship_notes", [])))
                 removed += len(profile.get("relationship_notes", [])) - len(kept)
                 profile["relationship_notes"] = kept
+                waiting.erase(profile, quoted)
         return removed
 
     # ── relationship notes ──────────────────────────────────────────
@@ -229,6 +232,26 @@ class PersonProfileStore:
             profile["consent_boundaries"][boundary_key] = local_mark.mark(record, previous)
             self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
+
+    # ── a model's changes ─────────────────────────────────────────────
+    def offer(self, person_id: str, section: str, key: str, value: str, *, source: str,
+              confidence: float, source_kind: str, said: bool) -> str:
+        """A model's write to a preference or boundary. "" when it is in force, else why not yet.
+        `said`: the runtime found the value in what the person said in this talk."""
+        require_source_kind(source_kind)
+        record = {"value": value, "source": source, "source_kind": source_kind,
+                  "confidence": self._clamp_confidence(confidence),
+                  "recorded_at": datetime.now().isoformat()}
+        with self._edit(person_id) as profile:
+            happened = waiting.write(profile, section, key, record, said)
+            if not happened:
+                self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
+        return happened
+
+    def decide(self, action: str, number: str) -> bool:
+        """The owner's accept or decline of a waiting change."""
+        with edit_json(self.storage_path, _empty()) as state:
+            return any(waiting.decide(profile, action, number) for profile in state["people"].values())
 
     def get_preference(self, person_id: str, pref_key: str):
         profile = self._people.get(person_id, {})
