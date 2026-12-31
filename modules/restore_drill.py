@@ -15,6 +15,7 @@ from modules.memory.change_history import ChangeHistory
 from modules.memory.episodic_memory import EpisodicMemoryStore
 from modules.memory.json_file_store import _read_json, load_json, state_root
 from modules.memory.persistent_memory import PersistentMemory
+from modules.projects import store as project_store
 from modules.memory.semantic_memory import SemanticMemoryStore
 from modules.soul import personality_growth
 from modules.soul.experience import lessons
@@ -77,6 +78,7 @@ STORES = (
     ("conversations", _conversations),
     ("inner world", _inner_world),
     ("inbox", inbox_store.count),
+    ("projects", project_store.count),
     ("personality growth", lambda c: len(personality_growth.read(c)["history"])),
     ("lessons", lambda c: len(lessons.read(c)["subjects"])),
     ("person profiles", lambda c: len(PersonProfileStore(c).list_profiles())),

@@ -11,7 +11,8 @@ from modules.projects.git import Git, GitFailed
 NAME_CHARS = 100
 SUBJECT_CHARS = 150
 MAX_TIMED_FILES = 500
-GIT_DATA = ("HEAD", "config", "index", "objects", "refs", "packed-refs", "logs", "info")
+GIT_DATA = ("HEAD", "config", "index", "objects", "refs", "packed-refs", "logs", "info",
+            "objects/pack", "objects/info", "refs/heads")
 OPERATIONS = (("MERGE_HEAD", "merge"), ("rebase-merge", "rebase"), ("rebase-apply", "rebase"),
               ("CHERRY_PICK_HEAD", "cherry-pick"), ("REVERT_HEAD", "revert"))
 OUTSIDE = "its git data is outside the shared folders, so it was not read"
@@ -127,7 +128,7 @@ def _commits(project: Project, git: Git, mark) -> None:
     when, subject = out.rstrip("\n").split("\0", 1)
     project.committed = datetime.fromisoformat(when).astimezone()
     project.subject = notes.clean(subject, SUBJECT_CHARS)
-    project.week = int(git.run("rev-list", "--count", "--since=7.days.ago", "HEAD", "--"))
+    project.week = int(git.run("rev-list", "--count", "--since-as-filter=7.days.ago", "HEAD", "--"))
     if mark:
         _since(project, git, mark)
 

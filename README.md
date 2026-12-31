@@ -360,6 +360,19 @@ The home folder, `/`, her state and hidden or private settings folders cannot be
 
 ---
 
+## Projects
+
+A read-only overview of the git repositories inside the shared folders (at most 4 folders deep): branch, changed and untracked files, commits ahead of and behind the upstream as last fetched (nothing is ever fetched), last commit, this week's commits, stashes, a stopped merge or rebase, and the first open lines of a TODO, ROADMAP or HANDOFF file.
+
+```bash
+sarah_ctl.py projects                 # most recently worked on first, with what needs attention
+sarah_ctl.py projects show demo       # details, and the inbox items filed under that project name
+```
+
+In conversation she has `list_projects` and `project_status`, under the same sharing rules as the file tools. git runs with a fixed command line, no system or user config, and the repository's hooks, monitor, pager, filters and transports switched off; nothing in the repository is written. A repository that uses content filters may show extra changed files. One owned by another user is refused by git and left that way, and a worktree or submodule whose git data lies outside the shared folders is named but not read. "3 new commits since Tuesday" comes from `projects.json` in the character's state directory; only `sarah_ctl.py projects` and a conversation with you move that mark, never an unattended round.
+
+---
+
 ## Perception and Browser
 
 Implemented foundations include:
