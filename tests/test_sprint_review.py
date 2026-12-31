@@ -1,0 +1,55 @@
+"""Defects found by the independent review of the sprint (#121)."""
+import os
+import shutil
+import tempfile
+import unittest
+from datetime import datetime
+from unittest.mock import patch
+
+from modules.system import notifications
+
+FORGOTTEN_TEXT = "the spare key is under the blue pot"
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.sent = []
+        for patcher in (
+                patch.dict(os.environ, {"SARAH_STATE_DIR": self.root, "HOME": self.root}),
+                patch.object(notifications, "_deliver", self.desktop),
+                patch.object(notifications.shutil, "which", return_value="/usr/bin/notify-send")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def desktop(self, title, message, urgency):
+        self.sent.append((title, message))
+        return notifications.SENT
+
+
+class ForgettingReachesNewStores(Case):
+    def test_goal_checkpoint_loses_a_forgotten_quote(self):
+        from modules.memory.forget_quotes import erase_quotes
+        from modules.soul.goals import get_goal_store
+        store = get_goal_store("sarah")
+        live, ended = store.create_goal("first"), store.create_goal("second")
+        for goal in (live, ended):
+            store.set_fields(goal, checkpoint={"rounds": 1, "tools": [], "local": True,
+                                               "inference": f"I noted that {FORGOTTEN_TEXT}."})
+        store.abandon_goal(ended, "done with it")
+        erase_quotes("sarah", [FORGOTTEN_TEXT])
+        for goal in (live, ended):
+            self.assertNotIn("blue pot", store.get_goal(goal)["checkpoint"]["inference"])
+
+    def test_held_notice_that_quotes_a_forgotten_text_is_not_delivered(self):
+        from modules import quiet_hours
+        from modules.memory.forget_quotes import erase_quotes
+        quiet_hours.focus_on(1)
+        notifications.send_notification("Note", f"remember: {FORGOTTEN_TEXT}")
+        notifications.send_notification("Other", "the build finished")
+        erase_quotes("sarah", [FORGOTTEN_TEXT])
+        quiet_hours.focus_off()
+        self.assertTrue(notifications.deliver_held())
+        self.assertNotIn("blue pot", self.sent[0][1])
+        self.assertIn("the build finished", self.sent[0][1])
