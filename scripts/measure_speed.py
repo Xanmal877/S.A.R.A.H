@@ -19,7 +19,7 @@ import time
 
 REPO = Path(__file__).resolve().parents[1]
 RUNS = 5
-SETTLE_S = 30  # start-up work and the first round
+SETTLE_S = 40  # start-up work, the first round and the daily sweep at 30 s
 ASKED = "what did I say about the garden backup"
 DAEMON_IMPORTS = "import main, modules.tools.tool_orchestrator, mainAgent"
 
@@ -223,8 +223,8 @@ def parent(work: Path, seconds: float, keep: bool):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", nargs="?")
-    parser.add_argument("--daemon-seconds", type=float, default=150,
-                        help="measured after the first 30 s; 0 skips the daemon")
+    parser.add_argument("--daemon-seconds", type=float, default=160,
+                        help="the first 40 s are not counted; 0 skips the daemon")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--child", choices=("calls", "chat", "backup", "daemon"))
     args = parser.parse_args()
