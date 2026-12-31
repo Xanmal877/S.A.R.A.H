@@ -51,7 +51,8 @@ def _said_no(store, tool, args):
     if last is None or last["status"] != "rejected":
         return None
     at = last["history"][-1]["at"]
-    return at[:10] if _now() - datetime.fromisoformat(at) < NO_LASTS else None
+    # Time that passed, not clock faces: a change to summer time is not an hour off the week.
+    return at[:10] if _now().astimezone() - datetime.fromisoformat(at).astimezone() < NO_LASTS else None
 
 
 def _person_access_error(store, proposal_id: str):

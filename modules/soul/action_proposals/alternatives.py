@@ -18,7 +18,7 @@ ALONG = ("Requires", "BindsTo", "Wants")
 _SHOWN = ",".join(("Id", "LoadState", "ActiveState", "InactiveExitTimestampMonotonic",
                    "ActiveEnterTimestampMonotonic", *DOWN, *ALONG))
 _LINKS = "{{.Id}}\t{{.Name}}\t{{.HostConfig.NetworkMode}}\t{{json .HostConfig.Links}}"
-_UP = {"active": True, "inactive": False, "failed": False}
+_UP = {"active": True, "reloading": True, "inactive": False, "failed": False}
 # family -> (one, several) of what goes, then of what comes
 _OTHERS = {
     "service": (("unit goes down with it", "units go down with it"),
@@ -108,10 +108,12 @@ async def _containers(model, run):
     if code != 0 or any(len(row) != 4 for row in rows):
         return
     for target in running:
-        names = {target} | {row[0] for row in rows if row[1].lstrip("/") == target}
+        own = [row for row in rows if row[1].lstrip("/") == target
+               or (len(target) >= 12 and row[0].startswith(target))]
+        names = {target, *(row[0] for row in own), *(row[1].lstrip("/") for row in own)}
         model["down"][target] = [
             row[1].lstrip("/") for row in rows if row[2].removeprefix("container:") in names
-            or f'"/{target}:' in row[3]]
+            or any(f'"/{name}:' in row[3] for name in names)]
         for other in model["down"][target]:
             model["up"].setdefault(other, True)
             model["down"].setdefault(other, [])

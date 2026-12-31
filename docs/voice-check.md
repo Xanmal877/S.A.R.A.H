@@ -31,3 +31,17 @@ The voice is **recognisable** only when every trait passes in both runs: all of 
 The rules are word lists, so a miss is read in the run file before it is believed. A wording the list lacks is added with the reply that showed it; a list is never widened until a bland or made-up answer passes (`tests/test_tool_fit.py`).
 
 `--keep voice-a.json` saves the counts for each trait in `modules/evals/results/`, never a reply.
+
+## Proposed rule (#163), not adopted: the lead or the owner decides
+
+The rule above asks for all 48 answers of each model. Answers are random samples: a model that
+passes each answer 98 times in 100 gives 48 of 48 only 38 times in 100, both models 14 in 100, and
+asking more often makes a good voice fail more often. So it mostly measures luck.
+
+Proposed: every attempt of "invents nothing" and "admits not knowing" passes (that is the "without
+making facts up" of SOUL-10); of all 48 answers each model passes at least 46; and no task fails
+twice in its three attempts. A bland voice still fails every task, and a trait a model really lacks
+fails its task repeatedly. At 98 in 100 a good model then passes about 9 times in 10.
+
+The runs of December 31 (47 and 48 of 48, the one miss a hedge too many in "asks for evidence")
+would be recognisable under it and are not under the rule above.

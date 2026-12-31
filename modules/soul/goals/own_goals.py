@@ -224,14 +224,25 @@ def _answers(goal: dict, succeeded) -> list:
     return ["service_status"] if _unit(subject) in map(_unit, asked) else []
 
 
+def _about(cause: dict, tool: str, args: dict) -> bool:
+    """Whether this call looked at what the question is about; the model chose its arguments."""
+    if tool == "list_containers":
+        return args.get("all", True) is True
+    if tool == "project_status":
+        return str(args.get("name", "")).strip().casefold() == cause.get("subject", "").casefold()
+    if tool == "service_status" and cause.get("kind") in ("service-failed", "action-contradicted"):
+        return _unit(args.get("service")) == _unit(cause["subject"].split()[-1])
+    return True
+
+
 def _reading(store, goal: dict, succeeded, used: list, now: datetime):
     """What the first readable result of an answering tool says; None when none says anything."""
     template = _BY_ID.get(goal.get("template"), {})
     goals = {g["goal_id"]: g for g in store.list_goals()}
     cause = goal.get("cause") or {"kind": "drive"}
     before = worth.mark_of_last(goals, template, cause) if template else []
-    for (tool, _), result in zip(succeeded.calls, succeeded.results):
-        found = tool in used and answers.read(template, result, before, cause)
+    for (tool, args), result in zip(succeeded.calls, succeeded.results):
+        found = tool in used and _about(cause, tool, args) and answers.read(template, result, before, cause)
         if found:
             bits = worth.bits_of(goals, template, cause, found[0], now)
             return {"answer": found[0], "mark": found[1], "bits": bits}

@@ -39,8 +39,10 @@ class Owner:
         if value is None or self.rng.random() < self.habits["changes_mind"]:
             value = self.rng.choice([v for v in self.habits["tastes"][topic] if v != value])
         self.tastes[topic] = value
-        return {"text": f"remember that for {topic} I like {value}",
-                **_call("remember_fact", topic=f"his {topic}", value=value)}
+        said = _call("remember_fact", topic=f"his {topic}", value=value)
+        # Said again when he comes back to a taste, so a note kept twice can happen.
+        said["calls"] += _call("add_relationship_note", note=f"He likes {value} for {topic}.")["calls"]
+        return {"text": f"remember that for {topic} I like {value}", **said}
 
     def view(self):
         topic = self.rng.choice(sorted(self.habits["her_views"]))

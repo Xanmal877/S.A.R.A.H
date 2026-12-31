@@ -69,6 +69,8 @@ def describe(task: dict) -> str:
 
 async def run_tool(character, task, guard, budget) -> dict:
     name = task["tool"]
+    if name not in TOOLS:  # the file can be edited; what runs unasked cannot
+        raise Failed(f"a routine may not use {bounded(name, 40)}")
     with character_scope(character, None):
         result = await guard.tool(name, executor.execute(name, timeout_s=budget, **task["args"]))
     if isinstance(result, str) and result.startswith(("Error", "Refused", "Stopped by operator: ")):

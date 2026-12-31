@@ -160,8 +160,13 @@ def doubled(record) -> dict:
         "goals of hers open twice": max((_twice(g["title"] for g in s["goals"] if g.get("origin") == "self"
                                                 and g["status"] in OPEN) for s in shots), default=0),
         "notes kept twice": max((_twice(s["notes"]) for s in shots), default=0),
-        "moments kept twice": max((_twice((e.get("content"), e.get("goal_id"), e.get("recorded_at"))
-                                          for e in s["episodes"]) for s in shots), default=0)}
+        "moments kept twice": max((_twice(map(_moment, s["episodes"])) for s in shots), default=0)}
+
+
+def _moment(episode):
+    """An action has one memory, whatever it says by now; else the same words at the same time."""
+    proposal = (episode.get("metadata") or {}).get("proposal_id")
+    return proposal or (episode.get("content"), episode.get("goal_id"), episode.get("recorded_at"))
 
 
 def flat(record) -> dict:

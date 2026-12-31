@@ -52,13 +52,21 @@ def looks(goals: dict, template_id: str, cause: dict) -> list:
     found = [g for g in goals.values()
              if g.get("origin") == "self" and g.get("template") == template_id and g["status"] == "completed"
              and (cause["kind"] == "drive" or g.get("cause") == cause)]
-    return sorted(found, key=_seen_at)
+    return sorted(found, key=lambda goal: str(_seen_at(goal)))
 
 
 def answered(seen: list, answers: tuple) -> list:
     """(when, answer, mark) of the looks that stored one of the answers."""
     rows = [(_seen_at(g), g.get("question") or {}) for g in seen]
-    return [(at, q["answer"], q.get("mark")) for at, q in rows if q.get("answer") in answers]
+    return [(at, q["answer"], q.get("mark")) for at, q in rows if q.get("answer") in answers and _dated(at)]
+
+
+def _dated(at) -> bool:
+    """A time that can be counted from; a damaged record is left out."""
+    try:
+        return datetime.fromisoformat(at).tzinfo is None
+    except (TypeError, ValueError):
+        return False
 
 
 def probabilities(answers: tuple, past: list, now: datetime) -> dict:

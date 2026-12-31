@@ -173,19 +173,20 @@ that makes it fail on a made-up record (the judge is tried, not the program).
 A goal from a drive names no outside event: the drive rising is all that caused it.
 Preferences here are her interests and dislikes; what he tells her about himself is his.
 
-## Numbers, 90 days
+## Numbers, 90 days (#163)
 
-Both seeds passed, in about 7.5 minutes each on the Mini beside other work. Seed 5 run a second
-time gave the same report, byte for byte.
+Both seeds passed, in about 8 minutes each on the Mini. The talks now give her opinions, interests
+and notes, which the scripted owner allows at once; before #163 each was refused for want of a yes,
+so three limits judged nothing.
 
 | | Seed 5 | Seed 9 |
 |---|---|---|
-| new things, first week (home/thoughts/goals) | 38/43/9 | 38/43/9 |
-| new things, last full week | 16/46/0 | 17/38/0 |
+| new things, first week (home/thoughts/goals) | 37/46/11 | 37/43/10 |
+| new things, last full week | 16/40/0 | 17/24/0 |
+| goals given | 10 | 11 |
+| state at the end, and added in the last four weeks (KB) | 1457, 322 | 1501, 377 |
+| requests of the last four weeks against the first four | 92% | 90% |
 | report | PASS | PASS |
-
-Seed 5 also: 10 goals given, 9 ended; 1135 KB of state, 235 KB of it added in the last four
-weeks; requests of the last four weeks 101% of the first four.
 
 New thoughts come from a stand-in that coins words, so they say nothing about a model.
 

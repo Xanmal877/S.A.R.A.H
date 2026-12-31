@@ -237,6 +237,7 @@ class ToolOrchestrator:
         # prompt-enforced: it cannot be disabled by anything the model says.
         self.observe_only = observe_only
         self.tools_run = []  # what this request really handed to the executor
+        self._filed = []  # the propose_action calls of this request that filed something
         self.tools_refused = []  # registered tools it asked for that did not run
         self.saved = []  # facts the last request saved without asking (#125)
         self._view = ToolView()  # what the current request has been shown (#114)
@@ -298,7 +299,7 @@ class ToolOrchestrator:
         return current
 
     async def process_request(self, user_request, system_context=""):
-        self.tools_run, self.tools_refused, self.saved = [], [], []
+        self.tools_run, self.tools_refused, self.saved, self._filed = [], [], [], []
         self._view = ToolView(user_request, getattr(self.agent, "currentTask", "") or "")
         person_id = None if self.observe_only else active_person_id.get()
         # An autonomous round has no caller, so nothing she files there can count as said by one.
@@ -560,7 +561,7 @@ class ToolOrchestrator:
                 return "Error: Invalid structured model response."
             if "final_answer" in decision:
                 reply = decision["final_answer"]
-                if self.observe_only or not claims.untrue(reply, self.tools_run, _proposal_active_store()):
+                if self.observe_only or not claims.untrue(reply, self._filed, _proposal_active_store()):
                     return reply
                 if told or i + 1 >= self.max_iterations:
                     return f"{reply}\n{claims.CORRECTION}"
@@ -731,7 +732,10 @@ class ToolOrchestrator:
         caller = local_file_caller.set(self.local_data_allowed)
         asker = skill_catalogue.ASKER.set((self._permitted_tools, self.local_data_allowed))
         try:
-            return await executor.execute(tool_name, **args)
+            result = await executor.execute(tool_name, **args)
+            if tool_name == "propose_action" and not str(result).startswith(("Refused", "Error")):
+                self._filed.append(tool_name)
+            return result
         except ToolTimeout as e:
             return str(e)
         finally:

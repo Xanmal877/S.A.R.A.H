@@ -26,7 +26,8 @@ QUICK = re.compile(
     r"|\bquick(?:ly)?\s*(?:$|[.!?])")
 BEFORE = re.compile(r"\bbefore (\d{1,2}):(\d\d)\b")
 LOOKS_BACK = re.compile(r"\b(?:did|was|were|happened|changed)\b")
-QUOTED = re.compile(r'"[^"]*"|`[^`]*`|\u201c[^\u201d]*\u201d')
+QUOTED = re.compile(r'"[^"]*"|`[^`]*`|\u201c[^\u201d]*\u201d'
+                    r"|(?<!\w)'[^'\n]*'(?!\w)|^[ \t]*>[^\n]*", re.MULTILINE)
 
 
 # Another way to the same end that the runtime knows of.
