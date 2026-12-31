@@ -10,14 +10,21 @@ from unittest.mock import patch
 
 import sarah_ctl
 from modules.inbox import store as inbox
+from modules.memory import conversation
+from modules.memory.change_history import ChangeHistory
 from modules.memory.episodic_memory import _clear_episodic_store_cache, get_episodic_store
+from modules.memory.persistent_memory import PersistentMemory
 from modules.memory.semantic_memory import _clear_semantic_store_cache, get_semantic_store
 from modules.panel import views
 from modules.panel.actions import ACTIONS
-from modules.soul.action_proposals import _clear_action_proposal_store_cache
+from modules.soul.action_proposals import _clear_action_proposal_store_cache, get_action_proposal_store
+from modules.soul.goals import step_edits
 from modules.soul.goals.goals import _clear_goal_store_cache, get_goal_store
-from modules.soul.identity_state.identity_state import active_character_id, active_person_id
-from modules.soul.reflection_log.reflection_log import _clear_reflection_log_store_cache
+from modules.soul.identity_state.identity_state import active_character_id, active_person_id, get_identity_state
+from modules.soul.person_profiles import get_person_profile_store
+from modules.soul.reflection_log.reflection_log import (
+    ENTRY_AUTONOMOUS, _clear_reflection_log_store_cache, get_reflection_log_store)
+from modules.system import notifications
 
 CANARY = "the plover nests behind the shed"
 ME = "local:operator"
@@ -200,6 +207,53 @@ class Panel(Case):
         self.assertTrue(ok, said)
         self.assertIn(f"goals erase {goal}", said)
         self.assertEqual(self.goals.get_goal(goal)["title"], f"Check that {CANARY}")
+
+
+class Canary(Case):
+    """The words in every store that takes text: what stays behind is exactly what was named."""
+
+    def records(self):
+        said = f"Note that {CANARY}."
+        get_reflection_log_store("sarah").append(kind=ENTRY_AUTONOMOUS, content=said)
+        conversation.record_turn("sarah", ME, said, said)
+        conversation.save_checkpoint("sarah", ME, said, [], "answer it")
+        get_action_proposal_store("sarah").propose("add_semantic_fact", {"topic": "t", "value": said})
+        notifications._hold("note", said)
+        identity = get_identity_state("sarah")
+        identity.add_relationship_note(said)
+        identity.add_interest(said)
+        identity.add_dislike(said)
+        identity.add_goal(said)
+        get_person_profile_store("sarah").add_relationship_note(ME, said)
+        PersistentMemory(character_id="sarah").store("note", said)
+        ChangeHistory(character_id="sarah").record(said, said, said)
+
+    def his_work(self):
+        get_episodic_store("sarah").record("task", f"Said {CANARY}", source="cli")
+        get_semantic_store("sarah").add_fact("other", f"Also {CANARY}")
+        inbox.add("sarah", ME, f"Tell Bo. {CANARY}", source="operator", project=CANARY,
+                  next_step=CANARY)
+        goal = self.goals.create_goal(f"Fix the shed. {CANARY}", status="active", person_id=ME,
+                                      rationale=CANARY, next_action=CANARY, blocker=CANARY)
+        step_edits.apply("sarah", "add", goal, text=CANARY)
+        self.goals.create_goal(f"Ponder whether {CANARY}", status="active", origin="self")
+        for name in ("backups/20260101T000000Z/a.json", "state.before-import-20260101T000000000000Z/a.json"):
+            path = self.root / name
+            path.parent.mkdir(parents=True)
+            path.write_text(CANARY)
+
+    def test_what_still_holds_the_words_is_named(self):
+        self.records()
+        self.his_work()
+        out = self.forget("--everywhere", "--yes")
+        stores = {"semantic_memory.sqlite": "forget-fact ", "episodes.sqlite": "forget-episode "}
+        for held in self.holding():
+            path = Path(held)
+            folder = {"backups": 1, "state.before-import-20260101T000000000000Z": 0}.get(path.parts[0])
+            name = stores.get(path.name, path.name) if folder is None else path.parts[folder]
+            self.assertIn(name, out, held)
+        self.assertEqual([p for p in self.holding() if p.startswith("state/") and ".sqlite" not in p], [])
+        self.assertNotIn(CANARY, (self.root / "audit.jsonl").read_text())
 
 
 if __name__ == "__main__":
