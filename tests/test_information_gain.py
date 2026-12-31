@@ -182,9 +182,11 @@ class GainTests(Case):
 
     def test_the_days_requests_end_her_questions(self):
         half = own_goals.DAY_REQUESTS // 2
-        for n, (result, requests) in enumerate(((None, half), (NO_FAILURES, 5), (None, half - 5))):
+        for n, (answer, requests) in enumerate(((False, half), (True, 5), (False, half - 5))):
             when = NOW + timedelta(hours=n)
-            goal = self.round(self.ask({"purpose": 1.0, "explore": 1.0}, when), result, when, requests)
+            goal = self.ask(when=when)
+            said = WORLD[own_goals.satisfying_tools(goal)[0]][0][0] if answer else None
+            goal = self.round(goal, said, when, requests)
         self.assertIn("day's 18 requests", goal["blockers"][-1])
         self.assertIsNone(self.ask(when=NOW + timedelta(hours=3)))
         seen = lambda _: {"service-failed": {"web.service": {}}}
