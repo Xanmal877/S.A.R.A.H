@@ -84,10 +84,14 @@ def decide(profile, action, number) -> bool:
 
 
 def erase(profile, quoted):
-    """Forgetting: waiting and past values that quote the erased words."""
+    """Forgetting: values that quote the erased words. A boundary in force stays: without it she
+    would be allowed more than before."""
     def holds(key, row):
         return quoted(key) or quoted(row.get("value"))
 
+    for key, row in list(profile["preferences"].items()):
+        if holds(key, row):
+            del profile["preferences"][key]
     if "waiting" in profile:
         profile["waiting"] = [w for w in profile["waiting"] if not holds(w["key"], w)]
     for name, past in list(profile.get("history", {}).items()):

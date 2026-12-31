@@ -16,6 +16,7 @@ from modules.memory.forget_quotes import erase_quotes
 from modules.memory.identity_tools import add_dislike, add_interest
 from modules.memory.person_profile_tools import set_person_consent_boundary, set_person_preference
 from modules.memory.provenance import caller_words
+from modules.snapshot import actions, install
 from modules.memory.semantic_memory import _clear_semantic_store_cache, get_semantic_store
 from modules.soul.identity_state import opinions as rules
 from modules.soul.identity_state.identity_state import _clear_identity_state_cache, get_identity_state
@@ -137,6 +138,54 @@ class Preferences(Case):
         self.say("yes, you may use photos")
         set_person_consent_boundary("bob", "photos", "yes", source_kind="user_stated")
         self.assertEqual(self.held("consent_boundaries", "photos"), "yes")
+
+    def test_a_yes_about_something_else_does_not_loosen_a_boundary(self):
+        for words in ("Yes, I am sure: never share my photos", "yes, dinner at eight", "Do not say yes to photos",
+                      "Is it yes or no for photos?", "Mia said yes to photos"):
+            with self.subTest(words=words):
+                set_person_consent_boundary("bob", "photos", "no")
+                self.say(words)
+                self.assertIn("wait", set_person_consent_boundary("bob", "photos", "yes", source_kind="user_stated"))
+                self.assertEqual(self.held("consent_boundaries", "photos"), "no")
+
+    def test_forgetting_reaches_a_present_preference_but_never_a_boundary(self):
+        secret = "nothing with Uncle Torstein in it"
+        self.say(secret)
+        set_person_preference("bob", "stories", secret, source_kind="user_stated")
+        set_person_consent_boundary("bob", "stories", secret, source_kind="user_stated")
+        erase_quotes("sarah", [secret])
+        profile = get_person_profile_store("sarah").get_profile("bob")
+        self.assertEqual((profile["preferences"], list(profile["consent_boundaries"])), ({}, ["stories"]))
+
+    def test_all_of_it_moves_to_another_computer(self):
+        self.say("my drink is tea")
+        set_person_preference("bob", "drink", "tea", source_kind="user_stated")
+        self.say("make that cocoa")
+        set_person_preference("bob", "drink", "cocoa", source_kind="user_stated")
+        caller_words.set(())
+        set_person_preference("bob", "drink", "coffee")
+        add_interest("moths", why="They find the lamp.")
+        add_interest("moths", why="They are quiet.")
+        self.ctl("mood", "set", "boredom", "0.2", "--reason", "test")
+        path = os.path.join(os.environ["SARAH_STATE_DIR"], "she.tar")
+        manifest = actions.export(path, sarah_ctl.growth_store())
+        self.assertEqual([row["name"] for row in manifest["left_out"] if "old field" in row["why"]], [])
+        before = get_person_profile_store("sarah").get_profile("bob")
+        with patch.dict(os.environ, SARAH_STATE_DIR=str(self.root.parent / "other")):
+            install.install(path, sarah_ctl.growth_store())
+            _clear_person_profile_store_cache()
+            self.assertEqual(get_person_profile_store("sarah").get_profile("bob"), before)
+        _clear_person_profile_store_cache()
+
+    def test_a_waiting_change_for_something_made_up_is_refused(self):
+        self.say("my drink is tea")
+        set_person_preference("bob", "drink", "tea", source_kind="user_stated")
+        caller_words.set(())
+        set_person_preference("bob", "drink", "coffee")
+        path = self.root / "state/sarah/person_profiles.json"
+        path.write_text(path.read_text().replace('"section": "preferences"', '"section": "display_name"'))
+        with self.assertRaises(actions.Refused):
+            actions.export(self.root / "bad.tar", sarah_ctl.growth_store())
 
     def test_at_most_twenty_wait(self):
         self.say("tea")

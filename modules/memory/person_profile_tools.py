@@ -20,10 +20,15 @@ DISCORD_ALLOWED_TOOLS). The write tools stay in the trusted local registry only
 until that design exists.
 """
 
-from modules.memory import local_mark
-from modules.memory.provenance import said_by_caller, said_now
+import re
+
+from modules.memory import local_mark, provenance, recall, remember
+from modules.memory.provenance import caller_words, said_by_caller
 from modules.soul.identity_state import active_person_id
 from modules.soul.person_profiles import _active_store
+
+_HOLDS_BACK = frozenset("no not never dont don t cannot won without unless except only but if stop "
+                        "nicht kein keine nie niemals ohne nur aber wenn".split())
 
 
 OTHERS = "Refused: the current caller identity cannot be overridden."
@@ -103,6 +108,21 @@ def set_person_preference(person_id: str, pref_key: str, value: str,
     return happened or f"Recorded preference '{pref_key}' for person '{person_id}'."
 
 
+def _allowed_now(boundary, value) -> bool:
+    """One plain sentence of this very request names the boundary and gives the value: a "yes" to
+    something else, a question, a refusal or somebody else's words loosen nothing."""
+    about = recall.terms(str(boundary).replace("_", " "))
+    for words in caller_words.get():
+        for sentence in re.split(r"(?<=[.!?;:])\s+|\n", str(words)):
+            said = provenance._words(sentence)
+            if (f" {provenance._words(value)} " in f" {said} " and about
+                    and all(any(recall._same_word(term, word) for word in said.split()) for term in about)
+                    and not _HOLDS_BACK & set(said.split())
+                    and "?" not in sentence and not remember._REPORTED.search(sentence)):
+                return True
+    return False
+
+
 def set_person_consent_boundary(person_id: str, boundary_key: str, value: str,
                                 source: str = "unknown", confidence: float = 0.5,
                                 source_kind: str = "inferred"):
@@ -111,8 +131,7 @@ def set_person_consent_boundary(person_id: str, boundary_key: str, value: str,
     source_kind (str, optional: user_stated, inferred (default), tool_evidence or generated)."""
     if _not_the_caller(person_id):
         return OTHERS
-    # A boundary is loosened only by what is said in this very request, not by an older turn.
-    said = source_kind == "user_stated" and said_now(value)
+    said = source_kind == "user_stated" and _allowed_now(boundary_key, value)
     happened = _active_store().offer(person_id, "consent_boundaries", boundary_key, value, source=source,
                                      confidence=confidence, source_kind=source_kind, said=said)
     return happened or f"Recorded consent boundary '{boundary_key}' for person '{person_id}'."

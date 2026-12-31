@@ -122,6 +122,8 @@ def _people(data) -> bool:
                and _records(person.get("relationship_notes")) and _records(person.get("provenance"))
                and isinstance(person.get("preferences"), dict)
                and isinstance(person.get("consent_boundaries"), dict)
+               and all(row.get("section") in ("preferences", "consent_boundaries") and row.get("key") and row.get("id")
+                       for row in person.get("waiting", []))
                for person in data.get("people", {}).values())
 
 

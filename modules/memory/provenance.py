@@ -37,12 +37,6 @@ def _words(text) -> str:
     return " ".join(re.findall(r"\w+", str(text).casefold()))
 
 
-def said_now(text) -> bool:
-    """True when the caller's words in this request contain text."""
-    quote = _words(text)
-    return bool(quote) and any(f" {quote} " in f" {_words(words)} " for words in caller_words.get())
-
-
 def said_by_caller(text) -> bool:
     """True when the caller's own words in this request, or their stored turns, contain text."""
     quote = _words(text)

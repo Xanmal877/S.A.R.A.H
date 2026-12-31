@@ -80,7 +80,10 @@
      "properties": {
       "at": {},
       "by": {},
-      "owner_reason": {}
+      "owner_reason": {},
+      "why": {},
+      "basis": {},
+      "also": {}
      },
      "additionalProperties": false
     }

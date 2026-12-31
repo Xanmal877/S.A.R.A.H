@@ -97,6 +97,21 @@
       }
      },
      "additionalProperties": false
+    },
+    "waiting": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/waiting"
+     }
+    },
+    "history": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/past"
+      }
+     }
     }
    },
    "additionalProperties": false
@@ -108,7 +123,42 @@
     "source_kind": {},
     "confidence": {},
     "recorded_at": {},
-    "local_only": {}
+    "local_only": {},
+    "by": {}
+   },
+   "additionalProperties": false
+  },
+  "waiting": {
+   "properties": {
+    "value": {},
+    "source": {},
+    "source_kind": {},
+    "confidence": {},
+    "recorded_at": {},
+    "local_only": {},
+    "by": {},
+    "section": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    }
+   },
+   "additionalProperties": false
+  },
+  "past": {
+   "properties": {
+    "value": {},
+    "source": {},
+    "source_kind": {},
+    "confidence": {},
+    "recorded_at": {},
+    "local_only": {},
+    "by": {},
+    "ended_at": {}
    },
    "additionalProperties": false
   }

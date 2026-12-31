@@ -144,6 +144,39 @@
     }
    },
    "additionalProperties": false
+  },
+  "moved": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "why": {},
+     "at": {}
+    },
+    "additionalProperties": false
+   }
+  },
+  "corrected": {
+   "type": "integer"
+  },
+  "corrections": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "seq": {
+      "type": "integer"
+     },
+     "name": {
+      "type": "string"
+     },
+     "value": {
+      "type": "number"
+     },
+     "at": {}
+    },
+    "additionalProperties": false
+   }
   }
  },
  "additionalProperties": false

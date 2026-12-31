@@ -147,7 +147,7 @@ class PersonProfileStore:
             return not quoted(note["note"])
 
         if (all(all(map(stays, p.get("relationship_notes", []))) for p in self._people.values())
-                and not any(p.get("waiting") or p.get("history") for p in self._people.values())):
+                and not any(p.get("waiting") or p.get("history") or p.get("preferences") for p in self._people.values())):
             return 0
         with edit_json(self.storage_path, _empty()) as state:
             removed = 0

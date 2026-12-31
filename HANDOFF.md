@@ -35,6 +35,10 @@ The owner asked for a sprint until about 3 am. Everything below is built, review
 | #136 | `skills`: what each tool needs, may do and how often it worked | `modules/tools/skill_catalogue.py` |
 | #137 | One registry of her bodies, one owner each | `modules/bodies/` |
 | #138 | Independent review of #129 to #132: about a dozen defects fixed | `tests/test_sprint_review2.py` |
+| #139 | Why she likes something and who set it; stated preferences and consent are not overwritten; `mood`, `mood set` | `modules/soul/person_profiles/waiting.py`, `modules/soul/mental_state/owner.py` |
+| #140 | Snapshot format 2: JSON with schemas; old unknown fields are left out and named. A new stored field needs its schema | `modules/snapshot/{form,schema}.py`, `modules/snapshot/schemas/` |
+| #141 | Trouble in shared projects, near deadlines, returned resources; the most useful question first | `modules/soul/goals/{project_events,worth}.py` |
+| #142 | Goals under goals; the surer of two close plans; where a tool comes from | `modules/soul/goals/family.py` |
 | #127 | Opinions with a kind and source; he corrects them; a different one waits | `modules/soul/identity_state/` |
 
 **Owner's rulings that evening:** she may save what he tells her himself without asking, only his own words, visible and deletable; two pinned backup tests may include the audit log; one correction of a tool mistake per request (five older test files changed: nested contract, registration drift, argument types, transport contract, model decisions).

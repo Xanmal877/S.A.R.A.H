@@ -6,6 +6,7 @@ from modules import operator_stop
 from modules.soul.goals import worth
 from modules.soul.goals.goal_selection import ACTIONABLE_STATUSES, _drive_value
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
+from modules.soul.mental_state.mental_state import noting
 
 SELF = "self"
 MAX_PER_DAY = 3
@@ -204,7 +205,8 @@ def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_s
                                    audit_actor=SELF)
         needs = getattr(mental_state, "needs", None)
         if done and needs is not None:
-            needs.boredom = max(0.0, min(1.0, needs.boredom - BOREDOM_RELIEF))
+            with noting(mental_state, "a goal of her own that was answered"):
+                needs.boredom = max(0.0, min(1.0, needs.boredom - BOREDOM_RELIEF))
     elif rounds >= MAX_ROUNDS:
         store.abandon_goal(goal["goal_id"], f"No check succeeded in {MAX_ROUNDS} rounds.",
                            audit_actor=SELF)
