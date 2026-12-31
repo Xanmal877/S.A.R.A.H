@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from modules import hermes_sign_in
+from modules import hermes_sign_in, ollama_key
 from modules.model_capabilities import capabilities_for
 
 logging.basicConfig(level=logging.INFO)
@@ -36,14 +36,18 @@ CODEX_SIGNED_OUT = ("Error: OpenAI refused the request: this machine's Codex sig
                     "missing or expired (run `codex login`).")
 HERMES_SIGNED_OUT = ("Error: OpenAI refused the request: Hermes on this machine has no working "
                      "OpenAI sign-in (run `hermes auth add openai-codex`).")
+OLLAMA_KEY_REFUSED = ("Error: Ollama Cloud refused the request: the saved key is missing or no longer "
+                      "valid (run `sarah_ctl.py ollama-key`).")
 USAGE_LIMIT = "Error: the model's usage limit was reached. Try again later."
-NAMED_ERRORS = (UNAUTHORIZED, CODEX_SIGNED_OUT, HERMES_SIGNED_OUT, USAGE_LIMIT)
+NAMED_ERRORS = (UNAUTHORIZED, CODEX_SIGNED_OUT, HERMES_SIGNED_OUT, OLLAMA_KEY_REFUSED, USAGE_LIMIT)
 # Both reach OpenAI; they differ in whose sign-in is used.
 OPENAI_APIS = ("openai-codex", "hermes")
 
 # Owner, 2026-12-24: "Just use Luna 6.1 or the latest Luna from OpenAI". The
 # endpoint is fixed: the sign-in only ever goes to OpenAI.
 CODEX_URL = "https://chatgpt.com/backend-api/codex"
+# Owner, 2026-12-30: Gemma 31B on Ollama Cloud with his key, which only ever goes here.
+OLLAMA_CLOUD_URL = "https://ollama.com"
 
 
 def _http_error(error, unauthorized=UNAUTHORIZED) -> str:
@@ -191,7 +195,7 @@ class LLMClient:
         """
         if self._local_endpoint():
             return "local"
-        if self.api_type in OPENAI_APIS:
+        if self.api_type in (*OPENAI_APIS, "ollama-cloud"):
             return "cloud" if self.model.strip() else "unsupported"
         return "cloud" if self._cloud_endpoint() else "unsupported"
 
@@ -293,6 +297,9 @@ class LLMClient:
             route = (f"OpenAI through this machine's {owner} sign-in; chat and goals only, "
                      "screen, clipboard, files and logs stay local")
             endpoint = CODEX_URL
+        elif self.api_type == "ollama-cloud" and self.route == "cloud":
+            route = "Ollama Cloud with the owner's key; chat and goals only, screen, clipboard, files and logs stay local"
+            endpoint = OLLAMA_CLOUD_URL
         return (
             f"reasoning runtime: api_type={self.api_type}, "
             f"model={self.model} ({route}), endpoint={endpoint}, "
@@ -321,6 +328,8 @@ class LLMClient:
                 return "ok" if self.model.strip() in {row["slug"] for row in rows} else "missing"
             except (requests.exceptions.RequestException, PermissionError, ValueError, LookupError, TypeError):
                 return "failed"
+        if self.api_type == "ollama-cloud" and self.route == "cloud":
+            return self._probe_ollama_cloud()
         base = self._text_endpoint()
         if base is None:
             return "blocked"
@@ -336,6 +345,68 @@ class LLMClient:
         if (model if ":" in model else model + ":latest") not in names:
             return "missing"
         return "signed_out" if self.route == "cloud" and self._ollama_signed_out(base) else "ok"
+
+    @staticmethod
+    def _request_ollama_cloud(method, path, timeout, payload=None, key=None):
+        key = key or ollama_key.read()
+        if key is None:
+            raise PermissionError("no Ollama key")
+        with requests.Session() as session:
+            session.trust_env = False
+            response = session.request(method, OLLAMA_CLOUD_URL + path, json=payload, timeout=timeout,
+                                       headers={"Authorization": f"Bearer {key}", "User-Agent": "SARAH/1.0"},
+                                       allow_redirects=False)
+            if 300 <= response.status_code < 400:
+                raise requests.exceptions.RequestException("Redirect refused.")
+            response.raise_for_status()
+            return response.json()
+
+    def _cloud_name(self) -> str:
+        """Ollama Cloud lists gemma4:31b; a local Ollama calls the same model gemma4:31b-cloud."""
+        return self.model.strip().removesuffix("-cloud").removesuffix(":cloud")
+
+    @staticmethod
+    def check_ollama_key(key=None) -> str:
+        """ok, signed_out (missing or refused) or failed. The model list is public, so it proves nothing."""
+        try:
+            LLMClient._request_ollama_cloud("POST", "/api/me", 10, key=key)
+        except PermissionError:
+            return "signed_out"
+        except requests.exceptions.HTTPError as e:
+            return "signed_out" if getattr(e.response, "status_code", None) in (401, 403) else "failed"
+        except (requests.exceptions.RequestException, ValueError):
+            return "failed"
+        return "ok"
+
+    def _probe_ollama_cloud(self) -> str:
+        if (account := self.check_ollama_key()) != "ok":
+            return account
+        try:
+            rows = self._request_ollama_cloud("GET", "/api/tags", 10)["models"]
+            return "ok" if self._cloud_name() in {row["name"] for row in rows} else "missing"
+        except (requests.exceptions.RequestException, PermissionError, ValueError, LookupError, TypeError):
+            return "failed"
+
+    def _ollama_cloud_generate(self, prompt: str, decision: bool) -> str:
+        payload = {"model": self._cloud_name(), "prompt": prompt, "stream": False}
+        if decision and self.capabilities["structured_output"]:
+            payload["format"] = DECISION_SCHEMA
+        try:
+            reply = self._request_ollama_cloud("POST", "/api/generate", 120, payload)
+            text = reply.get("response")
+            if reply.get("done") is not True or reply.get("done_reason") == "length" or not isinstance(text, str):
+                return "Error: HTTP request failed: the model did not finish its reply"
+            return _without_reasoning(text)
+        except PermissionError:
+            return OLLAMA_KEY_REFUSED
+        except requests.exceptions.HTTPError as e:
+            return _http_error(e, unauthorized=OLLAMA_KEY_REFUSED)
+        except requests.exceptions.Timeout:
+            return "Error: LLM request timed out."
+        except requests.exceptions.ConnectionError:
+            return "Error: Failed to connect to the LLM server."
+        except (requests.exceptions.RequestException, ValueError, AttributeError) as e:
+            return f"Error: HTTP request failed: {type(e).__name__}"
 
     def _ollama_signed_out(self, base: str) -> bool:
         try:
@@ -368,6 +439,8 @@ class LLMClient:
     def _sync_generate(self, prompt: str, decision: bool = False) -> str:
         if self.api_type in OPENAI_APIS and self.route == "cloud":
             return self._codex_generate(prompt, decision)
+        if self.api_type == "ollama-cloud" and self.route == "cloud":
+            return self._ollama_cloud_generate(prompt, decision)
         base = self._text_endpoint()
         if base is None:
             return ("Error: local-only endpoint required: reasoning needs a loopback endpoint, "

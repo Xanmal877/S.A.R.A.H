@@ -65,6 +65,7 @@ ActionProposalStore. Nothing here widens the autonomous loop's authority.
 """
 import argparse
 import asyncio
+import getpass
 import json
 import os
 import re
@@ -77,7 +78,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from modules import backup, operator_stop, restore_drill, watchdog  # noqa: E402
+from modules import backup, ollama_key, operator_stop, restore_drill, watchdog  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
@@ -178,6 +179,8 @@ def _model_status() -> str:
         line += f"; Codex sign-in: {codex_sign_in()}"
     elif client.api_type == "hermes":
         line += f"; Hermes sign-in: {hermes_sign_in_status()}"
+    elif client.api_type == "ollama-cloud":
+        line += f"; Ollama key: {'saved' if ollama_key.read() else 'missing (run `sarah_ctl.py ollama-key`)'}"
     return f"{line} (configuration only; the route was not contacted)"
 
 
@@ -877,6 +880,11 @@ def _add_stop_commands(sub):
     sub.add_parser("resume", help="clear the operator stop").set_defaults(func=cmd_resume)
     sub.add_parser("stop-status", help="show the stop latch").set_defaults(func=cmd_stop_status)
 
+    p = sub.add_parser("ollama-key", help="save the Ollama Cloud key (hidden prompt, or a file)")
+    p.add_argument("--file", help="a file holding only the key, or NAME=KEY")
+    p.add_argument("--forget", action="store_true", help="delete the saved key")
+    p.set_defaults(func=cmd_ollama_key)
+
     p = sub.add_parser("screen", help="grant, revoke or show screen capture consent and exclusions")
     p.add_argument("action", choices=("grant", "revoke", "status", "exclude", "allow", "exclusions"))
     p.add_argument("app", nargs="?", help="application name, for exclude and allow")
@@ -967,6 +975,28 @@ def _add_backup_commands(sub):
 
 
 _NOT_FOR_TERMINALS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]")
+
+
+def cmd_ollama_key(args) -> int:
+    """Saves the key only after Ollama Cloud accepted it; never prints it."""
+    if args.forget:
+        print("The saved key was deleted." if ollama_key.forget() else "No key was saved.")
+        return 0
+    try:
+        text = (Path(args.file).expanduser().read_text(encoding="utf-8") if args.file
+                else getpass.getpass("Ollama API key (hidden while you type): "))
+        key = ollama_key.from_text(text)
+        checked = LLMClient.check_ollama_key(key)
+        if checked != "ok":
+            print("Not saved: " + ("Ollama Cloud refused this key." if checked == "signed_out"
+                                   else "Ollama Cloud could not be reached."), file=sys.stderr)
+            return 1
+        ollama_key.save(key)
+    except (OSError, ValueError, EOFError) as e:
+        print(f"Not saved: {e}", file=sys.stderr)
+        return 1
+    print("The key works and is saved.")
+    return 0
 
 
 def cmd_world(args) -> int:

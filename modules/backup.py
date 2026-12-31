@@ -13,7 +13,7 @@ from modules.memory.json_file_store import locked_json, open_private_sqlite, pri
 
 MANIFEST = "MANIFEST.json"
 TOP_FILES = ("operator_stop.json", "hive_config.json")
-EXCLUDED = ("hive_secret", "hive_key.pem", "hive_cert.pem", "browser_profile",
+EXCLUDED = ("ollama_api_key", "hive_secret", "hive_key.pem", "hive_cert.pem", "browser_profile",
             "heartbeat.json", "daemon.pid", "watch")
 _SQLITE = (".sqlite", ".sqlite3", ".db")
 _TRANSIENT = re.compile(r"(.*(\.lock|\.tmp|-wal|-shm|-journal)|tmp[a-z0-9_]{8}|\.heartbeat-.*)")
