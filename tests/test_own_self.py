@@ -129,15 +129,23 @@ class Preferences(Case):
         self.assertEqual([row["value"] for row in history["preferences:drink"]], ["tea"])
 
     def test_a_boundary_only_becomes_stricter_by_itself(self):
-        set_person_consent_boundary("bob", "photos", "yes")
+        self.assertIn("Nothing is allowed yet", set_person_consent_boundary("bob", "photos", "yes"))
+        self.assertIsNone(get_person_profile_store("sarah").get_consent_boundary("bob", "photos").get("value"))
         set_person_consent_boundary("bob", "photos", "no")
+        self.assertIn("Nothing is allowed yet", set_person_consent_boundary("bob", "pictures", "yes"))
         self.assertEqual(self.held("consent_boundaries", "photos"), "no")
         for looser in ("yes", "no restrictions"):
-            self.assertIn("waits", set_person_consent_boundary("bob", "photos", looser))
+            self.assertIn("wait", set_person_consent_boundary("bob", "photos", looser))
         self.assertEqual(self.held("consent_boundaries", "photos"), "no")
         self.say("yes, you may use photos")
         set_person_consent_boundary("bob", "photos", "yes", source_kind="user_stated")
         self.assertEqual(self.held("consent_boundaries", "photos"), "yes")
+
+    def test_a_first_limit_waits_but_she_sees_it(self):
+        self.say("only photos without my face")
+        set_person_consent_boundary("bob", "photos", "only without my face", source_kind="user_stated")
+        shown = get_person_profile_store("sarah").summary("bob")
+        self.assertIn("nothing allowed yet; waits for the owner: only without my face", shown)
 
     def test_a_yes_about_something_else_does_not_loosen_a_boundary(self):
         for words in ("Yes, I am sure: never share my photos", "yes, dinner at eight", "Do not say yes to photos",
@@ -152,7 +160,7 @@ class Preferences(Case):
         secret = "nothing with Uncle Torstein in it"
         self.say(secret)
         set_person_preference("bob", "stories", secret, source_kind="user_stated")
-        set_person_consent_boundary("bob", "stories", secret, source_kind="user_stated")
+        get_person_profile_store("sarah").set_consent_boundary("bob", "stories", secret, source="operator")
         erase_quotes("sarah", [secret])
         profile = get_person_profile_store("sarah").get_profile("bob")
         self.assertEqual((profile["preferences"], list(profile["consent_boundaries"])), ({}, ["stories"]))

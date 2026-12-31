@@ -133,7 +133,7 @@ Typed operations such as `form_opinion` and `add_interest` mutate this state. Th
 
 Each opinion is a `fact`, `view`, `taste` or `unsure` and may rest on a stored fact or episode; without such a source a `fact` is kept as a `view`. A different opinion on the same subject waits instead of overwriting, unless she gives a reason and a newer source; one you set yourself is never replaced by her. `sarah_ctl.py identity` lists them, and `identity correct`, `remove`, `accept` and `decline` (also buttons in the panel) change them.
 
-Interests and dislikes keep when, why, what they rest on and who set them; older ones read `unknown`. A model's different value for a preference that the person or you stated waits (`sarah_ctl.py profiles accept` or `decline ID`), and a consent boundary only becomes stricter by itself; what the person says replaces at once, and the old value is kept. A boundary is loosened only by one plain sentence that names it and gives the new value; anything else waits.
+Interests and dislikes keep when, why, what they rest on and who set them; older ones read `unknown`. A model's different value for a preference that the person or you stated waits (`sarah_ctl.py profiles accept` or `decline ID`), and a consent boundary only becomes stricter by itself; what the person says replaces at once, and the old value is kept. A boundary is loosened only by one plain sentence that names it and gives the new value; anything else waits, a first permission too, and until then she is told that nothing is allowed yet.
 
 `sarah_ctl.py mood` shows her needs and drives in words with what last moved them; `mood set NAME VALUE --reason R` corrects one.
 

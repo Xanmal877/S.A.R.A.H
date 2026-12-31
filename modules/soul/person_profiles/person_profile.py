@@ -306,6 +306,8 @@ class PersonProfileStore:
         for field, heading in (("preferences", "Preferences"), ("consent_boundaries", "Consent boundaries")):
             held = {k: v if isinstance(v, dict) and "value" in v else {"value": "no (the record is not readable)"}
                     for k, v in profile.get(field, {}).items()}
+            if field == "consent_boundaries":
+                held = {**waiting.not_yet(profile), **held}
             rows = local_mark.visible(held.items(), lambda item: item[1].get(local_mark.FIELD))
             kept += rows.kept
             if rows:

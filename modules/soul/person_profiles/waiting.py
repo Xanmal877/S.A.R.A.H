@@ -1,7 +1,7 @@
 """A model's change to a preference or consent boundary (SOUL-13).
 
 What the person or the operator stated stays, and a different value waits for the owner. A
-consent boundary only becomes stricter by itself. What the person says in this talk replaces
+consent boundary only becomes stricter by itself, and a first permission is no exception. What the person says in this talk replaces
 at once. Whatever is replaced is kept as history.
 
 The functions take one profile inside a locked edit."""
@@ -47,6 +47,8 @@ def write(profile, section, key, record, said) -> str:
     """"" when the value is in force, else what happened to it."""
     present = profile[section].get(key)
     if present is None:
+        if section == "consent_boundaries" and not said and not _refusal(record["value"]):
+            return _wait(profile, section, key, local_mark.mark(record))
         profile[section][key] = local_mark.mark(record)
     elif rules.words(present.get("value")) == rules.words(record["value"]):
         if said or not _protected(present):
@@ -67,7 +69,17 @@ def _wait(profile, section, key, record) -> str:
     if len(waiting) >= rules.MAX_WAITING:
         return f"Nothing was kept: {rules.MAX_WAITING} changes are already waiting for the owner."
     profile["waiting"] = [*waiting, dict(record, section=section, key=key, id=secrets.token_hex(3))]
+    if key not in profile[section]:
+        return f"Nothing is allowed yet for {what}: the value waits for the owner."
     return f"The present value of {what} stays. The new one waits for the owner."
+
+
+def not_yet(profile) -> dict:
+    """Boundaries with nothing in force. She sees what waits, so a stated limit is known at once."""
+    rows = profile.get("waiting")
+    return {row["key"]: {**row, "value": f"nothing allowed yet; waits for the owner: {row.get('value')}"}
+            for row in (rows if isinstance(rows, list) else [])
+            if isinstance(row, dict) and row.get("section") == "consent_boundaries" and row.get("key")}
 
 
 def decide(profile, action, number) -> bool:
