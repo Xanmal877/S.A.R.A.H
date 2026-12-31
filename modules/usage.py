@@ -289,7 +289,7 @@ def _edit():
             logger.warning("The usage file was unreadable; it was set aside")
         data = _clean(data)
         yield data
-        write_json_atomic(path, data)
+        write_json_atomic(path, data, compact=True)
 
 
 def _entry(data: dict, call: Call) -> dict:

@@ -95,6 +95,16 @@ _NOT_FORGOTTEN = (
 )
 
 
+# A cloud reader's rows, chosen by the database (local_mark.visible still looks at each).
+_HAS_MARK = f"SELECT 1 FROM pragma_table_info('episodes') WHERE name = '{local_mark.FIELD}'"
+_UNMARKED = f"({local_mark.FIELD} IS NULL OR {local_mark.FIELD} = 0)"
+_RANKED_COLUMNS = "id, kind, content, salience, recorded_at"
+
+
+def _episode_text(episode) -> str:
+    return f"{episode['kind']} {episode['content']}"
+
+
 _LINK_COLUMNS = ("project", "origin_kind", "origin_ref", "origin_sha256")
 _PROJECT_INDEX = ("CREATE INDEX IF NOT EXISTS idx_episodes_char_project "
                   "ON episodes (character_id, project, recorded_at)")
@@ -372,31 +382,49 @@ class EpisodicMemoryStore:
             where.append("(person_id = ? OR person_id IS NULL)")
             params.append(person_id)
 
-        order = (
-            "recorded_at DESC, id DESC"
-            if rank == "recency"
-            else "salience DESC, recorded_at DESC, id DESC"
-        )
-        sql = f"SELECT * FROM episodes WHERE {' AND '.join(where)}"
-        if terms is None:  # with terms, rank() orders; reading in index order costs a lookup per row
-            sql += f" ORDER BY {order}"
-        if terms is None and not local_mark.cloud():
-            sql += " LIMIT ?"
-            params.append(limit)
-        rows = read_rows(self.storage_path, sql, params, strict=strict)
-        episodes = [self._row_to_episode(r) for r in rows]
-        kept = 0
-        if local_mark.cloud():
-            episodes = local_mark.visible(episodes)
-            kept = episodes.kept
+        marks = local_mark.cloud() and bool(read_rows(self.storage_path, _HAS_MARK, [], strict=strict))
         if terms is not None:
-            episodes = recall.rank(episodes, terms, lambda e: f"{e['kind']} {e['content']}")
-        return local_mark.Kept(local_mark.visible(episodes[:limit]), kept)
+            episodes, kept = self._ranked(where, params, terms, limit, marks, strict)
+        else:
+            where, kept = self._without_held_back(where, params, marks, strict)
+            order = ("recorded_at DESC, id DESC" if rank == "recency"
+                     else "salience DESC, recorded_at DESC, id DESC")
+            rows = read_rows(self.storage_path, f"SELECT * FROM episodes WHERE {' AND '.join(where)} "
+                             f"ORDER BY {order} LIMIT ?", [*params, limit], strict=strict)
+            episodes = [self._row_to_episode(r) for r in rows]
+        return local_mark.Kept(local_mark.visible(episodes), kept)
+
+    def _without_held_back(self, where: list, params: list, marks: bool, strict: bool) -> tuple:
+        """A cloud reader's conditions, and how many matching rows they hold back from it."""
+        if not marks:
+            return where, 0
+        held = read_rows(self.storage_path, f"SELECT COUNT(*) AS n FROM episodes WHERE "
+                         f"{' AND '.join(where)} AND NOT {_UNMARKED}", params, strict=strict)
+        return [*where, _UNMARKED], int(held[0]["n"]) if held else 0
+
+    def _ranked(self, where: list, params: list, terms: list, limit: int, marks: bool,
+                strict: bool) -> tuple:
+        """Ranks what ranking needs of every candidate, then reads only the winners whole."""
+        columns = f"{_RANKED_COLUMNS}, {local_mark.FIELD}" if marks else _RANKED_COLUMNS
+        rows = read_rows(self.storage_path, f"SELECT {columns} FROM episodes "
+                         f"WHERE {' AND '.join(where)}", params, strict=strict)
+        light, kept = [dict(r) for r in rows], 0
+        if marks:
+            light = local_mark.visible(light)
+            where, kept = [*where, _UNMARKED], light.kept
+        best = [row["id"] for row in recall.rank(light, terms, _episode_text, limit)]
+        if not best:
+            return [], kept
+        chosen = ", ".join("?" for _ in best)
+        rows = read_rows(self.storage_path, f"SELECT * FROM episodes WHERE id IN ({chosen}) "
+                         f"AND {' AND '.join(where)}", [*best, *params], strict=strict)
+        whole = {row["id"]: row for row in rows}
+        return [self._row_to_episode(whole[number]) for number in best if number in whole], kept
 
     def _period_answer(self, terms: list, asked: tuple, limit: int, **filters):
         rows = self.retrieve(since=asked[0], until=asked[1], limit=1 << 31, max_limit=1 << 31,
                              **filters)
-        matched = recall.rank(rows, terms, lambda e: f"{e['kind']} {e['content']}")
+        matched = recall.rank(rows, terms, _episode_text)
         chosen = {e["id"] for e in matched}
         matched += [e for e in rows if e["id"] not in chosen]
         answer = recall.PeriodAnswer(matched[:limit])

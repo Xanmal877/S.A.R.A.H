@@ -561,7 +561,7 @@ class SemanticMemoryStore:
         if hypotheses:
             facts = _attach_hypotheses(facts)
         if terms is not None:
-            facts = recall.rank(facts, terms, _fact_text)
+            facts = recall.rank(facts, terms, _fact_text, limit)
         return local_mark.Kept(local_mark.visible(facts[:limit]), kept)
 
     def get_fact(self, fact_id: int):

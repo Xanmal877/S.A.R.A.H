@@ -96,14 +96,15 @@ def _tighten(path, mode):
         os.chmod(path, mode)
 
 
-def write_json_atomic(path, data):
+def write_json_atomic(path, data, *, compact=False):
+    """`compact` is for large files rewritten often: the same data in fewer bytes."""
     path = Path(path)
     private_dirs(path.parent)
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
         temp = Path(stream.name)
         try:
             text = StringIO()  # one write to the file, not one per JSON token
-            json.dump(data, text, indent=2)
+            json.dump(data, text, **({"separators": (",", ":")} if compact else {"indent": 2}))
             stream.write(text.getvalue())
             stream.flush()
             os.fsync(stream.fileno())
@@ -173,9 +174,11 @@ def load_json(path, default):
 
 
 @contextmanager
-def edit_json(path, default):
+def edit_json(path, default, *, only_if_changed=False):
     """Change the latest committed state under its lock. Never replaces an unreadable file."""
     with locked_json(path):
         data = _read_json(path, default)
+        before = json.dumps(data) if only_if_changed and os.path.exists(path) else None
         yield data
-        write_json_atomic(path, data)
+        if before is None or json.dumps(data) != before:
+            write_json_atomic(path, data)
