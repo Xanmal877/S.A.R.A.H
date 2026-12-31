@@ -328,7 +328,8 @@ def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_s
             drive_event(mental_state, "answered")
             if goal.get("template") in IN_ORDER:
                 well = found["answer"] in IN_ORDER[goal["template"]]
-                drive_event(mental_state, "in order" if well else "trouble")
+                if well or (goal.get("cause") or {}).get("kind") == "drive":  # an event counted when seen
+                    drive_event(mental_state, "in order" if well else "trouble")
         return
     why = _spent_out(store, question, spent, rounds, day)
     if why:
