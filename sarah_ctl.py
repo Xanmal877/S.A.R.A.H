@@ -1040,6 +1040,7 @@ def main() -> int:
 
 
 def _main() -> int:
+    from modules.inbox.commands import add_inbox_commands
     from modules.memory.claude_archive import add_archive_commands
 
     ap = argparse.ArgumentParser(
@@ -1058,6 +1059,7 @@ def _main() -> int:
     for add in (_add_proposal_commands, _add_stop_commands, _add_memory_commands,
                 _add_backup_commands, add_archive_commands):
         add(sub)
+    add_inbox_commands(sub)
     args = ap.parse_args()
     if args.func == "run":
         return asyncio.run(_run(args))
