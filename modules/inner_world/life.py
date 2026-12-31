@@ -1,6 +1,7 @@
 """Her life in the simulated home: choose, walk, do, find out."""
+from modules.inner_world import experience
 from modules.inner_world.choice import THRESHOLD, chosen, rank_actions
-from modules.inner_world.world import apply_changes, fill, holds, is_night, weather_at
+from modules.inner_world.world import apply_changes, fill, holds, renew, surroundings
 
 WALK_SECONDS = 1.0
 DECIDE_EVERY = 60.0
@@ -46,9 +47,16 @@ class InnerLife:
             self.home, needs=mental_state.needs.to_dict(), drives=mental_state.drives.to_dict(),
             traits=mental_state.mbti.to_dict(), position=tuple(state["position"]),
             objects=state["objects"], facts=state["facts"], last_done=state["last_done"],
-            now=state["world_seconds"])
+            now=state["world_seconds"], seed=state["seed"], tries=state["tries"],
+            familiar=state["familiar"])
+
+    def _around(self):
+        state = self.state
+        return surroundings(self.home, state["seed"], state["objects"], state["world_seconds"])
 
     def _decide(self, mental_state):
+        renew(self.home, self.state["objects"], self.state["facts"], self._around(),
+              self.state["world_seconds"])
         ranked = self.rank(mental_state)
         pick = chosen(ranked)
         now = self.state["world_seconds"]
@@ -63,7 +71,8 @@ class InnerLife:
             "action": pick["id"], "phase": "doing" if there else "walking", "walked": 0.0,
             "progress": 0.0, "started": now, "reason": reason,
             "numbers": {key: pick[key] for key in
-                        ("pull", "eased", "drive_value", "factor", "walk", "recent")}}
+                        ("pull", "eased", "drive_value", "factor", "walk", "recent", "curiosity",
+                         "expected")}}
         self.on_change()
 
     def _walk(self, remaining, activity):
@@ -92,19 +101,22 @@ class InnerLife:
         """The outcome is judged against the world as it is now, not as she expected it."""
         state, now = self.state, self.state["world_seconds"]
         action = self.home["actions"][activity["action"]]
-        weather = weather_at(self.home, state["seed"], now)
-        outcome = next(o for o in action["outcomes"]
-                       if holds(o["if"], state["objects"], weather=weather,
-                                night=is_night(self.home, now), now=now))
+        around = self._around()
+        outcome = next(o for o in action["outcomes"] if holds(o["if"], state["objects"], around, now))
         apply_changes(state["objects"], outcome.get("changes", {}), now)
         _feel(mental_state, action, outcome["succeeded"])
         learned = outcome.get("learns", {})
         for key, value in learned.items():
             state["facts"][key] = {"value": value, "at": now}
+        expected = experience.record(state, action["id"], outcome["succeeded"], now)
+        surprise = abs(outcome["succeeded"] - expected)
+        noticed = fill(outcome["notices"], state["objects"], self._around())
+        if surprise > experience.SURPRISE:
+            noticed += f" That surprised her: she had given it {expected:.0%}."
         state["history"] = [*state["history"], {
             "at": now, "action": action["id"], "label": action["label"],
             "succeeded": outcome["succeeded"],
-            "noticed": fill(outcome["notices"], state["objects"], weather),
+            "noticed": noticed, "expected": expected, "surprise": surprise,
             "learned": dict(learned), "reason": activity["reason"],
             "numbers": activity["numbers"]}][-HISTORY_LIMIT:]
         if outcome["succeeded"]:  # a failed try was not done; only what she learned holds her back
@@ -135,6 +147,18 @@ def _reason(pick, ranked, needs, home):
     eases = ", ".join(f"{need} {needs[need]:.2f}" for need in home["actions"][pick["id"]]["eases"])
     others = [row for row in ranked[1:] if row["blocked"] is None]
     then = f"; next was to {others[0]['label']} at {others[0]['pull']:.2f}" if others else ""
-    return (f"She chose to {pick['label']}: it answers {eases}, her {pick['drive']} drive is "
-            f"{pick['drive_value']:.2f} and her personality weighs it x{pick['factor']:.2f}, "
-            f"so it pulls {pick['pull']:.2f}{then}.")
+    notes = [note for note in (_change_from(pick, ranked, home), pick["curious"]) if note]
+    aside = f" ({'; '.join(notes)})" if notes else ""
+    return (f"She chose to {pick['label']}{aside}: it answers {eases}, her {pick['drive']} drive is "
+            f"{pick['drive_value']:.2f}, her personality weighs it x{pick['factor']:.2f} and she gives it "
+            f"{pick['expected']:.0%} to work, so it pulls {pick['pull']:.2f}{then}.")
+
+
+def _change_from(pick, ranked, home):
+    """Named only when habit changed the choice: without it something else would have won."""
+    usual = max((row for row in ranked if row["blocked"] is None),
+                key=lambda row: row["pull"] + row["dulled"])
+    if usual["id"] == pick["id"]:
+        return None
+    action = home["actions"][usual["id"]]
+    return f"a change from {action.get('short', action['label'])}"

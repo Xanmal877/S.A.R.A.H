@@ -20,18 +20,34 @@ def is_night(home, world_seconds) -> bool:
     return hour >= 20 or hour < 6
 
 
-def _lookup(objects, key, weather, night):
-    if key == "weather":
-        return weather
-    if key == "night":
-        return night
+def surroundings(home, seed, objects, world_seconds) -> dict:
+    """Everything a condition or a notice can name besides object state: the weather, night,
+    and one value from each list, picked by a counter or by the seed and the world day."""
+    weather = weather_at(home, seed, world_seconds)
+    day = int((home["clock_start"] + world_seconds) // 86400)
+    around = {"weather": weather, "wet": weather in home["weather"].get("wet", []),
+              "night": is_night(home, world_seconds)}
+    for name, rule in home.get("lists", {}).items():
+        if rule["by"] == "day":
+            digest = hashlib.sha256(f"{seed}:{name}:{day}".encode()).digest()
+            index = int.from_bytes(digest[:8], "big")
+        else:
+            item, _, field = rule["by"].partition(".")
+            index = objects[item][field]
+        around[name] = rule["items"][index % len(rule["items"])]
+    return around
+
+
+def _lookup(objects, key, around):
+    if key in around:
+        return around[key]
     item, _, field = key.partition(".")
     return objects[item][field]
 
 
-def holds(condition, objects, *, weather=None, night=None, now=0.0) -> bool:
+def holds(condition, objects, around, now=0.0) -> bool:
     for key, expected in condition.items():
-        value = _lookup(objects, key, weather, night)
+        value = _lookup(objects, key, around)
         if not isinstance(expected, dict):
             if value != expected:
                 return False
@@ -60,8 +76,18 @@ def apply_changes(objects, changes, now):
             objects[item][field] = change
 
 
-def fill(text, objects, weather) -> str:
-    text = text.replace("{weather}", weather)
+def renew(home, objects, facts, around, now):
+    """Things that come back, wilt or move on to the next stage once enough time has passed."""
+    for rule in home["renewals"]:
+        if holds(rule["when"], objects, around, now):
+            apply_changes(objects, rule["changes"], now)
+            for key, value in rule.get("learns", {}).items():
+                facts[key] = {"value": value, "at": now}
+
+
+def fill(text, objects, around) -> str:
+    for name, value in around.items():
+        text = text.replace(f"{{{name}}}", str(value))
     for item, fields in objects.items():
         for field, value in fields.items():
             text = text.replace(f"{{{item}.{field}}}", str(value))

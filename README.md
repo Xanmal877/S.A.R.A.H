@@ -433,7 +433,7 @@ The Godot avatar and physical robotics systems intentionally remain separate bod
 
 ## Inner world
 
-An opt-in simulated home where Sarah picks things to do by herself: her needs, drives and personality rank the objects there, she walks over, and what she finds depends on the home's own time and weather. No model is involved, and the simulation has no tools, processes or network. Nothing in it is about your real surroundings, and none of it enters her memory.
+An opt-in simulated home where Sarah picks things to do by herself: her needs, drives and personality rank the objects there, she walks over, and what she finds depends on the home's own time and weather. Past the house is a garden path, a pond and a hill. Things come back: new books for the shelf, the next project on the workbench, a different flower, small finds that depend on the day and the weather. Doing the same thing often makes it pull less (never when a need is pressing), things she has not tried or no longer knows about pull a little more, and her own past tries tell her what to expect. No model is involved, and the simulation has no tools, processes or network. Nothing in it is about your real surroundings, and none of it enters her memory.
 
 Enable it in `~/.sarah/hive_config.json` with `"inner_world": {"enabled": true}` and restart the daemon. It advances only while the daemon runs, and holds still during an operator stop.
 
@@ -443,7 +443,7 @@ python sarah_ctl.py world pause      # and: world resume
 python scripts/inner_world_demo.py   # accelerated demonstration on a throwaway state root
 ```
 
-Objects and actions are data in `modules/inner_world/home.json`. Her state is `inner_world.json` in the character's state directory, included in backups.
+Objects, actions, what renews and the lists of finds are data in `modules/inner_world/home.json`; a home saved by the first version keeps its progress. Her state is `inner_world.json` in the character's state directory, included in backups.
 
 ## Personality growth
 

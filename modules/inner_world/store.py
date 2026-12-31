@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import time
 
+from modules.inner_world.experience import TRIES_KEPT
 from modules.memory.json_file_store import locked_json, state_dir, write_json_atomic
 
 logger = logging.getLogger("inner_world")
@@ -23,6 +24,7 @@ def initial_state(home, character_id="sarah") -> dict:
     return {"version": VERSION, "paused": False, "seed": seed, "world_seconds": 0.0,
             "position": list(home["start"]), "activity": None, "decision": None,
             "next_decision": 0.0, "facts": {}, "history": [], "last_done": {},
+            "tries": {}, "familiar": {},
             "objects": {name: dict(fields) for name, fields in home["state"].items()}}
 
 
@@ -59,6 +61,10 @@ def clean(raw, home, character_id="sarah") -> dict:
     history = raw.get("history")
     if isinstance(history, list):
         state["history"] = [row for row in history if _history_row(row)][-HISTORY_LIMIT:]
+    state["tries"] = _clean_tries(raw.get("tries"), state["history"], home)
+    state["familiar"] = {key: entry for key, entry in _dict(raw.get("familiar")).items()
+                         if key in home["actions"] and _number(_dict(entry).get("at"))
+                         and _number(entry.get("level")) and entry["level"] <= 1}
     state["activity"] = _clean_activity(raw.get("activity"), home)
     if isinstance(_dict(raw.get("decision")).get("reason"), str):
         state["decision"] = raw["decision"]
@@ -72,6 +78,16 @@ def _clean_objects(objects, saved):
             fits = (value is None or _number(value)) if initial is None else type(value) is type(initial)
             if fits:
                 fields[key] = value
+
+
+def _clean_tries(saved, history, home):
+    """A save from before tries were kept still remembers them in its history."""
+    if not isinstance(saved, dict):
+        saved = {}
+        for row in history:
+            saved.setdefault(row["action"], []).append(row["succeeded"])
+    return {key: [t for t in tries if type(t) is bool][-TRIES_KEPT:] for key, tries in saved.items()
+            if key in home["actions"] and isinstance(tries, list)}
 
 
 def _history_row(row):

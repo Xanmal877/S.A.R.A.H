@@ -223,6 +223,59 @@ def stop_and_resume(life, mind):
             resumed["paused_held"], resumed["finished"]["action"] == stopped["action"])
 
 
+def renewed_thing(home, seed):
+    print("\n7. The shelf is finished; later something new is on it")
+    life, mind = fresh_life(home, seed), fresh_mind(SARAH)
+    life.state["objects"]["bookshelf"]["read"] = 12
+    while life.state["world_seconds"] < 7 * 86400:
+        mind.tick(60 * MENTAL_PER_WORLD_SECOND)
+        life.tick(60, mind)
+        row = life.state["history"][-1] if life.state["history"] else {}
+        if row.get("action") == "read_book" and "box 2" in row["noticed"]:
+            say(life, row["noticed"])
+            return True
+    return False
+
+
+def stargaze_under_cloud(life):
+    life.state.update(position=[8, 0], activity={
+        "action": "stargaze", "phase": "doing", "walked": 0.0, "progress": 0.0,
+        "started": life.state["world_seconds"], "reason": "a clear night, she thought", "numbers": {}})
+    life.tick(life.home["actions"]["stargaze"]["seconds"], fresh_mind(SARAH))
+    say(life, life.state["history"][-1]["noticed"])
+
+
+def next_choice(life, tries, loneliness):
+    """What she picks an hour later, once what she saw of the sky is out of date."""
+    mind = fresh_mind(SARAH)
+    mind.needs.boredom, mind.needs.loneliness = 0.5, loneliness
+    mind.drives.calculate_all(mind.needs, mind.mbti)
+    later = InnerLife(life.home, {**life.state, "tries": tries, "familiar": {}, "activity": None,
+                                  "facts": dict(life.state["facts"]), "next_decision": 0.0,
+                                  "world_seconds": life.state["world_seconds"] + 3700})
+    later.tick(0.5, mind)
+    return later.state["decision"]["action"]
+
+
+def wrong_expectation(home, seed):
+    print("\n8. She was wrong about what to expect, and chooses differently for it")
+    life = fresh_life(home, seed)
+    hopeful = {name: [True, True] for name in home["actions"]}
+    life.state["tries"] = dict(hopeful)
+    stargaze_under_cloud(life)
+    surprised = life.state["history"][-1]["surprise"] > 0.6
+    for _ in range(2):
+        stargaze_under_cloud(life)
+    for step_ in range(1000):
+        before = next_choice(life, hopeful, step_ / 1000)
+        after = next_choice(life, life.state["tries"], step_ / 1000)
+        if before == "stargaze" != after:
+            say(life, f"At loneliness {step_ / 1000:.2f}, still hopeful she would {home_label(life, before)}; "
+                      f"having been let down she will {home_label(life, after)}.")
+            return surprised
+    return False
+
+
 def story(home, hours):
     seed = cloudy_seed(home)
     print(f"Her simulated home. Weather seed {seed}, picked so the first evening is cloudy.")
@@ -231,7 +284,11 @@ def story(home, hours):
     row, changed_choice = disappointment(life, mind)
     changes = live_on(life, mind, hours)
     restarted, paused, finished = stop_and_resume(life, mind)
-    return [
+    renewal = [
+        ("a finished thing was renewed and she used it again", renewed_thing(home, seed)),
+        ("a wrong expectation changed the next choice", wrong_expectation(home, seed)),
+    ]
+    return renewal, [
         ("a rising need made her act with no prompt or model", rose),
         ("the decision is stored with its reason and numbers", bool(first["reason"] and first["numbers"])),
         ("another personality chose something else", other["action"] != first["action"]),
@@ -256,7 +313,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="inner-world-demo-") as root:
         os.environ["SARAH_STATE_DIR"] = root
         try:
-            results = story(load_home(), args.hours)
+            renewal, results = story(load_home(), args.hours)
         finally:
             os.environ.pop("SARAH_STATE_DIR")
             if before is not None:
@@ -264,7 +321,10 @@ def main() -> int:
     print("\nExit criteria")
     for name, passed in results:
         print(f"  {'PASS' if passed else 'FAIL'}  {name}")
-    return 0 if all(passed for _, passed in results) else 1
+    print("\nRenewal criteria")
+    for name, passed in renewal:
+        print(f"  {'MET' if passed else 'FAIL'}  {name}")
+    return 0 if all(passed for _, passed in results + renewal) else 1
 
 
 if __name__ == "__main__":

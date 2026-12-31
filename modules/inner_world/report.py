@@ -28,6 +28,11 @@ def _doing(home, state) -> str:
     return f"busy ({label}), {activity['progress']:.0f} of {seconds:.0f} s"
 
 
+def _expected(state) -> str:
+    value = (state["activity"] or {}).get("numbers", {}).get("expected")
+    return f"{value:.0%}" if type(value) in (int, float) else ""
+
+
 def _why(state) -> str:
     if state["activity"]:
         return state["activity"]["reason"]
@@ -54,7 +59,9 @@ def context_section(character_id) -> str:
 
 def render_section(home, state) -> str:
     paused = " (paused)" if state["paused"] else ""
-    lines = [HEADER, _line(f"Now{paused}: {_doing(home, state)}."), _line(f"Why: {_why(state)}", 260)]
+    expected = _expected(state)
+    hope = f"; she gives it {expected} to work" if expected else ""
+    lines = [HEADER, _line(f"Now{paused}: {_doing(home, state)}{hope}."), _line(f"Why: {_why(state)}", 260)]
     lines += [_line(f"- {clock_text(home, row['at'])}, {row['label']}: {row['noticed']}", 110)
               for row in state["history"][-3:]]
     facts = _facts(home, state)
@@ -73,6 +80,8 @@ def operator_view(home, state) -> list[str]:
              + ("  [PAUSED]" if state["paused"] else ""),
              f"activity: {_doing(home, state)} at {tuple(state['position'])}",
              f"reason: {_line(_why(state), 400)}"]
+    if _expected(state):
+        lines.append(f"expectation: {_expected(state)} that it works")
     numbers = (state["activity"] or {}).get("numbers")
     if numbers:
         lines.append("numbers: " + ", ".join(f"{_line(k)} {_amount(v)}" for k, v in numbers.items()))
