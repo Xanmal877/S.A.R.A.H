@@ -16,7 +16,7 @@ try:
 except ImportError:  # the old code: each test below then fails on its own
     sureness = None
 from modules.soul.mental_state import owner as mood_owner
-from modules.soul.mental_state.mental_state import MentalState
+from modules.soul.mental_state.mental_state import MentalState, drive_event
 
 NOW = datetime(2027, 1, 4, 9, 0)
 
@@ -50,28 +50,38 @@ class DriveTests(Case):
         self.run_action(4, None)
         self.assertAlmostEqual(self.competence(), 0.65)
 
-    def test_it_rises_slowly_and_is_kept_and_old_files_load(self):
-        self.mind.tick(10_000)
-        self.assertAlmostEqual(self.competence(), 0.51)
+    def test_it_is_kept_and_old_files_load(self):
+        self.run_action(1, "contradicted")
         later = MentalState()
         later.startup(False, self.mind.to_dict())
-        self.assertAlmostEqual(later.drives.competence, 0.51)
+        self.assertAlmostEqual(later.drives.competence, 0.6)
         old = MentalState()
         old.startup(False, {"drives": {"purpose": 0.3}})
-        self.assertEqual(old.drives.competence, 0.5)
+        self.assertEqual((old.drives.competence, old.drives.purpose), (0.5, 0.3))
 
-    def test_after_two_days_it_still_tells_what_happened_and_not_how_long_ago(self):
-        def two_days_after(verdict):
-            self.mind = MentalState()
-            for number in range(3):
-                self.run_action(number, verdict)
-            for _ in range(2 * 24 * 60):
-                self.mind.tick(60)
-            return self.competence()
+    def live(self, days, *events, step=300):
+        """A mind after so many days, with these events once a day."""
+        mind = MentalState()
+        for _ in range(days):
+            for event in events:
+                drive_event(mind, event)
+            for _ in range(24 * 3600 // step):
+                mind.tick(step)
+        return mind.drives
 
-        good, bad = two_days_after("confirmed"), two_days_after("contradicted")
-        self.assertLess(good, 0.6)
-        self.assertGreater(bad, 0.9)
+    def test_time_alone_fills_neither_and_what_happens_each_day_tells_after_a_month(self):
+        for days in (7, 60):
+            idle = self.live(days)
+            self.assertAlmostEqual(idle.competence, 0.5, places=2)
+            self.assertAlmostEqual(idle.purpose, 0.85, places=2)
+        good, bad = self.live(30, "confirmed"), self.live(30, "contradicted")
+        self.assertLess(good.competence, 0.35)
+        self.assertGreater(bad.competence, 0.8)
+        self.assertLess(good.purpose, bad.purpose)
+
+    def test_the_way_back_does_not_depend_on_how_often_she_ticks(self):
+        self.assertAlmostEqual(self.live(1, "failed", step=1800).competence,
+                               self.live(1, "failed", step=60).competence, places=9)
 
     def test_an_action_run_by_command_waits_for_the_daemon_once(self):
         self.run_action(1, "contradicted", mind=False)
@@ -80,6 +90,39 @@ class DriveTests(Case):
         for _ in range(2):
             roots.tend("sarah", self.mind, now=NOW)
         self.assertAlmostEqual(self.competence(), 0.58)  # two checks failed, one question answered
+
+
+class MaintenanceTests(Case):
+    """The wish to keep things in order follows what she finds."""
+
+    def ended(self, answer):
+        self.mind = MentalState()
+        self.mind.drives.purpose = 0.75
+        store = get_goal_store("sarah")
+        gid = own_goals.consider("sarah", {"purpose": 0.75, "explore": 0.0}, NOW)
+        goal = store.get_goal(gid)
+        self.assertEqual(goal["template"], "failed-services")
+        with patch.object(own_goals, "_answers", return_value=["list_failed_services"]), \
+                patch.object(own_goals, "_reading", return_value={"answer": answer, "bits": 1.0, "mark": []}):
+            own_goals.settle("sarah", goal, Mock(results=["x"], requests=1), 1, self.mind, NOW)
+        return self.mind.drives.purpose
+
+    def test_order_eases_it(self):
+        self.assertAlmostEqual(self.ended("none"), 0.45)
+        self.assertIn("in order", self.mind.moved["purpose"]["why"])
+
+    def test_trouble_found_raises_it(self):
+        self.assertAlmostEqual(self.ended("new ones"), 0.85)
+
+    def test_trouble_that_starts_a_question_raises_it(self):
+        self.mind.drives.purpose = 0.5
+        roots.tend("sarah", self.mind, observe=lambda _: {"service-failed": {"web.service": {}}}, now=NOW)
+        self.assertAlmostEqual(self.mind.drives.purpose, 0.6)
+
+    def test_mood_says_where_it_comes_to_rest(self):
+        said = "\n".join(mood_owner.view("sarah"))
+        self.assertRegex(said, r"purpose: .*comes back to 0\.85 with time")
+        self.assertRegex(said, r"competence: .*comes back to 0\.50 with time")
 
 
 class MoodTests(Case):
@@ -125,7 +168,7 @@ class ChoiceTests(Case):
     def chosen_after(self, verdict):
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"SARAH_STATE_DIR": root}):
             mind = MentalState()
-            mind.drives.purpose, mind.drives.explore = 0.75, 0.0
+            mind.drives.purpose, mind.drives.explore = 0.5, 0.0
             for number in range(3):
                 outcome_interpreter.interpret_outcome(action(number, verdict), mind)
             goal = get_goal_store("sarah").get_goal(own_goals.consider("sarah", mind.drives, NOW, mind))
@@ -135,7 +178,7 @@ class ChoiceTests(Case):
     def test_the_same_state_with_other_events_leads_to_another_choice(self):
         good, waiting, _ = self.chosen_after("confirmed")
         bad, nothing, mind = self.chosen_after("contradicted")
-        self.assertEqual((good["template"], bad["template"]), ("failed-services", "own-record"))
+        self.assertEqual((good["template"], bad["template"]), ("quiet-check", "own-record"))
         self.assertIsNotNone(waiting)
         self.assertIsNone(nothing, "no model round for a question the program answered")
         self.assertEqual(bad["status"], "completed")

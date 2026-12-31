@@ -14,7 +14,7 @@ from modules.soul.goals import events, own_goals, worth
 from modules.soul.goals.commitment import edit_state
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
 from modules.soul.experience import lessons, sureness
-from modules.soul.mental_state.mental_state import COMPETENCE_STEPS, competence_event
+from modules.soul.mental_state.mental_state import EVENT_STEPS, drive_event
 
 logger = logging.getLogger("GoalRoots")
 
@@ -36,6 +36,8 @@ def tend(character_id: str, mental_state, *, observe=None, now: datetime = None,
     for kind, subject, extra in _by_worth(character_id, waiting, now, mental_state.drives):
         started = _start_event(character_id, kind, subject, extra, now)
         if started:
+            if kind in own_goals.IN_ORDER:
+                drive_event(mental_state, "trouble")
             return started
     lived = _home_of(character_id)
     if lived:
@@ -51,8 +53,8 @@ def _take_due(character_id: str, mental_state) -> None:
         logger.warning("Could not take what waited for her mood: %s", e)
         return
     for event in due:
-        if event in COMPETENCE_STEPS:
-            competence_event(mental_state, event)
+        if event in EVENT_STEPS:
+            drive_event(mental_state, event)
 
 
 def _by_worth(character_id: str, waiting: list, now: datetime, drives) -> list:

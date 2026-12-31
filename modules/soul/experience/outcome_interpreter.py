@@ -36,7 +36,7 @@ import logging
 from modules.soul import personality_growth
 from modules.soul.experience import lessons, salience
 from modules.soul.experience.postconditions import CONFIRMED, CONTRADICTED
-from modules.soul.mental_state.mental_state import COMPETENCE_STEPS, competence_event, noting
+from modules.soul.mental_state.mental_state import EVENT_STEPS, drive_event, noting
 from modules.soul.reflection_log.reflection_log import (
     ENTRY_DECISION,
     ENTRY_OUTCOME,
@@ -116,13 +116,13 @@ def _apply_mood_nudge(success: bool, mental_state, surprised: bool = False) -> N
         setattr(needs, _MOOD_FIELD, _clamp(current + offset))
 
 
-def _move_competence(proposal: dict, mental_state, character_id: str) -> None:
+def _move_drives(proposal: dict, mental_state, character_id: str) -> None:
     """A checked or failed run moves her wish to do well; without her mood at hand it waits."""
     event = lessons.verdict_of(proposal)
-    if event not in COMPETENCE_STEPS:
+    if event not in EVENT_STEPS:
         return
     if mental_state is not None:
-        competence_event(mental_state, event)
+        drive_event(mental_state, event)
         return
     try:
         lessons.owe(character_id, event)
@@ -282,7 +282,7 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
         summary["journaled"] = _journal_outcome(proposal, cid, summary, reason, outcome)
 
     _apply_mood_nudge(success, mental_state, surprised)
-    _move_competence(proposal, mental_state, cid)
+    _move_drives(proposal, mental_state, cid)
     _shape_personality(proposal, cid)
 
     return summary

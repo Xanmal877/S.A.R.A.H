@@ -97,10 +97,11 @@ class DrivesModule(DictAttrsMixin):
         "anxiety": -0.0003,
         "social_need": 0.0003,
         "recreation": 0.0002,
-        "purpose": 0.0001,
         "spirituality": 0.00005,
-        "competence": 0.000001,  # under 0.1 a day, so that what happened outweighs the time that passed
     }
+    # Where a drive comes to rest and how many hours half of the way there takes. Time alone never fills
+    # one of these: how far it is from its rest says what happened lately (#165).
+    RESTS = {"purpose": (0.85, 12.0), "competence": (0.5, 72.0)}
 
     def startup(self, existing_save: dict = {}, needs=None, mbti=None):
         self.from_dict(existing_save)
@@ -110,6 +111,9 @@ class DrivesModule(DictAttrsMixin):
         for key, rate in self.TICK_RATES.items():
             value = getattr(self, key) + rate * delta
             setattr(self, key, max(0.0, min(1.0, value)))
+        for key, (rest, hours) in self.RESTS.items():
+            left = 0.5 ** (max(0.0, delta) / 3600 / hours)
+            setattr(self, key, rest + (getattr(self, key) - rest) * left)
         self.calculate_all(needs, mbti)
 
     def to_dict(self) -> dict:
@@ -236,7 +240,8 @@ class EnneagramModule:
             self.values = saved["values"]
 
 # What has a value of its own; the other drives are worked out from these.
-SETTABLE = {**dict.fromkeys(NeedsModule.TICK_RATES, "needs"), **dict.fromkeys(DrivesModule.TICK_RATES, "drives")}
+SETTABLE = {**dict.fromkeys(NeedsModule.TICK_RATES, "needs"), **dict.fromkeys(DrivesModule.TICK_RATES, "drives"),
+            **dict.fromkeys(DrivesModule.RESTS, "drives")}
 
 
 def _values(mind) -> dict:
@@ -257,23 +262,26 @@ def noting(mental_state, why):
             moved[name] = {"why": str(why), "at": at}
 
 
-# What an event does to the wish to do things well; nothing else moves it besides time.
-COMPETENCE_STEPS = {
-    "confirmed": (-0.05, "an action that a check confirmed"),
-    "contradicted": (0.1, "an action that a check contradicted"),
-    "failed": (0.1, "an action that failed"),
-    "answered": (-0.02, "a question of her own that ended on an answer"),
-    "spent": (0.03, "a question of her own that ended on its budget"),
+# What an event does to the wish to do things well and the wish to keep things in order. Nothing else
+# moves these two besides the slow way back to where they rest.
+EVENT_STEPS = {
+    "confirmed": ({"competence": -0.05, "purpose": -0.05}, "an action that a check confirmed"),
+    "contradicted": ({"competence": 0.1, "purpose": 0.05}, "an action that a check contradicted"),
+    "failed": ({"competence": 0.1, "purpose": 0.05}, "an action that failed"),
+    "answered": ({"competence": -0.02}, "a question of her own that ended on an answer"),
+    "spent": ({"competence": 0.03}, "a question of her own that ended on its budget"),
+    "trouble": ({"purpose": 0.1}, "something she looks after that is not in order"),
+    "in order": ({"purpose": -0.3}, "a look that found things in order"),
 }
 
 
-def competence_event(mental_state, event: str) -> None:
+def drive_event(mental_state, event: str) -> None:
     drives = getattr(mental_state, "drives", None)
-    if not hasattr(drives, "competence"):
-        return
-    step, why = COMPETENCE_STEPS[event]
+    steps, why = EVENT_STEPS[event]
     with noting(mental_state, why):
-        drives.competence = max(0.0, min(1.0, drives.competence + step))
+        for name, step in steps.items():
+            if hasattr(drives, name):
+                setattr(drives, name, max(0.0, min(1.0, getattr(drives, name) + step)))
 
 
 class MentalState:

@@ -7,7 +7,7 @@ from modules.soul.experience import lessons, sureness
 from modules.soul.goals import answers, records, worth
 from modules.soul.goals.goal_selection import ACTIONABLE_STATUSES, _drive_value
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
-from modules.soul.mental_state.mental_state import competence_event, noting
+from modules.soul.mental_state.mental_state import drive_event, noting
 
 SELF = "self"
 MAX_PER_DAY = 3
@@ -100,6 +100,9 @@ ANSWERS = {
     "project-problem": ("nothing open", "open work", "half done"),
     "deadline-near": ("nothing open", "open work"),
 }
+# The questions about things she looks after, with the answers that mean all is well there (#165).
+IN_ORDER = {"failed-services": ("none",), "machine-health": ("fine",), "service-failed": ("running",),
+            "disk-low": ("fine",), "backup-failed": ("fine",), "project-problem": ("nothing open",)}
 _BY_ID = {**{t["id"]: t for t in TEMPLATES}, **STARTING}
 for _id, _template in _BY_ID.items():
     _template["answers"] = ANSWERS[_id]
@@ -219,7 +222,7 @@ def _answer_from_records(store, character_id: str, goal_id: str, now: datetime, 
         "evidence": ["my own records"], "answer": answer, "mark": mark, "bits": bits,
         "at": now.isoformat(timespec="microseconds"), "end": f"answered: {answer}; {counted}"})
     if store.complete_goal(goal_id, f"Counted from my own records: {counted}.", audit_actor=SELF):
-        competence_event(mental_state, "answered")
+        drive_event(mental_state, "answered")
 
 
 def expire(character_id: str, now: datetime = None) -> None:
@@ -322,7 +325,10 @@ def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_s
     if used:
         _complete(store, goal, used, mental_state)
         if found:
-            competence_event(mental_state, "answered")
+            drive_event(mental_state, "answered")
+            if goal.get("template") in IN_ORDER:
+                well = found["answer"] in IN_ORDER[goal["template"]]
+                drive_event(mental_state, "in order" if well else "trouble")
         return
     why = _spent_out(store, question, spent, rounds, day)
     if why:
@@ -330,7 +336,7 @@ def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_s
             store.set_fields(goal["goal_id"], question={**question, "end": f"given up: {why}"})
         store.abandon_goal(goal["goal_id"], why, audit_actor=SELF)
         if goal.get("question"):
-            competence_event(mental_state, "spent")
+            drive_event(mental_state, "spent")
 
 
 def _complete(store, goal: dict, used: list, mental_state) -> None:

@@ -39,7 +39,8 @@ def _read(path) -> dict:
 
 
 def _moved(mind, name, rate) -> str:
-    drift = "rises with time" if rate > 0 else "falls with time" if rate < 0 else "stays until something moves it"
+    drift = (rate if isinstance(rate, str) else "rises with time" if rate > 0
+             else "falls with time" if rate < 0 else "stays until something moves it")
     last = mind.moved.get(name)
     if not isinstance(last, dict):
         return drift
@@ -91,7 +92,9 @@ def view(character) -> list:
         lines.append(f"{part}:")
         for name, value in module.to_dict().items():
             if name in SETTABLE:
-                rate = module.TICK_RATES[name]
+                rate = module.TICK_RATES.get(name)
+                if rate is None:
+                    rate = f"comes back to {module.RESTS[name][0]:.2f} with time"
                 number = _revision(data, name)
                 lines.append(f"  {name}: {_word(value, LEVELS, 'very high')} ({value:.2f}), "
                              f"{_moved(mind, name, rate)}" + (f"  [revision {number}]" if number else ""))
