@@ -894,6 +894,12 @@ def _opinion_line(row) -> str:
             f"  [{opinion_rules.kind_of(row)}, {who}, source: {row.get('basis') or 'none'}]")
 
 
+def _listed_line(state, field, value) -> str:
+    row = opinion_rules.provenance_of(state, field, value)
+    return (f"  {value}  ({str(row['at'] or 'unknown')[:19]}; why: {row['why']})"
+            f"  [{row['who']}, source: {row['basis']}]")
+
+
 def cmd_identity_change(args) -> int:
     field = getattr(args, "field", None) or "opinion"
     try:
@@ -935,6 +941,8 @@ def cmd_identity(args) -> int:
         print(f"waiting {row['id']}, on {row['topic']}: {_opinion_line(row)}")
     for field in ("interests", "dislikes"):
         print(f"{field}: {', '.join(state[field]) or 'none'}")
+        for value in state[field]:
+            print(_listed_line(state, field, value))
     for topic, data in state["opinions"].items():
         print(f"opinion {topic}: {_opinion_line(data)}")
     for row in state["relationship_notes"]:
