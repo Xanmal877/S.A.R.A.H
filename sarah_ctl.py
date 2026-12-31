@@ -73,7 +73,7 @@ import shutil
 import sqlite3
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1025,6 +1025,16 @@ def cmd_focus(args) -> int:
     return 0
 
 
+def cmd_digest(args) -> int:
+    from modules import digest
+    try:
+        print(digest.build(args.character, args.day and date.fromisoformat(args.day), args.days))
+    except (ValueError, OverflowError) as e:
+        print(f"No digest: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def _add_quiet_commands(sub):
     p = sub.add_parser("quiet", help="weekly quiet hours: add, list, remove, clear")
     p.add_argument("action", choices=("add", "list", "remove", "clear"))
@@ -1036,6 +1046,11 @@ def _add_quiet_commands(sub):
     p.add_argument("--hours", type=int, default=1,
                    help=f"1 to {quiet_hours.MAX_FOCUS_HOURS} (default 1)")
     p.set_defaults(func=cmd_focus)
+
+    p = sub.add_parser("digest", help="summary of a day from existing records, without a model")
+    p.add_argument("--day", help="YYYY-MM-DD, the last day covered (default: today)")
+    p.add_argument("--days", type=int, default=1, help="how many days ending there (default 1)")
+    p.set_defaults(func=cmd_digest)
 
 
 _NOT_FOR_TERMINALS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]")

@@ -1,0 +1,220 @@
+"""The operator's summary of a day or more, built only from records that already
+exist (#97). No model, no history of its own, and reading it writes nothing.
+A record that cannot be read is named as unreadable, never counted as zero."""
+import json
+import os
+from collections import Counter
+from datetime import date, datetime, timedelta
+
+from modules import watchdog
+from modules.inner_world import store as inner_world_store
+from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store
+from modules.memory.json_file_store import _read_json
+from modules.memory.semantic_memory import get_semantic_store, source_kind_label
+from modules.memory.sqlite_reader import read_rows
+from modules.soul import personality_growth
+from modules.soul.action_proposals.action_proposals import ActionProposalStore, _interrupted
+from modules.soul.goals.goals import GoalStore
+from modules.soul.reflection_log import reflection_log
+
+MAX_LINES = 5
+MAX_DAYS = 366
+_WIDTH = 160
+
+
+class _Window:
+    def __init__(self, last: date, days: int):
+        self.last, self.days, self.first = last, days, last - timedelta(days=days - 1)
+
+    def __contains__(self, stamp) -> bool:
+        try:
+            moment = datetime.fromisoformat(stamp)
+        except (TypeError, ValueError):
+            return False
+        if moment.tzinfo:
+            moment = moment.astimezone()
+        return self.first <= moment.date() <= self.last
+
+    def title(self) -> str:
+        return f"{self.last}" if self.days == 1 else f"{self.first} to {self.last}"
+
+
+def _short(text) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= _WIDTH else text[:_WIDTH - 3] + "..."
+
+
+def _when(stamp) -> str:
+    return stamp[5:16].replace("T", " ")
+
+
+def _tally(counts) -> str:
+    return ", ".join(f"{count} {name}" for name, count in counts.items()) or "none"
+
+
+def _journal(character):
+    path = reflection_log.ReflectionLogStore(character).storage_path
+    return _read_json(path, {"version": reflection_log.REFLECTION_LOG_VERSION, "entries": []})["entries"]
+
+
+def _rounds_of(character, window):
+    return [e for e in _journal(character)
+            if e["kind"] == reflection_log.ENTRY_AUTONOMOUS and e["recorded_at"] in window]
+
+
+def _rounds(character, window):
+    entries = _journal(character)
+    withdrawn = {e.get("corrects") for e in entries if e["kind"] == reflection_log.ENTRY_CORRECTION}
+    rounds = _rounds_of(character, window)
+    kept = [e for e in rounds if e["id"] not in withdrawn]
+    counts = f"{len(rounds)} distinct conclusion(s) journaled (repeats are not recorded)"
+    if len(kept) < len(rounds):
+        counts += f", {len(rounds) - len(kept)} of them withdrawn by you"
+    if len(entries) >= reflection_log.REFLECTION_LOG_CAP and entries[0]["recorded_at"] in window:
+        counts += "; the journal is full, so older ones may be missing"
+    return counts, [f"{_when(e['recorded_at'])} her words: {e['content']}" for e in reversed(kept)]
+
+
+def _proposals_of(character):
+    store = ActionProposalStore(character)
+    entries = list(store._read().values())
+    for entry in entries:
+        store._expire_if_needed_locked(entry)  # in memory only
+    return entries
+
+
+def _proposals(character, window):
+    touched = [e for e in _proposals_of(character)
+               if any(stamp in window for stamp in
+                      (e.get("created_at"), e.get("outcome_recorded_at"),
+                       *(row.get("at") for row in e.get("history") or [])))]
+    states = [("interrupted" if _interrupted(e) else e["status"], e) for e in touched]
+    lines = [f"{state}: {e['tool']} ({e['id']})" for state, e in reversed(states)]
+    return _tally(Counter(state for state, _ in states)), lines
+
+
+def _verdict(entry) -> str:
+    if entry["status"] == "failed":
+        return "failed"
+    found = entry.get("verification")
+    return found if found in ("confirmed", "contradicted") else "unchecked"
+
+
+def _runs(character, window):
+    ran = [e for e in _proposals_of(character) if e.get("outcome_recorded_at") in window]
+    found = Counter(map(_verdict, ran))
+    counts = ", ".join(f"{found[name]} {name}" for name in ("confirmed", "contradicted", "unchecked", "failed"))
+    return counts, [f"{_verdict(e)}: {e['tool']} ({e['id']})" for e in reversed(ran)]
+
+
+def _refused(character, window):
+    refused = Counter(name for e in _rounds_of(character, window) for name in e.get("refused") or [])
+    return (f"{sum(refused.values())} in journaled rounds",
+            [f"{name}: {count}" for name, count in refused.most_common()])
+
+
+def _new_rows(store, table, stamp, wanted, character, window):
+    rows = read_rows(store.storage_path,
+                     f"SELECT * FROM {table} WHERE character_id = ? AND {wanted} ORDER BY {stamp} DESC",
+                     [character], strict=True)
+    return [dict(row) for row in rows if row[stamp] in window]
+
+
+def _by_source(rows) -> str:
+    return _tally(Counter(source_kind_label(row.get("source_kind")) for row in rows))
+
+
+def _facts(character, window):
+    rows = _new_rows(get_semantic_store(character), "facts", "created_at", "status != 'forgotten'",
+                     character, window)
+    return _by_source(rows), [f"{r['topic']}: {r['value']} [{source_kind_label(r.get('source_kind'))}]"
+                              for r in rows]
+
+
+def _episodes(character, window):
+    rows = _new_rows(get_episodic_store(character), "episodes", "recorded_at", _NOT_FORGOTTEN,
+                     character, window)
+    return _by_source(rows), [f"{r['kind']}: {r['content']} [{source_kind_label(r.get('source_kind'))}]"
+                              for r in rows]
+
+
+def _goals(character, window):
+    goals = GoalStore(character)._load().values()
+    opened = [f"opened: {g['title']}" for g in goals if g.get("created_at") in window]
+    closed = [f"{row['new']}: {g['title']}" for g in goals for row in g.get("history") or []
+              if row.get("field") == "status" and row.get("new") in ("completed", "abandoned")
+              and row.get("at") in window]
+    return f"{len(opened)} opened, {len(closed)} closed", closed + opened
+
+
+def _personality(character, window):
+    try:
+        data = json.loads(personality_growth.path_of(character).read_text(encoding="utf-8"))
+        history = personality_growth._checked(data)["history"]
+    except FileNotFoundError:
+        history = []
+    rows = [r for r in history if r["trait"] is not None and r["at"] in window]
+    lines = [f"{r['trait']} {r['delta']:+.2f}: {r['why']}{' (undone by you)' if r['undone'] else ''}"
+             for r in reversed(rows)]
+    return f"{len(rows)} shift(s), {sum(r['undone'] for r in rows)} undone", lines
+
+
+def _home(character, window):
+    state = inner_world_store.saved(character)
+    if state is None:
+        return "nothing recorded", []
+    if window.last < date.today():
+        return "her home keeps its own clock, not dates, so a past day cannot be shown", []
+    since = state["world_seconds"] - window.days * 86400
+    done = [r for r in state["history"] if r["at"] >= since]
+    counts = (f"{len(done)} simulated action(s) in the last {window.days * 24} h she lived there "
+              "(its own clock, not calendar days)")
+    return counts, [f"simulated: {r['label']}{'' if r['succeeded'] else ' (did not work)'}"
+                    for r in reversed(done)]
+
+
+def _held_back(character, window):
+    path = os.path.expanduser(watchdog.DEFAULT_HEARTBEAT_PATH)
+    if character != "sarah" or not os.path.lexists(path):
+        return "not recorded (no heartbeat from the daemon)", []
+    record = watchdog.heartbeat_snapshot(path)
+    if record is None:
+        raise ValueError("heartbeat")
+    days = {day: count for day, count in record.get("quiet_held_back", {}).items() if day in window}
+    return (f"{sum(days.values())} counted by the last daemon run (a restart starts the count again)",
+            [f"{day}: {count}" for day, count in sorted(days.items(), reverse=True)])
+
+
+_PARTS = (
+    ("rounds", _rounds),
+    ("proposals", _proposals),
+    ("approved runs", _runs),
+    ("refused tools", _refused),
+    ("new facts", _facts),
+    ("new episodes", _episodes),
+    ("goals", _goals),
+    ("personality", _personality),
+    ("simulated home (not real)", _home),
+    ("rounds held back by quiet time", _held_back),
+)
+
+
+def _part(name, read, character, window) -> list:
+    try:
+        counts, lines = read(character, window)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as e:
+        return [f"{name}: unreadable ({type(e).__name__})"]
+    shown = [f"  {_short(line)}" for line in lines[:MAX_LINES]]
+    if len(lines) > MAX_LINES:
+        shown.append(f"  ... and {len(lines) - MAX_LINES} more")
+    return [f"{name}: {counts}", *shown]
+
+
+def build(character: str, day: date = None, days: int = 1) -> str:
+    if not 1 <= days <= MAX_DAYS:
+        raise ValueError(f"a digest covers 1 to {MAX_DAYS} days")
+    window = _Window(day or date.today(), days)
+    lines = [f"Digest for {character}, {window.title()}"]
+    for name, read in _PARTS:
+        lines += _part(name, read, character, window)
+    return "\n".join(lines)
