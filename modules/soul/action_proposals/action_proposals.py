@@ -193,6 +193,7 @@ READONLY_TOOLS = {
     # only inside folders the operator shared
     "find_files", "search_files", "read_shared_file",
     "list_inbox",
+    "list_projects", "project_status",
 }
 
 # Tools that MUST carry an operator-approved proposal before execution. This is
