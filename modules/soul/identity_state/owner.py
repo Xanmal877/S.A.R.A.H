@@ -4,9 +4,9 @@ Only the command line and the panel call this; no model tool reaches it. What he
 marked as his. The audit log gets the event, never the text."""
 from datetime import datetime
 
-from modules import audit_log
+from modules import audit_log, edits
 from modules.memory import local_mark
-from modules.soul.identity_state import opinions as rules
+from modules.soul.identity_state import notes, opinions as rules
 from modules.soul.identity_state.identity_state import get_identity_state
 
 FIELDS = {"interest": "interests", "dislike": "dislikes"}
@@ -38,6 +38,7 @@ def _remove_opinion(state, topic, reason):
     if old is None:
         return f"No opinion on '{topic}'."
     rules.remember(state, topic, dict(old, ended_why=reason))
+    rules.bump(state, "opinion", topic)
     rules.forbid(state, "opinion", topic, old.get("basis", ""))
     if "waiting" in state:
         rules.drop_waiting(state, lambda w: w["topic"] != topic)
@@ -54,6 +55,10 @@ def _change_listed(state, field, value, text, reason):
     values[at:at + 1] = [text] if text and (text == value or text not in values) else []
     marks[:] = [mark for mark in marks if mark != value]
     rules.undate(state, FIELDS[field], value)
+    before = rules.revision(state, field, value)
+    rules.bump(state, field, value)
+    if text and rules.words(text) != rules.words(value):
+        rules.bump(state, field, text, before)
     if rules.words(text) != rules.words(value):
         rules.forbid(state, field, value, "")
     if text:
@@ -81,6 +86,8 @@ def _apply(state, action, field, name, text, reason, kind):
     """A sentence saying why nothing changed, or None."""
     if action in ("accept", "decline"):
         return _decide(state, action, name, reason)
+    if field == "note":
+        return notes.change(state, action, name, text, reason)
     if field != "opinion":
         return _change_listed(state, field, name, text, reason)
     if action == "correct":
@@ -88,10 +95,69 @@ def _apply(state, action, field, name, text, reason, kind):
     return _remove_opinion(state, name, reason)
 
 
+def _held(state, field, name):
+    """The wording in force, or None."""
+    if field == "note":
+        row = notes.find(state, name)
+        return None if row is None else row.get("note")
+    if field == "opinion":
+        return state["opinions"].get(name, {}).get("opinion")
+    return name if name in state[FIELDS[field]] else None
+
+
+def _target(state, action, field, name) -> tuple:
+    """(field, name) of the entry an action changes; a waiting change names its topic."""
+    if action != "accept":
+        return field, name
+    row = next((w for w in state.get("waiting", []) if w["id"] == name), None)
+    return ("opinion", row["topic"]) if row else (field, name)
+
+
+def noted(character, action, name, field="opinion") -> int:
+    """The revision a command sees when it starts."""
+    state = get_identity_state(character).to_dict()
+    return rules.revision(state, *_target(state, action, field, name))
+
+
+def _was(state, field, name) -> str:
+    """What a change replaces, said after it."""
+    if field == "note":
+        row = notes.find(state, name)
+        if row is None:
+            return ""
+        who = "set by you" if row.get("by") == rules.OWNER else "set by her"
+        return edits.replaced(row.get("note"), who, row.get("timestamp"))
+    if field == "opinion":
+        row = state["opinions"].get(name, {})
+        who = "set by you" if row.get("by") == rules.OWNER else "set by her"
+        return edits.replaced(row.get("opinion"), who, row.get("updated_at"))
+    if name not in state[FIELDS[field]]:
+        return ""
+    row = state.get("added", {}).get(FIELDS[field], {}).get(name, {})
+    who = {rules.OWNER: "set by you", "her": "set by her"}.get(row.get("by"), "")
+    return edits.replaced(name, who, row.get("at"))
+
+
+def _stale(state, action, field, name, text, expect):
+    """The refusal of an edit made from an older revision, with both values, or None."""
+    if expect is None or action == "decline":
+        return None
+    field, name = _target(state, action, field, name)
+    now = rules.revision(state, field, name)
+    if now == expect:
+        return None
+    held = _held(state, field, name)
+    is_now = "removed" if held is None else f"'{held}'"
+    yours = {"correct": f"'{text}'", "remove": "remove it"}.get(action, "accept the waiting change")
+    return (f"Changed since you saw it (you saw revision {expect}). It is now revision {now}: {is_now}. "
+            f"Yours: {yours}. Nothing was changed.")
+
+
 DONE = {"correct": "Corrected.", "remove": "Removed.", "accept": "Accepted.", "decline": "Declined."}
 
 
-def change(character, action, name, *, field="opinion", text="", reason="", kind="") -> tuple:
+def change(character, action, name, *, field="opinion", text="", reason="", kind="",
+           expect=None) -> tuple:
     """(done, sentence). `name` is the topic or value; for accept and decline the waiting id."""
     text, reason = text.strip(), reason.strip()
     if action in NEEDS_REASON and not reason:
@@ -99,9 +165,11 @@ def change(character, action, name, *, field="opinion", text="", reason="", kind
     if action == "correct" and not text:
         return False, "Give the new wording. Nothing was changed."
     with get_identity_state(character)._edit() as state:
-        refused = _apply(state, action, field, name, text if action == "correct" else "", reason, kind)
+        was = _was(state, field, name) if action in NEEDS_REASON else ""
+        refused = _stale(state, action, field, name, text, expect) or _apply(
+            state, action, field, name, text if action == "correct" else "", reason, kind)
     if refused:
         return False, refused
     subject = "waiting change" if action in ("accept", "decline") else field
     audit_log.note("identity.changed", subject, action, "operator")
-    return True, DONE[action]
+    return True, DONE[action] + was

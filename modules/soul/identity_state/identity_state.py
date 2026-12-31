@@ -9,6 +9,7 @@ from typing import Optional
 
 from modules.memory import local_mark
 from modules.memory.json_file_store import character_store, locked_json, state_dir, write_json_atomic
+from modules.soul.identity_state import notes as note_rules
 from modules.soul.identity_state import opinions as rules
 
 
@@ -105,6 +106,7 @@ class IdentityState:
             return
         with self._edit() as state:
             rules.erase(state, quoted)
+            note_rules.erase(state, quoted)
 
     def get_opinion(self, topic: str):
         return self.to_dict()["opinions"].get(topic)
@@ -130,11 +132,15 @@ class IdentityState:
                 state.setdefault(local_mark.FIELD, {}).setdefault(field, []).append(value)
         return True
 
-    def add_relationship_note(self, note: str):
+    def add_relationship_note(self, note: str) -> bool:
+        """False when the owner removed or replaced these words: they do not come back by themselves."""
         with self._edit() as state:
+            if rules.was_removed(state, "note", note):
+                return False
             notes = state["relationship_notes"]
             if not any(isinstance(row, dict) and row.get("note") == note for row in notes):
                 notes.append(local_mark.mark({"note": note, "timestamp": _now()}))
+        return True
 
     def add_goal(self, goal: str):
         with self._edit() as state:

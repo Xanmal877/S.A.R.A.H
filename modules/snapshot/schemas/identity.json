@@ -34,9 +34,31 @@
     "properties": {
      "note": {},
      "timestamp": {},
+     "id": {},
+     "by": {},
+     "owner_reason": {},
      "local_only": {}
     },
     "additionalProperties": false
+   }
+  },
+  "note_history": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "array",
+    "items": {
+     "properties": {
+      "note": {},
+      "timestamp": {},
+      "id": {},
+      "by": {},
+      "owner_reason": {},
+      "ended_at": {},
+      "ended_why": {},
+      "local_only": {}
+     },
+     "additionalProperties": false
+    }
    }
   },
   "goals": {
@@ -49,6 +71,12 @@
      "local_only": {}
     },
     "additionalProperties": false
+   }
+  },
+  "entry_revisions": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "integer"
    }
   },
   "schema_version": {

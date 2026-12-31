@@ -71,7 +71,8 @@ def add_relationship_note(note: str):
         get_person_profile_store(active_character_id.get()).add_relationship_note(
             person, note, source="conversation")
         return "Noted for the person you are talking with."
-    _identity().add_relationship_note(note)
+    if not _identity().add_relationship_note(note):
+        return "Nothing was added: the owner removed or replaced that note."
     return "Relationship note recorded."
 
 

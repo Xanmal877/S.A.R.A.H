@@ -2,7 +2,7 @@
 
 Only his own profile is read: other people's records are not part of this page."""
 from modules.memory import local_mark
-from modules.soul.identity_state import opinions as rules
+from modules.soul.identity_state import notes, opinions as rules
 from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, get_identity_state
 from modules.soul.mental_state import owner as mood_owner
 from modules.soul.person_profiles import changes, get_person_profile_store, waiting
@@ -37,6 +37,12 @@ def _opinions(state) -> list:
             for topic, row in state["opinions"].items()]
 
 
+def _notes(state) -> list:
+    return [_entry(f"note {number}", row.get("note"), "set by you" if row.get("by") == rules.OWNER else "hers",
+                   row.get("owner_reason") or changes.NOT_RECORDED, row.get("timestamp"), marked=row)
+            for number, row in notes.with_ids(state["relationship_notes"])]
+
+
 def _set_by(record) -> str:
     who = changes.who(record)
     return {"you": "set by you", "you, in a talk": "set by you in a talk",
@@ -66,7 +72,8 @@ def page(character) -> list:
     hers = _interests(state, "interest") + _interests(state, "dislike") + _opinions(state)
     return ["Who she is", "Now:", *(f"  {line}" for line in mood_owner.view(character)),
             "Interests, dislikes and opinions:", *(hers or ["  none yet"]),
-            "Who you are to her", *(_his(_profile(character)) or ["  nothing is kept yet"])]
+            "Who you are to her",
+            *(_his(_profile(character)) + _notes(state) or ["  nothing is kept yet"])]
 
 
 def _opinion_changes(state) -> list:
@@ -97,6 +104,17 @@ def _listed_changes(state) -> list:
     return found
 
 
+def _note_changes(state) -> list:
+    found = []
+    for number, past in state.get("note_history", {}).items():
+        present = notes.find(state, number)
+        for old, new in zip(past, [*past[1:], present]):
+            after = None if old.get("ended_why") or new is None else new.get("note")
+            why = old.get("ended_why") or (new or {}).get("owner_reason") or changes.NOT_RECORDED
+            found.append((old.get("ended_at"), f"note {number}: {old.get('note')} -> {after}", "you", why, ""))
+    return found
+
+
 def _profile_changes(profile) -> list:
     return [(row["at"], f"{waiting.label(row['section'], row['key'])}: {row['old']} -> {row['new']}",
              row["who"], row["why"], row["id"] if row.get("event") else "")
@@ -105,7 +123,7 @@ def _profile_changes(profile) -> list:
 
 def recent(character) -> list:
     state = get_identity_state(character).to_dict()
-    found = _profile_changes(_profile(character)) + _opinion_changes(state) + _listed_changes(state)
+    found = _profile_changes(_profile(character)) + _opinion_changes(state) + _listed_changes(state) + _note_changes(state)
     found.sort(key=lambda row: str(row[0] or ""), reverse=True)
     return [f"{_since(at)}  {what}  [by {who}; why: {why}{f'; source {source}' if source else ''}]"
             for at, what, who, why, source in found[:LAST]] or ["No changes recorded yet."]

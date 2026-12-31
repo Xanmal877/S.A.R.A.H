@@ -6,7 +6,7 @@ save instead of writing the old value back. Then the value drifts and moves as b
 from datetime import datetime
 import json
 
-from modules import audit_log
+from modules import audit_log, edits
 from modules.memory.json_file_store import locked_json, write_json_atomic
 from modules.soul import persistence
 from modules.soul.experience import lessons
@@ -51,18 +51,46 @@ def _motives(drives) -> list:
                           for motive, name, meaning in STANDS_FOR)]
 
 
+def _revision(data, name) -> int:
+    """How often he has set this value. Her own drift does not count."""
+    rows = data.get("revisions")
+    number = rows.get(name) if isinstance(rows, dict) else None
+    return number if type(number) is int else 0
+
+
+def revision(character, name) -> int:
+    """What `mood set` sees when it starts."""
+    return _revision(_read(persistence._state_path(character)), name)
+
+
+def _was(data, name, old) -> str:
+    moved = data.get("moved", {}).get(name)
+    if not isinstance(moved, dict):
+        return ""
+    who = "set by you" if moved.get("why") == "set by you" else "moved by her"
+    return edits.replaced(f"{old:.2f}", who, moved.get("at"))
+
+
+def _saved_value(data, name) -> float:
+    part = SETTABLE[name]
+    old = data.get(part, {}).get(name)
+    return old if isinstance(old, (int, float)) else getattr(getattr(MentalState(), part), name)
+
+
 def view(character) -> list:
     """Needs and drives in words, with what last moved them. Reads only."""
     mind = MentalState()
-    mind.startup(False, _read(persistence._state_path(character)))
+    data = _read(persistence._state_path(character))
+    mind.startup(False, data)
     lines = []
     for part, module in (("needs", mind.needs), ("drives", mind.drives)):
         lines.append(f"{part}:")
         for name, value in module.to_dict().items():
             if name in SETTABLE:
                 rate = module.TICK_RATES[name]
+                number = _revision(data, name)
                 lines.append(f"  {name}: {_word(value, LEVELS, 'very high')} ({value:.2f}), "
-                             f"{_moved(mind, name, rate)}")
+                             f"{_moved(mind, name, rate)}" + (f"  [revision {number}]" if number else ""))
             else:
                 lines.append(f"  {name}: {_word(value, PUSHES, 'strongly')} ({value:.2f}), "
                              "worked out from needs and personality")
@@ -71,8 +99,9 @@ def view(character) -> list:
 
 def _write(path, data, name, value) -> float:
     part = SETTABLE[name]
-    old = data.get(part, {}).get(name)
-    old = old if isinstance(old, (int, float)) else getattr(getattr(MentalState(), part), name)
+    old = _saved_value(data, name)
+    number = _revision(data, name) + 1
+    data["revisions"] = {**(data.get("revisions") or {}), name: number}
     rows = data.get("corrections")
     pending = [row for row in (rows if isinstance(rows, list) else [])
                if isinstance(row, dict) and type(row.get("seq")) is int]
@@ -86,7 +115,15 @@ def _write(path, data, name, value) -> float:
     return old
 
 
-def set_value(character, name, value, reason) -> tuple:
+def _stale(data, name, value, expect):
+    now = _revision(data, name)
+    if expect is None or expect == now:
+        return None
+    return (f"Changed since you saw it (you saw revision {expect}). It is now revision {now}: "
+            f"{_saved_value(data, name):.2f}. Yours: {value:.2f}. Nothing was changed.")
+
+
+def set_value(character, name, value, reason, expect=None) -> tuple:
     """(done, sentence)."""
     reason = reason.strip()
     if name not in SETTABLE:
@@ -96,10 +133,14 @@ def set_value(character, name, value, reason) -> tuple:
     if not reason:
         return False, "Give a reason. Nothing was changed."
     with locked_json(persistence._state_path(character)) as path:
-        old = _write(path, _read(path), name, value)
+        data = _read(path)
+        if refused := _stale(data, name, value, expect):
+            return False, refused
+        was = _was(data, name, _saved_value(data, name))
+        old = _write(path, data, name, value)
     audit_log.note("mood.changed", name, "set", "operator")
     content = f"The operator set her {name} from {old:.2f} to {value:.2f}: {reason}"
     noted = get_reflection_log_store(character).append(
         kind=ENTRY_CORRECTION, content=content, source=SOURCE_OPERATOR)
     missing = "" if noted > 0 else " The journal could not be written."
-    return True, f"{name}: {old:.2f} -> {value:.2f}.{missing}"
+    return True, f"{name}: {old:.2f} -> {value:.2f}.{was}{missing}"

@@ -212,6 +212,7 @@ def _without_people(name: str, data) -> bool:
     before = json.dumps(data)
     if name == "identity_state.json":
         data.pop("relationship_notes", None)
+        data.pop("note_history", None)
     elif name == "inbox.json":
         data["people"] = {who: box for who, box in data["people"].items() if not _others(who)}
     elif name == "goals.json":

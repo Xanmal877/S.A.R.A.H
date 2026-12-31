@@ -45,18 +45,21 @@ def _set_aside(path, character_id, error):
                      "not saving over it", path, error, e)
 
 
-def _take_corrections(mental_state, path):
-    """What `mood set` left in the file since the last save is taken over, not written over."""
+def _take_corrections(mental_state, path) -> dict:
+    """What `mood set` left in the file since the last save is taken over, not written over.
+    Returns what only the command writes, for the save to keep."""
     take = getattr(mental_state, "take_corrections", None)
     if take is None:
-        return
+        return {}
     try:
         with open(path, encoding="utf-8") as stream:
             saved = json.load(stream)
     except (OSError, ValueError):
-        return
-    if isinstance(saved, dict):
-        take(saved)
+        return {}
+    if not isinstance(saved, dict):
+        return {}
+    take(saved)
+    return {"revisions": saved["revisions"]} if "revisions" in saved else {}
 
 
 def save_mental_state(mental_state, character_id: str = "sarah") -> None:
@@ -67,7 +70,7 @@ def save_mental_state(mental_state, character_id: str = "sarah") -> None:
     path = _state_path(character_id)
     try:
         with locked_json(path):
-            _take_corrections(mental_state, path)
-            write_json_atomic(path, mental_state.to_dict())
+            kept = _take_corrections(mental_state, path)
+            write_json_atomic(path, {**mental_state.to_dict(), **kept})
     except OSError as e:
         logger.warning(f"Could not save mental state to {path}: {e}")
