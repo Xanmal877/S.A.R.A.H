@@ -1,5 +1,5 @@
 """What calls her. A pure ranking: the same inputs give the same order."""
-from modules.inner_world.world import current_facts, holds, is_night
+from modules.inner_world.world import current_facts, holds, surroundings
 
 THRESHOLD = 0.4
 WALK_COST = 0.002
@@ -7,9 +7,11 @@ RECENT_PENALTY = 0.6
 RECENT_SECONDS = 4 * 3600
 
 
-def rank_actions(home, *, needs, drives, traits, position, objects, facts, last_done, now) -> list[dict]:
+def rank_actions(home, *, needs, drives, traits, position, objects, facts, last_done, now,
+                 seed=0) -> list[dict]:
     """Every action with its full breakdown; available ones first, strongest first."""
     known = current_facts(home, facts, now)
+    around = surroundings(home, seed, objects, now)
     rows = []
     for action in home["actions"].values():
         eased = sum(amount * needs[need] for need, amount in action["eases"].items())
@@ -22,7 +24,7 @@ def rank_actions(home, *, needs, drives, traits, position, objects, facts, last_
             "id": action["id"], "label": action["label"], "drive": action["drive"],
             "eased": eased, "drive_value": drive, "factor": factor, "walk": walk, "recent": recent,
             "pull": (eased + drive) * factor - walk - recent,
-            "blocked": _blocked(home, action, path, objects, known, now),
+            "blocked": _blocked(action, path, objects, around, known, now),
         })
     return sorted(rows, key=lambda row: (row["blocked"] is not None, -row["pull"], row["id"]))
 
@@ -45,10 +47,10 @@ def _recent_penalty(done_at, now):
     return RECENT_PENALTY * max(0.0, min(1.0, 1.0 - (now - done_at) / RECENT_SECONDS))
 
 
-def _blocked(home, action, path, objects, known, now):
+def _blocked(action, path, objects, around, known, now):
     if path is None:
         return "she cannot get there"
-    if not holds(action.get("when", {}), objects, night=is_night(home, now), now=now):
+    if not holds(action.get("when", {}), objects, around, now):
         return "not possible as things are"
     for key, value in action.get("futile_while", {}).items():
         if known.get(key) == value:

@@ -1,6 +1,6 @@
 """Her life in the simulated home: choose, walk, do, find out."""
 from modules.inner_world.choice import THRESHOLD, chosen, rank_actions
-from modules.inner_world.world import apply_changes, fill, holds, is_night, weather_at
+from modules.inner_world.world import apply_changes, fill, holds, renew, surroundings
 
 WALK_SECONDS = 1.0
 DECIDE_EVERY = 60.0
@@ -46,9 +46,15 @@ class InnerLife:
             self.home, needs=mental_state.needs.to_dict(), drives=mental_state.drives.to_dict(),
             traits=mental_state.mbti.to_dict(), position=tuple(state["position"]),
             objects=state["objects"], facts=state["facts"], last_done=state["last_done"],
-            now=state["world_seconds"])
+            now=state["world_seconds"], seed=state["seed"])
+
+    def _around(self):
+        state = self.state
+        return surroundings(self.home, state["seed"], state["objects"], state["world_seconds"])
 
     def _decide(self, mental_state):
+        renew(self.home, self.state["objects"], self.state["facts"], self._around(),
+              self.state["world_seconds"])
         ranked = self.rank(mental_state)
         pick = chosen(ranked)
         now = self.state["world_seconds"]
@@ -92,10 +98,8 @@ class InnerLife:
         """The outcome is judged against the world as it is now, not as she expected it."""
         state, now = self.state, self.state["world_seconds"]
         action = self.home["actions"][activity["action"]]
-        weather = weather_at(self.home, state["seed"], now)
-        outcome = next(o for o in action["outcomes"]
-                       if holds(o["if"], state["objects"], weather=weather,
-                                night=is_night(self.home, now), now=now))
+        around = self._around()
+        outcome = next(o for o in action["outcomes"] if holds(o["if"], state["objects"], around, now))
         apply_changes(state["objects"], outcome.get("changes", {}), now)
         _feel(mental_state, action, outcome["succeeded"])
         learned = outcome.get("learns", {})
@@ -104,7 +108,7 @@ class InnerLife:
         state["history"] = [*state["history"], {
             "at": now, "action": action["id"], "label": action["label"],
             "succeeded": outcome["succeeded"],
-            "noticed": fill(outcome["notices"], state["objects"], weather),
+            "noticed": fill(outcome["notices"], state["objects"], self._around()),
             "learned": dict(learned), "reason": activity["reason"],
             "numbers": activity["numbers"]}][-HISTORY_LIMIT:]
         if outcome["succeeded"]:  # a failed try was not done; only what she learned holds her back
