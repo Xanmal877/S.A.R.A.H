@@ -8,7 +8,7 @@ December 30, 2026.
 - Tell what you said apart from what she guessed, search memory by date, and forget on request.
 - Act only with your approval for anything that changes things, and check whether service and package actions worked.
 - Live a small simulated home on her own, set herself small read-only goals, and change personality very slowly. [AUTO-07, AUTO-14, SOUL-11]
-- Keep your task inbox, send reminders and a morning briefing, and respect quiet hours. (Off until you turn them on where they notify.)
+- Keep your task inbox and respect quiet hours; send reminders and a morning briefing once you turn them on.
 - Find and read folders you share, and say how your git projects stand.
 - Show all of it in a local control panel, keep checked backups and an audit log, and check her own set-up.
 
@@ -17,7 +17,7 @@ Built and tested does not mean tried: much of this has never run on your desktop
 ## What is missing, by priority
 
 First:
-- Run her for real: she is not installed on your desktop, and has not run a full day anywhere. [OPS-01, QA-12]
+- Run her for real: she is not installed on your desktop, and her new parts have never run together for a day. [OPS-01, QA-12]
 - Two faults to fix: dropping a goal still lets its approved action run, and a forgotten fact can survive in a goal note. [AUTO-10, MEM-10]
 - Screen text read by a local model can still reach a cloud model later through memory (being fixed). [BRAIN-04]
 - Connect Hermes to her one memory and identity. [BRAIN-01, MEM-01]
