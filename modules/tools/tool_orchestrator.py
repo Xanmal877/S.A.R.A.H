@@ -9,6 +9,9 @@ from modules import operator_stop
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
 from modules.context import character_scope
+from modules.files import search as shared_search
+from modules.files import shared as shared_folders
+from modules.files.tools import local_caller as local_file_caller
 from modules.llmClient import NAMED_ERRORS
 from modules.memory import provenance
 from modules.memory.conversation import record_turn
@@ -82,7 +85,11 @@ LOCAL_ONLY_TOOLS = {
     "git_status": "files", "git_log": "files", "git_diff": "files",
     "git_pull": "files", "git_commit": "files",
     "get_recent_logs": "logs", "container_logs": "logs",
+    "find_files": "files", "search_files": "files", "read_shared_file": "files",
 }
+
+# A cloud model gets these only for folders the operator marked `cloud` (#99).
+SHARED_FILE_TOOLS = frozenset({"find_files", "search_files", "read_shared_file"})
 
 
 # A shell command can print any file, so with a cloud model its output stays here too.
@@ -134,6 +141,7 @@ _OBSERVE_ALLOWLIST = frozenset({
     # _execute_gated is untouched: an approved proposal is still
     # consumed by a human-driven caller, never by this loop.
     "propose_action", "list_pending_actions",
+    "find_files", "search_files", "read_shared_file",
 })
 
 
@@ -205,7 +213,9 @@ class ToolOrchestrator:
         if self._effective_allowlist is not None:
             tools = {name: desc for name, desc in tools.items() if name in self._effective_allowlist}
         if not self.local_data_allowed:
-            tools = {name: desc for name, desc in tools.items() if name not in LOCAL_ONLY_TOOLS}
+            cloud_files = SHARED_FILE_TOOLS if shared_folders.any_cloud_folder() else frozenset()
+            tools = {name: desc for name, desc in tools.items()
+                     if name not in LOCAL_ONLY_TOOLS or name in cloud_files}
         lines = []
         for name, desc in tools.items():
             schema = registry.get_tool(name)['args_schema']
@@ -317,7 +327,8 @@ class ToolOrchestrator:
 
     def _refusal(self, tool_name, args):
         """Why this call must not run here, or None."""
-        if not self.local_data_allowed and tool_name in LOCAL_ONLY_TOOLS:
+        if not self.local_data_allowed and tool_name in LOCAL_ONLY_TOOLS \
+                and not self._cloud_folder_allows(tool_name, args):
             logger.warning("Blocked a local-only tool for a cloud-routed model")
             return local_only_refusal(tool_name)
         if not self.local_data_allowed and opens_local_page(tool_name, args):
@@ -329,6 +340,13 @@ class ToolOrchestrator:
                 return "Action requires operator approval and was not executed. Only observe tools are allowed."
             return "Error: tool is not permitted in this context."
         return None
+
+    def _cloud_folder_allows(self, tool_name, args):
+        if tool_name not in SHARED_FILE_TOOLS or not shared_folders.any_cloud_folder():
+            return False
+        if tool_name != "read_shared_file":
+            return True
+        return isinstance(args.get("path"), str) and shared_search.cloud_may_read(args["path"])
 
     async def _run_decisions(self, messages):
         for i in range(self.max_iterations):
@@ -415,10 +433,13 @@ class ToolOrchestrator:
         # read-only / ordinary interactive non-destructive tools:
         # no proposal required - preserve normal behavior.
         self.tools_run.append(tool_name)
+        caller = local_file_caller.set(self.local_data_allowed)
         try:
             return await executor.execute(tool_name, **args)
         except ToolTimeout as e:
             return str(e)
+        finally:
+            local_file_caller.reset(caller)
 
     async def _consume_and_execute(self, tool_name, args, proposal_id):
         store = _proposal_active_store()
