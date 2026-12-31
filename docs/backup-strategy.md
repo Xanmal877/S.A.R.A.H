@@ -18,6 +18,29 @@
 
 A backup is not encrypted. It holds private memories. Keep it somewhere private.
 
+## Automatic backups
+
+The daemon makes one backup a day in `<root>/backups/<UTC time>-auto/`.
+The first try is 10 minutes after it starts. An operator stop pauses it.
+Each one is checked against its hashes and passes the restore drill, or it is not good.
+The first failed one is kept with a `FAILED.txt`. The next good one removes it.
+
+It keeps the newest 7 good ones and the newest one of each of the 4 weeks before.
+Your own backups are never deleted.
+It does not start with less than 2 GB free, or less than three times the last backup.
+
+    python sarah_ctl.py status                      # backup: good, 5 h old (7 kept)
+    python sarah_ctl.py backups                     # every backup: date, size, kind, good or failed
+    python sarah_ctl.py backup-copy /mnt/other/sarah
+    python sarah_ctl.py backup-copy --off
+    python sarah_ctl.py auto-backup off             # default: on
+
+`backup-copy` sets an existing folder on another disk (`--same-disk` allows the same one).
+Every good automatic backup is copied there and its hashes are checked.
+The same keep rule applies to the automatic copies in that folder. Nothing else in it is deleted.
+A missing disk shows in `status` and does not fail the backup. Nothing goes over the network.
+Restoring stays by hand, with the daemon stopped.
+
 ## Keep a second copy
 
 Backups under `<root>/backups` sit on the same disk as the state.
@@ -39,6 +62,7 @@ Prune only after the drill passes.
 A backup that fails removes what it wrote.
 A killed process or a power cut can still leave a partial folder.
 That folder has no `MANIFEST.json`. Delete it by hand.
+An automatic run cleans up after itself: its half folder ends in `-auto.partial`, and the next run removes it.
 
 ## Example timer
 
