@@ -158,7 +158,7 @@ from modules.soul.action_proposals.action_proposals import (  # noqa: E402
     PROPOSAL_LIST_LIMIT,
 )
 from modules.soul.identity_state.identity_state import active_character_id, get_identity_state  # noqa: E402
-from modules.soul.identity_state import opinions as opinion_rules, owner as identity_owner  # noqa: E402
+from modules.soul.identity_state import notes as identity_notes, opinions as opinion_rules, owner as identity_owner  # noqa: E402
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store  # noqa: E402
 from modules.context import character_scope  # noqa: E402
 from modules.memory import local_mark  # noqa: E402
@@ -1161,9 +1161,10 @@ def _listed_line(state, field, value) -> str:
 
 def cmd_identity_change(args) -> int:
     field = getattr(args, "field", None) or "opinion"
+    text = getattr(args, "text_option", None) or getattr(args, "text", None) or ""
     try:
         done, said = identity_owner.change(
-            args.character, args.change, args.name, field=field, text=getattr(args, "text", ""),
+            args.character, args.change, args.name, field=field, text=text,
             reason=args.reason, kind=getattr(args, "kind", ""))
     except (OSError, ValueError) as e:
         done, said = False, f"Could not change the identity: {e}"
@@ -1178,13 +1179,16 @@ def _add_identity_commands(sub):
     for name, text in (("correct", "replace the wording"), ("remove", "take it away"),
                        ("accept", "put a waiting change in force"), ("decline", "drop a waiting change")):
         p = actions.add_parser(name, help=text)
-        p.add_argument("name", help="waiting change id" if name in ("accept", "decline") else "topic or value")
+        p.add_argument("name", help="waiting change id" if name in ("accept", "decline")
+                       else "topic, value or note id")
         if name == "correct":
-            p.add_argument("text", help="the new wording")
+            p.add_argument("text", nargs="?", help="the new wording")
+            p.add_argument("--text", dest="text_option", metavar="T", help="the new wording")
             p.add_argument("--kind", choices=opinion_rules.KINDS, default="")
         if name in identity_owner.NEEDS_REASON:
             for field in identity_owner.FIELDS:
                 p.add_argument(f"--{field}", dest="field", action="store_const", const=field)
+            p.add_argument("--field", dest="field", choices=("opinion", *identity_owner.FIELDS, "note"))
         p.add_argument("--reason", default="", required=name in identity_owner.NEEDS_REASON)
         p.set_defaults(func=cmd_identity_change)
 
@@ -1204,9 +1208,9 @@ def cmd_identity(args) -> int:
             print(_listed_line(state, field, value))
     for topic, data in state["opinions"].items():
         print(f"opinion {topic}: {_opinion_line(data)}")
-    for row in state["relationship_notes"]:
-        if isinstance(row, dict):
-            print(f"note: {row.get('note')}  ({str(row.get('timestamp') or '?')[:19]})")
+    for number, row in identity_notes.with_ids(state["relationship_notes"]):
+        who = ", set by you" if row.get("by") == opinion_rules.OWNER else ""
+        print(f"note: {row.get('note')}  ({str(row.get('timestamp') or '?')[:19]}{who})  [note {number}]")
     goals = [row for row in state["goals"] if isinstance(row, dict)]
     if goals:
         active = sum(row.get("status") == "active" for row in goals)

@@ -93,7 +93,9 @@ def _listed(field):
 def _notes(character):
     with get_identity_state(character)._edit() as state:
         rows = state["relationship_notes"] + state["goals"]
-        yield [_row(row.get("timestamp") or row.get("created_at"), row.get("note") or row.get("goal"), row)
+        rows += [row for past in state.get("note_history", {}).values() for row in past]
+        yield [_row(row.get("ended_at") or row.get("timestamp") or row.get("created_at"),
+                    row.get("note") or row.get("goal"), row)
                for row in rows if row.get(FIELD)]
 
 

@@ -14,6 +14,7 @@ from modules.panel.shape import action, item
 from modules.panel.words import date_word, stamps, when
 from modules.routines import store as routine_store, view as routine_view
 from modules.soul.experience import lessons
+from modules.soul.identity_state import notes as identity_notes
 from modules.soul.identity_state import opinions as opinion_rules
 from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, get_identity_state, of_someone_else
 from modules.soul.person_profiles import changes as change_log
@@ -159,10 +160,20 @@ def _listed(state, field) -> list:
     return found
 
 
+def _note(number, row) -> dict:
+    hers = row.get("by") != opinion_rules.OWNER
+    return item(f"note-{number}", "Note about you", hers=hers,
+                facts=[("Source", "hers" if hers else "set by you"),
+                       ("Age", when(row["timestamp"]) if row.get("timestamp") else "unknown")],
+                fields=[("Note", row.get("note"), hers), ("Your reason", row.get("owner_reason"), False)],
+                actions=_buttons("note", number, [number, row]))
+
+
 def opinions(ctl, character) -> dict:
     state = get_identity_state(character).to_dict()
     items = [_waiting_change(state, row) for row in state.get("waiting", [])]
     items += [_opinion(topic, row) for topic, row in state["opinions"].items()]
+    items += [_note(number, row) for number, row in identity_notes.with_ids(state["relationship_notes"])]
     return {"items": items + _listed(state, "interest") + _listed(state, "dislike")}
 
 

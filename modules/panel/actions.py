@@ -13,6 +13,7 @@ from modules.panel import sections, views
 from modules.panel.words import when
 from modules.routines import store as routine_store
 from modules.soul.goals import controls as goal_controls
+from modules.soul.identity_state import notes as identity_notes
 from modules.soul.identity_state import owner as identity_owner
 from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, get_identity_state, of_someone_else
 from modules.soul.person_profiles import get_person_profile_store
@@ -97,6 +98,9 @@ def _identity_row(state, verb, body):
         return next((row for row in state.get("waiting", []) if row["id"] == name), None)
     if field == "opinion":
         return state["opinions"].get(name)
+    if field == "note":
+        row = identity_notes.find(state, name)
+        return None if row is None else [name, row]
     if field not in identity_owner.FIELDS or name not in state[f"{field}s"]:
         return None
     return [name, state.get("added", {}).get(f"{field}s", {}).get(name, {})]

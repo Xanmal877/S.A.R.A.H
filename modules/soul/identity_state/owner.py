@@ -6,7 +6,7 @@ from datetime import datetime
 
 from modules import audit_log
 from modules.memory import local_mark
-from modules.soul.identity_state import opinions as rules
+from modules.soul.identity_state import notes, opinions as rules
 from modules.soul.identity_state.identity_state import get_identity_state
 
 FIELDS = {"interest": "interests", "dislike": "dislikes"}
@@ -81,6 +81,8 @@ def _apply(state, action, field, name, text, reason, kind):
     """A sentence saying why nothing changed, or None."""
     if action in ("accept", "decline"):
         return _decide(state, action, name, reason)
+    if field == "note":
+        return notes.change(state, action, name, text, reason)
     if field != "opinion":
         return _change_listed(state, field, name, text, reason)
     if action == "correct":
