@@ -2,10 +2,10 @@
 import os
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
-from modules.soul.experience import lessons, outcome_interpreter
+from modules.soul.experience import lessons, outcome_interpreter, sureness
 from modules.soul.goals import get_goal_store, goal_selection, own_goals, roots
 from modules.soul.mental_state import owner as mood_owner
 from modules.soul.mental_state.mental_state import MentalState
@@ -66,6 +66,38 @@ class MoodTests(Case):
         said = "\n".join(mood_owner.view("sarah"))
         for motive, name in (("curiosity", "explore"), ("maintenance", "purpose"), ("competence", "competence")):
             self.assertIn(f"{motive} is her {name} drive", said)
+
+
+class ConfidenceTests(Case):
+    def summary(self):
+        self.mind.mbti.mind = 70
+        return self.mind.get_summary()
+
+    def test_it_follows_checked_outcomes_and_drifts_back(self):
+        self.assertIn("(confidence 0.50,", self.summary())
+        for number in range(4):
+            self.run_action(number, "contradicted")
+        low = lessons.confidence("sarah")
+        self.assertAlmostEqual(low, 0.25, places=3)
+        self.run_action(1, "contradicted")
+        self.run_action(9, None)
+        self.assertAlmostEqual(lessons.confidence("sarah"), low, places=3)
+        for number in range(10, 13):
+            self.run_action(number, "confirmed")
+        self.assertGreater(lessons.confidence("sarah"), 0.4)
+        self.assertIn("3 of the last 4 checked actions worked", "\n".join(mood_owner.view("sarah")))
+        self.assertIn(f"(confidence {lessons.confidence('sarah'):.2f},", self.summary())
+        self.assertEqual(self.mind.mbti.confidence, 1.0)
+
+    def test_recent_outcomes_count_more_and_without_any_it_returns_to_the_middle(self):
+        counts = sureness.counted(None, False, NOW)
+        for _ in range(3):
+            counts = sureness.counted(counts, False, NOW)
+        fortnight = NOW + timedelta(days=14)
+        self.assertAlmostEqual(sureness.value(counts, fortnight), 2 / 6)
+        self.assertGreater(sureness.value(sureness.counted(counts, True, fortnight), fortnight), 0.42)
+        self.assertAlmostEqual(sureness.value(counts, NOW + timedelta(days=400)), 0.5, places=3)
+        self.assertEqual(sureness.value({"worked": "many"}), 0.5)
 
 
 class ChoiceTests(Case):

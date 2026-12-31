@@ -280,6 +280,7 @@ class MentalState:
     def __init__(self):
         self.moved = {}
         self.corrected = 0
+        self.character_id = "sarah"
         self.needs = NeedsModule()
         self.drives = DrivesModule()
         self.mbti = MBTIModule()
@@ -350,9 +351,14 @@ class MentalState:
         if p is not None:
             lines.append(
                 f"Personality: E{p.energy:.0f} N{p.mind:.0f} F{p.nature:.0f} P{p.tactics:.0f} "
-                f"(confidence {p.confidence:.2f}, risk tolerance {p.risk_tolerance:.2f})"
+                f"(confidence {self.confidence():.2f}, risk tolerance {p.risk_tolerance:.2f})"
             )
         return "\n".join(lines)
+
+    def confidence(self) -> float:
+        """From her checked outcomes; mbti.confidence is the temperament, kept as it was."""
+        from modules.soul.experience import lessons  # reaches the tool layer
+        return lessons.confidence(self.character_id)
 
     def personality(self):
         """Return the MBTI module if it holds real baseline values (not the

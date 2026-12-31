@@ -204,6 +204,7 @@ class Soul:
         # by SetupPersonality() in agents/*.py - that's intentional, mbti is
         # treated as static configuration, not state that drifts and persists.
         from .persistence import load_mental_state
+        self.mental_state.character_id = character_id
         self.mental_state.startup(is_generated=False, existing_save=load_mental_state(character_id))
 
     @property
