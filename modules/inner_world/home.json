@@ -12,7 +12,7 @@
  },
  "objects": [
   {"id": "bookshelf", "name": "bookshelf", "cell": [0,0], "state": {"read": 0}, "actions": [
-   {"id": "read_book", "label": "read the next book", "drive": "explore", "eases": {"boredom": 0.45}, "costs": {"fatigue": 0.04},
+   {"id": "read_book", "label": "read the next book", "drive": "explore", "eases": {"boredom": 0.65}, "costs": {"fatigue": 0.04},
     "suits": {"mind": 0.5, "energy": -0.4}, "seconds": 900, "futile_while": {"shelf": "finished"}, "outcomes": [
     {"if": {"bookshelf.read": {"below": 12}}, "succeeded": true, "changes": {"bookshelf.read": {"add": 1}}, "notices": "She read book {bookshelf.read} of 12."},
     {"if": {}, "succeeded": false, "notices": "Every book on the shelf has been read.", "learns": {"shelf": "finished"}}
@@ -33,7 +33,7 @@
    ]}
   ]},
   {"id": "garden", "name": "garden bed", "cell": [8,6], "state": {"planted_at": null}, "actions": [
-   {"id": "plant_seeds", "label": "plant seeds in the garden bed", "drive": "focus", "eases": {"boredom": 0.6, "loneliness": 0.1}, "costs": {"fatigue": 0.08},
+   {"id": "plant_seeds", "label": "plant seeds in the garden bed", "drive": "focus", "eases": {"boredom": 1.1, "loneliness": 0.1}, "costs": {"fatigue": 0.08},
     "suits": {"tactics": -0.3, "nature": 0.3}, "seconds": 600, "when": {"garden.planted_at": null}, "outcomes": [
     {"if": {}, "succeeded": true, "changes": {"garden.planted_at": "now"}, "notices": "She pressed a row of seeds into the soil."}
    ]},
@@ -44,7 +44,7 @@
    ]}
   ]},
   {"id": "workbench", "name": "workbench", "cell": [6,6], "state": {"steps": 0}, "actions": [
-   {"id": "build_clock", "label": "fit the next part of the clock", "drive": "focus", "eases": {"boredom": 0.9}, "costs": {"fatigue": 0.07},
+   {"id": "build_clock", "label": "fit the next part of the clock", "drive": "focus", "eases": {"boredom": 1.3}, "costs": {"fatigue": 0.07},
     "suits": {"tactics": -0.8, "mind": -0.3}, "seconds": 1200, "futile_while": {"clock": "finished"}, "outcomes": [
     {"if": {"workbench.steps": {"below": 5}}, "succeeded": true, "changes": {"workbench.steps": {"add": 1}}, "notices": "She fitted part {workbench.steps} of 5 to the clock."},
     {"if": {}, "succeeded": false, "notices": "The clock is finished and ticking.", "learns": {"clock": "finished"}}
@@ -57,7 +57,7 @@
    ]}
   ]},
   {"id": "kettle", "name": "kettle", "cell": [0,3], "state": {"cups": 0}, "actions": [
-   {"id": "make_tea", "label": "make tea and have a biscuit", "drive": "rest", "eases": {"thirst": 0.7, "hunger": 0.4},
+   {"id": "make_tea", "label": "make tea and have a biscuit", "drive": "rest", "eases": {"thirst": 0.5, "hunger": 0.3},
     "suits": {"energy": -0.1}, "seconds": 300, "outcomes": [
     {"if": {}, "succeeded": true, "changes": {"kettle.cups": {"add": 1}}, "notices": "She had cup number {kettle.cups} of tea."}
    ]}
