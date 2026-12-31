@@ -301,9 +301,9 @@ class EpisodicMemoryStore:
             if rank == "recency"
             else "salience DESC, recorded_at DESC, id DESC"
         )
-        sql = f"SELECT * FROM episodes WHERE {' AND '.join(where)} ORDER BY {order}"
-        if terms is None:
-            sql += " LIMIT ?"
+        sql = f"SELECT * FROM episodes WHERE {' AND '.join(where)}"
+        if terms is None:  # with terms, rank() orders; reading in index order costs a lookup per row
+            sql += f" ORDER BY {order} LIMIT ?"
             params.append(limit)
         rows = read_rows(self.storage_path, sql, params, strict=strict)
         episodes = [self._row_to_episode(r) for r in rows]

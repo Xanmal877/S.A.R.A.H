@@ -10,7 +10,7 @@ from unittest import mock
 
 from agents import baseAgent
 from agents.sarah import SarahAgent
-from modules.memory import recall, semantic_memory
+from modules.memory import episodic_memory, recall, semantic_memory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import make_big_state  # noqa: E402
@@ -70,6 +70,24 @@ class FactLookup(_Isolated):
         store.assert_fact("tea", "a heron", keep_stated=True)
         found = store.retrieve(terms=recall.terms("heron"), hypotheses=True)
         self.assertEqual([(f["value"], f["hypothesis"]) for f in found], [("green", "a heron")])
+
+
+class EpisodeLookup(_Isolated):
+    def test_a_search_by_words_does_not_read_in_salience_order(self):
+        store = episodic_memory.EpisodicMemoryStore("sarah")
+        store.record("task", "the boat", salience=0.1)
+        store.record("task", "a boat", salience=0.9)
+        asked = []
+
+        def read(path, sql, params, **kw):
+            asked.append(sql)
+            return real(path, sql, params, **kw)
+
+        real = episodic_memory.read_rows
+        with mock.patch.object(episodic_memory, "read_rows", read):
+            found = store.retrieve(terms=recall.terms("boat"))
+        self.assertEqual([episode["content"] for episode in found], ["a boat", "the boat"])
+        self.assertNotIn("ORDER BY", asked[0])
 
 
 class Ranking(unittest.TestCase):
