@@ -8,6 +8,7 @@ RECORD_LIMIT = 500
 SECTION_LIMIT = 3000
 CUT = " … [cut; ask for the full record]"
 _DROPPED_ROOM = 80
+_STATED = ("user_stated", "tool_evidence")
 _STOPWORDS = frozenset((
     "about all also and any are because been but can could did does for from had has have her him "
     "his how into its just like may might more most must not now off our out over please shall she "
@@ -134,7 +135,9 @@ def _same_word(term: str, word: str) -> bool:
 
 
 def rank(records: list, wanted: list, text_of) -> list:
-    """The records sharing a word with the terms: most distinct terms, then rarest, salience, recency."""
+    """The records sharing a word with the terms: most distinct terms, then rarest. Among equals
+    a stated or tool-shown fact precedes an inferred one, then salience and recency; facts of one
+    topic keep together, newest first."""
     hits = []
     for record in records:
         words = set(_words(text_of(record)))
@@ -142,14 +145,24 @@ def rank(records: list, wanted: list, text_of) -> list:
         if matched:
             hits.append((record, matched))
     found = Counter(term for _, matched in hits for term in matched)
+    scored, topic_salience = [], {}
+    for record, matched in hits:
+        topic = record.get("topic")
+        quality = (len(matched), sum(1 / found[term] for term in matched),
+                   topic is not None and record.get("source_kind") in _STATED)
+        salience = record.get("salience", 0)
+        if topic is not None:
+            best = topic_salience.get((quality, topic), 0)
+            topic_salience[quality, topic] = max(best, salience)
+        scored.append((quality, topic, salience, record))
 
     def key(hit):
-        record, matched = hit
-        return (len(matched), sum(1 / found[term] for term in matched), record.get("salience", 0),
+        quality, topic, salience, record = hit
+        return (quality, topic_salience.get((quality, topic), salience), topic or "",
                 record.get("recorded_at") or record.get("created_at") or "",
                 record.get("id") or record.get("fact_id") or 0)
 
-    return [record for record, _ in sorted(hits, key=key, reverse=True)]
+    return [hit[-1] for hit in sorted(scored, key=key, reverse=True)]
 
 
 def _one_line(text: str) -> str:
