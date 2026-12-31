@@ -9,6 +9,7 @@ are snapshots and are left alone.
 from modules.memory.conversation import erase_turns_where
 from modules.soul.action_proposals import get_action_proposal_store
 from modules.soul.goals import get_goal_store
+from modules.soul.identity_state.identity_state import get_identity_state
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store
 from modules.system import notifications
 
@@ -36,5 +37,6 @@ def erase_quotes(character_id, texts) -> dict:
     }
     # Last: a damaged file here must not leave the copies above in place.
     notifications.erase_held(quoted)
+    get_identity_state(character_id).forget_quoting(quoted)
     get_goal_store(character_id).erase_checkpoints(quoted)
     return erased

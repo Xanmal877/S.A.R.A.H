@@ -84,12 +84,19 @@ class IdentityState:
 
     def form_opinion(self, topic: str, opinion: str, reasoning: str = "", kind: str = "",
                      rests_on: str = "") -> list:
-        kind, basis, _, notes = rules.classify(self.character_id, active_person_id.get(), kind, rests_on)
+        kind, basis, source_time, notes = rules.classify(
+            self.character_id, active_person_id.get(), kind, rests_on)
         with self._edit() as state:
             row = {"opinion": opinion, "reasoning": reasoning, "updated_at": _now(),
                    "kind": kind, "basis": basis}
-            state["opinions"][topic] = local_mark.mark(row, state["opinions"].get(topic))
-        return notes
+            said = rules.write(state, topic, row, source_time)
+        return [said, *notes]
+
+    def forget_quoting(self, quoted):
+        if not os.path.exists(self.storage_path):
+            return
+        with self._edit() as state:
+            rules.erase(state, quoted)
 
     def get_opinion(self, topic: str):
         return self.to_dict()["opinions"].get(topic)

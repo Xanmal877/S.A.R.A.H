@@ -1,7 +1,17 @@
-"""What an opinion is (SOUL-07): its kind and what it rests on."""
+"""What an opinion is (SOUL-07, SOUL-13): its kind, what it rests on, and what happens when
+a new one disagrees. The present one stays; the new one waits unless it is her own change of
+mind, with a reason and a source recorded after the present opinion was formed. One the
+owner set is never replaced by her.
+
+The functions taking `state` change the identity dictionary inside one locked edit."""
+from datetime import datetime
+
 from modules.memory import local_mark
 
 KINDS = ("fact", "view", "taste", "unsure")
+MAX_WAITING = 20
+MAX_HISTORY = 10
+OWNER = "owner"
 
 
 def _fact(character, number):
@@ -33,7 +43,7 @@ def _record(character, person, rests_on):
         return None
     if record.get(local_mark.FIELD):
         local_mark.turn_on()
-    return {"basis": f"{name}:{int(number)}", "recorded_at": record.get("created_at")}
+    return {"basis": f"{name}:{int(number)}", "recorded_at": record.get("created_at") or record.get("recorded_at")}
 
 
 def classify(character, person, kind, rests_on) -> tuple:
@@ -51,3 +61,93 @@ def classify(character, person, kind, rests_on) -> tuple:
         kind = "view"
     source = source or {"basis": "", "recorded_at": None}
     return kind, source["basis"], source["recorded_at"], notes
+
+
+def words(text) -> str:
+    return " ".join(str(text).split()).casefold()
+
+
+def _newer(source_time, present) -> bool:
+    try:
+        return datetime.fromisoformat(source_time) > datetime.fromisoformat(present["updated_at"])
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def replace(state, topic, row):
+    """Put `row` in force; what it replaces goes to the subject's history."""
+    old = state["opinions"].get(topic)
+    if old:
+        remember(state, topic, old)
+    state["opinions"][topic] = row
+
+
+def remember(state, topic, old):
+    past = state.setdefault("history", {}).setdefault(topic, [])
+    past.append(dict(old, ended_at=datetime.now().isoformat()))
+    del past[:-MAX_HISTORY]
+
+
+def drop_waiting(state, keep):
+    state["waiting"] = [row for row in state.get("waiting", []) if keep(row)]
+    if not state["waiting"]:
+        del state["waiting"]
+
+
+def _refresh(present, row):
+    """The same opinion again: her own record gains what is new, his stays as he left it."""
+    if present.get("by") == OWNER:
+        return
+    new = {key: row[key] for key in ("reasoning", "basis") if row[key]}
+    if row["kind"] != "unsure":
+        new["kind"] = row["kind"]
+    if any(present.get(key) != value for key, value in new.items()):
+        present.update(new, updated_at=row["updated_at"])
+        if local_mark.stamp():
+            present[local_mark.FIELD] = True
+
+
+def _wait(state, topic, row, present) -> str:
+    waiting = state.get("waiting", [])
+    if any(w["topic"] == topic and words(w["opinion"]) == words(row["opinion"]) for w in waiting):
+        return f"That change to '{topic}' is already waiting for the owner."
+    if len(waiting) >= MAX_WAITING:
+        return f"Nothing was kept: {MAX_WAITING} changes are already waiting for the owner."
+    entry = dict(row, topic=topic, id=1 + max((w["id"] for w in waiting), default=0))
+    state["waiting"] = [*waiting, local_mark.mark(entry, present)]
+    return (f"You already hold a different opinion on '{topic}', so it stays. "
+            "The new one waits for the owner.")
+
+
+def write(state, topic, row, source_time) -> str:
+    """Her write; returns what happened to it."""
+    present = state["opinions"].get(topic)
+    recorded = f"Recorded opinion on '{topic}'."
+    if present is None:
+        state["opinions"][topic] = local_mark.mark(row)
+    elif words(present.get("opinion")) == words(row["opinion"]):
+        _refresh(present, row)
+    elif present.get("by") != OWNER and row["reasoning"].strip() and _newer(source_time, present):
+        replace(state, topic, local_mark.mark(row, present))
+    else:
+        return _wait(state, topic, row, present)
+    return recorded
+
+
+def erase(state, quoted):
+    """Forgetting: every opinion, waiting change and past one that quotes the erased words."""
+    def holds(topic, row):
+        return any(map(quoted, (topic, row.get("opinion"), row.get("reasoning"))))
+
+    for topic in [t for t, row in state["opinions"].items() if holds(t, row)]:
+        del state["opinions"][topic]
+    if "waiting" in state:
+        drop_waiting(state, lambda row: not holds(row["topic"], row))
+    for topic, past in list(state.get("history", {}).items()):
+        past[:] = [row for row in past if not holds(topic, row)]
+        if not past:
+            del state["history"][topic]
+    for field in ("interests", "dislikes"):
+        marks = state.get(local_mark.FIELD, {}).get(field, [])
+        state[field][:] = [value for value in state[field] if not quoted(value)]
+        marks[:] = [value for value in marks if not quoted(value)]
