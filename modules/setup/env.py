@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import sys
 
 from modules.setup.system import Failed
@@ -11,10 +12,28 @@ FEATURES = {"voice": "modules/setup/requirements-voice.txt",
             "browser": "modules/setup/requirements-browser.txt"}
 RECORD = "sarah-service.json"
 PIP_TIMEOUT = 1800
+LOCKED_PYTHONS = ((3, 12), (3, 13), (3, 14))
+LOCKED_PLATFORM = "linux x86_64"
+PROBE = "import platform, sys; print(*sys.version_info[:2], sys.platform, platform.machine())"
 
 
 def requirement_files(features) -> list:
     return [BASE, *(FEATURES[name] for name in FEATURES if name in features)]
+
+
+def lock_of(name) -> str:
+    return str(Path(name).with_suffix(".lock"))
+
+
+def canonical(name) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def locked_pins(text, python) -> dict:
+    """{name: version} of the lock lines that apply to this (major, minor) Python."""
+    wanted = f'"{python[0]}.{python[1]}"'
+    found = re.finditer(r"^([a-z0-9][a-z0-9.-]*)==([^\s;]+)(?: ; ([^\\\n]+))?", text, re.MULTILINE)
+    return {line[1]: line[2] for line in found if not line[3] or wanted in line[3]}
 
 
 def pip(host, *args, what="pip", timeout=PIP_TIMEOUT) -> str:
@@ -29,10 +48,30 @@ def ensure(host) -> None:
         host.must([host.python, "-m", "ensurepip", "--upgrade"], "Adding pip to .venv", timeout=300)
 
 
+def _need_locked_python(host) -> None:
+    code, output = host.run([host.python, "-c", PROBE], timeout=60)
+    words = output.split()
+    if not code and len(words) == 4 and (int(words[0]), int(words[1])) in LOCKED_PYTHONS \
+            and " ".join(words[2:]) == LOCKED_PLATFORM:
+        return
+    have = f"Python {words[0]}.{words[1]} on {words[2]} {words[3]}" if len(words) == 4 else "this Python"
+    versions = ", ".join(f"{major}.{minor}" for major, minor in LOCKED_PYTHONS)
+    raise Failed(f"The lock files have no entry for {have}: they cover CPython {versions} on Linux "
+                 "x86-64. Nothing was installed. Use one of those, or add it to LOCKED_PYTHONS and "
+                 "run scripts/lock_requirements.py.")
+
+
 def install_requirements(host, features) -> None:
     for name in requirement_files(features):
-        host.say(f"Installing {name} ...")
-        pip(host, "install", "-r", name, what=f"pip install -r {name}")
+        lock = lock_of(name)
+        if (host.checkout / lock).is_file():
+            _need_locked_python(host)
+            options, source = ("--require-hashes", "--only-binary", ":all:"), lock
+        else:
+            host.say(f"This version has no {lock}; installing {name} without hashes.")
+            options, source = (), name
+        host.say(f"Installing {source} ...")
+        pip(host, "install", *options, "-r", source, what=f"pip install -r {source}")
 
 
 def git(host, *args, timeout=120) -> str:
