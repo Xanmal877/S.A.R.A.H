@@ -39,11 +39,15 @@ def failed_services(result, before, cause):
     return None
 
 
-def system_info(result, before, cause):
+def disks(result, before, cause):
+    return system_info(result, before, cause, memory_too=False)
+
+
+def system_info(result, before, cause, memory_too=True):
     """The fullest of memory and disks."""
     try:
         data = result if isinstance(result, dict) else ast.literal_eval(_text(result))
-        rows = [*data["disks"].values(), data["memory"]]
+        rows = [*data["disks"].values(), *([data["memory"]] if memory_too else [])]
         worst = max(float(row["percent"]) for row in rows)
     except (ValueError, SyntaxError, TypeError, KeyError, AttributeError):
         return None
@@ -163,7 +167,7 @@ def before_a_deadline(result, before, cause):
 READERS = {"failed-services": failed_services, "machine-health": system_info,
            "recent-changes": recent_changes, "containers": containers, "remember": memory,
            "who-i-am": identity, "what-plays": media, "quiet-check": system_info,
-           "service-failed": service, "disk-low": system_info, "backup-failed": system_info,
+           "service-failed": service, "disk-low": disks, "backup-failed": system_info,
            "action-contradicted": acted_on, "project-problem": project,
            "deadline-near": before_a_deadline}
 

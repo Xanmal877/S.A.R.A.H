@@ -27,11 +27,19 @@ def _empty():
 def load(character) -> dict:
     """ValueError or OSError when the file cannot be trusted."""
     data = _read_json(path_for(character), _empty())
-    if data.get("version") != VERSION or not all(
-            isinstance(row, dict) and {"id", "name", "trigger", "task", "on", "runs"} <= row.keys()
-            for row in data["routines"]):
+    try:
+        sound = data.get("version") == VERSION and all(map(_sound, data["routines"]))
+    except (AttributeError, KeyError, TypeError):
+        sound = False
+    if not sound:
         raise ValueError("unsupported or malformed routines file")
     return data
+
+
+def _sound(row) -> bool:
+    return ({"id", "name", "on", "runs"} <= row.keys()
+            and row["trigger"]["kind"] in ("daily", "every", "once", "event")
+            and row["task"]["kind"] in ("tool", "goal", "digest", "briefing"))
 
 
 def exists(character) -> bool:

@@ -246,8 +246,11 @@ def _used(pid: int) -> int:
 
 
 def _written(staging) -> int:
-    total = 0
-    for folder, _, files in os.walk(staging):
+    total = entries = 0
+    for folder, folders, files in os.walk(staging):
+        entries += len(folders) + len(files)
+        if entries > MOST_SEEN:  # empty files take no blocks, only the disk's room for names
+            return WRITTEN_BYTES + 1
         for name in files:
             try:
                 total += os.lstat(os.path.join(folder, name)).st_blocks * 512

@@ -11,8 +11,8 @@ AGAIN = ("Nothing was filed in this request and nothing is waiting, but your ans
 CORRECTION = "(Correction: nothing was filed, so nothing is waiting for your approval.)"
 
 
-def untrue(reply: str, tools_run: list, store) -> bool:
-    if "propose_action" in tools_run or not _CLAIM.search(reply):
+def untrue(reply: str, filed: list, store) -> bool:
+    if "propose_action" in filed or not _CLAIM.search(reply):
         return False
     try:
         return not store.list_pending(limit=1)

@@ -51,6 +51,8 @@ def _plan(row: dict, now: float, seen_now) -> list:
         return []
     if row["pending"] is not None:
         return []
+    if row["since"] > now + triggers.MAX_EVERY_MIN * 60:  # the clock was set ahead and then back
+        row["since"] = now
     due, count = triggers.due_between(row["trigger"], row["zone"], row["since"], now)
     if due is None:
         return []
