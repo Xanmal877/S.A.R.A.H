@@ -3,12 +3,13 @@ Only the harness is made faster; no rule of the program is changed."""
 import functools
 import os
 
+import sarah_ctl
+
 from modules.inner_world import daemon as home_daemon
 from modules.inner_world.life import InnerLife
 from modules.memory import json_file_store
 from modules.memory.episodic_memory import get_episodic_store
 from modules.robotics.navigation import FakeWorld
-from modules.soul import personality_growth
 from modules.soul.goals.goals import get_goal_store
 from modules.soul.identity_state.identity_state import get_identity_state
 
@@ -96,7 +97,7 @@ class Months(scenario_world.Run):
             identity = get_identity_state("sarah").to_dict()
             goals = get_goal_store("sarah").list_goals(limit=10 ** 6)
             episodes = get_episodic_store("sarah").retrieve(limit=10 ** 6)
-            traits = personality_growth.read("sarah")
+            traits = sarah_ctl.growth_store().read("sarah")
         except (OSError, ValueError):
             return
         self.snapshots[self.state["day"]] = {
