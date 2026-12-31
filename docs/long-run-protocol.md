@@ -100,3 +100,21 @@ broken are counted and shown, not judged.
 - What a real model would say or try: the stand-in is chance.
 - The network, Discord itself, the voice, the screen, a real disk or service.
 - A restart or a kill: `scripts/soak.sh` does those.
+
+## Numbers on 2026-12-30
+
+Every run passed. Busiest day in model requests, autonomous (all), seeds 5 and 9:
+
+| Scenario | Seed 5 | Seed 9 | State at the end (KB), seeds 5, 9 |
+|---|---|---|---|
+| quiet | 21 (21) | 26 (26) | 101, 100 |
+| week | 39 (44) | 34 (39) | 89, 105 |
+| trouble | 32 (34) | 34 (36) | 84, 83 |
+| visitor | 28 (56) | 20 (47) | 108, 104 |
+| busy | 102 (102) | 104 (104) | 140, 135 |
+
+Every other limit was 0. The ten goals of `busy` come closest to a limit. Only seed 9 of `week`
+ran approved actions (four); elsewhere he said no before he would have said yes, and it was
+not filed again. The visitor cannot use `add_goal`, `complete_goal` or
+`add_relationship_note`: the bot offers them, and each is refused as needing approval, so the
+limit on changed records has nothing that could break it today.

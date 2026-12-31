@@ -49,8 +49,7 @@ def main(argv=None) -> int:
     out = sys.stdout
     with tempfile.TemporaryDirectory(prefix="scenario-") as home:
         _prepare(home, args.seed)
-        import scenario_judge
-        import scenario_world
+        from scripts import scenario_judge, scenario_world
         found = scenario_world.live(scenario, args.days, args.seed, args.until)
         text, passed = scenario_judge.report(path.stem, args, scenario, found)
     out.write(text)
