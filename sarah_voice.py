@@ -12,6 +12,7 @@ import time
 
 from agents.sarah import SarahAgent
 from modules import operator_stop, usage
+from modules.audio.notes import InboxNotes
 from modules.audio.session import Session
 from modules.audio.stt import SpeechToText
 from modules.audio.tts import tts
@@ -44,7 +45,8 @@ def build_session() -> Session:
                     agent, local_model=orchestrator.local_data_allowed, request=text))
 
     return Session(stt, stt, tts, time.monotonic, think=think, waker=WakeWordListener(),
-                   stop_all=lambda reason: operator_stop.stop(reason, by="voice"))
+                   stop_all=lambda reason: operator_stop.stop(reason, by="voice"),
+                   notes=InboxNotes(agent.character_id))
 
 
 async def main():

@@ -7,6 +7,7 @@ import sounddevice as sd
 from faster_whisper import WhisperModel
 
 from modules.audio.audio_config import CHUNK, SAMPLE_RATE
+from modules.audio.confidence import doubt
 from modules.audio.heard import Heard
 from modules.audio.threads import stoppable
 
@@ -78,7 +79,7 @@ class SpeechToText:
             audio_float = audio.astype(np.float32) / 32768.0
             segments, _info = model.transcribe(audio_float, language="en")
             segments = list(segments)
-        return Heard(" ".join(s.text.strip() for s in segments).strip())
+        return Heard(" ".join(s.text.strip() for s in segments).strip(), doubt(segments))
 
     async def record(self, wait_s=None, max_s=None):
         """The audio stays in memory; nothing is written to disk."""

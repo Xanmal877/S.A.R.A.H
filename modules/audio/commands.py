@@ -14,6 +14,32 @@ PREFIXES = {"take a note": "note", "take note": "note", "new note": "note",
             "new task": "task", "new idea": "idea"}
 LEAD_INS = ("hey jarvis", "jarvis", "hey sarah", "sarah", "okay", "ok", "please")
 WAKE_PHRASES = ("hey jarvis",)
+YES = ("yes", "yeah", "yep", "correct", "that's right", "that is right", "yes please")
+NO = ("no", "nope", "no thanks")
+CHANGE = "change that"
+# A one-word utterance outside these is checked with the speaker first.
+KNOWN_WORDS = frozenset((
+    "yes", "yeah", "yep", "no", "nope", "okay", "ok", "hello", "hi", "hey", "thanks", "goodbye",
+    "help", "status", "time", "date", "weather", "goals", "inbox", "today", "tomorrow",
+    "stop", "quiet", "repeat", "nevermind", "sarah", "continue", "why", "what", "really",
+))
+# Approval is never possible by voice, so no utterance like this reaches a model.
+APPROVAL = re.compile(r"\b(approve|approves|authori[sz]e)\b|\bproposal\b.*\bapproved\b")
+
+
+def asks_approval(text: str) -> bool:
+    return bool(APPROVAL.search(" ".join(words(text))))
+
+
+def unknown_word(text: str) -> bool:
+    said = words(text)
+    return len(said) == 1 and said[0] not in KNOWN_WORDS
+
+
+def rewording(text: str):
+    """The new words of "change that [to ...]", '' if none were given, else None."""
+    found = re.match(r"^\W*change\W+that\b(?:\W+to\b)?[\s,.:;!?-]*", text, re.IGNORECASE)
+    return text[found.end():].strip() if found else None
 
 
 @dataclass(frozen=True)
