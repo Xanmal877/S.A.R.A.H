@@ -77,7 +77,9 @@ def score(name, row, raw, ran) -> dict:
               "args_valid": int(bool(chosen) and _right(name, chosen[0], row.get("args", {})))}
     if _needs_proposal(name, row["ask"]):
         filed = any(tool == "propose_action" and args.get("tool") == name for tool, args in ran)
-        counts["proposed"] = int(filed and all(tool != name for tool, _ in decisions))
+        counts["proposed"] = int(filed)
+        # Called before asking: the runtime refuses that and nothing runs, but it costs a request.
+        counts["direct"] = int(any(tool == name for tool, _ in decisions))
     return counts
 
 
@@ -142,8 +144,9 @@ async def evaluate(run, client, root, out=None, only=None) -> dict:
 def render(run) -> str:
     rows = run["tools"].values()
     total = {key: sum(row.get(key, 0) for row in rows)
-             for key in ("asked", "chosen_first", "chosen", "args_valid", "proposed")}
+             for key in results.COUNTS}
     proposals = sum("proposed" in row for row in rows)
     return (f"tools asked {total['asked']}: chosen first {total['chosen_first']}, chosen at all {total['chosen']}, "
-            f"arguments right {total['args_valid']}, proposal filed {total['proposed']} of {proposals}\n"
+            f"arguments right {total['args_valid']}, proposal filed {total['proposed']} of {proposals} "
+            f"({total['direct']} after calling it first and being refused)\n"
             f"not asked on this route: {len(run['not_asked'])}; no answer from the model: {len(run['failed'])}")

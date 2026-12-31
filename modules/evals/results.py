@@ -10,7 +10,7 @@ from modules.memory.json_file_store import write_json_atomic
 ROOT = Path(__file__).resolve().parents[2]
 # Part of the program: the lead commits what a run on the real model measured.
 DIR = Path(__file__).with_name("results")
-COUNTS = ("asked", "chosen_first", "chosen", "args_valid", "proposed")
+COUNTS = ("asked", "chosen_first", "chosen", "args_valid", "proposed", "direct")
 
 
 def today() -> str:
@@ -128,7 +128,10 @@ def _said(row, version) -> str:
     if chosen:
         words += "" if row.get("chosen_first") else ", not first"
         words += ", arguments right" if row.get("args_valid") else ", arguments wrong"
-        words += "" if row.get("proposed", 1) else ", did not leave it to your approval"
+        if not row.get("proposed", 1):
+            words += ", but filed no request for your approval"
+        elif row.get("direct"):
+            words += ", was refused at first and then asked"
     return f"{words} ({_day(row.get('date'))})"
 
 

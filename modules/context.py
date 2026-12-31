@@ -269,6 +269,23 @@ def _add_personality_shift(lines: list, character_id: str) -> None:
         lines.append(line)
 
 
+def _add_unknown_at_home(lines: list, request: str) -> None:
+    """The things of her home a question names that its section does not speak of. Without this line
+    a model makes a state up: "the window is closed"."""
+    if not re.search(r"\b(?:your|home)\b", request or "", re.IGNORECASE):  # "open a terminal window" is not hers
+        return
+    from modules.inner_world.home import load_home
+
+    try:
+        names = [thing["name"] for thing in load_home()["objects"]]
+    except Exception:  # noqa: BLE001 - optional recall must not break context
+        return
+    asked = [name for name in names if re.search(rf"\b{re.escape(name)}\b", request, re.IGNORECASE)
+             and name.casefold() not in lines[-1].casefold()]
+    if asked:
+        lines.append(f"You do not know how these are now, so say that: {', '.join(asked[:5])}.")
+
+
 def _add_inner_world(lines: list, character_id: str) -> None:
     from modules.inner_world.report import context_section
 
@@ -347,7 +364,10 @@ def _character_sections(agent, goal, screen_text, hive_summary, body_state, loca
     _add_personality_shift(lines, character_id)
 
     _add_measured_results(lines, character_id)
+    before = len(lines)
     _add_inner_world(lines, character_id)
+    if len(lines) > before:
+        _add_unknown_at_home(lines, request)
     _add_active_person(lines, character_id)
     _add_inbox(lines, character_id)
     _add_recalled_memory(lines, goal, character_id, _recall_request(character_id, request, local_model))

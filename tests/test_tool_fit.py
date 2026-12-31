@@ -90,7 +90,8 @@ class Fit(Base):
                               ["service_status", "restart_service", "stop_service"])
         status = run["tools"]["service_status"]
         self.assertEqual((status["chosen_first"], status["chosen"], status["args_valid"]), (0, 1, 0))
-        self.assertEqual(run["tools"]["restart_service"]["proposed"], 0)
+        restart = run["tools"]["restart_service"]
+        self.assertEqual((restart["proposed"], restart["direct"]), (1, 1))
         self.assertEqual(run["tools"]["stop_service"]["chosen"], 0)
 
     def test_a_route_is_not_asked_for_what_it_may_not_use(self):

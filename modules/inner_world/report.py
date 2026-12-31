@@ -7,7 +7,7 @@ from modules.inner_world.home import load_home
 from modules.inner_world.world import clock_text, confidence, current_facts, weather_at
 
 HEADER = ("[INNER WORLD] (your simulated home, not the user's real surroundings; "
-          "nothing that happened there happened to real things)")
+          "nothing that happened there happened to real things; what is not written here you do not know)")
 CONTEXT_LIMIT = 900
 
 
