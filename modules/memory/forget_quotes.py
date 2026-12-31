@@ -1,15 +1,17 @@
 """Forgetting a fact or episode also erases verbatim copies in her other records.
 
 The fact and episode stores erase their own rows. The reflection journal, the
-recent conversation, action proposals, goal checkpoints and held
-notifications can hold the same words: a fact is
+recent conversation, action proposals, goal checkpoints, saved notes, the change
+history and held notifications can hold the same words: a fact is
 usually added through an add_semantic_fact proposal whose args carry it. Backups
 are snapshots and are left alone.
 """
 import re
 
 from modules.memory import recall
+from modules.memory.change_history import ChangeHistory
 from modules.memory.conversation import erase_turns_where
+from modules.memory.persistent_memory import PersistentMemory
 from modules.soul.action_proposals import get_action_proposal_store
 from modules.soul.goals import get_goal_store
 from modules.soul.identity_state.identity_state import get_identity_state
@@ -61,6 +63,8 @@ def erase_quotes(character_id, texts) -> dict:
         "proposals": get_action_proposal_store(character_id).erase_quotes(quoted),
     }
     # Last: a damaged file here must not leave the copies above in place.
+    PersistentMemory(character_id=character_id).erase_where(quoted)
+    ChangeHistory(character_id=character_id).erase_where(quoted)
     notifications.erase_held(quoted)
     get_identity_state(character_id).forget_quoting(quoted)
     get_goal_store(character_id).erase_checkpoints(quoted)

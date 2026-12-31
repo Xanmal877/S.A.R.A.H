@@ -280,6 +280,15 @@ class QuestionTests(Case):
                          ("completed", ["service_status"], 6))
         self.assertIn("service_status", goal["completion_outcome"])
 
+    def test_steps_she_wrote_herself_do_not_answer_it(self):
+        from modules.soul.goals import step_edits, steps
+        gid = self.start()
+        step_edits.take_proposal("sarah", gid, 'STEPS: [{"text": "think"}]', True)
+        get_goal_store("sarah").edit_steps(gid, lambda g: g["steps"][0].update(state="done"), audit_actor="self")
+        self.assertTrue(steps.all_finished(get_goal_store("sarah").get_goal(gid)["steps"]))
+        self.assertEqual(self.round(gid, [])["status"], "proposed")
+        self.assertEqual(self.round(gid, ["service_status"], service="web")["status"], "completed")
+
     def test_another_subject_does_not_answer(self):
         goal = self.round(self.start(), ["service_status"], service="db.service")
         self.assertEqual(goal["status"], "proposed")

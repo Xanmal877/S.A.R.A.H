@@ -177,6 +177,19 @@ class ForgettingReachesTheTalk(Case):
         self.assertEqual(erase_quotes("sarah", [self.SAID])["conversation"], len(self.TOLD))
         self.assertEqual([turn["user"] for turn in recent_turns("sarah", "local:operator")], [self.OTHER[0]])
 
+    def test_saved_notes_and_the_change_history_go_too(self):
+        from modules.memory.change_history import ChangeHistory
+        from modules.memory.forget_quotes import erase_quotes
+        from modules.memory.persistent_memory import PersistentMemory
+        notes, changes = PersistentMemory(), ChangeHistory()
+        for key, value in (("sister", self.SAID), ("tea", "green"), (self.SAID, "yes"), ("box", {"in": [self.SAID]})):
+            notes.store(key, value)
+        changes.record(f"note: {self.SAID}", "stored", "ok")
+        changes.record("update", "installed", "ok")
+        erase_quotes("sarah", [self.SAID])
+        self.assertEqual([notes.retrieve(key) for key in ("sister", "tea", self.SAID, "box")], [None, "green", None, None])
+        self.assertEqual([row["request"] for row in changes.get_recent()], ["update"])
+
     def test_a_fact_without_a_name_takes_only_what_retells_it(self):
         from modules.memory.conversation import recent_turns, record_turn
         from modules.memory.forget_quotes import erase_quotes

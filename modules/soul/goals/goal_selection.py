@@ -220,6 +220,14 @@ def _scored_goal(g: dict, drives, held: dict) -> dict:
     }
 
 
+def _waits_for_him(goal: dict) -> bool:
+    """A goal of his whose steps are all finished, or proposed and not yet accepted."""
+    if not goal.get("steps") or goal.get("origin") == "self":
+        return False
+    from modules.soul.goals.steps import workable  # steps reaches the tool layer
+    return workable(goal["steps"]) is None
+
+
 def select_goal(character_id: str = "sarah", *, drives=None, person_id=None) -> dict:
     """Deterministically select the single goal an autonomous turn should focus
     on, for a given character (optionally scoped to one person).
@@ -244,6 +252,7 @@ def select_goal(character_id: str = "sarah", *, drives=None, person_id=None) -> 
     non_terminal = store.list_active(person_id=person_id, limit=None)
     actionable = [g for g in non_terminal
                   if g.get("status") in ACTIONABLE_STATUSES and not g.get("paused")
+                  and not _waits_for_him(g)
                   and g.get("template") != "home-novelty"]  # her home is not worked in model rounds
 
     if not actionable:

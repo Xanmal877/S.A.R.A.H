@@ -57,6 +57,15 @@ def daemon_lock():
         os.close(fd)
 
 
+def strings(value):
+    """Every text inside a JSON value."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (dict, list)):
+        for inner in (*value, *value.values()) if isinstance(value, dict) else value:
+            yield from strings(inner)
+
+
 def open_private_sqlite(path) -> sqlite3.Connection:
     path = Path(path)
     private_dirs(path.parent)

@@ -96,6 +96,27 @@ Change the paths to your checkout and your Python.
 A failed step stops the later ones, so a failed drill prunes nothing.
 If you use `SARAH_STATE_DIR`, set it in the service and change the backup path.
 
+## Moving her to another installation
+
+A snapshot is not a backup. It is one file of who she is, for a clean installation:
+
+    python sarah_ctl.py snapshot export ~/sarah.tar [--without memories,people,home]
+    python sarah_ctl.py snapshot show ~/sarah.tar
+    python sarah_ctl.py snapshot import ~/sarah.tar          # daemon stopped
+
+In it: identity, personality with its history, mood, opinions, profiles, facts, episodes, saved notes,
+journal, lessons, goals, inbox and her simulated home. Local-only marks stay. Keys, model, screen and
+shared folder settings, usage, conversations, proposals, approvals, the audit log and backups are not;
+`show` lists what was left out. `--without people` leaves out profiles, relationship notes, and the
+facts, episodes, goals and inbox items of anyone but you; the journal is not filtered.
+
+The file is not encrypted and holds private memories. It is written 0600 and never over an existing file.
+Import checks it with her own loaders, then puts `state/` in place in one step. Her own goals arrive
+paused. Where she already has data, `--replace` first makes a checked backup
+(`backups/<time>-before-import`) and moves the old folder to `state.before-import-<time>`; everything
+in the old `state/` goes with it, conversations and proposals too. After a power cut during an import,
+a `.import-<time>` folder may remain in the state root; if its `state/` holds your old data, keep it.
+
 ## Upgrades
 
 `state/written_by.json` says which commit last prepared the state.

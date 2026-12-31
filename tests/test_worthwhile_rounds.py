@@ -15,9 +15,12 @@ from modules.evals.voice import voice_misses
 from modules.inbox import store as inbox
 from modules.memory import conversation
 from modules.reflection import ReflectionScheduler
-from modules.soul.goals import controls, own_goals
+from modules.soul.goals import controls, own_goals, step_edits
+from modules.soul.goals.commitment import read_state
 from modules.soul.mental_state.mental_state import MentalState
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store
+from modules.tools.init_tools import register_all_tools
+from modules.tools.tool_registry import registry
 
 try:
     from modules.evals import rounds as eval_rounds
@@ -178,6 +181,45 @@ class RepeatTests(Rounds):
         await self.ticks(machine, 4)
         self.assertIn("rounds by reason: 1 free; 3 request(s) saved with nothing to think about; "
                       "0 repeated thought(s) not journaled", digest.build("sarah", lambda _: []))
+
+
+class StepTests(Rounds):
+    """Where steps (#130) and reasons meet."""
+    def goal(self, *checks, title="Move the archive"):
+        gid = self.store.create_goal(title, status="active")
+        for number, check in enumerate(checks, 1):
+            step_edits.apply("sarah", "add", gid, text=f"step {number}", check=check)
+        return gid
+
+    def state(self, gid, number=1):
+        return self.store.get_goal(gid)["steps"][number - 1]["state"]
+
+    async def test_a_step_is_not_in_progress_without_a_round(self):
+        gid = self.goal(None)
+        machine = self.machine()
+        machine.find_reason = lambda *args: None
+        self.assertEqual((await self.ticks(machine, 2), self.state(gid)), (0, "open"))
+        machine.find_reason = reasons.decide
+        await self.ticks(machine)
+        self.assertEqual(self.state(gid), "doing")
+
+    async def test_a_passed_step_is_not_rested_for_similar_words(self):
+        register_all_tools()
+        check = {"tool": "list_failed_services", "want": "contains", "value": "none"}
+        gid = self.goal(check, check)
+        with patch.dict(registry.get_tool("list_failed_services"), {"func": lambda: "none"}):
+            await self.ticks(self.machine(*STARGAZING), 2)
+        self.assertEqual([self.state(gid, 1), self.state(gid, 2)], ["done", "done"])
+        self.assertNotIn(gid, read_state("sarah")["resting"])
+
+    async def test_a_goal_that_waits_for_him_leaves_the_turn_to_the_next(self):
+        waiting, other = self.goal(None, title="First"), self.goal(title="Second")
+        step_edits.apply("sarah", "tick", waiting, number=1)
+        machine = self.machine()
+        await self.ticks(machine)
+        self.assertIn("a goal can move, one he gave you: Second", self.prompt())
+        controls.apply("sarah", "pause", other)
+        self.assertEqual(await self.ticks(machine, 3), 1)
 
 
 class VoiceTests(Rounds):

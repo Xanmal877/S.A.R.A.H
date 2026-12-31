@@ -54,6 +54,12 @@ Backups of the state root (secrets and browser data are never included):
     sarah_ctl backup-copy PATH | --off
     sarah_ctl auto-backup on|off
 
+A portable copy of who she is, for another installation (no secrets, not encrypted):
+
+    sarah_ctl snapshot export FILE [--without memories|people|home|...]
+    sarah_ctl snapshot show FILE
+    sarah_ctl snapshot import FILE [--replace]   # daemon stopped
+
 The hash-chained log of permissions, actions and settings (never their contents):
 
     sarah_ctl audit [--limit N] [--event E] [--since DATE]
@@ -107,6 +113,9 @@ from modules import (  # noqa: E402
     watchdog,
 )
 from modules.hive import config as hive_config  # noqa: E402
+from modules import snapshot  # noqa: E402
+from modules.snapshot import actions as snapshot_actions  # noqa: E402
+from modules.snapshot import install as snapshot_install  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory import remember  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
@@ -120,6 +129,7 @@ from modules.memory.semantic_memory import (  # noqa: E402
 )
 from modules.soul import personality_growth  # noqa: E402
 from modules.soul.goals import controls as goal_controls  # noqa: E402
+from modules.soul.goals import step_edits  # noqa: E402
 from modules.soul.person_profiles import get_person_profile_store  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
@@ -564,6 +574,11 @@ def cmd_goals(args) -> int:
     try:
         if args.action in (None, "list"):
             print("\n".join(_indented(line) for line in goal_controls.listing(args.character)))
+        elif args.action == "steps" and args.step_action == "list":
+            print("\n".join(_indented(line) for line in step_edits.listing(args.character, args.goal_id)))
+        elif args.action == "steps":
+            print(step_edits.apply(args.character, args.step_action, args.goal_id,
+                                   **step_edits.given_on_command_line(args)))
         else:
             print(goal_controls.apply(args.character, args.action, getattr(args, "goal_id", ""),
                                       getattr(args, "reason", "")))
@@ -585,6 +600,7 @@ def _add_goal_commands(sub):
             action.add_argument("goal_id")
         if name == "drop":
             action.add_argument("--reason", required=True)
+    step_edits.add_commands(actions)
 
 
 def cmd_stop(args) -> int:
@@ -1407,6 +1423,59 @@ def _add_upgrade_command(sub):
     p.set_defaults(func=cmd_upgrade)
 
 
+def cmd_snapshot(args) -> int:
+    try:
+        return args.snapshot_func(args)
+    except (snapshot.Refused, StateBusy, OSError, ValueError) as e:
+        print(f"Refused: {' '.join(str(e).split())}", file=sys.stderr)
+        return 1
+
+
+def _snapshot_export(args) -> int:
+    manifest = snapshot_actions.export(args.file, personality_growth, args.without)
+    print(f"Wrote {args.file} ({', '.join(manifest['parts'])}). It is not encrypted: keep it private.")
+    for row in manifest["left_out"]:
+        print(f"  left out: {row['name']} ({row['why']})")
+    return 0
+
+
+def _snapshot_show(args) -> int:
+    with snapshot_actions.opened(args.file, personality_growth) as (manifest, _):
+        print("\n".join(snapshot_actions.described(manifest)))
+    return 0
+
+
+def _snapshot_import(args) -> int:
+    code, daemon, _ = _daemon_status()
+    if code != 1:
+        raise snapshot.Refused(f"stop the daemon first (daemon: {daemon})")
+    done = snapshot_install.install(args.file, personality_growth, replace=args.replace)
+    print(f"Imported {args.file}. Goals of her own are paused; nothing is approved.")
+    if done["backup"]:
+        print(f"The state before is backed up in {done['backup']}")
+    if done["previous"]:
+        print(f"The folder it was moved to: {done['previous']}")
+    return 0
+
+
+def _add_snapshot_commands(sub):
+    p = sub.add_parser("snapshot", help="one checked file of who she is, without secrets")
+    actions = p.add_subparsers(dest="snapshot_command", required=True)
+    bring = actions.add_parser("import", help="take FILE into this installation; daemon stopped")
+    bring.add_argument("file", metavar="FILE")
+    bring.add_argument("--replace", action="store_true",
+                       help="replace the data here, after a checked backup of it")
+    bring.set_defaults(func=cmd_snapshot, snapshot_func=_snapshot_import)
+    show = actions.add_parser("show", help="check FILE and say what it holds; changes nothing")
+    show.add_argument("file", metavar="FILE")
+    show.set_defaults(func=cmd_snapshot, snapshot_func=_snapshot_show)
+    export = actions.add_parser("export", help="write FILE; never replaces one")
+    export.add_argument("file", metavar="FILE")
+    export.add_argument("--without", action="append", default=[], metavar="PART",
+                        help="memories, people, home, ... (repeat or separate with commas)")
+    export.set_defaults(func=cmd_snapshot, snapshot_func=_snapshot_export)
+
+
 def _add_backup_commands(sub):
     p = sub.add_parser("backup", help="copy the state root, without secrets, to a private directory")
     p.add_argument("--to", metavar="DIR", help="new or empty directory (default: <root>/backups/<time>)")
@@ -1755,6 +1824,7 @@ def _main() -> int:
     _add_doctor_command(sub)
     _add_audit_commands(sub)
     _add_upgrade_command(sub)
+    _add_snapshot_commands(sub)
     _add_brief_commands(sub)
     add_service_commands(sub)
     args = ap.parse_args()

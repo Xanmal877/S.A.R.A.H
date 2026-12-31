@@ -56,6 +56,42 @@ def _prune(people, now):
             del people[person_id]
 
 
+def _prune_checkpoints(data, now):
+    """Where a cancelled talk was: one per person, gone after a day."""
+    kept = {person: row for person, row in data.pop("checkpoints", {}).items() if now - row["at"] < MAX_AGE_S}
+    if kept:
+        data["checkpoints"] = kept
+
+
+def save_checkpoint(character_id, person_id, asked, tools, next_step, *, local=None):
+    with edit_json(_path(character_id), _empty()) as data:
+        _checked(data)
+        at = now()
+        row = {"at": at, "asked": _stored_text(asked), "tools": sorted(set(tools)),
+               "next": next_step, "local": local}
+        data.setdefault("checkpoints", {})[person_id] = local_mark.mark(row)
+        _prune_checkpoints(data, at)
+
+
+def take_checkpoint(character_id, person_id, *, local_model):
+    """The person's checkpoint, once. One this model may not read stays for one that may."""
+    path = _path(character_id)
+    try:
+        row = _read_json(path, _empty()).get("checkpoints", {}).get(person_id)
+        if row is None or local_model is False and (row.get("local") is not False or row.get(local_mark.FIELD)):
+            return None
+        with edit_json(path, _empty()) as data:
+            row = _checked(data).get("checkpoints", {}).pop(person_id, None)
+            _prune_checkpoints(data, now())
+        if row is None or now() - row["at"] >= MAX_AGE_S:
+            return None
+        local_mark.visible([row])
+        return row
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        logger.warning("Could not read where the talk was: %s", type(e).__name__)
+        return None
+
+
 def shortened(text, limit):
     """The start and the end of a long text, with a mark where the middle was."""
     if len(text) <= limit:
@@ -155,6 +191,9 @@ def erase_turns_where(character_id, doomed):
     removed = 0
     with edit_json(path, _empty()) as data:
         people = _checked(data)["people"]
+        for person_id, row in list(data.get("checkpoints", {}).items()):
+            if doomed({"user": row["asked"], "reply": ""}):
+                del data["checkpoints"][person_id]
         for person_id, turns in list(people.items()):
             kept = [turn for turn in turns if not doomed(turn)]
             removed += len(turns) - len(kept)
@@ -174,4 +213,7 @@ def forget_conversation(character_id, person_id=None):
         people = _checked(data)["people"]
         doomed = list(people) if person_id is None else [person_id]
         removed = sum(len(people.pop(person, [])) for person in doomed)
+        for person in list(data.get("checkpoints", {})):
+            if person_id in (None, person):
+                del data["checkpoints"][person]
     return removed
