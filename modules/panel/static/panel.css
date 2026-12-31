@@ -149,6 +149,10 @@ details { margin-block-start: 0.5rem; }
 summary { cursor: pointer; padding-block: 0.25rem; }
 ul { margin: 0.25rem 0 0; padding-inline-start: 1.25rem; white-space: pre-wrap; }
 
+.add { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem; margin-block-end: 0.75rem; }
+.add label { flex: 1 1 14rem; font-size: 0.8125rem; color: var(--muted); }
+.add input { display: block; width: 100%; font-size: 1rem; color: var(--text); }
+
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-block-start: 0.75rem; }
 .actions:empty { display: none; }
 

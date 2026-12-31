@@ -1,0 +1,114 @@
+"""The inbox, the day, usage, quiet time, lessons, backups and shared folders: one reader each."""
+from datetime import date, datetime
+
+from modules import auto_backup, digest, quiet_hours, usage
+from modules.files import shared
+from modules.inbox import store as inbox_store
+from modules.inbox import view as inbox_view
+from modules.llmClient import LLMClient
+from modules.panel.shape import action, item
+from modules.panel.words import date_word, stamps, when
+from modules.soul.experience import lessons
+
+FOCUS_HOURS = (1, 2, 4)
+DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
+def _inbox_item(row, today) -> dict:
+    hers = row["source"] == "chat"  # a model wrote down what was said to it
+    due, tag = row["due"], ""
+    if due and due <= today:
+        tag = "Overdue" if due < today else "Due today"
+    return item(f"inbox-{row['id']}", row["text"], hers=hers, tag=tag,
+                fields=[("Next step", row["next_step"], hers)],
+                facts=[("Kind", row["kind"]), ("Due", due and date_word(due)),
+                       ("Priority", row["priority"] if row["priority"] != "normal" else ""),
+                       ("Project", row["project"])],
+                actions=[action("Done", "inbox.done", id=str(row["id"]))])
+
+
+def inbox(ctl, character) -> dict:
+    rows = inbox_store.read(character)["people"].get(inbox_store.OPERATOR, {}).get("items", [])
+    today = date.today().isoformat()
+    return {"items": [_inbox_item(row, today) for row in inbox_view.ordered(rows, today)],
+            "add": {"do": "inbox.add", "label": "Add to inbox", "field": "New task"}}
+
+
+def today(ctl, character) -> dict:
+    lines = digest.build(character, ctl._shift_history).splitlines()[1:]
+    counts = [line.partition(": ")[::2] for line in lines if not line.startswith(" ")]
+    facts = [(name.capitalize(), count) for name, count in counts]
+    return {"items": [item("today", "Counts since midnight", facts=facts)],
+            "note": "The lines behind these numbers: sarah_ctl.py digest"}
+
+
+def _spent_today() -> list:
+    rows = usage.read()["days"].get(date.today().isoformat(), {}).values()
+    total = {field: sum(row[field] for row in rows) for field in usage.FIELDS}
+    tokens_in = total["input_tokens"] or total["estimated_input_tokens"]
+    guess = "" if total["input_tokens"] or not tokens_in else " (estimated)"
+    return [("Requests", f"{total['requests']:,}"), ("Tokens in", f"{tokens_in:,}{guess}"),
+            ("Tokens out", f"{total['output_tokens']:,}")]
+
+
+def _pauses() -> list:
+    data = usage.read()
+    ends = [usage.paused_until(data, route) for route in data["pauses"]]
+    return [("", f"Her own thinking is paused until {when(datetime.fromtimestamp(end).isoformat())}: "
+             "the provider said a usage limit was reached.", False) for end in ends if end]
+
+
+def requests(ctl, character) -> dict:
+    fields = _pauses()
+    if refused := usage.held(LLMClient.from_node_config()):
+        if refused != usage.PAUSED:
+            fields.append(("", refused.removeprefix("Error: "), False))
+    limits = usage.limit_line()
+    fields.append(("", limits[0].upper() + limits[1:] + ".", False))
+    return {"items": [item("usage", "Model use today", fields=fields, facts=_spent_today())],
+            "note": "Limits are set with: sarah_ctl.py usage limit"}
+
+
+def _period(period) -> str:
+    days = ", ".join(DAY_NAMES[day] for day in period["days"])
+    return f"{days}, {period['from']} to {period['to']}"
+
+
+def quiet(ctl, character) -> dict:
+    why = quiet_hours.quiet()
+    try:
+        periods = [_period(period) for period in quiet_hours.load()["periods"]]
+    except (OSError, ValueError, RuntimeError):
+        periods = []
+    now = f"Quiet now: {why}." if why else "Not quiet now."
+    buttons = [action(f"Focus for {hours} h", "focus.on", hours=str(hours)) for hours in FOCUS_HOURS]
+    return {"items": [item("quiet", now, details=[f"Quiet hours: {line}" for line in periods],
+                           look="plain")],
+            "actions": [*buttons, action("End focus", "focus.off")]}
+
+
+def learned(ctl, character) -> dict:
+    lines = lessons.listing(character)
+    return {"items": [item(f"lesson-{number}", stamps(line), look="compact")
+                      for number, line in enumerate(lines)]}
+
+
+def backups(ctl, character) -> dict:
+    settings, kept = auto_backup.settings(), auto_backup.good(auto_backup.folder())
+    state = auto_backup.health_state()
+    problems = [settings.get("reason") if settings.get("failed_since") else "",
+                "The newest good backup is more than 3 days old." if state == "old" else "",
+                settings.get("copy_problem") and f"Second copy: {settings['copy_problem']}",
+                "" if settings.get("enabled", True) else "Daily backups are turned off."]
+    last = when(auto_backup.made_at(kept[-1]).isoformat()) if kept else "none yet"
+    return {"items": [item("backups", "Automatic backups", tag="Problem" if any(problems) else "",
+                           fields=[("Problem", " ".join(filter(None, problems)), False)],
+                           facts=[("Last good", last), ("Good ones kept", len(kept))])]}
+
+
+def folders(ctl, character) -> dict:
+    found = sorted(shared.load().items())
+    items = [item(f"folder-{path}", path, look="compact",
+                  tag="Cloud may read this" if cloud else "This computer only")
+             for path, cloud in found]
+    return {"items": items, "note": "To share or unshare: sarah_ctl.py files"}

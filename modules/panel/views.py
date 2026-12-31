@@ -1,8 +1,6 @@
 """What the panel shows, read through the same stores and functions the command line uses.
 
-A later feature is one reader and one row in SECTIONS; the page draws any section from this shape:
-items of {key, title, hers, tag, fields: [(label, text, hers)], facts: [(label, short text)],
-bars: [(name, value, baseline)], code, details, ref, actions, tool, look: "" | plain | compact}."""
+A later feature is one reader and one row in SECTIONS; the shape of an item is in shape.py."""
 import hashlib
 import json
 import re
@@ -17,6 +15,9 @@ from modules.inner_world.world import clock_text, weather_at
 from modules.files import shared
 from modules.llmClient import LLMClient
 from modules.memory.semantic_memory import get_semantic_store, source_kind_label
+from modules.panel import sections
+from modules.panel.shape import action as _action
+from modules.panel.shape import item as _item
 from modules.panel.words import date_word, model_line, person, sentence, time_left, when
 from modules.perception import screen_grant
 from modules.redaction import redact
@@ -28,19 +29,6 @@ from modules.soul.reflection_log.reflection_log import get_reflection_log_store
 
 _VERBATIM = ("code", "args")  # exact arguments stay exact; they are already plain ASCII
 _HER_KINDS = ("inferred", "generated")
-
-
-def _item(key, title, *, hers=False, tag="", fields=(), code="", details=(), ref="", actions=(),
-          tool="", facts=(), bars=(), look="") -> dict:
-    return {"key": str(key), "title": str(title), "hers": hers, "tag": tag,
-            "fields": [[label, str(text), who] for label, text, who in fields if text not in (None, "")],
-            "code": code, "details": [str(line) for line in details], "ref": str(ref),
-            "actions": list(actions), "tool": tool, "bars": [list(bar) for bar in bars], "look": look,
-            "facts": [[label, str(text)] for label, text in facts if text not in (None, "")]}
-
-
-def _action(label, do, *, confirm="", ask="", danger=False, **args) -> dict:
-    return {"label": label, "do": do, "args": args, "confirm": confirm, "ask": ask, "danger": danger}
 
 
 def seen(entry: dict) -> str:
@@ -222,11 +210,13 @@ def _personality(ctl, character) -> dict:
     items = [_item("traits", "Traits now", bars=bars)]
     items += [_change(row) for row in reversed(data["history"][-10:])]
     if data["frozen"]:
-        return {"items": items, "note": "Frozen. To unfreeze: sarah_ctl.py personality unfreeze"}
+        return {"items": items, "note": "Frozen: her experiences change nothing.", "actions": [_action(
+            "Unfreeze personality", "personality.unfreeze",
+            confirm="Unfreeze her personality? Her experiences can shift it again.")]}
     note = "" if data["history"] else "No changes yet."
     return {"items": items, "note": note, "actions": [_action(
         "Freeze personality", "personality.freeze",
-        confirm="Freeze her personality? Unfreezing needs the command line.")]}
+        confirm="Freeze her personality? Her experiences will change nothing until you unfreeze it.")]}
 
 
 def _fact(character, fact) -> dict:
@@ -275,12 +265,19 @@ def _journal(ctl, character) -> dict:
 SECTIONS = (  # id, title, reader, what an empty one says
     ("waiting", "Waiting for you", _waiting, "Nothing is waiting for you."),
     ("now", "What she is doing", _now, ""),
+    ("inbox", "Your inbox", sections.inbox, "No open items."),
+    ("today", "Today", sections.today, ""),
     ("goals", "Goals", _goals, "She has no open goals."),
+    ("quiet", "Quiet time", sections.quiet, ""),
+    ("usage", "Usage", sections.requests, ""),
     ("home", "Her home", _home, ""),
     ("personality", "Personality", _personality, ""),
     ("memory", "What she remembers", _memory, "No facts stored."),
+    ("lessons", "What she learned from actions", sections.learned, "No checked experience yet."),
     ("journal", "Journal", _journal, "The journal is empty."),
     ("decided", "Past requests", _decided, "No finished requests."),
+    ("backups", "Backups", sections.backups, ""),
+    ("folders", "Shared folders", sections.folders, "No folders are shared."),
 )
 
 

@@ -38,13 +38,16 @@ async function call(path, body) {
 }
 
 async function act(name, args) {
+  let done = false;
   say("Working…");
   try {
     say((await call(`/api/${name}`, args)).message);
+    done = true;
   } catch (error) {
     say(error.status ? error.message : "No answer from the panel. Check below whether it happened.");
   }
   await refresh();
+  return done;
 }
 
 function closeForm(card) {
@@ -189,10 +192,24 @@ function update(parent, items) {
   });
 }
 
+// Drawn once, so a refresh never takes away what is being typed.
+function addForm(add) {
+  const input = el("input", {type: "text", maxLength: 1000, required: true});
+  const form = el("form", {className: "add"}, el("label", {textContent: add.field}, input),
+    el("button", {type: "submit", textContent: add.label}));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = input.value;
+    if (await act(add.do, {text}) && input.value === text) input.value = "";
+  });
+  return form;
+}
+
 function makeSection(section) {
   const id = `s-${section.id}`;
   const node = el("section", {id}, el("h2", {id: `${id}-title`, textContent: section.title}),
-    el("p", {className: "note"}), el("p", {className: "empty"}), el("div", {className: "items"}),
+    el("p", {className: "note"}), section.add ? addForm(section.add) : null,
+    el("p", {className: "empty"}), el("div", {className: "items"}),
     el("div", {className: "controls"}));
   node.setAttribute("aria-labelledby", `${id}-title`);
   byId(FIRST.includes(section.id) ? "first" : "rest").append(node);

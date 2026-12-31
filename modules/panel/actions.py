@@ -2,10 +2,12 @@
 import asyncio
 from argparse import Namespace
 
-from modules import operator_stop
+from modules import operator_stop, quiet_hours
+from modules.inbox import store as inbox_store
 from modules.inner_world import store as inner_world_store
 from modules.inner_world.config import inner_world_enabled
-from modules.panel import views
+from modules.panel import sections, views
+from modules.panel.words import when
 from modules.soul.goals import controls as goal_controls
 
 _CHANGED = "This changed or expired since you saw it. Nothing was done; look again."
@@ -69,6 +71,48 @@ def _freeze(ctl, character, body) -> tuple:
     return _personality(ctl, character, "freeze")
 
 
+def _unfreeze(ctl, character, body) -> tuple:
+    return _personality(ctl, character, "unfreeze")
+
+
+def _inbox_add(ctl, character, body) -> tuple:
+    try:
+        _, added = inbox_store.add(character, inbox_store.OPERATOR, body.get("text", ""), source="operator")
+    except (OSError, ValueError) as e:
+        return False, str(e)
+    return True, "Added to your inbox." if added else "That is already open in your inbox."
+
+
+def _inbox_done(ctl, character, body) -> tuple:
+    number = body.get("id", "")
+    if not (number.isascii() and number.isdigit() and len(number) < 12):
+        return False, "There is no item with that id."
+    try:
+        inbox_store.change(character, inbox_store.OPERATOR, int(number), {"state": "done"},
+                           by="operator", only_from=("open",))
+    except (OSError, ValueError) as e:
+        return False, str(e)
+    return True, "Done."
+
+
+def _focus_on(ctl, character, body) -> tuple:
+    hours = body.get("hours", "")
+    if hours not in map(str, sections.FOCUS_HOURS):
+        return False, "Focus lasts 1, 2 or 4 hours here."
+    try:
+        until = quiet_hours.focus_on(int(hours))
+    except (OSError, ValueError) as e:
+        return False, f"Focus unchanged: {e}"
+    return True, f"Focus on until {when(until.isoformat())}."
+
+
+def _focus_off(ctl, character, body) -> tuple:
+    try:
+        return True, "Focus is off." if quiet_hours.focus_off() else "Focus was not on."
+    except (OSError, ValueError) as e:
+        return False, f"Focus unchanged: {e}"
+
+
 def _world(paused, ctl, character, body) -> tuple:
     if not inner_world_enabled():
         return False, "Her simulated home is not enabled."
@@ -89,6 +133,11 @@ ACTIONS = {
     **{f"goal.{name}": _bind(_goal, name) for name in ("focus", "pause", "resume", "drop")},
     "personality.undo": _undo,
     "personality.freeze": _freeze,
+    "personality.unfreeze": _unfreeze,
+    "inbox.add": _inbox_add,
+    "inbox.done": _inbox_done,
+    "focus.on": _focus_on,
+    "focus.off": _focus_off,
     "world.pause": _bind(_world, True),
     "world.resume": _bind(_world, False),
 }
