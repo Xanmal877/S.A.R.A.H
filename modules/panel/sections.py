@@ -1,9 +1,10 @@
-"""The inbox, the day, usage, quiet time, opinions, lessons, backups and shared folders: one reader each."""
+"""The inbox, the day, usage, quiet time, opinions, lessons, bodies, backups and shared folders: one reader each."""
 from datetime import date, datetime
 import hashlib
 import json
 
 from modules import auto_backup, digest, quiet_hours, recovery, usage
+from modules.bodies import view as body_view
 from modules.files import shared
 from modules.inbox import store as inbox_store
 from modules.inbox import view as inbox_view
@@ -29,6 +30,12 @@ def _inbox_item(row, today) -> dict:
                        ("Priority", row["priority"] if row["priority"] != "normal" else ""),
                        ("Project", row["project"])],
                 actions=[action("Done", "inbox.done", id=str(row["id"]))])
+
+
+def bodies(ctl, character) -> dict:
+    return {"items": [item(body.body_id, body.kind.capitalize(), look="compact",
+                           fields=[("", f"{body_view.state(body).capitalize()}. It can {body.can}.", False)])
+                      for body in body_view.of(character)]}
 
 
 def inbox(ctl, character) -> dict:

@@ -306,6 +306,7 @@ SECTIONS = (  # id, title, reader, what an empty one says
     ("lessons", "What she learned from actions", sections.learned, "No checked experience yet."),
     ("journal", "Journal", _journal, "The journal is empty."),
     ("decided", "Past requests", _decided, "No finished requests."),
+    ("bodies", "Her bodies", sections.bodies, "No bodies."),
     ("backups", "Backups", sections.backups, ""),
     ("folders", "Shared folders", sections.folders, "No folders are shared."),
 )

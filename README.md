@@ -455,6 +455,10 @@ Character-scoped ports allow independent avatar instances.
 
 Available actions include movement, speech, and animation commands. A tool reports when no avatar is connected to receive the command instead of claiming it happened.
 
+### Her bodies
+
+`modules/bodies/` is the one list of them: screen avatar, simulated home, robot, voice and chat, built at start from the existing settings; the avatar bridge and the robot runtime register the live ones there. Each belongs to one character, a second claim is refused, and another character's body never answers for her. Goals, memories and mood belong to the character, so changing bodies leaves them as they are. `sarah_ctl.py bodies` and the control panel show the list (read-only; whether a screen, robot or voice is connected is known only to the program running it).
+
 Tama currently provides the primary implemented avatar skin.
 
 ---

@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 
+from modules import bodies
 from modules.stream_listener import StreamListener
 
 logger = logging.getLogger("AvatarBridge")
@@ -19,8 +20,21 @@ AVATAR_PORTS = {
 _bridges: dict = {}
 
 
-def register_bridge(character_id: str, bridge: "AvatarBridge") -> None:
+def register_bridge(character_id: str, bridge: "AvatarBridge") -> bool:
+    """False when that body is another character's."""
+    try:
+        if bridge.character_id != character_id:
+            raise bodies.BodyTaken(f"{character_id.capitalize()} cannot take that screen avatar: "
+                                   f"it is {bridge.character_id.capitalize()}'s body.")
+        bodies.registry.claim(bodies.Body(
+            character_id, bodies.SCREEN, there=lambda: bridge.connected, holder=bridge,
+            detail=lambda: "avatar" if bridge.connected else None,
+            at=("tcp", bridge.port) if bridge.port else None))
+    except bodies.BodyTaken as refused:
+        logger.warning("%s", refused)
+        return False
     _bridges[character_id] = bridge
+    return True
 
 
 def get_bridge(character_id: str):
@@ -67,6 +81,7 @@ class AvatarBridge(StreamListener):
     async def stop(self):
         if _bridges.get(self.character_id) is self:
             del _bridges[self.character_id]
+        bodies.registry.release(self)
         await super().stop()
 
     @property
