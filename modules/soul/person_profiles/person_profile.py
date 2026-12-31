@@ -190,10 +190,10 @@ class PersonProfileStore:
             self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
 
-    def change_note(self, number: str, text: str = None, expect: int = None) -> bool:
+    def change_note(self, number: str, text: str = None, expect: int = None, seen: tuple = None):
         """The operator corrects one note, or removes it when `text` is None."""
         with edit_json(self.storage_path, _empty()) as state:
-            return notes.change(state["people"], number, text, expect)
+            return notes.change(state["people"], number, text, expect, seen)
 
     # ── preferences / consent boundaries ─────────────────────────────
     def set_preference(
@@ -272,9 +272,11 @@ class PersonProfileStore:
                 self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return happened
 
-    def decide(self, action: str, number: str, person_id: str = None) -> bool:
+    def decide(self, action: str, number: str, person_id: str = None, check=None) -> bool:
         """The owner's accept or decline of a waiting change, of that person's profile if named."""
         with edit_json(self.storage_path, _empty()) as state:
+            for profile in state["people"].values() if check else ():
+                check(profile)
             return any(_decided(profile, action, number) for person, profile in state["people"].items()
                        if person_id in (None, person))
 

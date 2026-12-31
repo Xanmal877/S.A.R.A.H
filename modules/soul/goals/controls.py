@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 import sys
 
-from modules import audit_log
+from modules import audit_log, edits
 from modules.memory import local_mark
 from modules.soul.action_proposals import get_action_proposal_store
 from modules.soul.goals import family, outlook, own_goals, seen, step_edits, worth
@@ -192,18 +192,20 @@ _ACTIONS = {"focus": _focus, "pause": _pause, "resume": _resume, "drop": _drop, 
 
 
 def apply(character_id: str, action: str, goal_id: str = "", reason: str = "", revision: int = None,
-          **given) -> str:
+          focused: str = None, **given) -> str:
     """Do one operator action and say what happened; ValueError says why not."""
     store = get_goal_store(character_id)
     with edit_state(character_id) as state:
+        if focused is not None and action in ("focus", "unfocus"):
+            edits.unchanged((0, focused), (0, state["focus"]), goal_id or "no focus")
         if action == "unfocus":
             state["focus"] = ""
             audit_log.note("goal.unfocus", actor=ACTOR)
             return "No goal is focused."
         goal = store.get_goal(goal_id)
+        seen.check(goal, action, revision)
         if goal is None or goal["status"] in _ENDED:
             raise ValueError(f"No open goal with id '{goal_id}'.")
-        seen.check(goal, action, revision)
         with seen.expecting(goal_id, action, revision):
             said = _ACTIONS[action](store, state, goal, reason, **given)
     audit_log.note(f"goal.{action}", goal_id, actor=ACTOR)

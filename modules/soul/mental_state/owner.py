@@ -6,7 +6,7 @@ save instead of writing the old value back. Then the value drifts and moves as b
 from datetime import datetime
 import json
 
-from modules import audit_log
+from modules import audit_log, edits
 from modules.memory.json_file_store import locked_json, write_json_atomic
 from modules.soul import persistence
 from modules.soul.mental_state.mental_state import SETTABLE, MentalState
@@ -47,6 +47,19 @@ def _revision(data, name) -> int:
     rows = data.get("revisions")
     number = rows.get(name) if isinstance(rows, dict) else None
     return number if type(number) is int else 0
+
+
+def revision(character, name) -> int:
+    """What `mood set` sees when it starts."""
+    return _revision(_read(persistence._state_path(character)), name)
+
+
+def _was(data, name, old) -> str:
+    moved = data.get("moved", {}).get(name)
+    if not isinstance(moved, dict):
+        return ""
+    who = "set by you" if moved.get("why") == "set by you" else "moved by her"
+    return edits.replaced(f"{old:.2f}", who, moved.get("at"))
 
 
 def _saved_value(data, name) -> float:
@@ -114,10 +127,11 @@ def set_value(character, name, value, reason, expect=None) -> tuple:
         data = _read(path)
         if refused := _stale(data, name, value, expect):
             return False, refused
+        was = _was(data, name, _saved_value(data, name))
         old = _write(path, data, name, value)
     audit_log.note("mood.changed", name, "set", "operator")
     content = f"The operator set her {name} from {old:.2f} to {value:.2f}: {reason}"
     noted = get_reflection_log_store(character).append(
         kind=ENTRY_CORRECTION, content=content, source=SOURCE_OPERATOR)
     missing = "" if noted > 0 else " The journal could not be written."
-    return True, f"{name}: {old:.2f} -> {value:.2f}.{missing}"
+    return True, f"{name}: {old:.2f} -> {value:.2f}.{was}{missing}"

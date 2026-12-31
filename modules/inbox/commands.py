@@ -5,6 +5,7 @@ import math
 import re
 import sys
 
+from modules import edits
 from modules.inbox import schedule, store, view
 from modules.memory import forget_left
 
@@ -36,17 +37,40 @@ def _add(args):
 
 def _move(args, state, only_from):
     item = store.change(args.character, args.person, args.item_id, {"state": state},
-                        by="operator", only_from=only_from, revision=args.if_revision)
+                        by="operator", only_from=only_from, revision=_noted(args))
     print(view.line(item, _today()))
+
+
+def _noted(args) -> int:
+    """The revision seen when the command started, or the one it was given."""
+    if args.if_revision is not None:
+        return args.if_revision
+    return store.get(args.character, args.person, args.item_id).get("revision", 0)
+
+
+def _replaced(item, noted) -> str:
+    """What the last change replaced, with who set it and when."""
+    if item.get("revision", 0) == noted:
+        return ""
+    *earlier, last = item["history"]
+    said = ""
+    for name, (old, _) in last["changes"].items():
+        set_in = next((row for row in reversed(earlier) if name in row.get("changes", {})), item)
+        by = set_in.get("by") or item["source"]
+        who = "set by you" if by == "operator" else f"set by {by}"
+        said += edits.replaced(store.one_line(old), who, set_in.get("at") or item["created"])
+    return said
 
 
 def _edit(args):
     changes = _given(args)
     if not changes:
         raise store.InboxError("give at least one of --text --kind --project --priority --due --at --next")
-    item = store.change(args.character, args.person, args.item_id, changes, by="operator",
-                        revision=args.if_revision)
+    noted = _noted(args)
+    item = store.change(args.character, args.person, args.item_id, changes, by="operator", revision=noted)
     print(view.line(item, _today()))
+    if said := _replaced(item, noted):
+        print(said.strip())
 
 
 def _erase(args):
@@ -82,9 +106,12 @@ def _snoozed(how: str, now: datetime) -> dict:
 
 
 def _snooze(args):
+    noted = _noted(args)
     item = store.change(args.character, args.person, args.item_id, _snoozed(args.how, datetime.now()),
-                        by="operator", only_from=("open",), revision=args.if_revision)
+                        by="operator", only_from=("open",), revision=noted)
     print(view.line(item, _today()))
+    if said := _replaced(item, noted):
+        print(said.strip())
 
 
 def _remind(args):

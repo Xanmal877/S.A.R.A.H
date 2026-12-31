@@ -98,6 +98,7 @@ import shutil
 import sqlite3
 import sys
 import time
+from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -113,7 +114,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["service"]:
     raise SystemExit(_args.func(_args))
 
 from modules import (  # noqa: E402
-    audit_log, auto_backup, backup, ollama_key, operator_stop, quiet_hours, recovery, restore_drill, usage,
+    audit_log, auto_backup, backup, edits, ollama_key, operator_stop, quiet_hours, recovery, restore_drill, usage,
     watchdog,
 )
 from modules import me  # noqa: E402
@@ -141,6 +142,9 @@ from modules.soul import personality_growth  # noqa: E402
 from modules.soul.goals import seen as goal_seen  # noqa: E402
 from modules.soul.goals import controls as goal_controls  # noqa: E402
 from modules.soul.goals import step_edits  # noqa: E402
+from modules.soul.goals import steps as goal_steps  # noqa: E402
+from modules.soul.goals.commitment import read_state  # noqa: E402
+from modules.soul.goals.goals import get_goal_store  # noqa: E402
 from modules.soul.person_profiles import changes as profile_changes  # noqa: E402
 from modules.soul.person_profiles import owner as profile_owner  # noqa: E402
 from modules.soul.person_profiles import get_person_profile_store, relationship  # noqa: E402
@@ -661,6 +665,41 @@ def cmd_resolve(args) -> int:
     return 0
 
 
+def _goal_replaced(args, goal, focus) -> str:
+    """What a goal command replaced, from what was there when it started."""
+    if args.action in ("focus", "unfocus"):
+        return edits.replaced(focus if focus != getattr(args, "goal_id", "") else "")
+    if goal is None or args.action == "out":  # "out of X" says it
+        return ""
+    if args.action == "steps":
+        number = getattr(args, "number", None)
+        return edits.replaced(next((goal_steps.line(s).strip() for s in goal.get("steps") or []
+                                    if s["id"] == number), ""))
+    if args.action == "under":
+        return edits.replaced(goal.get("parent"))
+    return edits.replaced(f"{goal['status']}, paused" if goal.get("paused") else goal["status"])
+
+
+def _change_goal(args) -> str:
+    """One change: what is there now is noted first and checked again under the lock."""
+    goal_id = getattr(args, "goal_id", "")
+    goal = deepcopy(get_goal_store(args.character).get_goal(goal_id)) if goal_id else None
+    focus = read_state(args.character)["focus"]
+    expect = getattr(args, "if_revision", None)
+    if expect is None and goal is not None:
+        expect = goal_seen.revision(goal)
+    if args.action == "steps":
+        goal_seen.check(get_goal_store(args.character).get_goal(goal_id), "steps", expect)
+        with goal_seen.expecting(goal_id, "steps", expect):
+            said = step_edits.apply(args.character, args.step_action, goal_id,
+                                    **step_edits.given_on_command_line(args))
+    else:
+        given = {key: value for key in ("parent", "with_children") if (value := getattr(args, key, None))}
+        said = goal_controls.apply(args.character, args.action, goal_id, getattr(args, "reason", ""), expect,
+                                   focused=focus, **given)
+    return said + _goal_replaced(args, goal, focus)
+
+
 def cmd_goals(args) -> int:
     try:
         if args.action in (None, "list"):
@@ -671,17 +710,8 @@ def cmd_goals(args) -> int:
             print(forget_left.erase_goal(args.character, args.goal_id))
         elif args.action == "steps" and args.step_action == "list":
             print("\n".join(_indented(line) for line in step_edits.listing(args.character, args.goal_id)))
-        elif args.action == "steps":
-            expect = getattr(args, "if_revision", None)
-            goal_seen.check(get_goal_store(args.character).get_goal(args.goal_id), "steps", expect)
-            with goal_seen.expecting(args.goal_id, "steps", expect):
-                print(step_edits.apply(args.character, args.step_action, args.goal_id,
-                                       **step_edits.given_on_command_line(args)))
         else:
-            given = {key: value for key in ("parent", "with_children") if (value := getattr(args, key, None))}
-            print(goal_controls.apply(args.character, args.action, getattr(args, "goal_id", ""),
-                                      getattr(args, "reason", ""), getattr(args, "if_revision", None),
-                                      **given))
+            print(_change_goal(args))
     except (OSError, ValueError) as e:
         print(e, file=sys.stderr)
         return 1
@@ -1048,8 +1078,10 @@ def cmd_profile_change(args, say=_say) -> int:
                 say(f"Nothing changed: '{name}' was refused after this was asked. To allow it all the same, "
                     "repeat with --yes.", error=True)
                 return 1
-        found = get_person_profile_store(args.character).decide(args.change, args.name,
-                                                                getattr(args, "person", None))
+        store, person = get_person_profile_store(args.character), getattr(args, "person", None)
+        seen = profile_owner.noted_waiting(store, args.name, person) if args.change == "accept" else None
+        check = (lambda profile: profile_owner.check_waiting(profile, args.name, seen[2])) if seen else None
+        found = store.decide(args.change, args.name, person, check)
     except (OSError, ValueError, KeyError) as e:
         say(f"Could not change the profile: {e}", error=True)
         return 1
@@ -1071,8 +1103,9 @@ def cmd_profile_set(args, say=_say) -> int:
         return 1
     try:
         store = get_person_profile_store(args.character)
+        seen = None if args.if_revision is not None else profile_owner.noted(store, args.person, args.what, key)
         done, said = (profile_owner.unset_entry if unset else profile_owner.set_entry)(
-            store, args.person, args.what, key, *words, reason=args.reason, expect=args.if_revision)
+            store, args.person, args.what, key, *words, reason=args.reason, expect=args.if_revision, seen=seen)
     except (OSError, ValueError, KeyError) as e:
         done, said = False, f"Could not change the profile: {e}"
     say(said, error=not done)
@@ -1096,8 +1129,10 @@ def cmd_profile_note(args) -> int:
         print("Nothing changed: the new text is empty. To take the note away use --remove.", file=sys.stderr)
         return 1
     try:
-        found = get_person_profile_store(args.character).change_note(args.name, text,
-                                                                     getattr(args, "if_revision", None))
+        store, expect = get_person_profile_store(args.character), getattr(args, "if_revision", None)
+        old = profile_notes.noted(store.to_dict()["people"], args.name)
+        seen = profile_notes.held(old) if old and expect is None else None
+        found = store.change_note(args.name, text, expect, seen)
     except (OSError, ValueError, KeyError) as e:
         print(f"Could not change the profile: {e}", file=sys.stderr)
         return 1
@@ -1106,7 +1141,8 @@ def cmd_profile_note(args) -> int:
         return 1
     done = "removed" if text is None else "corrected"
     audit_log.note("profile.changed", "relationship note", done, "operator")
-    print(f"The note was {done}.")
+    source = "set by you" if str(old.get("source", "")).startswith("operator") else ""
+    print(f"The note was {done}.{edits.replaced(old.get('note'), source, old.get('recorded_at'))}")
     return 0
 
 
@@ -1166,10 +1202,13 @@ def _listed_line(state, field, value) -> str:
 def cmd_identity_change(args) -> int:
     field = getattr(args, "field", None) or "opinion"
     text = getattr(args, "text_option", None) or getattr(args, "text", None) or ""
+    expect = getattr(args, "if_revision", None)
     try:
+        if expect is None:
+            expect = identity_owner.noted(args.character, args.change, args.name, field)
         done, said = identity_owner.change(
             args.character, args.change, args.name, field=field, text=text,
-            reason=args.reason, kind=getattr(args, "kind", ""), expect=getattr(args, "if_revision", None))
+            reason=args.reason, kind=getattr(args, "kind", ""), expect=expect)
     except (OSError, ValueError) as e:
         done, said = False, f"Could not change the identity: {e}"
     print(said, file=sys.stdout if done else sys.stderr)
@@ -1782,8 +1821,10 @@ def _add_memory_commands(sub):
 def cmd_mood(args) -> int:
     try:
         if args.mood == "set":
-            done, said = mood_owner.set_value(args.character, args.name, args.value, args.reason,
-                                              args.if_revision)
+            expect = args.if_revision
+            if expect is None:
+                expect = mood_owner.revision(args.character, args.name)
+            done, said = mood_owner.set_value(args.character, args.name, args.value, args.reason, expect)
             print(said, file=sys.stdout if done else sys.stderr)
             return 0 if done else 1
         print("\n".join(mood_owner.view(args.character)))

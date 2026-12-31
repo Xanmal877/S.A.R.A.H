@@ -5,6 +5,7 @@ from datetime import datetime
 import hashlib
 import secrets
 
+from modules import edits
 from modules.memory import local_mark
 
 
@@ -40,13 +41,27 @@ def _check_seen(note, text, expect):
                          f"'{note.get('note')}'. Yours: {yours}. Nothing was changed.")
 
 
-def change(people, number, text, expect=None) -> bool:
+def held(note) -> tuple:
+    return note.get("revision", 0), note.get("note")
+
+
+def noted(people, number):
+    """The note with this id as it is now, or None."""
+    for person_id, profile in people.items():
+        for note in with_ids(person_id, [dict(row) for row in profile.get("relationship_notes", [])]):
+            if note["id"] == number:
+                return note
+    return None
+
+
+def change(people, number, text, expect=None, seen=None) -> bool:
     """Correct the note with this id, or remove it when `text` is None."""
     for person_id, profile in people.items():
         notes = with_ids(person_id, profile.get("relationship_notes", []))
         for at, note in enumerate(notes):
             if note["id"] == number:
                 _check_seen(note, text, expect)
+                edits.unchanged(seen, held(note), "remove it" if text is None else f"'{text}'")
                 notes[at:at + 1] = [] if text is None else [_corrected(note, text)]
                 return True
     return False

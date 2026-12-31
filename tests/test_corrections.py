@@ -1,30 +1,39 @@
 """Every record of hers can be corrected, with revisions and no silent overwrite (#166)."""
 import contextlib
 import io
+import multiprocessing
 import os
 import re
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
 import sarah_ctl
+from modules.inbox import store as inbox
 from modules.panel import actions, sections
+from modules.soul.goals import controls
+from modules.soul.goals.goals import _clear_goal_store_cache, get_goal_store
+from modules.soul.identity_state import owner as identity_owner
 from modules.soul import persistence
 from modules.soul.identity_state.identity_state import _clear_identity_state_cache, get_identity_state
 from modules.soul.mental_state import owner as mood_owner
 from modules.soul.mental_state.mental_state import MentalState
-from modules.soul.person_profiles import _clear_person_profile_store_cache
+from modules.soul.person_profiles import _clear_person_profile_store_cache, get_person_profile_store
+from modules.soul.person_profiles import owner as profile_owner
 
-ROOT = Path(__file__).resolve().parents[1]
+ME = "local:operator"
+ROUNDS = 20
+CLEARS = (_clear_identity_state_cache, _clear_person_profile_store_cache, _clear_goal_store_cache)
 
 
 class Case(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())) / ".sarah"
         self.enterContext(patch.dict(os.environ, SARAH_STATE_DIR=str(self.root)))
-        for clear in (_clear_identity_state_cache, _clear_person_profile_store_cache):
+        for clear in CLEARS:
             clear()
             self.addCleanup(clear)
         self.hers = get_identity_state("sarah")
@@ -142,6 +151,109 @@ class Revisions(Case):
         self.assertIn("Yours: 0.70", said)
         self.assertIn("[revision 1]", "\n".join(mood_owner.view("sarah")))
         self.assertEqual(self.ctl("mood", "set", "boredom", "0.7", "--reason", "r", "--if-revision", "1")[0], 0)
+
+
+def _run(words) -> tuple:
+    out = io.StringIO()
+    with patch.object(sys, "argv", ["sarah_ctl", *words]), contextlib.redirect_stdout(out), \
+            contextlib.redirect_stderr(out):
+        code = sarah_ctl.main()
+    return code, out.getvalue()
+
+
+def _racer(side, commands, start, write, writer, out):
+    """One process: every command notes what it sees, then both wait and write."""
+    owner, name = writer
+    real = getattr(owner, name)
+
+    def at_the_same_moment(*args, **kwargs):
+        write.wait(20)
+        return real(*args, **kwargs)
+
+    with patch.object(owner, name, at_the_same_moment):
+        for number, words in enumerate(commands):
+            start.wait(20)
+            for clear in CLEARS:
+                clear()
+            out.put((number, side, *_run(words)))
+
+
+class TwoAtTheSameMoment(Case):
+    def race(self, writer, command) -> list:
+        """Per round both results, by side."""
+        fork = multiprocessing.get_context("fork")
+        start, write, out = fork.Barrier(2), fork.Barrier(2), fork.Queue()
+        both = [fork.Process(target=_racer, args=(side, [command(side, n) for n in range(ROUNDS)],
+                                                   start, write, writer, out)) for side in "ab"]
+        for process in both:
+            process.start()
+        rows = sorted(out.get(timeout=30) for _ in range(2 * ROUNDS))
+        for process in both:
+            process.join(10)
+        return [{side: (code, said) for number, side, code, said in rows if number == n} for n in range(ROUNDS)]
+
+    def one_wins(self, rounds):
+        for number, result in enumerate(rounds):
+            codes = sorted(code for code, _ in result.values())
+            self.assertEqual(codes, [0, 1], (number, result))
+            refused = next(said for code, said in result.values() if code)
+            self.assertIn("Nothing was changed", refused)
+
+    def test_profiles_set(self):
+        rounds = self.race((profile_owner, "set_entry"), lambda side, n: (
+            "profiles", "set", "--person", ME, "preference", "drink", f"{side}{n}"))
+        self.one_wins(rounds)
+        for number, result in enumerate(rounds):
+            won, lost = sorted(result, key=lambda side: result[side][0])
+            self.assertIn(f"'{won}{number}'", result[lost][1])
+            self.assertIn(f"'{lost}{number}'", result[lost][1])
+
+    def test_identity(self):
+        self.hers.form_opinion("tea", "good")
+        self.one_wins(self.race((identity_owner, "change"), lambda side, n: (
+            "identity", "correct", "tea", f"{side}{n}", "--reason", "r")))
+
+    def test_mood(self):
+        self.one_wins(self.race((mood_owner, "set_value"), lambda side, n: (
+            "mood", "set", "boredom", "0.2" if side == "a" else "0.8", "--reason", "r")))
+
+    def test_inbox_edit(self):
+        item, _ = inbox.add("sarah", ME, "call", source="operator")
+        self.one_wins(self.race((inbox, "change"), lambda side, n: (
+            "inbox", "edit", str(item["id"]), "--text", f"{side}{n}")))
+
+    def test_profile_note(self):
+        people = get_person_profile_store("sarah")
+        people.add_relationship_note(ME, "met in May", source="conversation")
+        number = re.search(r"\[note (\w+)\]", self.ctl("profiles")[1])[1]
+        self.one_wins(self.race((type(people), "change_note"), lambda side, n: (
+            "profiles", "note", number, "--text", f"{side}{n}")))
+
+    def test_goal_pause_and_resume(self):
+        goal = get_goal_store("sarah").create_goal("Ship it")
+        self.one_wins(self.race((controls, "apply"), lambda side, n: (
+            "goals", "resume" if n % 2 else "pause", goal)))
+
+
+class ALaterEdit(Case):
+    def test_says_what_it_replaced(self):
+        today = f"on {datetime.now():%B} {datetime.now().day}"
+        setting = ("profiles", "set", "--person", ME, "preference", "drink")
+        self.assertIn("in force", self.ctl(*setting, "oolong")[1])
+        self.assertIn(f"Set. It was 'oolong', set by you {today}.", self.ctl(*setting, "mate")[1])
+        self.assertIn("It was 'mate'", self.ctl("profiles", "unset", "--person", ME, "preference", "drink")[1])
+        self.hers.form_opinion("tea", "good")
+        said = self.ctl("identity", "correct", "tea", "fine", "--reason", "r")[1]
+        self.assertIn(f"Corrected. It was 'good', set by her {today}.", said)
+        self.ctl("mood", "set", "boredom", "0.2", "--reason", "r")
+        said = self.ctl("mood", "set", "boredom", "0.8", "--reason", "r")[1]
+        self.assertIn(f"It was '0.20', set by you {today}.", said)
+        item, _ = inbox.add("sarah", ME, "call", source="operator")
+        said = self.ctl("inbox", "edit", str(item["id"]), "--text", "write")[1]
+        self.assertIn(f"It was 'call', set by you {today}.", said)
+        goal = get_goal_store("sarah").create_goal("Ship it")
+        self.ctl("goals", "pause", goal)
+        self.assertIn("paused", self.ctl("goals", "resume", goal)[1].split("It was")[1])
 
 
 if __name__ == "__main__":
