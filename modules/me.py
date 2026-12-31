@@ -123,7 +123,8 @@ def _profile_changes(profile) -> list:
 
 def recent(character) -> list:
     state = get_identity_state(character).to_dict()
-    found = _profile_changes(_profile(character)) + _opinion_changes(state) + _listed_changes(state) + _note_changes(state)
+    found = (_profile_changes(_profile(character)) + _opinion_changes(state) + _listed_changes(state)
+             + _note_changes(state))
     found.sort(key=lambda row: str(row[0] or ""), reverse=True)
     return [f"{_since(at)}  {what}  [by {who}; why: {why}{f'; source {source}' if source else ''}]"
             for at, what, who, why, source in found[:LAST]] or ["No changes recorded yet."]

@@ -162,7 +162,8 @@ from modules.soul.action_proposals.action_proposals import (  # noqa: E402
     PROPOSAL_LIST_LIMIT,
 )
 from modules.soul.identity_state.identity_state import active_character_id, get_identity_state  # noqa: E402
-from modules.soul.identity_state import notes as identity_notes, opinions as opinion_rules, owner as identity_owner  # noqa: E402
+from modules.soul.identity_state import notes as identity_notes  # noqa: E402
+from modules.soul.identity_state import opinions as opinion_rules, owner as identity_owner  # noqa: E402
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store  # noqa: E402
 from modules.context import character_scope  # noqa: E402
 from modules.memory import local_mark  # noqa: E402
@@ -1254,7 +1255,8 @@ def cmd_identity(args) -> int:
         print(f"opinion {topic}: {_opinion_line(data)}{_numbered(state, 'opinion', topic)}")
     for number, row in identity_notes.with_ids(state["relationship_notes"]):
         who = ", set by you" if row.get("by") == opinion_rules.OWNER else ""
-        print(f"note: {row.get('note')}  ({str(row.get('timestamp') or '?')[:19]}{who})  [note {number}]{_numbered(state, 'note', number)}")
+        print(f"note: {row.get('note')}  ({str(row.get('timestamp') or '?')[:19]}{who})  [note {number}]"
+              f"{_numbered(state, 'note', number)}")
     goals = [row for row in state["goals"] if isinstance(row, dict)]
     if goals:
         active = sum(row.get("status") == "active" for row in goals)

@@ -12,6 +12,7 @@ import types
 import unittest
 from unittest.mock import AsyncMock, patch
 
+from tests.test_tryout import can_seal
 from modules import context
 from modules.context import character_scope
 from modules.routines import commands, runner, store, tasks, triggers
@@ -102,7 +103,7 @@ def can_seal() -> bool:
         return False
 
 
-@unittest.skipUnless(can_seal(), "bwrap cannot make namespaces here")
+@unittest.skipUnless(can_seal(), "bwrap cannot make namespaces here, or this is root")
 class Flood(Base):
     def test_thousands_of_empty_files_end_the_try(self):
         from modules.files import shared
