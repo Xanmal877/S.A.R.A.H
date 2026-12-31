@@ -71,15 +71,15 @@ class Case(unittest.TestCase):
 class Export(Case):
     def test_holds_her_and_no_setting_proposal_or_conversation(self):
         manifest = self.export()
-        names = {name.rsplit("/", 1)[-1] for name in members(self.file)}
+        names = {name.rsplit("/", 1)[-1] for name in members(self.file) if not name.startswith("schema/")}
         self.assertEqual(names, {"MANIFEST.json", "identity_state.json", "mental_state.json",
-                                 "person_profiles.json", "semantic_memory.sqlite", "episodes.sqlite",
+                                 "person_profiles.json", "semantic_memory.jsonl", "episodes.jsonl", "README.txt",
                                  "memory.json", "history.json", "reflection_log.json", "lessons.json",
                                  "goals.json", "inbox.json", "inner_world.json", growth.path_of("sarah").name})
         why = {row["name"] for row in manifest["left_out"]}
         self.assertLessEqual({"conversations.json", "action_proposals.json", "hive_config.json",
                               "screen_grant.json", "shared_folders.json", "usage.json"}, why)
-        self.assertEqual(manifest["format"], 1)
+        self.assertEqual(manifest["format"], 2)
 
     def test_is_private_and_never_replaces_a_file(self):
         self.addCleanup(os.umask, os.umask(0))
@@ -131,11 +131,8 @@ class Forgotten(Case):
         self.export()
         inside = members(self.file)
         self.assertEqual(json.loads(inside["state/sarah/memory.json.local_only"]), {"made_up_key": True})
-        copy = self.home / "facts.sqlite"
-        copy.write_bytes(inside["state/sarah/semantic_memory.sqlite"])
-        with closing(sqlite3.connect(copy)) as conn:
-            marked = conn.execute("SELECT DISTINCT topic FROM facts WHERE local_only=1").fetchall()
-        self.assertEqual(marked, [("favourite_tea",)])
+        rows = [json.loads(line) for line in inside["state/sarah/semantic_memory.jsonl"].splitlines()]
+        self.assertEqual({row["topic"] for row in rows if row["local_only"]}, {"favourite_tea"})
 
 
 def tree(base):
@@ -255,6 +252,7 @@ class Import(Case):
 
 SARAH = "state/sarah/"
 FACTS_DB = SARAH + "semantic_memory.sqlite"
+FORMAT_1 = REPO / "tests/fixtures/snapshot_format1.tar"  # the last one with databases inside
 
 
 def resealed(inside, change=None):
@@ -291,7 +289,8 @@ def renamed(inside, old, new):
     return resealed(moved, lambda m: [e.update(path=new) for e in m["files"] if e["path"] == old])
 
 
-def with_sql(inside, sql):
+def with_sql(sql):
+    inside = members(FORMAT_1)
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder, "db")
         path.write_bytes(inside[FACTS_DB])
@@ -352,17 +351,17 @@ def hostile(inside):
     yield "manifest too deep", tar({**inside, "MANIFEST.json": b"[" * 100000})
     yield "unlisted file", tar(inside, (SARAH + "extra.json", b"{}"))
     yield "listed file missing", tar({k: v for k, v in inside.items() if k != identity})
-    yield "newer format", edited(inside, format=2)
+    yield "newer format", edited(inside, format=3)
     yield "format zero", edited(inside, format=0)
     yield "entry not a record", edited(inside, files=[1])
     yield "wrong record count", tar(resealed(inside, lambda m: m["files"][0].update(records=99)))
-    yield "trigger", with_sql(inside, "CREATE TRIGGER t AFTER INSERT ON facts BEGIN DELETE FROM facts; END;")
-    yield "view", with_sql(inside, "CREATE VIEW v AS SELECT * FROM facts;")
-    yield "table is a view", with_sql(inside, "ALTER TABLE facts RENAME TO t; CREATE VIEW facts AS SELECT * FROM t;")
-    yield "generated column", with_sql(inside, "ALTER TABLE facts ADD COLUMN g AS (value || 'x');")
-    yield "blob value", with_sql(inside, "UPDATE facts SET value=x'00ff';")
-    yield "another character", with_sql(inside, "UPDATE facts SET character_id='tama';")
-    yield "not a database", with_file(inside, "semantic_memory.sqlite", b"nonsense" * 100)
+    yield "trigger", with_sql("CREATE TRIGGER t AFTER INSERT ON facts BEGIN DELETE FROM facts; END;")
+    yield "view", with_sql("CREATE VIEW v AS SELECT * FROM facts;")
+    yield "table is a view", with_sql("ALTER TABLE facts RENAME TO t; CREATE VIEW facts AS SELECT * FROM t;")
+    yield "generated column", with_sql("ALTER TABLE facts ADD COLUMN g AS (value || 'x');")
+    yield "blob value", with_sql("UPDATE facts SET value=x'00ff';")
+    yield "another character", with_sql("UPDATE facts SET character_id='tama';")
+    yield "not a database", with_file(members(FORMAT_1), "semantic_memory.sqlite", b"nonsense" * 100)
     yield "mood words", with_file(inside, "mental_state.json", {"needs": {"hunger": "much"}})
     yield "opinions a list", with_file(inside, "identity_state.json", {"opinions": []})
     yield "goals a list", with_file(inside, "goals.json", {"version": 1, "goals": []})

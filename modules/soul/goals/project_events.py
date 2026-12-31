@@ -10,36 +10,48 @@ from modules.inbox import store as inbox
 from modules.memory import local_mark
 from modules.projects import read, store
 from modules.projects.find import Finder
-from modules.projects.git import Git, GitFailed
+from modules.projects.git import Git, GitFailed, OutOfTime
 from modules.projects.overview import Overview
 
 SECONDS = 8.0
+LOOK_EVERY = 600.0
+_looked = {}  # {character: (when, what was seen)}; git over every project is not free
 SOON = timedelta(hours=48)
 RESULT_LINE_CHARS = 300
 _MARKED = re.compile(r"\b(release|deadline)\b", re.IGNORECASE)
 _FAILED = re.compile(r"(?<!\b0 )(?<!\bno )\b(fail|failed|failure|failures|error|errors)\b", re.IGNORECASE)
 
 
+def recent(character_id: str) -> dict:
+    """The last look, or a new one after ten minutes."""
+    now = clock.monotonic()
+    when, seen = _looked.get(character_id, (None, None))
+    if when is None or now - when >= LOOK_EVERY:
+        seen = observe(character_id)
+        _looked[character_id] = now, seen
+    return seen
+
+
 def observe(character_id: str, now: datetime = None) -> dict:
     """{kind: {project name: extra goal fields}}; None for a kind that could not be looked at."""
     try:
+        deadline = clock.monotonic() + SECONDS
         overview = Overview(True, character_id)
-        projects = _read(overview)
+        projects = _read(overview, deadline)
         if projects is None:
             return {"project-problem": None, "deadline-near": None}
         cloud = Finder(False)
         hidden = {p.name: {} if cloud.may_see(p.path) else {local_mark.FIELD: True} for p in projects}
         watched = store.watches(character_id)
-    except (OSError, ValueError):
+        broken = {p.name: hidden[p.name] for p in projects if _broken(p, watched.get(str(p.path)), deadline)}
+    except (OSError, ValueError, OutOfTime):
         return {"project-problem": None, "deadline-near": None}
-    broken = {p.name: hidden[p.name] for p in projects if _broken(p, watched.get(str(p.path)))}
     return {"project-problem": broken,
             "deadline-near": _deadlines(character_id, projects, hidden, now or datetime.now())}
 
 
-def _read(overview: Overview):
+def _read(overview: Overview, deadline: float):
     """Every project, or None when the look was cut short: what is missing is then unknown."""
-    deadline = clock.monotonic() + SECONDS
     projects = []
     for path, name in overview.names.items():
         project = read.read(path, deadline, overview.finder.may_see)
@@ -50,20 +62,22 @@ def _read(overview: Overview):
     return None if overview.finder.cut else projects
 
 
-def _broken(project, result_file) -> bool:
+def _broken(project, result_file, deadline: float) -> bool:
     if project.problem:
         return False
-    return bool(project.operation or _conflict_markers(project.path)
+    return bool(project.operation or _conflict_markers(project.path, deadline)
                 or result_file and _last_run_failed(project.path, result_file))
 
 
-def _conflict_markers(path: Path) -> bool:
+def _conflict_markers(path: Path, deadline: float) -> bool:
     """A tracked file that holds both ends of a conflict."""
-    git = Git(path, clock.monotonic() + SECONDS)
+    git = Git(path, deadline)
     try:
         git.disable_filters()
         found = git.run("grep", "-l", "-I", "--no-textconv", "--no-recurse-submodules", "--all-match",
                         "-e", "^<<<<<<< ", "-e", "^>>>>>>> ", ok=(0, 1))
+    except OutOfTime:
+        raise
     except GitFailed:
         return False
     return bool(found)

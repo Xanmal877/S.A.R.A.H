@@ -347,7 +347,7 @@ class SarahStateMachine:
         try:
             character_id = getattr(self.agent, "character_id", "sarah")
             roots.tend(character_id, self.agent.soul.mental_state,
-                       observe=getattr(self, "observe_events", None))
+                       observe=getattr(self, "observe_events", None), local_model=self.screen_allowed)
         except Exception as e:  # noqa: BLE001 - her own goals must never break the loop
             logger.warning("Could not tend own goals: %s", e)
 

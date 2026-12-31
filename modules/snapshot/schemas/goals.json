@@ -65,6 +65,21 @@
       "null"
      ]
     },
+    "worth": {
+     "properties": {
+      "value": {},
+      "unsure": {},
+      "depends": {},
+      "answered": {},
+      "asked": {},
+      "cost": {}
+     },
+     "additionalProperties": false,
+     "type": [
+      "object",
+      "null"
+     ]
+    },
     "checkpoint": {
      "$ref": "#/$defs/checkpoint"
     },

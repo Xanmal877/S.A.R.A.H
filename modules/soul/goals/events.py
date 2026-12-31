@@ -97,4 +97,4 @@ def observe(character_id: str) -> dict:
     return {"service-failed": failed_services(), "disk-low": low_disks(),
             "backup-failed": failed_backup(),
             "action-contradicted": contradicted_actions(character_id),
-            "model-paused": paused_routes(), **project_events.observe(character_id)}
+            "model-paused": paused_routes(), **project_events.recent(character_id)}

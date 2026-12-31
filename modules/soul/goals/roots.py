@@ -9,6 +9,7 @@ from modules.inner_world import store as home_store
 from modules.inner_world.config import inner_world_enabled
 from modules.inner_world.home import load_home
 from modules.inner_world.life import InnerLife
+from modules.memory import local_mark
 from modules.soul.goals import events, own_goals, worth
 from modules.soul.goals.commitment import edit_state
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
@@ -19,13 +20,16 @@ logger = logging.getLogger("GoalRoots")
 RESOURCES = {"disk-low": r"disk|space", "model-paused": r"model", "service-failed": ""}
 
 
-def tend(character_id: str, mental_state, *, observe=None, now: datetime = None):
+def tend(character_id: str, mental_state, *, observe=None, now: datetime = None,
+         local_model: bool = True):
     """One look per round: end what is over, then start at most one goal; returns its id."""
     now = now or datetime.now()
     own_goals.expire(character_id, now)
     if operator_stop.is_stopped():
         return None
     waiting = _events(character_id, observe(character_id), now) if observe else []
+    if not local_model:  # she could never work on it, and it would hold her one place
+        waiting = [row for row in waiting if not row[2].get(local_mark.FIELD)]
     for kind, subject, extra in _by_worth(character_id, waiting, now):
         started = _start_event(character_id, kind, subject, extra, now)
         if started:

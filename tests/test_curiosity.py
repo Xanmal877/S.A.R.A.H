@@ -14,7 +14,7 @@ import sarah_ctl
 from modules import usage
 from modules.files import shared
 from modules.inbox import store as inbox
-from modules.soul.goals import controls, events, get_goal_store, own_goals, roots, rounds
+from modules.soul.goals import controls, events, get_goal_store, own_goals, roots, rounds, worth
 from modules.soul.mental_state.mental_state import MentalState
 
 try:
@@ -119,6 +119,29 @@ class ProjectProblemTests(Case):
         (repo / "last.log").write_text("3 passed, 0 failed\n")
         self.assertEqual(self.seen()["project-problem"], {})
         self.assertEqual(self.ctl("projects", "watch", "demo", "../../etc/passwd")[0], 1)
+
+    def test_the_daemon_looks_at_most_every_ten_minutes(self):
+        with patch.object(project_events, "observe", return_value={"project-problem": {}}) as look, \
+                patch.object(project_events.clock, "monotonic", side_effect=[1000.0, 1060.0, 1601.0]):
+            project_events._looked.clear()
+            for _ in range(3):
+                self.assertEqual(project_events.recent("sarah"), {"project-problem": {}})
+        self.assertEqual(look.call_count, 2)
+
+    def test_a_look_that_ran_out_of_time_says_nothing_is_known(self):
+        self.repo()
+        shared.share(str(self.code))
+        self.assertEqual(self.seen()["project-problem"], {})
+        with patch.object(project_events, "_conflict_markers", side_effect=project_events.OutOfTime("late")):
+            self.assertIsNone(self.seen()["project-problem"])
+
+    def test_a_cloud_model_starts_no_goal_it_may_not_read(self):
+        seen = {"project-problem": {"demo": {"local_only": True}}, "deadline-near": {}}
+        self.assertIsNone(roots.tend("sarah", calm(), observe=lambda _: seen, now=NOW, local_model=False))
+        self.assertTrue(roots.tend("sarah", calm(), observe=lambda _: seen, now=NOW))
+
+    def test_a_damaged_worth_does_not_stop_the_goal_list(self):
+        self.assertEqual(worth.sentence({"value": "x"}), "worth asking: not readable")
 
     def test_nothing_of_the_project_is_run(self):
         repo = self.half_merged()

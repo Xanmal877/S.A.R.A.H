@@ -78,6 +78,9 @@ def his_items(character_id: str) -> list:
 
 
 def sentence(numbers: dict) -> str:
-    return (f"worth asking {numbers['value']:.2f}: unsure {numbers['unsure']:.2f}, "
-            f"{numbers['depends']} of his goals and items depend on it, and its tool answered "
-            f"{numbers['answered']} of {numbers['asked']} times before at {numbers['cost']:.1f} round(s) each.")
+    try:
+        return (f"worth asking {numbers['value']:.2f}: unsure {numbers['unsure']:.2f}, "
+                f"{numbers['depends']} of his goals and items depend on it, and its tool answered "
+                f"{numbers['answered']} of {numbers['asked']} times before at {numbers['cost']:.1f} round(s) each.")
+    except (KeyError, TypeError, ValueError):
+        return "worth asking: not readable"
