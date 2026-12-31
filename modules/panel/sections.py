@@ -1,5 +1,7 @@
-"""The inbox, the day, usage, quiet time, lessons, backups and shared folders: one reader each."""
+"""The inbox, the day, usage, quiet time, opinions, lessons, backups and shared folders: one reader each."""
 from datetime import date, datetime
+import hashlib
+import json
 
 from modules import auto_backup, digest, quiet_hours, usage
 from modules.files import shared
@@ -9,6 +11,8 @@ from modules.llmClient import LLMClient
 from modules.panel.shape import action, item
 from modules.panel.words import date_word, stamps, when
 from modules.soul.experience import lessons
+from modules.soul.identity_state import opinions as opinion_rules
+from modules.soul.identity_state.identity_state import get_identity_state
 
 FOCUS_HOURS = (1, 2, 4)
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -85,6 +89,67 @@ def quiet(ctl, character) -> dict:
     return {"items": [item("quiet", now, details=[f"Quiet hours: {line}" for line in periods],
                            look="plain")],
             "actions": [*buttons, action("End focus", "focus.off")]}
+
+
+def identity_seen(row) -> str:
+    """Changes when the thing does, so an old click is refused."""
+    return hashlib.sha256(json.dumps(row, sort_keys=True).encode()).hexdigest()
+
+
+def _opinion_facts(row) -> list:
+    who = "set by you" if row.get("by") == opinion_rules.OWNER else "hers"
+    basis = str(row.get("basis") or "").replace(":", " ")
+    return [("Kind", opinion_rules.kind_of(row)), ("Source", f"{who}, {basis or 'no source'}"),
+            ("Age", when(row["updated_at"]) if row.get("updated_at") else "unknown")]
+
+
+def _waiting_change(state, row) -> dict:
+    topic, hers = row["topic"], True
+    known = {"id": row["id"], "seen": identity_seen(row)}
+    present = state["opinions"].get(topic, {})
+    held = present.get("opinion")
+    return item(f"change-{row['id']}", f"She would change her mind on {topic}", hers=hers,
+                tag="Waiting for you", facts=_opinion_facts(row),
+                fields=[("Now", held or "Nothing: you removed it.", bool(held) and present.get("by") != opinion_rules.OWNER),
+                        ("New", row["opinion"], hers), ("Why", row.get("reasoning"), hers)],
+                actions=[action("Accept", "opinion.accept",
+                                confirm=f"Accept the new opinion on {topic}?", **known),
+                         action("Decline", "opinion.decline",
+                                confirm=f"Decline the new opinion on {topic}?", **known)])
+
+
+def _buttons(field, name, row) -> list:
+    known = {"field": field, "id": name, "seen": identity_seen(row)}
+    return [action("Correct", "opinion.correct", ask=f"New wording for {name}?", **known),
+            action("Remove", "opinion.remove", ask=f"Why remove {name}?", danger=True, **known)]
+
+
+def _opinion(topic, row) -> dict:
+    hers = row.get("by") != opinion_rules.OWNER
+    return item(f"opinion-{topic}", topic, hers=hers, facts=_opinion_facts(row),
+                fields=[("Opinion", row.get("opinion"), hers), ("Why", row.get("reasoning"), hers),
+                        ("Your reason", row.get("owner_reason"), False)],
+                actions=_buttons("opinion", topic, row))
+
+
+def _listed(state, field) -> list:
+    dates = state.get("added", {}).get(f"{field}s", {})
+    found = []
+    for value in state[f"{field}s"]:
+        row = dates.get(value, {})
+        hers = row.get("by") != opinion_rules.OWNER
+        found.append(item(f"{field}-{value}", value, hers=hers, facts=[
+            ("Kind", field), ("Source", "hers" if hers else "set by you"),
+            ("Age", when(row["at"]) if row.get("at") else "unknown")],
+            actions=_buttons(field, value, [value, row])))
+    return found
+
+
+def opinions(ctl, character) -> dict:
+    state = get_identity_state(character).to_dict()
+    items = [_waiting_change(state, row) for row in state.get("waiting", [])]
+    items += [_opinion(topic, row) for topic, row in state["opinions"].items()]
+    return {"items": items + _listed(state, "interest") + _listed(state, "dislike")}
 
 
 def learned(ctl, character) -> dict:

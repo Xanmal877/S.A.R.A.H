@@ -31,13 +31,15 @@ def get_opinion(topic: str):
 
 def add_interest(interest: str):
     """Adds something to the character's persistent interests. Args: interest (str)."""
-    _identity().add_interest(interest)
+    if not _identity().add_interest(interest, dated=True):
+        return f"Nothing was added: the owner removed '{interest}'."
     return f"Added '{interest}' to interests."
 
 
 def add_dislike(dislike: str):
     """Adds something to the character's persistent dislikes. Args: dislike (str)."""
-    _identity().add_dislike(dislike)
+    if not _identity().add_dislike(dislike, dated=True):
+        return f"Nothing was added: the owner removed '{dislike}'."
     return f"Added '{dislike}' to dislikes."
 
 

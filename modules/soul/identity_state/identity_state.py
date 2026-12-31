@@ -101,18 +101,24 @@ class IdentityState:
     def get_opinion(self, topic: str):
         return self.to_dict()["opinions"].get(topic)
 
-    def add_interest(self, interest: str):
-        self._append_unique("interests", interest)
+    def add_interest(self, interest: str, dated: bool = False) -> bool:
+        return self._append_unique("interests", interest, dated)
 
-    def add_dislike(self, dislike: str):
-        self._append_unique("dislikes", dislike)
+    def add_dislike(self, dislike: str, dated: bool = False) -> bool:
+        return self._append_unique("dislikes", dislike, dated)
 
-    def _append_unique(self, field, value):
+    def _append_unique(self, field, value, dated) -> bool:
+        """False when the owner removed it: it does not come back by itself."""
         with self._edit() as state:
+            if rules.was_removed(state, field.removesuffix("s"), value):
+                return False
             if value not in state[field]:
                 state[field].append(value)
+                if dated:
+                    rules.date(state, field, value, "her")
                 if local_mark.stamp():
                     state.setdefault(local_mark.FIELD, {}).setdefault(field, []).append(value)
+        return True
 
     def add_relationship_note(self, note: str):
         with self._edit() as state:
@@ -148,9 +154,9 @@ class IdentityState:
         recent = opinions[-max_opinions:] if max_opinions > 0 else []
         if recent:
             parts.append("Recent opinions: " + "; ".join(
-                f"{topic}: {data['opinion']}{local_mark.label(data)} ({rules.kind_of(data)})"
+                f"{topic}: {data['opinion']}{local_mark.label(data)} ({_tag(data)})"
                 for topic, data in recent))
-            if any(rules.kind_of(data) == "view" for _, data in recent):
+            if any(_tag(data) == "view" for _, data in recent):
                 parts.append("A view is your own opinion, not an established fact.")
         notes = local_mark.visible(state["relationship_notes"])
         shown = notes[-max_notes:] if max_notes > 0 else []
@@ -158,6 +164,10 @@ class IdentityState:
             parts.append("Relationship notes: " + "; ".join(row["note"] + local_mark.label(row) for row in shown))
         text = "\n".join(parts) if parts else "(no stored opinions/interests/relationship notes yet)"
         return local_mark.with_note(text, kept + opinions.kept + notes.kept, "personal note", "personal notes")
+
+
+def _tag(row) -> str:
+    return rules.kind_of(row) + (", set by the operator" if row.get("by") == rules.OWNER else "")
 
 
 def _now():

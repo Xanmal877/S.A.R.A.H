@@ -1,4 +1,7 @@
 """Opinions have a kind and a source, the owner corrects them, disagreements wait (#127)."""
+import contextlib
+import io
+import json
 import os
 import subprocess
 import sys
@@ -7,11 +10,16 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from test_panel import PanelCase
+
+import sarah_ctl
+from modules import audit_log
 from modules.memory import local_mark, local_records
 from modules.memory.episodic_memory import _clear_episodic_store_cache, get_episodic_store
 from modules.memory.forget_quotes import erase_quotes
-from modules.memory.identity_tools import form_opinion
+from modules.memory.identity_tools import add_dislike, add_interest, form_opinion
 from modules.memory.semantic_memory import _clear_semantic_store_cache, get_semantic_store
+from modules.soul.identity_state import owner
 from modules.soul.identity_state.identity_state import (
     _clear_identity_state_cache, active_person_id, get_identity_state)
 
@@ -137,6 +145,132 @@ class Disagreements(Case):
             held = state["opinions"][f"topic {number}"]["opinion"]
             waits = [row["opinion"] for row in state["waiting"] if row["topic"] == f"topic {number}"]
             self.assertEqual(sorted([held, *waits]), ["one", "two"])
+
+
+class Owner(Case):
+    def change(self, action, name, **more):
+        more.setdefault("reason", "because")
+        return owner.change("sarah", action, name, **more)
+
+    def test_a_change_he_made_is_never_replaced(self):
+        form_opinion("rust", "worth learning")
+        self.assertTrue(self.change("correct", "rust", text="fine for tools")[0])
+        source = f"episode:{get_episodic_store('sarah').record('observation', 'later')}"
+        self.assertIn("waits", form_opinion("rust", "the best", "tried", rests_on=source))
+        self.assertEqual((self.opinion()["opinion"], self.opinion()["by"]), ("fine for tools", "owner"))
+        self.assertIn("rust: fine for tools (unsure, set by the operator)", self.state.summary())
+
+    def test_accept_and_decline(self):
+        form_opinion("rust", "one")
+        form_opinion("rust", "two")
+        form_opinion("rust", "three")
+        first, second = [row["id"] for row in self.state.to_dict()["waiting"]]
+        self.assertTrue(self.change("decline", first, reason="")[0])
+        self.assertTrue(self.change("accept", second, reason="")[0])
+        state = self.state.to_dict()
+        self.assertEqual((state["opinions"]["rust"]["opinion"], "waiting" in state), ("three", False))
+        self.assertEqual(state["history"]["rust"][0]["opinion"], "one")
+        self.assertFalse(self.change("accept", second)[0])
+
+    def test_a_removed_opinion_does_not_come_back_from_the_same_source(self):
+        old = f"episode:{get_episodic_store('sarah').record('observation', 'first')}"
+        form_opinion("rust", "good", rests_on=old)
+        self.assertTrue(self.change("remove", "rust")[0])
+        for source in (old, ""):
+            self.assertIn("Nothing was kept", form_opinion("rust", "good again", "why", rests_on=source))
+        new = f"episode:{get_episodic_store('sarah').record('observation', 'second')}"
+        self.assertIn("waits for him", form_opinion("rust", "good", "why", rests_on=new))
+        self.assertIsNone(self.opinion())
+
+    def test_interests_and_dislikes(self):
+        add_interest("tide tables")
+        add_dislike("loud fans")
+        self.assertTrue(self.change("correct", "tide tables", field="interest", text="tide clocks")[0])
+        self.assertTrue(self.change("remove", "loud fans", field="dislike")[0])
+        self.assertIn("Nothing was added", add_interest("Tide Tables"))
+        self.assertIn("Nothing was added", add_dislike("loud fans"))
+        state = self.state.to_dict()
+        self.assertEqual((state["interests"], state["dislikes"]), (["tide clocks"], []))
+        self.assertEqual(state["added"]["interests"]["tide clocks"]["by"], "owner")
+        self.assertTrue(self.change("correct", "loud fans", field="dislike", text="loud fans")[0])
+        self.assertTrue(self.change("correct", "loud fans", field="dislike", text="loud fans")[0])
+        self.assertEqual(self.state.dislikes, ["loud fans"])
+
+    def test_refusals_change_nothing(self):
+        form_opinion("rust", "good")
+        before = Path(self.state.storage_path).read_bytes()
+        for action, name, more in (("correct", "rust", {"text": "x", "reason": " "}), ("remove", "rust", {"reason": ""}),
+                                   ("correct", "rust", {"text": ""}), ("remove", "tea", {}),
+                                   ("correct", "tea", {"text": "x"}), ("accept", "nope", {}),
+                                   ("remove", "nope", {"field": "interest"})):
+            with self.subTest(action=action, name=name, **more):
+                self.assertFalse(self.change(action, name, **more)[0])
+        self.assertEqual(Path(self.state.storage_path).read_bytes(), before)
+        self.assertEqual([row for row in audit_log.records() if row["event"] == "identity.changed"], [])
+
+    def test_the_audit_log_has_the_event_without_the_text(self):
+        form_opinion("secret topic", "secret wording")
+        self.change("correct", "secret topic", text="other secret", reason="secret reason")
+        [line] = [row for row in audit_log.records() if row["event"] == "identity.changed"]
+        self.assertEqual((line["actor"], line["subject"], line["result"]), ("operator", "opinion", "correct"))
+        self.assertNotIn("secret", json.dumps(line))
+
+    def ctl(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(sys, "argv", ["sarah_ctl", *argv]), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            return sarah_ctl.main(), out.getvalue(), err.getvalue()
+
+    def test_the_command_line(self):
+        form_opinion("rust", "good")
+        form_opinion("rust", "bad")
+        add_interest("tea")
+        number = self.state.to_dict()["waiting"][0]["id"]
+        out = self.ctl("identity")[1]
+        self.assertLess(out.index(f"waiting {number}, on rust: bad"), out.index("opinion rust: good"))
+        self.assertIn("[unsure, hers, source: none]", out)
+        self.assertEqual(self.ctl("identity", "accept", number)[:2], (0, "Accepted.\n"))
+        self.assertEqual(self.ctl("identity", "correct", "rust", "meh", "--reason", "r", "--kind", "taste")[0], 0)
+        self.assertEqual((self.opinion()["opinion"], self.opinion()["kind"]), ("meh", "taste"))
+        self.assertEqual(self.ctl("identity", "remove", "tea", "--interest", "--reason", "r")[0], 0)
+        self.assertEqual(self.ctl("identity", "remove", "rust", "--reason", "r")[0], 0)
+        self.assertEqual(self.ctl("identity", "decline", number)[0], 1)
+        self.assertEqual((self.opinion(), self.state.interests), (None, []))
+
+
+class Panel(PanelCase):
+    def setUp(self):
+        super().setUp()
+        _clear_identity_state_cache()
+        self.addCleanup(_clear_identity_state_cache)
+        self.client.sign_in()
+
+    def press(self, title, label, typed=None):
+        [button] = [a for i in self.client.items("opinions") if i["title"] == title
+                    for a in i["actions"] if a["label"] == label]
+        self.assertTrue(button["confirm"] or button["ask"])
+        args = dict(button["args"], **({} if typed is None else {"reason": typed}))
+        return button["do"], args, self.client.do(button["do"], args)
+
+    def test_waiting_first_and_the_four_buttons(self):
+        state = get_identity_state("sarah")
+        form_opinion("rust", "good")
+        form_opinion("rust", "bad", "slow builds")
+        form_opinion("tea", "nice")
+        form_opinion("tea", "awful")
+        add_interest("tides")
+        items = self.client.items("opinions")
+        self.assertEqual([i["tag"] for i in items[:2]], ["Waiting for you"] * 2)
+        self.assertEqual([i["title"] for i in items[2:]], ["rust", "tea", "tides"])
+        self.assertEqual(dict(items[2]["facts"])["Source"], "hers, no source")
+        do, args, (status, _) = self.press("She would change her mind on rust", "Accept")
+        self.assertEqual((status, state.get_opinion("rust")["opinion"]), (200, "bad"))
+        self.assertEqual(self.client.do(do, args)[0], 409)
+        self.assertEqual(self.press("She would change her mind on tea", "Decline")[2][0], 200)
+        self.assertEqual(self.press("tea", "Correct", "green only")[2][0], 200)
+        self.assertEqual(state.get_opinion("tea")["opinion"], "green only")
+        self.assertEqual(self.press("tides", "Remove", "not true")[2][0], 200)
+        self.assertEqual(state.interests, [])
 
 
 if __name__ == "__main__":

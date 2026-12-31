@@ -5,6 +5,8 @@ owner set is never replaced by her.
 
 The functions taking `state` change the identity dictionary inside one locked edit."""
 from datetime import datetime
+import hashlib
+import secrets
 
 from modules.memory import local_mark
 
@@ -74,6 +76,36 @@ def _newer(source_time, present) -> bool:
         return False
 
 
+def _key(field, name) -> str:
+    """Removed subjects are kept as hashes: there is no text to show or forget."""
+    return hashlib.sha256(f"{field}:{words(name)}".encode()).hexdigest()[:24]
+
+
+def was_removed(state, field, name) -> bool:
+    return _key(field, name) in state.get("removed", {})
+
+
+def forbid(state, field, name, basis):
+    """What he removed does not come back by itself; "" (no source) is always refused."""
+    bases = state.setdefault("removed", {}).setdefault(_key(field, name), [""])
+    if basis not in bases:
+        bases.append(basis)
+
+
+def allow(state, field, name):
+    state.get("removed", {}).pop(_key(field, name), None)
+
+
+def date(state, field, value, by, reason=""):
+    """When an interest or dislike was added, and by whom."""
+    row = {"at": datetime.now().isoformat(), "by": by, **({"owner_reason": reason} if reason else {})}
+    state.setdefault("added", {}).setdefault(field, {})[value] = row
+
+
+def undate(state, field, value):
+    state.get("added", {}).get(field, {}).pop(value, None)
+
+
 def replace(state, topic, row):
     """Put `row` in force; what it replaces goes to the subject's history."""
     old = state["opinions"].get(topic)
@@ -113,8 +145,10 @@ def _wait(state, topic, row, present) -> str:
         return f"That change to '{topic}' is already waiting for the owner."
     if len(waiting) >= MAX_WAITING:
         return f"Nothing was kept: {MAX_WAITING} changes are already waiting for the owner."
-    entry = dict(row, topic=topic, id=1 + max((w["id"] for w in waiting), default=0))
+    entry = dict(row, topic=topic, id=secrets.token_hex(3))
     state["waiting"] = [*waiting, local_mark.mark(entry, present)]
+    if present is None:
+        return f"The owner removed your opinion on '{topic}'. This one waits for him."
     return (f"You already hold a different opinion on '{topic}', so it stays. "
             "The new one waits for the owner.")
 
@@ -123,6 +157,10 @@ def write(state, topic, row, source_time) -> str:
     """Her write; returns what happened to it."""
     present = state["opinions"].get(topic)
     recorded = f"Recorded opinion on '{topic}'."
+    if present is None and was_removed(state, "opinion", topic):
+        if row["basis"] in state["removed"][_key("opinion", topic)]:
+            return f"Nothing was kept: the owner removed your opinion on '{topic}'."
+        return _wait(state, topic, row, present)
     if present is None:
         state["opinions"][topic] = local_mark.mark(row)
     elif words(present.get("opinion")) == words(row["opinion"]):
@@ -137,7 +175,8 @@ def write(state, topic, row, source_time) -> str:
 def erase(state, quoted):
     """Forgetting: every opinion, waiting change and past one that quotes the erased words."""
     def holds(topic, row):
-        return any(map(quoted, (topic, row.get("opinion"), row.get("reasoning"))))
+        return any(map(quoted, (topic, row.get("opinion"), row.get("reasoning"),
+                                row.get("owner_reason"), row.get("ended_why"))))
 
     for topic in [t for t, row in state["opinions"].items() if holds(t, row)]:
         del state["opinions"][topic]
@@ -149,5 +188,7 @@ def erase(state, quoted):
             del state["history"][topic]
     for field in ("interests", "dislikes"):
         marks = state.get(local_mark.FIELD, {}).get(field, [])
+        for value in filter(quoted, state[field]):
+            undate(state, field, value)
         state[field][:] = [value for value in state[field] if not quoted(value)]
         marks[:] = [value for value in marks if not quoted(value)]
