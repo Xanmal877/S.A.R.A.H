@@ -149,6 +149,8 @@ Mental state ticks during the character runtime loop and is persisted periodical
 
 Sarah's configured personality traits are mirrored into the mental-state model so personality and simulated drives are not disconnected systems.
 
+A competence drive (#165), her wish to do things well, is moved only by events: an action a check confirmed eases it, a contradicted or failed one raises it, her own question eases it when answered and raises it when it runs out; it also rises slowly with time. While it is high, questions about something that went wrong weigh more, and it can start one the program answers from its own records: which of her tools fails most. `mood` names curiosity (explore), maintenance (purpose) and competence.
+
 #### `goals/`
 
 A separate versioned goal lifecycle supports explicit autonomous goals, including history and states such as proposed, active, blocked, awaiting approval, completed, and abandoned.
@@ -224,7 +226,7 @@ This makes actions part of Sarah's continuity instead of disappearing after a to
 
 #### Lessons from checked actions
 
-`lessons.json` keeps, per character, tool and service, container or package name, the last 20 results (time, confirmed / contradicted / failed / unchecked, proposal id, distance from what was expected); at most 200 names, no other arguments and no output (#96). A new proposal carries the chance seen so far, from checked results only, so the operator reads `expected: 3 of 4 checked runs worked` or `no checked experience`, and both of you see `failed the last 2 checked runs`. Her context gets at most five fixed-worded lines about repeated failures and surprises of the last week (not for other callers, such as Discord users), and a surprising result moves morale half again as much. None of this approves, blocks or retries anything. `sarah_ctl.py lessons` lists it; `sarah_ctl.py lessons forget TOOL [SUBJECT]` removes it.
+`lessons.json` keeps, per character, tool and service, container or package name, the last 20 results (time, confirmed / contradicted / failed / unchecked, proposal id, distance from what was expected); at most 200 names, no other arguments and no output (#96). A new proposal carries the chance seen so far, from checked results only, so the operator reads `expected: 3 of 4 checked runs worked` or `no checked experience`, and both of you see `failed the last 2 checked runs`. Her context gets at most five fixed-worded lines about repeated failures and surprises of the last week (not for other callers, such as Discord users), and a surprising result moves morale half again as much. None of this approves, blocks or retries anything. The confidence in her mood and `mood` comes from these checked results (#165): it starts at 0.50, recent ones count more (half-life 14 days), and it drifts back to the middle without any. Below 0.40 her unattended choice between her own questions prefers looking again over a new problem; no gate or approval reads it, and nothing you ask for changes. `sarah_ctl.py lessons` lists it; `sarah_ctl.py lessons forget TOOL [SUBJECT]` removes it.
 
 ---
 

@@ -10,7 +10,6 @@ from modules.soul.action_proposals import action_proposals as risk
 from modules.soul.goals import get_goal_store, goal_selection, own_goals, roots
 from modules.tools import tool_orchestrator
 from modules.tools.init_tools import register_all_tools
-from modules.tools.tool_registry import registry
 from modules.soul.mental_state import owner as mood_owner
 from modules.soul.mental_state.mental_state import MentalState
 
@@ -163,7 +162,7 @@ class UnsureTests(Case):
 
         def gates():
             orchestrator = tool_orchestrator.ToolOrchestrator(Mock())
-            names = sorted(name for name in registry.tools)
+            names = sorted({*risk.READONLY_TOOLS, *risk.ORDINARY_TOOLS, *risk.APPROVAL_REQUIRED_TOOLS, "unlisted"})
             return (sorted(risk.READONLY_TOOLS), sorted(risk.ORDINARY_TOOLS),
                     sorted(risk.APPROVAL_REQUIRED_TOOLS), [risk.get_risk_category(n) for n in names],
                     sorted(orchestrator._permitted_tools()), sorted(tool_orchestrator.LOCAL_ONLY_TOOLS))
