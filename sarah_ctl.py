@@ -902,8 +902,7 @@ def _profile_line(label: str, value, entry: dict) -> str:
 
 
 def _about(entry: dict) -> str:
-    marks = f"; she guessed {', then '.join(map(str, [*entry['rivals'], entry.get('value')]))}" \
-        if entry.get("rivals") else ""
+    marks = f"; {profile_changes.guesses(entry)}" if entry.get("rivals") else ""
     return f"    why: {profile_changes.why(entry)}{'; unsure' if entry.get('unsure') else ''}{marks}"
 
 

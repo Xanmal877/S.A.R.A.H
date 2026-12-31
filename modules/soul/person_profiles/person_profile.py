@@ -218,7 +218,11 @@ class PersonProfileStore:
         }
         with self._edit(person_id) as profile:
             previous = profile["preferences"].get(pref_key)
-            profile["preferences"][pref_key] = local_mark.mark(record, previous)
+            record = local_mark.mark(record, previous)
+            if previous and str(previous.get("value")) != str(value):
+                waiting.replace(profile, "preferences", pref_key, record)
+            else:
+                profile["preferences"][pref_key] = record
             self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
 
@@ -333,7 +337,8 @@ class PersonProfileStore:
             kept += rows.kept
             if rows:
                 lines.append(f"{heading}: " + "; ".join(
-                    f"{k} = {v['value']}{local_mark.label(v)}" for k, v in rows))
+                    f"{k} = {v['value']}{' (unsure)' if v.get('unsure') else ''}{local_mark.label(v)}"
+                    for k, v in rows))
         return local_mark.with_note("\n".join(lines), kept, "profile note", "profile notes")
 
     def shown_name(self, person_id: str) -> str:

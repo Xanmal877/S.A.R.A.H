@@ -128,7 +128,8 @@ def _own_profile(verb, ctl, character, body) -> tuple:
     store, said = get_person_profile_store(character), body.get("reason", "")  # the one text box
     if verb == "remove":
         return profile_owner.unset_entry(store, OWNER_PERSON_ID, what, key, said, int(number))
-    return profile_owner.set_entry(store, OWNER_PERSON_ID, what, key, said, "changed in the panel", int(number))
+    value, reason = (body.get("value", ""), "settled in the panel") if verb == "settle" else (said, "changed in the panel")
+    return profile_owner.set_entry(store, OWNER_PERSON_ID, what, key, value, reason, int(number))
 
 
 def _inbox_add(ctl, character, body) -> tuple:
@@ -212,7 +213,7 @@ ACTIONS = {
     **{f"goal.{name}": _bind(_goal, name) for name in ("focus", "unfocus", "pause", "resume", "drop", "done")},
     **{f"opinion.{verb}": _bind(_opinion, verb) for verb in ("correct", "remove", "accept", "decline")},
     **{f"profile.{verb}": _bind(_profile, verb) for verb in ("accept", "decline")},
-    **{f"profile.{verb}": _bind(_own_profile, verb) for verb in ("change", "remove")},
+    **{f"profile.{verb}": _bind(_own_profile, verb) for verb in ("change", "remove", "settle")},
     "personality.undo": _undo,
     "personality.freeze": _freeze,
     "personality.unfreeze": _unfreeze,

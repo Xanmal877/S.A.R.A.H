@@ -123,8 +123,24 @@ def set_name(profile, record):
     if not present or rules.words(present["value"]) != rules.words(record["value"]):
         replace(profile, *NAME, record)
     elif _protected(record) or not _protected(present):
+        _doubt(present, record)
         profile[NAME[0]][NAME[1]] = record
     show_name(profile)
+
+
+MAX_RIVALS = 5
+
+
+def _doubt(present, record):
+    """One guess that contradicts another: the newer is used, both stay visible until he says."""
+    if present is None or _protected(present) or _protected(record):
+        return
+    old, new = present.get("value"), record["value"]
+    if rules.words(old) != rules.words(new):
+        record["rivals"] = [*present.get("rivals", []), old][-MAX_RIVALS:]
+        record["unsure"] = True
+    elif present.get("unsure"):
+        record.update(rivals=present.get("rivals", []), unsure=True)
 
 
 def replace(profile, section, key, record):
@@ -138,6 +154,8 @@ def replace(profile, section, key, record):
         ended += [profile[section].pop(other) for other in others]
         past.extend(dict(row, ended_at=datetime.now().isoformat()) for row in ended)
         del past[:-rules.MAX_HISTORY]
+    if section != "consent_boundaries":
+        _doubt(present, record)
     profile[section][key] = record
 
 
@@ -154,7 +172,10 @@ def write(profile, section, key, record, said) -> str:
         profile[section][key] = local_mark.mark(record)
     elif rules.words(present.get("value")) == rules.words(record["value"]):
         if said or not _protected(present):
-            profile[section][key] = local_mark.mark(record, present)
+            record = local_mark.mark(record, present)
+            if section != "consent_boundaries":
+                _doubt(present, record)
+            profile[section][key] = record
     elif _may_replace(section, present, record["value"], said):
         replace(profile, section, key, local_mark.mark(record, present))
     else:

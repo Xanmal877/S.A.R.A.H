@@ -78,6 +78,11 @@ def why(record) -> str:
     return f"her reason: {given}" if given else NOT_RECORDED
 
 
+def guesses(record) -> str:
+    """"she guessed tea, then coffee"."""
+    return f"she guessed {', then '.join(map(str, [*record.get('rivals', []), record.get('value')]))}"
+
+
 def values(profile) -> dict:
     """A copy of what is in force, by (section, key)."""
     held = {(section, key): dict(row) for section in ("preferences", "consent_boundaries")
@@ -121,7 +126,8 @@ def record(profile, before, removal=None):
     after = values(profile)
     for name in [*before, *(n for n in after if n not in before)]:
         old, new = before.get(name), after.get(name)
-        if old and new and str(old.get("value")) == str(new.get("value")):
+        settled = old and new and old.get("unsure") and not new.get("unsure")
+        if old and new and str(old.get("value")) == str(new.get("value")) and not settled:
             _keep_number(profile, name, old)
             continue
         number = old.get("revision", 0) + 1 if old else _after_removal(profile, name)

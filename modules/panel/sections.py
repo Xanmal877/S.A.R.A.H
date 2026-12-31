@@ -216,11 +216,18 @@ def _own_entry(person, profile, section, key, row) -> dict:
     known = {"section": section, "id": key, "revision": str(row.get("revision", 0))}
     hers = row.get("by") != opinion_rules.OWNER and row.get("source_kind") != "user_stated"
     return item(f"own-{section}-{key}", what, hers=hers, tag="Unsure" if row.get("unsure") else "",
-                fields=[("Now", row.get("value"), hers), ("Why", profile_changes.why(row), False)],
+                fields=[("Now", row.get("value"), hers), ("Why", profile_changes.why(row), False),
+                        ("Unsure", profile_changes.guesses(row) if row.get("unsure") else "", True)],
                 facts=[("Set by", profile_changes.who(row)),
                        ("Since", when(row["recorded_at"]) if row.get("recorded_at") else "unknown")],
-                actions=[action("Change", "profile.change", ask=f"New value for: {what}?", **known),
+                actions=[*_settle(row, known), action("Change", "profile.change", ask=f"New value for: {what}?", **known),
                          action("Remove", "profile.remove", ask="Why remove it?", danger=True, **known)])
+
+
+def _settle(row, known) -> list:
+    """One button for each side of two guesses that disagree."""
+    sides = [*row.get("rivals", [])[-1:], row.get("value")] if row.get("unsure") else []
+    return [action(f"It is {str(value)[:40]}", "profile.settle", value=str(value), **known) for value in sides]
 
 
 def about_you(ctl, character) -> dict:
