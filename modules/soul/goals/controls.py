@@ -1,4 +1,4 @@
-"""The operator's controls over goals (#94): list, focus, pause, resume, drop, under, out."""
+"""The operator's controls over goals (#94): list, focus, pause, resume, drop, done, under, out."""
 
 from datetime import datetime
 import sys
@@ -9,6 +9,7 @@ from modules.soul.action_proposals import get_action_proposal_store
 from modules.soul.goals import family, outlook, step_edits, worth
 from modules.soul.goals.commitment import edit_state, is_overdue, read_state
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
+from modules.soul.goals.steps import all_finished
 
 ACTOR = "operator"
 _ENDED = ("completed", "abandoned")
@@ -47,6 +48,8 @@ def _describe(goal: dict, focus: str, held: str = "", rather: str = "") -> list:
     if goal.get("worth"):
         lines.append(f"  {worth.sentence(goal['worth'])}")
     lines += [f"  {line}" for line in step_edits.lines(goal)]
+    if said := ready(goal):
+        lines.append(f"  {said}")
     checkpoint = goal.get("checkpoint")
     if checkpoint:
         lines.append(f"  checkpoint: {checkpoint.get('rounds', 0)} round(s); tools that ran: "
@@ -116,6 +119,23 @@ def _drop(store, state: dict, goal: dict, reason: str, with_children: bool = Fal
     return " ".join(said)
 
 
+def _done(store, state: dict, goal: dict, reason: str) -> str:
+    goal_id = goal["goal_id"]
+    if store.complete_goal(goal_id, reason.strip() or "The owner marked it done.", audit_actor=ACTOR) is None:
+        raise ValueError("A goal under it is still open; finish or drop that one first.")
+    if state["focus"] == goal_id:
+        state["focus"] = ""
+    rejected = _reject_actions(store.character_id, goal_id)
+    return f"Marked {goal_id} done." + (f" {rejected} waiting action(s) for it rejected." if rejected else "")
+
+
+def ready(goal: dict) -> str:
+    """What to say of a goal of a person's once every step of it is finished."""
+    if goal.get("origin") == "self" or not all_finished(goal.get("steps") or []):
+        return ""
+    return f"every step is finished; if it is done: goals done {goal['goal_id']}"
+
+
 def _under(store, state: dict, goal: dict, reason: str, parent: str = "") -> str:
     family.under(store, goal["goal_id"], parent, ACTOR)
     if state["focus"] == parent:
@@ -130,10 +150,11 @@ def _out(store, state: dict, goal: dict, reason: str) -> str:
 def _reject_actions(character_id: str, goal_id: str) -> int:
     proposals = get_action_proposal_store(character_id)
     waiting = [p["id"] for p in proposals.list_pending(limit=sys.maxsize) if p.get("goal_id") == goal_id]
-    return sum(proposals.reject(pid, actor=ACTOR, decision="its goal was dropped") is not None for pid in waiting)
+    return sum(proposals.reject(pid, actor=ACTOR, decision="its goal has ended") is not None for pid in waiting)
 
 
-_ACTIONS = {"focus": _focus, "pause": _pause, "resume": _resume, "drop": _drop, "under": _under, "out": _out}
+_ACTIONS = {"focus": _focus, "pause": _pause, "resume": _resume, "drop": _drop, "done": _done,
+            "under": _under, "out": _out}
 
 
 def apply(character_id: str, action: str, goal_id: str = "", reason: str = "", **given) -> str:

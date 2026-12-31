@@ -632,19 +632,20 @@ def cmd_goals(args) -> int:
 
 
 def _add_goal_commands(sub):
-    p = sub.add_parser("goals", help="list her goals; focus, pause, resume or drop one")
+    p = sub.add_parser("goals", help="list her goals; focus, pause, resume, finish or drop one")
     p.set_defaults(func=cmd_goals)
     actions = p.add_subparsers(dest="action")
     for name, text in (("list", "list open goals"), ("focus", "work on this goal first"),
                        ("unfocus", "clear the focus"), ("pause", "stop working on a goal"),
                        ("resume", "allow a paused goal again"), ("drop", "abandon a goal"),
+                       ("done", "mark a goal done"),
                        ("under", "put a goal under a parent goal"), ("out", "take a goal out of its parent"),
                        ("erase", "drop a goal and erase its text (irreversible)")):
         action = actions.add_parser(name, help=text)
         if name not in ("list", "unfocus"):
             action.add_argument("goal_id")
         if name == "drop":
-            action.add_argument("--reason", required=True)
+            action.add_argument("--reason", default="no reason given")
             action.add_argument("--with-children", action="store_true", help="drop the goals under it too")
         if name == "under":
             action.add_argument("parent", help="the goal it goes under")

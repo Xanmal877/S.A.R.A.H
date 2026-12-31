@@ -15,7 +15,7 @@ from modules.memory.semantic_memory import get_semantic_store, source_kind_label
 from modules.memory.sqlite_reader import read_rows
 from modules.reflection import reasons
 from modules.soul.action_proposals.action_proposals import ActionProposalStore, _interrupted
-from modules.soul.goals import family
+from modules.soul.goals import controls, family
 from modules.soul.goals import steps
 from modules.soul.goals.goals import GoalStore
 from modules.soul.identity_state.identity_state import of_someone_else
@@ -211,6 +211,8 @@ def _waiting(goal) -> list:
         found.append(("goal", f"{goal['title']}: waits for your approval{label}"))
     elif goal.get("parts") and not goal["parts"]["open"] and goal.get("origin") != "self":
         found.append(("goal", f"{goal['title']}: {family.progress(goal)}{label}"))
+    elif said := controls.ready(goal):
+        found.append(("goal", f"{goal['title']}: {said}{label}"))
     for step in mine:
         if why := _step_waits(step, finished):
             found.append(("step", f"{goal['title']}, step {step['id']} {step['text']}: waits for {why}{label}"))

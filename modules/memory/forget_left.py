@@ -6,6 +6,7 @@ Nothing returns, prints or logs the words themselves.
 import os
 from pathlib import Path
 import re
+import shlex
 import sqlite3
 
 from modules import audit_log
@@ -41,18 +42,17 @@ def _strings(value):
             yield from _strings(item)
 
 
-def _holds(record, quoted) -> bool:
-    return any(map(quoted, _strings(record)))
-
-
-def his_goals(character, quoted) -> list:
-    return [goal_id for goal_id, goal in get_goal_store(character).to_dict()["goals"].items()
-            if goal.get("origin") != "self" and goal.get("person_id") in UNATTENDED and _holds(goal, quoted)]
-
-
-def his_items(character, quoted) -> list:
+def his_work(character) -> tuple:
+    """([(goal id, its texts)], [(item number, its texts)]) of his goals and inbox items."""
+    goals = [(goal_id, list(_strings(goal))) for goal_id, goal in get_goal_store(character).to_dict()["goals"].items()
+             if goal.get("origin") != "self" and goal.get("person_id") in UNATTENDED]
     box = inbox_store.read(character)["people"].get(inbox_store.OPERATOR, {})
-    return [item["id"] for item in box.get("items", []) if _holds(item, quoted)]
+    return goals, [(item["id"], list(_strings(item))) for item in box.get("items", [])]
+
+
+def _of_his(character, quoted, work=None) -> tuple:
+    return tuple([number for number, texts in rows if any(map(quoted, texts))]
+                 for rows in work or his_work(character))
 
 
 def _memories(character, quoted) -> list:
@@ -72,7 +72,7 @@ def _memories(character, quoted) -> list:
 def _records(character, quoted) -> tuple:
     """(lines for the records that hold the words, the files those lines account for)."""
     ctl = "sarah_ctl.py" if character == "sarah" else f"sarah_ctl.py -c {character}"
-    goals, items = his_goals(character, quoted), his_items(character, quoted)
+    goals, items = _of_his(character, quoted)
     lines = [f"goal {goal_id}: {ctl} goals erase {goal_id}" for goal_id in goals]
     lines += [f"inbox item #{number}: {ctl} inbox erase {number}" for number in items]
     listed = set()
@@ -122,7 +122,7 @@ def _where(path, root) -> str:
         return f"folder {parts[0]}: sarah_ctl.py snapshot kept --remove {parts[0]}"
     if parts[0] == "backups" and len(parts) > 2:
         command = ("sarah_ctl.py prune-backups --keep N (keeps the newest N)"
-                   if _STAMPED.fullmatch(parts[1]) else f"rm -r -- '{root / 'backups' / parts[1]}'")
+                   if _STAMPED.fullmatch(parts[1]) else f"rm -r -- {shlex.quote(str(root / 'backups' / parts[1]))}")
         return f"backup {parts[1]}: {command}"
     return f"file {path}: no command removes it"
 
@@ -156,7 +156,7 @@ def rewrite(character, texts) -> str:
     """He asked for everywhere: each quoting sentence in his goals and items is replaced."""
     quoted = _quoting(texts)
     blank = sentence_blank([*texts, *(" ".join(t.split()) for t in texts)], quoted)
-    goals, items = his_goals(character, quoted), his_items(character, quoted)
+    goals, items = _of_his(character, quoted)
     store = get_goal_store(character)
     for goal_id in goals:
         store.rewrite(goal_id, lambda record: record.update(scrubbed(record, blank)))
@@ -171,12 +171,12 @@ def rewrite(character, texts) -> str:
     return f"Rewrote {len(goals)} goal(s) and {len(items)} inbox item(s) of yours."
 
 
-def quoting_his(character, texts) -> tuple:
+def quoting_his(character, texts, work=None) -> tuple:
     """(goal ids, item numbers) that rewrite() would change."""
     quoted = _quoting(texts)
     if quoted is None:
         return [], []
-    return his_goals(character, quoted), his_items(character, quoted)
+    return _of_his(character, quoted, work)
 
 
 def erase_goal(character, goal_id) -> str:

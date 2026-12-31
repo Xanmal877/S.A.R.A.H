@@ -155,6 +155,8 @@ def _goal_actions(goal, focus) -> list:
         actions.append(_action("Resume", "goal.resume", id=goal_id))
     else:
         actions.append(_action("Pause", "goal.pause", id=goal_id))
+    if goal.get("origin") != "self" and not (goal.get("parts") or {}).get("open"):
+        actions.append(_action("Done", "goal.done", id=goal_id))
     actions.append(_action("Drop", "goal.drop", ask="Why drop it?", danger=True, id=goal_id))
     return actions
 
@@ -245,10 +247,10 @@ def _personality(ctl, character) -> dict:
         confirm="Freeze her personality? Her experiences will change nothing until you unfreeze it.")]}
 
 
-def forget_seen(character, fact) -> tuple:
+def forget_seen(character, fact, work=None) -> tuple:
     """(what "everywhere" would rewrite, its mark), so a yes covers only what was shown."""
     try:
-        goals, items = forget_left.quoting_his(character, [fact["value"]])
+        goals, items = forget_left.quoting_his(character, [fact["value"]], work)
     except (OSError, ValueError):
         return None, ""
     if not goals and not items:
@@ -256,14 +258,14 @@ def forget_seen(character, fact) -> tuple:
     return (len(goals), len(items)), sections.identity_seen([fact["value"], goals, items])
 
 
-def _saved_actions(character, fact) -> list:
+def _saved_actions(character, fact, work=None) -> list:
     """A Forget button for what she saved from his words without asking (#125)."""
     if not remember.saved_unasked(fact):
         return []
     confirm = (f"Forget “{fact['value']}”? Its text is erased here and from recent conversation "
                "and journal. This cannot be undone.")
     actions = [_action("Forget", "memory.forget", confirm=confirm, danger=True, id=str(fact["fact_id"]))]
-    counts, seen = forget_seen(character, fact)
+    counts, seen = forget_seen(character, fact, work)
     if counts:
         both = (f"{confirm} Also rewrite {counts[0]} goal(s) and {counts[1]} inbox item(s) of yours "
                 "that quote it?")
@@ -272,7 +274,7 @@ def _saved_actions(character, fact) -> list:
     return actions
 
 
-def _fact(character, fact) -> dict:
+def _fact(character, fact, work=None) -> dict:
     about = fact.get("person_id")
     hers = fact.get("source_kind") in _HER_KINDS
     contradiction = fact.get("hypothesis")
@@ -281,7 +283,7 @@ def _fact(character, fact) -> dict:
     if fact.get("source_note"):
         source += f": {fact['source_note']}"
     return _item(f"fact-{fact['fact_id']}", fact["topic"], hers=hers, tag=tag, ref=fact["fact_id"],
-                 actions=_saved_actions(character, fact), fields=[
+                 actions=_saved_actions(character, fact, work), fields=[
         ("Remembered", fact["value"], hers),
         ("She also inferred", contradiction, True)], facts=[
         ("Saved", when(fact["created_at"]) if remember.saved_unasked(fact) else None),
@@ -295,10 +297,14 @@ def _memory(ctl, character) -> dict:
     facts = [fact for fact in facts if not of_someone_else(fact.get("person_id"))]
     facts.sort(key=lambda f: (not remember.saved_unasked(f),
                               not (f.get("hypothesis") or f["status"] == "hypothesis")))
-    note = "Read only. At most 100 facts are shown."
+    note, work = "Read only. At most 100 facts are shown.", None
     if any(map(remember.saved_unasked, facts)):
+        try:
+            work = forget_left.his_work(character)
+        except (OSError, ValueError):  # his damaged goals do not hide his facts
+            work = [], []
         note = "Saved from your words come first and can be forgotten here. At most 100 facts are shown."
-    return {"items": [_fact(character, fact) for fact in facts], "note": note if facts else ""}
+    return {"items": [_fact(character, fact, work) for fact in facts], "note": note if facts else ""}
 
 
 _KINDS = {"autonomous": "Her reflection", "outcome": "What an action did",

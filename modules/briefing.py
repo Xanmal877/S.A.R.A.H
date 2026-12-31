@@ -14,6 +14,8 @@ from modules.memory.semantic_memory import get_semantic_store
 from modules.panel import words
 from modules.redaction import redact
 from modules.soul.action_proposals.action_proposals import _interrupted
+from modules.soul.goals import controls
+from modules.soul.goals.goals import UNATTENDED, get_goal_store
 from modules.soul.identity_state.identity_state import of_someone_else
 from modules.system import notifications
 
@@ -134,7 +136,14 @@ def _home(character, now):
     return [f"simulated home (not real): {history[-1]['label']}"] if history else []
 
 
-_NEEDS = (("proposals", _proposals), ("contradictions", _contradictions), ("backups", _backup),
+def _finished_goals(character, now):
+    goals = get_goal_store(character).list_active(person_id=UNATTENDED, limit=None)
+    return [f"goal \"{_short(goal['title'], 60)}\": {said}"
+            for goal in goals if (said := controls.ready(goal))]
+
+
+_NEEDS = (("proposals", _proposals), ("goals", _finished_goals), ("contradictions", _contradictions),
+          ("backups", _backup),
           ("the operator stop", _stop), ("the model status", _model))
 
 

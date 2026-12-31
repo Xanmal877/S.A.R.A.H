@@ -197,7 +197,7 @@ ACTIONS = {
     "proposal.run": _bind(_proposal, _run),
     "stop": _stop,
     "resume": _resume,
-    **{f"goal.{name}": _bind(_goal, name) for name in ("focus", "unfocus", "pause", "resume", "drop")},
+    **{f"goal.{name}": _bind(_goal, name) for name in ("focus", "unfocus", "pause", "resume", "drop", "done")},
     **{f"opinion.{verb}": _bind(_opinion, verb) for verb in ("correct", "remove", "accept", "decline")},
     **{f"profile.{verb}": _bind(_profile, verb) for verb in ("accept", "decline")},
     "personality.undo": _undo,
