@@ -190,17 +190,18 @@ def count(name: str, data) -> int:
     return len(data["history"] if isinstance(data, dict) and "shifts" in data else data)
 
 
-def packed(path: Path, name: str, character: str, left: set, growth) -> tuple:
-    """(bytes to put in, number of records) of one live store file."""
+def packed(path: Path, name: str, part: str, character: str, left: set, growth) -> tuple:
+    """(bytes to put in, number of records, old fields left out) of one live store file."""
     if name in DATABASES:
         rows = rows_of(path, name, character, sealed=False)
         if "people" in left:
             rows = [row for row in rows if not _others(row.get("person_id"))]
         for row in rows:  # where a passage is on this computer means nothing on another
             row.update({key: None for key in ("origin_kind", "origin_ref", "origin_sha256") if key in row})
-        return form.to_lines(rows, _expected(name)[1]), len(rows)
+        return form.to_lines(rows, _expected(name)[1]), len(rows), []
     raw = path.read_bytes()
     data = parse(raw, name, growth)
-    if "people" in left and _without_people(name, data):
+    dropped = form.drop_unknown(data, part, name)
+    if "people" in left and _without_people(name, data) or dropped:
         raw = json.dumps(data, indent=2).encode()
-    return raw, count(name, data)
+    return raw, count(name, data), dropped

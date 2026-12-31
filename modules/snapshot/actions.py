@@ -35,8 +35,8 @@ def _characters(root) -> list:
 
 
 def _collect(root, left, growth) -> tuple:
-    """(members, manifest entries) of every store file that goes in."""
-    members, entries = {}, []
+    """(members, manifest entries, names of old fields) of every store file that goes in."""
+    members, entries, old = {}, [], set()
     for folder in _characters(root):
         for name, part in parts.table(growth).items():
             path = folder / name
@@ -44,20 +44,21 @@ def _collect(root, left, growth) -> tuple:
                 continue
             if not stat.S_ISREG(path.lstat().st_mode):
                 raise Refused(f"{name} of {folder.name} is not a plain file")
-            data, records = content.packed(path, name, folder.name, left, growth)
+            data, records, dropped = content.packed(path, name, part, folder.name, left, growth)
+            old.update(f"{name}: {field}" for field in dropped)
             member = f"state/{folder.name}/{form.member(name)}"
             members[member] = data
             entries.append({"path": member, "part": part, "bytes": len(data),
                             "sha256": hashlib.sha256(data).hexdigest(), "records": records})
     if not entries:
         raise Refused("there is nothing of hers here to export")
-    return members, entries
+    return members, entries, old
 
 
-def _left_out(left, growth) -> list:
+def _left_out(left, old, growth) -> list:
     """What a snapshot does not hold, with the reason. The same on every computer, so that an
     imported state exports to the same file."""
-    reasons = dict(parts.OUT)
+    reasons = {**parts.OUT, **{name: "an old field, not used by this version" for name in old}}
     reasons.update({name: "left out with --without" for name, part in parts.table(growth).items()
                     if part in left})
     if "people" in left:
@@ -74,12 +75,12 @@ def export(dest, growth, without=()) -> dict:
         raise Refused("a snapshot cannot be written inside the state it copies")
     if os.path.lexists(dest):
         raise Refused(f"{dest} exists already")
-    members, entries = _collect(root, left, growth)
+    members, entries, old = _collect(root, left, growth)
     included = sorted({entry["part"] for entry in entries})
     docs = form.docs(included)
     manifest = {"format": form.FORMAT, "commit": upgrade.code_version(),
                 "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "parts": included, "left_out": _left_out(left, growth), "files": entries,
+                "parts": included, "left_out": _left_out(left, old, growth), "files": entries,
                 "about": [_about(name, data) for name, data in docs.items()]}
     manifest["seal"] = _seal(manifest)
     _write(dest, {MANIFEST: json.dumps(manifest, indent=2).encode(), **docs, **members}, growth)

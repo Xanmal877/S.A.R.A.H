@@ -16,7 +16,7 @@ from modules.memory.goal_tools import add_active_goal, list_active_goals, visibl
 from modules.memory.semantic_memory import _clear_semantic_store_cache, get_semantic_store
 from modules.memory.semantic_tools import retrieve_facts
 from modules.panel import views
-from modules.snapshot import content
+from modules.snapshot import content, parts
 from modules.soul.goals import get_goal_store
 from modules.soul.identity_state.identity_state import get_identity_state
 from modules.soul.person_profiles import get_person_profile_store, relationship
@@ -171,7 +171,8 @@ class OperatorSurfaces(_Household):
         from modules.soul import personality_growth
 
         for name in ("semantic_memory.sqlite", "episodes.sqlite", "goals.json", "inbox.json"):
-            raw, _ = content.packed(Path(root, name), name, "sarah", {"people"}, personality_growth)
+            part = parts.table(personality_growth)[name]
+            raw, _, _ = content.packed(Path(root, name), name, part, "sarah", {"people"}, personality_growth)
             for word in (b"apricot", b"bramble"):
                 self.assertNotIn(word, raw, name)
 

@@ -51,6 +51,29 @@ def fits(value, part: str, store: str, where: str):
         raise Refused(f"{where} does not fit its schema: {found}")
 
 
+def drop_unknown(value, part: str, store: str) -> list:
+    """Take out what the schema of this code does not know; returns the names. Older or other
+    programs left such fields, and a snapshot says what it left out."""
+    return sorted(set(_drop(value, *schema.of(part, store), "")))
+
+
+def _drop(value, rules: dict, defs: dict, at: str):
+    if "$ref" in rules:
+        rules = defs[rules["$ref"].rsplit("/", 1)[-1]]
+    if isinstance(value, dict):
+        known, other = rules.get("properties", {}), rules.get("additionalProperties", True)
+        for key in list(value):
+            rule = known.get(key, other)
+            if rule is False:
+                del value[key]
+                yield f"{at}{key[:40]}"
+            elif isinstance(rule, dict):
+                yield from _drop(value[key], rule, defs, f"{at}{key if key in known else '*'}.")
+    elif isinstance(value, list) and "items" in rules:
+        for item in value:
+            yield from _drop(item, rules["items"], defs, at)
+
+
 def to_lines(rows: list, columns) -> bytes:
     """One row per line, every column of the store, in the store's order."""
     return "".join(json.dumps({column: row.get(column) for column in columns}, ensure_ascii=False,

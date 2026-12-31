@@ -76,6 +76,27 @@ class Plain(Case):
             self.assertIn(f"  {part}: ".encode(), inside["README.txt"])
 
 
+class OldFields(Case):
+    def test_a_field_nobody_reads_is_left_out_and_named(self):
+        """The owner's own state holds two fields of an older program."""
+        self.use(Path(shutil.copytree(self.filled, self.home / ".sarah")))
+        path = self.root / SARAH / "identity_state.json"
+        state = json.loads(path.read_text())
+        state.update(identity_manifest="old words", manifest_sha256="00")
+        next(iter(state["opinions"].values()))["mood_ring"] = "blue"
+        path.write_text(json.dumps(state))
+        manifest = self.export()
+        named = {row["name"]: row["why"] for row in manifest["left_out"]}
+        for field in ("identity_manifest", "manifest_sha256", "opinions.*.mood_ring"):
+            self.assertIn("not used", named[f"identity_state.json: {field}"])
+        self.assertNotIn(b"old words", self.file.read_bytes())
+        self.assertIn("identity_manifest", path.read_text())
+        self.use(self.home / "target")
+        install.install(self.file, growth)
+        self.assertEqual(json.loads((self.root / SARAH / "identity_state.json").read_text())["interests"],
+                         state["interests"])
+
+
 class FormatOne(Case):
     def test_a_file_of_the_old_format_is_imported_and_exports_as_format_2(self):
         self.assertIn("semantic_memory.sqlite", str(members(FIXTURE).keys()))
