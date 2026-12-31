@@ -107,6 +107,8 @@ from modules import (  # noqa: E402
     watchdog,
 )
 from modules.hive import config as hive_config  # noqa: E402
+from modules import snapshot  # noqa: E402
+from modules.snapshot import actions as snapshot_actions  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory import remember  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
@@ -1407,6 +1409,32 @@ def _add_upgrade_command(sub):
     p.set_defaults(func=cmd_upgrade)
 
 
+def cmd_snapshot(args) -> int:
+    try:
+        return args.snapshot_func(args)
+    except (snapshot.Refused, StateBusy, OSError, ValueError) as e:
+        print(f"Refused: {' '.join(str(e).split())}", file=sys.stderr)
+        return 1
+
+
+def _snapshot_export(args) -> int:
+    manifest = snapshot_actions.export(args.file, personality_growth, args.without)
+    print(f"Wrote {args.file} ({', '.join(manifest['parts'])}). It is not encrypted: keep it private.")
+    for row in manifest["left_out"]:
+        print(f"  left out: {row['name']} ({row['why']})")
+    return 0
+
+
+def _add_snapshot_commands(sub):
+    p = sub.add_parser("snapshot", help="one checked file of who she is, without secrets")
+    actions = p.add_subparsers(dest="snapshot_command", required=True)
+    export = actions.add_parser("export", help="write FILE; never replaces one")
+    export.add_argument("file", metavar="FILE")
+    export.add_argument("--without", action="append", default=[], metavar="PART",
+                        help="memories, people, home, ... (repeat or separate with commas)")
+    export.set_defaults(func=cmd_snapshot, snapshot_func=_snapshot_export)
+
+
 def _add_backup_commands(sub):
     p = sub.add_parser("backup", help="copy the state root, without secrets, to a private directory")
     p.add_argument("--to", metavar="DIR", help="new or empty directory (default: <root>/backups/<time>)")
@@ -1755,6 +1783,7 @@ def _main() -> int:
     _add_doctor_command(sub)
     _add_audit_commands(sub)
     _add_upgrade_command(sub)
+    _add_snapshot_commands(sub)
     _add_brief_commands(sub)
     add_service_commands(sub)
     args = ap.parse_args()
