@@ -75,6 +75,15 @@
       "additionalProperties": false
      }
     },
+    "removed": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
     "relationship": {
      "type": "object",
      "properties": {
