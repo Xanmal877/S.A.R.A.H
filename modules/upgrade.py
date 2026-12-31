@@ -61,8 +61,9 @@ ROOT_FILES = (
     ("usage_limits.json", None, None, dict),
 )
 # Columns that opening an older database adds.
-ADDED_COLUMNS = {"episodes.sqlite": ("episodes", "source_kind"),
-                 "semantic_memory.sqlite": ("facts", "source_kind")}
+ADDED_COLUMNS = {"episodes.sqlite": ("episodes", ("source_kind", "project", "origin_kind",
+                                                 "origin_ref", "origin_sha256")),
+                 "semantic_memory.sqlite": ("facts", ("source_kind",))}
 SCHEMA = {name: known for name, _, known, _ in (*CHARACTER_FILES, *ROOT_FILES) if known is not None}
 
 
@@ -121,9 +122,10 @@ def _look_sqlite(path) -> tuple:
         with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
             if (result := conn.execute("PRAGMA quick_check").fetchone()[0]) != "ok":
                 return None, [], f"damaged: {result}"
-            table, column = ADDED_COLUMNS[path.name]
+            table, wanted = ADDED_COLUMNS[path.name]
             columns = [row[1] for row in conn.execute(f"PRAGMA table_info({table})")]
-            added = [f"column {column} in {table}"] if columns and column not in columns else []
+            added = [f"column {column} in {table}" for column in wanted
+                     if columns and column not in columns]
             return conn.execute("PRAGMA user_version").fetchone()[0], added, None
     except sqlite3.Error as e:
         return None, [], f"unreadable ({e})"

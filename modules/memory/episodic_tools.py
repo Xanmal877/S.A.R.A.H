@@ -18,19 +18,33 @@ store: a caller never retrieves another person's private episodes.
 
 import json
 
-from modules.memory import local_mark
+from modules.files.tools import local_caller
+from modules.memory import episode_source, local_mark, provenance
 from modules.memory.episodic_memory import (
     RELEVANT_MEMORY_LIMIT,
     _active_store,
+    project_name,
     render_episodes,
 )
 from modules.soul.identity_state.identity_state import active_person_id
 
 
+def _known_project(name: str, character: str) -> str:
+    """A word the caller used, or a project in a shared folder this reader may see; else ""."""
+    word = project_name(name)
+    if not word or len(word) > 60 or not word.isprintable():
+        return ""
+    if provenance.said_by_caller(word):
+        return word
+    from modules.projects.overview import Overview
+
+    return word if Overview(local_caller.get(), character).named(word) else ""
+
+
 def record_episode(kind: str, content: str, source: str = "local",
                    confidence: float = 0.5, salience: float = 0.5,
                    goal_id: str = None, person_id: str = None,
-                   metadata: str = None, source_kind: str = "inferred"):
+                   metadata: str = None, source_kind: str = "inferred", project: str = ""):
     """Explicitly record a durable episodic memory for the current character.
     Capture is deliberate - the model records only what is worth remembering.
 
@@ -38,7 +52,8 @@ def record_episode(kind: str, content: str, source: str = "local",
     what happened), source (str, optional provenance), confidence (float 0-1),
     salience (float 0-1, how important), goal_id (str, optional), person_id
     (str, optional; defaults to the current caller), source_kind (str, optional:
-    user_stated, inferred (default), tool_evidence or generated)."""
+    user_stated, inferred (default), tool_evidence or generated), project (str,
+    optional: a project's name, or the word the user used for it)."""
     store = _active_store()
     meta = None
     if metadata:
@@ -54,19 +69,23 @@ def record_episode(kind: str, content: str, source: str = "local",
     if active_person is not None and person_id not in (None, active_person):
         return "Refused: the current caller identity cannot be overridden."
     person = active_person if active_person is not None else person_id
+    known = _known_project(project, store.character_id) if project else ""
     row_id = store.record(
         kind, content, source=source, person_id=person,
         confidence=confidence, salience=salience, goal_id=goal_id, metadata=meta,
-        source_kind=source_kind,
+        source_kind=source_kind, project=known, origin=episode_source.current(),
     )
     if row_id is None:
         return "Failed to record episode (storage error)."
+    if project and not known:
+        return (f"Recorded episode #{row_id}. No project was saved: that is neither a known "
+                "project nor a word the user used.")
     return f"Recorded episode #{row_id}."
 
 
 def retrieve_episodes(query: str = "", kinds: str = None, limit: int = RELEVANT_MEMORY_LIMIT,
                       rank: str = "salience", person_id: str = None, since: str = "",
-                      until: str = "", goal_id: str = ""):
+                      until: str = "", goal_id: str = "", project: str = ""):
     """Retrieve relevant episodic memories for the current character. Read-only,
     bounded, and never crosses character/person boundaries.
 
@@ -74,7 +93,7 @@ def retrieve_episodes(query: str = "", kinds: str = None, limit: int = RELEVANT_
     separated, e.g. 'conversation,task'), limit (int, default 6), rank
     ('salience' or 'recency'), person_id (str, optional match; defaults to
     the current caller), since and until (str, optional local days YYYY-MM-DD,
-    both included), goal_id (str, optional)."""
+    both included), goal_id (str, optional), project (str, optional)."""
     store = _active_store()
     kind_list = None
     if kinds:
@@ -88,6 +107,7 @@ def retrieve_episodes(query: str = "", kinds: str = None, limit: int = RELEVANT_
         episodes = store.retrieve(
             query=query or None, person_id=active_person, kinds=kind_list,
             limit=limit, rank=rank, since=since, until=until, goal_id=goal_id,
+            project=project,
         )
     except ValueError as e:
         return f"Nothing retrieved: {e}. Dates are YYYY-MM-DD."

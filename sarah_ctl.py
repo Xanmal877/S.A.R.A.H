@@ -23,7 +23,8 @@ effect of a decision that was made about something else.
 Stored memory, inspected and erased by the operator only:
 
     sarah_ctl facts [--topic T] [--history]
-    sarah_ctl episodes [--query Q]
+    sarah_ctl episodes [--query Q] [--project P]
+    sarah_ctl episodes source ID     # the original passage behind one, if it is still there
     sarah_ctl profiles [--person ID]   # familiarity, events, notes, preferences and consent
     sarah_ctl profiles --person ID --forget   # erase that profile and conversation
     sarah_ctl world [pause|resume]     # her simulated home, when enabled
@@ -123,6 +124,7 @@ from modules.memory import remember  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
 from modules.memory.json_file_store import StateBusy, daemon_lock, state_root, write_json_atomic  # noqa: E402
+from modules.memory import episode_source  # noqa: E402
 from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store  # noqa: E402
 from modules.memory.semantic_memory import (  # noqa: E402
     _person_label,
@@ -690,12 +692,31 @@ def cmd_settle(args) -> int:
     return 0
 
 
+def cmd_episode_source(args) -> int:
+    episode = get_episodic_store(args.character).get_by_id(args.episode_id)
+    if episode is None:
+        print(f"No memory #{args.episode_id}: it was forgotten or never existed.", file=sys.stderr)
+        return 1
+    text, why = episode_source.passage(args.character, episode)
+    if text is None:
+        print(why, file=sys.stderr)
+        return 1
+    print(f"#{args.episode_id} came from {_quoted(episode_source.where(episode))}{local_mark.label(episode)}")
+    print(" " * 16 + _indented(text))
+    return 0
+
+
 def cmd_episodes(args) -> int:
+    if args.what == "source":
+        if args.episode_id is None:
+            print("Name the memory: episodes source ID", file=sys.stderr)
+            return 1
+        return cmd_episode_source(args)
     try:
         episodes = get_episodic_store(args.character).retrieve(
             args.query, limit=args.limit, max_limit=args.limit, rank="recency", strict=True,
             since=args.since, until=args.until, kinds=args.kind, about=args.person,
-            goal_id=args.goal)
+            goal_id=args.goal, project=args.project)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 1
@@ -703,7 +724,8 @@ def cmd_episodes(args) -> int:
         print("No episodes.")
     for ep in episodes:
         print(f"#{ep['id']}  {ep['recorded_at']}  {ep['kind']}  {ep['source']}  {ep['source_kind']}  "
-              f"{_quoted(ep['content'][:200])}{local_mark.label(ep)}")
+              f"{_quoted(ep['content'][:200])}{local_mark.label(ep)}"
+              + (f"  [project: {_quoted(ep['project'])}]" if ep["project"] else ""))
     return 0
 
 
@@ -1371,6 +1393,9 @@ def _add_memory_commands(sub):
     p.set_defaults(func=cmd_dispute)
 
     p = sub.add_parser("episodes", help="list stored episodes, newest first")
+    p.add_argument("what", nargs="?", choices=["source"],
+                   help="source ID: show the original passage behind one episode")
+    p.add_argument("episode_id", nargs="?", type=int)
     p.add_argument("--query")
     p.add_argument("--limit", type=int, default=50)
     p.add_argument("--since", metavar="YYYY-MM-DD", help="from this local day")
@@ -1378,6 +1403,7 @@ def _add_memory_commands(sub):
     p.add_argument("--kind")
     p.add_argument("--person", help="only this person id, e.g. local:operator")
     p.add_argument("--goal", help="only episodes linked to this goal id")
+    p.add_argument("--project", help="only this project's episodes")
     p.set_defaults(func=cmd_episodes)
 
     p = sub.add_parser("forget-fact", help="erase a stored fact (irreversible)")

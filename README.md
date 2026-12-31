@@ -220,6 +220,8 @@ Simple durable key/value memory.
 
 Stores character experiences/events. Episodes record their source the same way facts do (`user_stated`, `inferred` by default, `tool_evidence`, `generated`; older rows read as `unknown`), and recall shows it. The episode that links an action's outcome to its goal is `tool_evidence`. A fact consolidated from an episode takes the episode's kind unless another is given.
 
+An episode may carry a project (one in a shared folder, or a word you used) and where it came from: your words in a talk, the one shared file read in that request, or an action proposal. Only the reference and the passage's sha256 are kept; the runtime sets them, never a model (#134). `sarah_ctl.py episodes --project P` searches by project, together with date and person. `sarah_ctl.py episodes source ID` shows the original passage while it is still there and unchanged (a talk turn lasts a day; a file only while its folder is shared), and otherwise says why not. Forgetting an episode, or words its passage holds, drops the link.
+
 ### Semantic memory
 
 Stores structured facts with revision/supersession behavior and character/person scoping.

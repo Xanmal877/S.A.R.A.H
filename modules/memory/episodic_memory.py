@@ -37,6 +37,7 @@ from datetime import date, datetime, timedelta
 
 from modules.memory import local_mark, recall
 from modules.memory.semantic_memory import (
+    add_column,
     add_local_only_column,
     add_source_kind_column,
     require_source_kind,
@@ -94,6 +95,40 @@ _NOT_FORGOTTEN = (
 )
 
 
+_LINK_COLUMNS = ("project", "origin_kind", "origin_ref", "origin_sha256")
+_PROJECT_INDEX = ("CREATE INDEX IF NOT EXISTS idx_episodes_char_project "
+                  "ON episodes (character_id, project, recorded_at)")
+
+
+def add_link_columns(conn) -> None:
+    """The project, and where the episode came from (#134). Old rows keep NULL."""
+    for column in _LINK_COLUMNS:
+        add_column(conn, "episodes", column, "TEXT")
+    with conn:
+        conn.execute(_PROJECT_INDEX)
+
+
+def project_name(text) -> str:
+    return " ".join(str(text or "").split()).casefold()
+
+
+_UNLINK = "origin_ref=NULL, origin_sha256=NULL"
+# Another memory of the same passage (or the same file) must not lead back to it either.
+_SAME_PASSAGE = (f"UPDATE episodes SET origin_kind='forgotten', {_UNLINK} "
+                 "WHERE character_id=? AND origin_kind=? AND (origin_sha256=? OR (origin_kind='file' "
+                 "AND json_extract(origin_ref, '$.path')=json_extract(?, '$.path')))")
+
+
+def _erase(conn, where: str, params: tuple, tombstone: str) -> int:
+    """Tombstone the matching episodes, inside the caller's transaction."""
+    doomed = conn.execute(f"SELECT character_id, origin_kind, origin_sha256, origin_ref FROM episodes "
+                          f"WHERE {where} AND origin_sha256 IS NOT NULL", params).fetchall()
+    count = conn.execute(f"UPDATE episodes SET content='', metadata_json=?, project=NULL, "
+                         f"origin_kind=NULL, {_UNLINK} WHERE {where}", (tombstone, *params)).rowcount
+    conn.executemany(_SAME_PASSAGE, [tuple(row) for row in doomed])
+    return count
+
+
 def _now_iso() -> str:
     return datetime.now().isoformat(timespec="microseconds")
 
@@ -115,7 +150,7 @@ def _to_kinds(kinds) -> list:
     return [str(k) for k in kinds]
 
 
-def _span_filters(since, until, goal_id, about) -> list:
+def _span_filters(since, until, goal_id, about, project) -> list:
     """(condition, parameter) pairs; `since` and `until` are local days, both included."""
     filters = []
     if since:
@@ -127,6 +162,8 @@ def _span_filters(since, until, goal_id, about) -> list:
         filters.append(("goal_id = ?", goal_id))
     if about:
         filters.append(("person_id = ?", about))
+    if project:
+        filters.append(("project = ?", project_name(project)))
     return filters
 
 
@@ -156,6 +193,7 @@ class EpisodicMemoryStore:
             conn.executescript(_SCHEMA)
         add_source_kind_column(conn, "episodes")
         add_local_only_column(conn, "episodes")
+        add_link_columns(conn)
         return conn
 
     # ── write ─────────────────────────────────────────────────────────
@@ -163,8 +201,10 @@ class EpisodicMemoryStore:
                *, person_id: str = None, confidence: float = 0.5,
                salience: float = 0.5, goal_id: str = None,
                metadata: dict = None, recorded_at: str = None,
-               source_kind: str = "inferred") -> int:
-        """Append one episode and return its new row id (or None on failure)."""
+               source_kind: str = "inferred", project: str = None,
+               origin: tuple = None) -> int:
+        """Append one episode and return its new row id (or None on failure).
+        `origin` is (kind, reference, sha256 of the passage), set by the runtime only."""
         require_source_kind(source_kind)
         recorded_at = recorded_at or _now_iso()
         metadata_json = json.dumps(metadata) if metadata is not None else None
@@ -190,6 +230,10 @@ class EpisodicMemoryStore:
                     # Only the runtime records tool evidence, in its own fixed words.
                     if source_kind != "tool_evidence" and local_mark.stamp():
                         conn.execute("UPDATE episodes SET local_only=1 WHERE id=?", (row_id,))
+                    if project or origin:
+                        conn.execute("UPDATE episodes SET project=?, origin_kind=?, origin_ref=?, "
+                                     "origin_sha256=? WHERE id=?",
+                                     (project_name(project) or None, *(origin or (None,) * 3), row_id))
             finally:
                 conn.close()
             return row_id
@@ -209,11 +253,8 @@ class EpisodicMemoryStore:
         try:
             conn.execute("PRAGMA secure_delete=ON")
             with conn:
-                count = conn.execute(
-                    "UPDATE episodes SET content='', metadata_json=? "
-                    f"WHERE id=? AND character_id=? AND {_NOT_FORGOTTEN}",
-                    (forgotten_tombstone(reason, _now_iso()), episode_id, self.character_id),
-                ).rowcount
+                count = _erase(conn, f"id=? AND character_id=? AND {_NOT_FORGOTTEN}",
+                               (episode_id, self.character_id), forgotten_tombstone(reason, _now_iso()))
             compact_after_erase(conn)
         finally:
             conn.close()
@@ -235,19 +276,45 @@ class EpisodicMemoryStore:
                 return conn.execute(f"SELECT COUNT(*) FROM episodes WHERE {where}", params).fetchone()[0]
             conn.execute("PRAGMA secure_delete=ON")
             with conn:
-                count = conn.execute(f"UPDATE episodes SET content='', metadata_json=? WHERE {where}",
-                                     (forgotten_tombstone(reason, _now_iso()), *params)).rowcount
+                count = _erase(conn, where, params, forgotten_tombstone(reason, _now_iso()))
             if count:
                 compact_after_erase(conn)
         finally:
             conn.close()
         return count
 
+    def linked(self) -> list:
+        """The episodes that still point at a passage."""
+        if not os.path.exists(self.storage_path):
+            return []
+        conn = self._connect()
+        try:
+            rows = conn.execute("SELECT * FROM episodes WHERE character_id=? AND origin_sha256 IS NOT NULL",
+                                (self.character_id,)).fetchall()
+        finally:
+            conn.close()
+        return [self._row_to_episode(row) for row in rows]
+
+    def drop_sources(self, episode_ids: list) -> None:
+        """These episodes' passages were forgotten: keep the episode, lose the way back."""
+        if not episode_ids:
+            return
+        conn = self._connect()
+        try:
+            conn.execute("PRAGMA secure_delete=ON")
+            with conn:
+                conn.executemany(f"UPDATE episodes SET origin_kind='forgotten', {_UNLINK} WHERE id=?",
+                                 [(number,) for number in episode_ids])
+            compact_after_erase(conn)
+        finally:
+            conn.close()
+
     # ── read ─────────────────────────────────────────────────────────
     def retrieve(self, query: str = None, *, person_id=ALL_PEOPLE,
                  kinds=None, limit: int = 20, rank: str = "salience", strict: bool = False,
                  max_limit: int = 200, terms: list = None, since: str = None,
-                 until: str = None, goal_id: str = None, about: str = None) -> list:
+                 until: str = None, goal_id: str = None, about: str = None,
+                 project: str = None) -> list:
         """Return episodes for this character matching the given filters.
 
         Args:
@@ -264,6 +331,7 @@ class EpisodicMemoryStore:
                 ranks by recorded_at only.
             since, until: local days (YYYY-MM-DD), both included. ValueError if not.
             goal_id, about: only that goal's, or only that person's, episodes.
+            project: only that project's episodes (ignoring case).
 
         When the terms name a period, the result is that period's episodes,
         matches first (recall.PeriodAnswer), and nothing from outside it.
@@ -272,7 +340,8 @@ class EpisodicMemoryStore:
         asked = getattr(terms, "period", None)
         if asked and not (since or until):
             return self._period_answer(terms, asked, limit, person_id=person_id, kinds=kinds,
-                                       goal_id=goal_id, about=about, strict=strict)
+                                       goal_id=goal_id, about=about, project=project,
+                                       strict=strict)
         where = ["character_id = ?", _NOT_FORGOTTEN]
         params: list = [self.character_id]
 
@@ -291,7 +360,9 @@ class EpisodicMemoryStore:
             where.append(clause)
             params.extend(like_params)
 
-        for condition, value in _span_filters(since, until, goal_id, about):
+        if project and os.path.exists(self.storage_path):
+            self._connect().close()  # an older database gets the column before it is searched
+        for condition, value in _span_filters(since, until, goal_id, about, project):
             where.append(condition)
             params.append(value)
 
@@ -386,6 +457,8 @@ class EpisodicMemoryStore:
             ep["metadata"] = None
         ep.pop("metadata_json", None)
         ep["source_kind"] = ep.get("source_kind") or "unknown"
+        for column in _LINK_COLUMNS:
+            ep.setdefault(column, None)
         return ep
 
 
@@ -440,6 +513,8 @@ def episode_entries(character_id: str, episodes: list) -> list:
         parts.append(source_kind_label(ep.get("source_kind")))
         parts.append(f"confidence {ep['confidence']:.2f}")
         tail = " - ".join(parts) + local_mark.label(ep)
+        if ep.get("project"):
+            tail += f" [project: {ep['project'][:60]}]"
         if ep.get("goal_id"):
             tail += f" [goal: {ep['goal_id']}]"
         entries.append((f"- [{ep['kind']}] {ep['content']}", tail))

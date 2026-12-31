@@ -14,7 +14,7 @@ from modules.files import shared as shared_folders
 from modules.files.tools import local_caller as local_file_caller
 from modules.evals.voice import style_prompt
 from modules.llmClient import NAMED_ERRORS
-from modules.memory import local_mark, provenance, remember
+from modules.memory import episode_source, local_mark, provenance, remember
 from modules.memory.conversation import (
     corrects, record_turn, restore_checkpoint, save_checkpoint, take_checkpoint,
 )
@@ -285,7 +285,8 @@ class ToolOrchestrator:
         attended = remember.request.set(
             None if self.observe_only else remember.Request(self.saved, self.local_data_allowed))
         try:
-            return await self._process_in_scope(user_request, system_context, person_id)
+            with episode_source.request():
+                return await self._process_in_scope(user_request, system_context, person_id)
         finally:
             remember.request.reset(attended)
             audit_log.acting.reset(acting)
