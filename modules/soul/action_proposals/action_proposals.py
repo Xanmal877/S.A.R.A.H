@@ -449,6 +449,7 @@ class ActionProposalStore:
         """Approve a 'proposed' proposal so its matching operation may run.
         Appends an approval decision to the audit. Returns the updated proposal
         or None if not found / in a terminal or non-proposed state."""
+        project = self._project_of(proposal_id, "proposed")
         with self._transaction():
             entry = self._proposals.get(proposal_id)
             if entry is None:
@@ -474,12 +475,14 @@ class ActionProposalStore:
                 "actor": actor or "operator",
             })
             self._save()
+            self._remember_locked(entry, project)
             audit_log.note("proposal.approved", proposal_id, actor="operator")
             return dict(entry)
 
     def reject(self, proposal_id: str, actor: str = "operator", decision: str = "") -> "Optional[dict]":
         """Reject a 'proposed'/'approved' proposal (terminal state; cannot be
         executed). Appends an audit entry."""
+        project = self._project_of(proposal_id, *PENDING_STATUSES)
         with self._transaction():
             entry = self._proposals.get(proposal_id)
             if entry is None:
@@ -506,6 +509,7 @@ class ActionProposalStore:
                 "actor": actor or "operator",
             })
             self._save()
+            self._remember_locked(entry, project)
             audit_log.note("proposal.rejected", proposal_id, actor="operator")
             return dict(entry)
 
@@ -671,7 +675,18 @@ class ActionProposalStore:
             "note": "proposal consumed - authorizes exactly one execution",
         })
         self._save()
+        self._remember_locked(entry)
         return dict(entry)
+
+    def _remember_locked(self, entry, project: dict = None) -> None:
+        """The proposal's one searchable memory, after the change is saved."""
+        try:
+            from modules.soul.action_proposals import moments
+
+            if moments.write(self.character_id, entry, project):
+                self._save()
+        except Exception as e:  # noqa: BLE001 - a decision stands with or without its memory
+            logger.warning("Could not remember the action: %s", type(e).__name__)
 
     def list_interrupted(self) -> list:
         """Spent proposals whose real-world outcome nobody recorded."""
@@ -705,7 +720,7 @@ class ActionProposalStore:
         'executed' with the outcome string attached. Links outcome to the
         proposal's goal and an episodic event without embedding raw args.
         `verification` is what a check of the effect found, if it could tell."""
-        project = self._project_of(proposal_id)  # a folder walk: not under the file lock
+        project = self._project_of(proposal_id, "executed")  # a folder walk: not under the file lock
         with self._transaction():
             entry = self._proposals.get(proposal_id)
             if (not entry or entry.get("status") != "executed"
@@ -731,15 +746,16 @@ class ActionProposalStore:
                     "note": "execution failed",
                 })
             self._save()
+            self._remember_locked(entry)
             audit_log.note("proposal.finished", proposal_id, f"{'succeeded' if success else 'failed'}, "
                            f"check: {entry.get('verification') or 'none'}")
             link = dict(entry)
         self._link_outcome(link)
         return link
 
-    def _project_of(self, proposal_id: str) -> dict:
+    def _project_of(self, proposal_id: str, *statuses) -> dict:
         entry = self.get(proposal_id)
-        if not entry or entry.get("status") != "executed":
+        if not entry or entry.get("status") not in statuses:
             return {}
         from modules.soul.action_proposals import outcome_project
 
@@ -800,6 +816,7 @@ class ActionProposalStore:
                 if clean["args"] != entry.get("args"):
                     entry.pop("rehearsal", None)  # it describes the target the arguments named
                 entry.update({field: clean[field] for field in fields if field in entry})
+                remembered = "moment" in entry
                 if entry["status"] in PENDING_STATUSES:
                     entry["history"].append({
                         "at": _now_iso(), "action": "status", "field": "status", "old": entry["status"],
@@ -807,6 +824,8 @@ class ActionProposalStore:
                     })
                     entry["status"] = "rejected"
                     audit_log.note("proposal.rejected", entry["id"], "memory forgotten", "operator")
+                if remembered:  # its words come from the arguments and the project just blanked
+                    self._remember_locked(entry)
                 changed += 1
             if changed:
                 self._save()
@@ -814,33 +833,19 @@ class ActionProposalStore:
 
     def _link_outcome(self, proposal: dict):
         goal_id = proposal.get("goal_id")
-        if not goal_id:
+        if not goal_id or "moment" not in proposal:
             return
         try:
-            from modules.memory import episode_source
-            from modules.memory.episodic_memory import get_episodic_store
             from modules.soul.goals import get_goal_store
             goals = get_goal_store(self.character_id)
             goal = goals.get_goal(goal_id)
             person = proposal.get("person_id")
             if not goal or goal.get("person_id") not in (None, person):
                 return
-            episode_id = get_episodic_store(self.character_id).record(
-                "action",
-                (f"Proposed action '{proposal['tool']}' -> {proposal['status']} "
-                 f"({proposal.get('risk_category') or 'unknown'}). Link: goal {goal_id}. "
-                 "Outcome recorded."
-                 + (" A check showed no effect." if proposal.get("verification") == "contradicted" else "")),
-                source="action_proposals", person_id=person, confidence=1.0, salience=0.5,
-                goal_id=goal_id, metadata={"proposal_id": proposal["id"]},
-                source_kind="tool_evidence", origin=episode_source.action(proposal),
-                project=proposal.get("project"), local_only=bool(proposal.get("project_private")),
+            goals.update_goal(
+                goal_id, append_episode_id=proposal["moment"], episode_person_id=person,
+                audit_actor="action_proposals",
             )
-            if episode_id is not None:
-                goals.update_goal(
-                    goal_id, append_episode_id=episode_id, episode_person_id=person,
-                    audit_actor="action_proposals",
-                )
         except Exception as e:
             logger.warning("Could not link proposal outcome to goal/episode: %s", e)
 

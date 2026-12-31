@@ -140,5 +140,75 @@ class Forgotten(Case):
         self.assert_gone()
 
 
+class Moments(Case):
+    def setUp(self):
+        super().setUp()
+        from modules.soul.action_proposals.action_proposals import ActionProposalStore
+
+        self.store = ActionProposalStore("sarah")
+
+    def propose(self, **kwargs):
+        return self.store.propose("restart_service", {"service": "nginx", "note": "sekretvalue"}, **kwargs)
+
+    def run_it(self, pid, success=True):
+        args = {"service": "nginx", "note": "sekretvalue"}
+        self.assertNotIn("error", self.store.validate_and_consume(pid, "restart_service", args))
+        self.store.record_outcome(pid, "raw sekretoutput", success, verification="confirmed")
+
+    def rows(self, **kwargs):
+        return list(self.episodes.retrieve(**kwargs))
+
+    def test_one_memory_per_proposal_goes_on_without_raw_arguments(self):
+        pid = self.propose()
+        self.assertEqual(self.rows(), [])
+        self.store.approve(pid, decision="sekretnote")
+        self.assertIn("approved", self.rows(kinds=["decision"])[0]["content"])
+        self.assertEqual(self.rows(kinds=["attempt"]), [])
+        self.run_it(pid)
+        row, = self.rows()
+        for word in ("'restart_service' on nginx", "approved", "run ", "succeeded (check: confirmed)"):
+            self.assertIn(word, row["content"])
+        self.assertNotIn("sekret", str(row))
+        self.assertEqual((row["person_id"], row["goal_id"]), (ME, None))
+        for kind in ("decision", "attempt", "outcome"):
+            self.assertEqual([r["id"] for r in self.rows(kinds=[kind], about=ME)], [row["id"]])
+
+    def test_a_rejection_is_a_decision_and_no_attempt(self):
+        self.store.reject(self.propose())
+        self.assertIn("rejected", self.rows(kinds=["decision"])[0]["content"])
+        self.assertEqual(self.rows(kinds=["attempt"]) + self.rows(kinds=["outcome"]), [])
+
+    def test_the_operator_searches_by_stage_date_and_project(self):
+        from modules.files import shared
+
+        (self.root / "work" / "heron" / ".git").mkdir(parents=True)
+        shared.share(str(self.root / "work"))
+        args = {"command": f"git -C {self.root / 'work' / 'heron'} status"}
+        pid = self.store.propose("run_command", args)
+        with patch("modules.soul.action_proposals.action_proposals._now_iso",
+                   return_value="2026-03-01T10:00:00.000000"):
+            self.store.reject(pid)
+        for extra, found in ((["--until", "2026-03-01"], True), (["--since", "2026-03-02"], False)):
+            out = self.ctl("episodes", "--kind", "decision", "--project", "heron", "--person", ME, *extra)[1]
+            self.assertEqual("run_command" in out, found, out)
+
+    def test_a_forgotten_memory_does_not_come_back_and_its_passage_is_the_proposal(self):
+        pid = self.propose()
+        self.store.approve(pid)
+        self.assertIn("nginx", self.source()[1])
+        self.assertEqual(self.ctl("forget-episode", "1", "--reason", "private")[0], 0)
+        self.run_it(pid, success=False)
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(self.episodes.count(), 1)
+
+    def test_forgetting_the_subject_rewrites_the_memory(self):
+        from modules.memory.forget_quotes import erase_quotes
+
+        pid = self.store.propose("restart_service", {"service": CANARY})
+        self.store.approve(pid)
+        erase_quotes("sarah", [CANARY])
+        self.assertNotIn(CANARY, str(self.rows()))
+
+
 if __name__ == "__main__":
     unittest.main()

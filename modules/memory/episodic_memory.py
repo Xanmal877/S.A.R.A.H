@@ -33,6 +33,7 @@ import json
 import logging
 import os
 import sqlite3
+from contextlib import closing
 from datetime import date, datetime, timedelta
 
 from modules.memory import local_mark, passages, recall
@@ -161,14 +162,33 @@ def _to_kinds(kinds) -> list:
     return [str(k) for k in kinds]
 
 
-def _span_filters(since, until, goal_id, about, project) -> list:
-    """(condition, parameter) pairs; `since` and `until` are local days, both included."""
+# What happened to an action; its one memory keeps the time of each (moments.py).
+STAGES = ("decision", "attempt", "outcome")
+
+
+def _stage_time(stage: str) -> str:
+    return f"CASE WHEN json_valid(metadata_json) THEN json_extract(metadata_json, '$.stages.{stage}') END"
+
+
+def _kind_filter(kinds: list) -> tuple:
+    """(condition, parameters): that kind, or an action memory that reached that stage."""
+    either = [f"kind IN ({', '.join('?' for _ in kinds)})"]
+    either += [f"{_stage_time(kind)} IS NOT NULL" for kind in kinds if kind in STAGES]
+    return f"({' OR '.join(either)})", kinds
+
+
+def _span_filters(since, until, goal_id, about, project, kinds=()) -> list:
+    """(condition, parameter) pairs; `since` and `until` are local days, both included. Asked for
+    one stage, they are the days of that stage."""
+    at = "recorded_at"
+    if len(kinds) == 1 and kinds[0] in STAGES:
+        at = f"COALESCE({_stage_time(kinds[0])}, recorded_at)"
     filters = []
     if since:
-        filters.append(("recorded_at >= ?", date.fromisoformat(str(since)).isoformat()))
+        filters.append((f"{at} >= ?", date.fromisoformat(str(since)).isoformat()))
     if until:
         after = date.fromisoformat(str(until)) + timedelta(days=1)
-        filters.append(("recorded_at < ?", after.isoformat()))
+        filters.append((f"{at} < ?", after.isoformat()))
     if goal_id:
         filters.append(("goal_id = ?", goal_id))
     if about:
@@ -251,6 +271,18 @@ class EpisodicMemoryStore:
         except sqlite3.Error as e:
             logger.warning("episodic write failed for %s: %s", self.storage_path, e)
             return None
+
+    def rewrite_moment(self, episode_id: int, *, content: str, recorded_at: str, metadata: dict,
+                       project: str, origin: tuple, local_only: bool) -> None:
+        """An action went on. A forgotten memory stays forgotten; the mark is only ever added."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                f"UPDATE episodes SET content=?, recorded_at=?, metadata_json=?, project=?, "
+                f"origin_kind=?, origin_ref=?, origin_sha256=?, "
+                f"local_only=CASE WHEN ? THEN 1 ELSE local_only END "
+                f"WHERE id=? AND character_id=? AND {_NOT_FORGOTTEN}",
+                (content, recorded_at, json.dumps(metadata), project_name(project) or None, *origin,
+                 local_only, episode_id, self.character_id))
 
     def forget_episode(self, episode_id: int, reason: str) -> int:
         """Operator only: erase an episode's content and metadata, keeping a
@@ -359,9 +391,9 @@ class EpisodicMemoryStore:
 
         kinds = _to_kinds(kinds)
         if kinds:
-            placeholders = ", ".join("?" for _ in kinds)
-            where.append(f"kind IN ({placeholders})")
-            params.extend(kinds)
+            condition, values = _kind_filter(kinds)
+            where.append(condition)
+            params.extend(values)
 
         if query:
             where.append("(content LIKE ? OR kind LIKE ?)")
@@ -374,7 +406,7 @@ class EpisodicMemoryStore:
 
         if project and os.path.exists(self.storage_path):
             self._connect().close()  # an older database gets the column before it is searched
-        for condition, value in _span_filters(since, until, goal_id, about, project):
+        for condition, value in _span_filters(since, until, goal_id, about, project, kinds):
             where.append(condition)
             params.append(value)
 
