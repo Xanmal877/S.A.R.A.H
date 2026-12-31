@@ -136,7 +136,7 @@ class EverySurface(_Household):
         with character_scope("sarah", BOB):
             text = assemble_autonomous_context(agent, local_model=True)
         self.assertIn("owlishgoal", text)
-        self.sees_only(text.replace("owlishgoal", ""))
+        self.sees_only("\n".join(line for line in text.splitlines() if "owlishgoal" not in line))
         get_reflection_log_store("sarah").append(kind="autonomous", content="thought about owlishgoal")
         self.sees_only(self.as_person(BOB, CALLS["context"]), BOB)
 
