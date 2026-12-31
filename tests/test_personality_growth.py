@@ -89,12 +89,12 @@ class Limits(Case):
     def test_one_step_is_small_and_a_day_is_capped_per_trait(self):
         self.live()
         self.assertEqual(self.shift(), growth.STEP)
-        self.live(times=50)
-        self.assertEqual(self.shift(), growth.DAILY_LIMIT)
+        self.live(times=80)
+        self.assertAlmostEqual(self.shift(), growth.DAILY_LIMIT)
         self.live("energy", -1)
         self.assertEqual(self.shift("energy"), -growth.STEP)
         self.live(sign=-1)
-        self.assertEqual(self.shift(), growth.DAILY_LIMIT)
+        self.assertAlmostEqual(self.shift(), growth.DAILY_LIMIT)
         self.live(day=1)
         self.assertGreater(self.shift(), growth.DAILY_LIMIT)
 
@@ -103,7 +103,7 @@ class Limits(Case):
         self.live()
         self.assertAlmostEqual(self.shift(), 4.0 + growth.STEP * 0.2)
         self.live(sign=-1)
-        self.assertAlmostEqual(self.shift(), 4.01 - growth.STEP)
+        self.assertAlmostEqual(self.shift(), 4.0 + growth.STEP * 0.2 - growth.STEP)
 
     def test_no_number_of_days_passes_the_total_limit(self):
         for sign in (1, -1):
@@ -173,7 +173,7 @@ class Applying(Case):
 
     def test_derived_numbers_follow_and_go_back(self):
         agent = SarahAgent()
-        self.live("identity", times=4)
+        self.write(shifts={"identity": 0.2})
         growth.apply(agent)
         self.assertEqual(traits_of(agent)[0], traits_of(agent)[1])
         self.assertAlmostEqual(agent.soul.mental_state.mbti.confidence, 0.802, places=3)
@@ -218,6 +218,13 @@ class Damage(Case):
                 aside = list(path.parent.glob("personality_growth.json.unreadable-*"))
                 self.assertEqual([p.read_text() for p in aside], [text])
                 aside[0].unlink()
+                self.live()
+                self.assertEqual(self.shift(), 0.0)
+                self.assertIn(", frozen", self.ctl()[1])
+                self.assertIn("unreadable", self.ctl()[1])
+                growth.set_frozen("sarah", False)
+                self.live()
+                self.assertEqual(self.shift(), growth.STEP)
 
     def test_bad_values_are_dropped_or_clamped(self):
         self.write(shifts={"mind": 1e308, "energy": float("nan"), "luck": 3, "nature": "4",
@@ -255,7 +262,7 @@ class Operator(Case):
         self.live(times=12)
         code, out = self.ctl()
         self.assertEqual(code, 0, out)
-        for part in ("not frozen", "baseline 90", "shift +0.50", "current 90.50", "0.05 a step",
+        for part in ("not frozen", "baseline 90", "shift +0.12", "current 90.12", "0.01 a step",
                      "0.5 a day", "5.0 in all", '"test"'):
             self.assertIn(part, out)
         self.assertEqual(sum(line.strip().split()[0].isdigit() for line in out.splitlines()), 10)

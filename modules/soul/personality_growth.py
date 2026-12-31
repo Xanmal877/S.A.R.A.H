@@ -16,7 +16,7 @@ from modules.memory.json_file_store import locked_json, state_dir, write_json_at
 logger = logging.getLogger("PersonalityGrowth")
 
 TRAITS = ("energy", "mind", "nature", "tactics", "identity")
-STEP = 0.05
+STEP = 0.01
 DAILY_LIMIT = 0.5
 TOTAL_LIMIT = 5.0
 HISTORY_LIMIT = 500
@@ -69,7 +69,8 @@ def _checked(data):
 
 
 def _load(path):
-    """Call under the lock. An unreadable file is kept aside; OSError if it cannot be."""
+    """Call under the lock. An unreadable file is kept aside and growth stays frozen, because
+    the operator may have frozen it; OSError if that cannot be saved."""
     try:
         return _checked(json.loads(path.read_text(encoding="utf-8")))
     except FileNotFoundError:
@@ -77,9 +78,13 @@ def _load(path):
     except (ValueError, RecursionError) as e:
         aside = f"{path}.unreadable-{time.strftime('%Y%m%dT%H%M%S')}"
         os.rename(path, aside)
-        logger.warning("Personality growth file was unreadable (%s); kept it as %s and she is at "
-                       "her baseline", e, aside)
-        return _fresh()
+        logger.warning("Personality growth file was unreadable (%s); kept it as %s. She is at her "
+                       "baseline and growth is frozen", e, aside)
+        data = {**_fresh(), "frozen": True}
+        _record(data, datetime.now().astimezone().isoformat(timespec="seconds"), None, 0.0,
+                "The file was unreadable: back to baseline and frozen until you unfreeze it.", "damage")
+        write_json_atomic(path, data)
+        return data
 
 
 def read(character_id) -> dict:

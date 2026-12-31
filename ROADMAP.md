@@ -2,7 +2,7 @@
 
 **December 30, 2026 · Phase 1 is accepted by the owner. Phase 2 has started: its first demonstration passes in the simulator (#88).** Sarah's service came back by itself after a real reboot of KDXDesktop on December 25 (#16), and the owner accepted Phase 1 on December 30 with the gaps listed under "Known gaps" below. Owner ruling (#15): "Cloud is fine for chat and goals, screen stays local." Sarah on KDXDesktop is configured for OpenAI's Luna (`gpt-6-luna`, #28); with a cloud model the screen is neither looked at nor sent, and clipboard, files, logs and command output stay local. `sarah.service` is not installed there.
 
-**Next:** run the Phase 2 demonstration inside a live daemon (needs the owner's permission), then let experience develop her traits. The Ollama cloud tags still need `ollama signin` on KDXDesktop (HTTP 401 on December 24); Luna does not.
+**Next:** repeat the live chat part once the owner has signed in to Codex again on KDXDesktop (expired December 27). The Ollama cloud tags still need `ollama signin` on KDXDesktop (HTTP 401 on December 24); Luna does not.
 
 This follows the December 19 master roadmap, §7. The [October roadmap](docs/roadmap-2026-10-05.md) is a historical snapshot with different phase numbers. For test conditions and deployment limits, see the [handoff](HANDOFF.md).
 
@@ -56,10 +56,14 @@ The December 19 build is on `dev` at `3fa2860`. The tested code is `519bc5e`; on
 
 **Known gaps carried out of Phase 1:** no migration of real old data (a sanitized upgrade, a repeat run and a rollback come first); no complete profile, network-listener and permission audit at service level (OPS-03, OPS-05, OPS-06); no clean-boot run with a local model; the operator stop, voice and a full screen capture have not been tried on a live daemon.
 
+### Personality growth — built (December 30, #90)
+
+Owner: "Yes, but keep it small." `modules/soul/personality_growth.py` adds a shift to the fixed baseline: 0.01 of 100 points per experience, at most 0.5 a day and 5 in all per trait. Only things she managed in the simulated home and approved actions with a checked or failed result count; no model text or tool reaches it. `sarah_ctl.py personality` shows, undoes, freezes and resets. In a 60-day simulation the largest shift was 2.6 points and no action's share of her day moved by more than 0.4 points. **Not proven:** not run in a live daemon; whether the change is noticeable in conversation is unknown.
+
 ### First Phase 2 demonstration — built and passing in the simulator (December 30, #88)
 
 `modules/inner_world/`: a small simulated home described as data. Her needs, drives and personality choose an action without a prompt or a model; the home decides what she finds; the result changes the home and what she knows, and that knowledge changes a later choice. `scripts/inner_world_demo.py` checks nine criteria, including a killed process resuming mid-action, and all pass. Over two simulated weeks she did all ten kinds of things, none more than 39% of the time, and was idle 60% of it.
 
-It is off by default (`"inner_world": {"enabled": true}` in `hive_config.json`). **Not proven:** it has not run inside a live daemon; her traits do not develop from what happens; the home stops offering anything new once the books and the clock are finished; what she learns there stays there by design and does not enter her real memory.
+It is off by default (`"inner_world": {"enabled": true}` in `hive_config.json`). **Not proven:** it has run inside a live daemon only briefly (December 30, KDXDesktop, a throwaway copy: she chose by herself, and progress survived a hard kill), without a working model; the home stops offering anything new once the books and the clock are finished; what she learns there stays there by design and does not enter her real memory.
 
 The original goal: in the simulator, an internal drive prompts Sarah to choose and perform an action without a user prompt. Personality affects the choice. The observed result must change the simulated world and Sarah’s knowledge, and both changes must survive pause, reboot and resume.
