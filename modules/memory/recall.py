@@ -130,16 +130,26 @@ def _same_word(term: str, word: str) -> bool:
         len(shorter) >= 4 and longer.startswith(shorter))
 
 
+class _WordMatches(dict):
+    """word -> the terms it matches, worked out once per distinct word."""
+    def __init__(self, wanted: list):
+        super().__init__()
+        self.wanted = wanted
+
+    def __missing__(self, word: str) -> tuple:
+        found = self[word] = tuple(term for term in self.wanted if _same_word(term, word))
+        return found
+
+
 def rank(records: list, wanted: list, text_of) -> list:
     """The records sharing a word with the terms: most distinct terms, then rarest. Among equals
     a stated or tool-shown fact precedes an inferred one, then salience and recency; facts of one
     topic keep together, newest first."""
-    hits = []
+    hits, matches = [], _WordMatches(wanted)
     for record in records:
-        words = set(_words(text_of(record)))
-        matched = [term for term in wanted if any(_same_word(term, word) for word in words)]
-        if matched:
-            hits.append((record, matched))
+        found = set().union(*map(matches.__getitem__, _words(text_of(record))))
+        if found:
+            hits.append((record, [term for term in wanted if term in found]))
     found = Counter(term for _, matched in hits for term in matched)
     scored, topic_salience = [], {}
     for record, matched in hits:
