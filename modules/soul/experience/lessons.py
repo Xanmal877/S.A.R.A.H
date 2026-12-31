@@ -79,9 +79,13 @@ def _checked(data):
             subjects.append({"tool": _name(row["tool"]), "subject": _name(row["subject"]),
                              "results": [r for r in row["results"] if _result_ok(r)][-RESULT_LIMIT:],
                              **({local_mark.FIELD: True} if row.get(local_mark.FIELD) else {})})
-    due = [event for event in data.get("due", []) if isinstance(event, str)][-DUE_LIMIT:]
+    waiting = data.get("due") if isinstance(data.get("due"), list) else []
+    due = [event for event in waiting if isinstance(event, str)][-DUE_LIMIT:]
+    sure = data.get("sure") if sureness.valid(data.get("sure")) else sureness.rebuilt(
+        (result["at"], result["verdict"] == CONFIRMED)
+        for row in subjects for result in _checked_results(row["results"]))
     return {"version": 1, "subjects": subjects[-SUBJECT_LIMIT:], **({"due": due} if due else {}),
-            **({"sure": data["sure"]} if sureness.valid(data.get("sure")) else {})}
+            **({"sure": sure} if sure else {})}
 
 
 def _load(path):
@@ -253,6 +257,8 @@ def forget(character_id, tool, subject=None) -> int:
                 if row["tool"] != tool or wanted not in (None, row["subject"])]
         removed = len(data["subjects"]) - len(kept)
         data["subjects"] = kept
+        if removed:
+            data.pop("sure", None)  # counted again from what is kept
     return removed
 
 

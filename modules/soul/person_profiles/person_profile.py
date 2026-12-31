@@ -28,6 +28,7 @@ from typing import Optional
 from modules.memory import local_mark
 from modules.memory.json_file_store import edit_json, load_json, state_dir
 from modules.memory.semantic_memory import require_source_kind, source_kind_label
+from modules.soul.identity_state import opinions as rules
 from modules.soul.person_profiles import changes, notes, waiting
 
 # Schema version for a person profile file. Bump and add a migration path
@@ -175,7 +176,7 @@ class PersonProfileStore:
         source_kind: str = "inferred",
     ) -> dict:
         """Add a sourced, timestamped relationship note to a person's profile.
-        Returns the note record so callers can inspect provenance."""
+        Returns the note record, or None when the owner removed or replaced these words."""
         require_source_kind(source_kind)
         record = {
             "note": note,
@@ -186,6 +187,8 @@ class PersonProfileStore:
             "id": notes.new_id(),
         }
         with self._edit(person_id) as profile:
+            if rules.was_removed(profile, "note", note):
+                return None
             profile["relationship_notes"].append(local_mark.mark(record))
             self._provenance(profile, source, source_kind, confidence, record["recorded_at"])
         return dict(record)
@@ -263,6 +266,8 @@ class PersonProfileStore:
                   "confidence": self._clamp_confidence(confidence),
                   "recorded_at": datetime.now().isoformat(), **changes.told(why)}
         with self._edit(person_id) as profile:
+            if not said and changes.removed(profile, section, key, value):
+                return "Not kept: the owner removed that. Only his own words bring it back."
             if section == waiting.NAME[0]:
                 profile.setdefault(section, {})
             happened = waiting.write(profile, section, key, record, said)

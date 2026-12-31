@@ -68,9 +68,10 @@ def add_relationship_note(note: str):
     if of_someone_else(person):
         if not person:
             return "Refused: nobody is talking."
-        get_person_profile_store(active_character_id.get()).add_relationship_note(
+        kept = get_person_profile_store(active_character_id.get()).add_relationship_note(
             person, note, source="conversation")
-        return "Noted for the person you are talking with."
+        return ("Noted for the person you are talking with." if kept
+                else "Nothing was added: the owner removed or replaced that note.")
     if not _identity().add_relationship_note(note):
         return "Nothing was added: the owner removed or replaced that note."
     return "Relationship note recorded."

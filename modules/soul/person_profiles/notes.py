@@ -7,6 +7,7 @@ import secrets
 
 from modules import edits
 from modules.memory import local_mark
+from modules.soul.identity_state import opinions as rules
 
 
 def new_id() -> str:
@@ -54,6 +55,14 @@ def noted(people, number):
     return None
 
 
+def _keep_away(profile, old, text):
+    """What he removed or replaced is not noted again by her; kept by hash, without its words."""
+    if text is None or rules.words(text) != rules.words(old.get("note")):
+        rules.forbid(profile, "note", old.get("note"), "")
+    if text is not None:
+        rules.allow(profile, "note", text)
+
+
 def change(people, number, text, expect=None, seen=None) -> bool:
     """Correct the note with this id, or remove it when `text` is None."""
     for person_id, profile in people.items():
@@ -62,6 +71,7 @@ def change(people, number, text, expect=None, seen=None) -> bool:
             if note["id"] == number:
                 _check_seen(note, text, expect)
                 edits.unchanged(seen, held(note), "remove it" if text is None else f"'{text}'")
+                _keep_away(profile, note, text)
                 notes[at:at + 1] = [] if text is None else [_corrected(note, text)]
                 return True
     return False

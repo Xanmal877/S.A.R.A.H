@@ -119,6 +119,9 @@ def noted(character, action, name, field="opinion") -> int:
     return rules.revision(state, *_target(state, action, field, name))
 
 
+_GONE = " It had already been removed or replaced; yours was added."
+
+
 def _was(state, field, name) -> str:
     """What a change replaces, said after it."""
     if field == "note":
@@ -129,10 +132,12 @@ def _was(state, field, name) -> str:
         return edits.replaced(row.get("note"), who, row.get("timestamp"))
     if field == "opinion":
         row = state["opinions"].get(name, {})
+        if not row and rules.was_removed(state, field, name):
+            return _GONE
         who = "set by you" if row.get("by") == rules.OWNER else "set by her"
         return edits.replaced(row.get("opinion"), who, row.get("updated_at"))
     if name not in state[FIELDS[field]]:
-        return ""
+        return _GONE if rules.was_removed(state, field, name) else ""
     row = state.get("added", {}).get(FIELDS[field], {}).get(name, {})
     who = {rules.OWNER: "set by you", "her": "set by her"}.get(row.get("by"), "")
     return edits.replaced(name, who, row.get("at"))

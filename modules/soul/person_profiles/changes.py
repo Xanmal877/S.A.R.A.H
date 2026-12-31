@@ -151,6 +151,14 @@ def _after_removal(profile, name) -> int:
     return past[-1].get("revision", 0) + 1 if past else 0
 
 
+def removed(profile, section, key, value) -> bool:
+    """Whether the last thing that happened to this entry is that the owner took this value away."""
+    last = next((row for row in reversed(profile.get("changes", []))
+                 if (row["section"], row["key"]) == (section, key)), None)
+    return (section != "consent_boundaries" and last is not None and last.get("new") is None
+            and last.get("who") == "you" and opinion_rules.words(last.get("old")) == opinion_rules.words(value))
+
+
 def find(people, number):
     """(person id, change row) for a change id, or None."""
     return next(((person, row) for person, profile in people.items()

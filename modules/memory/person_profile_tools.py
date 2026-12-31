@@ -160,6 +160,7 @@ def add_person_relationship_note(person_id: str, note: str,
     inferred (default), tool_evidence or generated)."""
     if _not_the_caller(person_id):
         return OTHERS
-    _active_store().add_relationship_note(person_id, note, source=source,
-                                          confidence=confidence, source_kind=source_kind)
+    if not _active_store().add_relationship_note(person_id, note, source=source,
+                                                 confidence=confidence, source_kind=source_kind):
+        return "Nothing was added: the owner removed or replaced that note."
     return f"Relationship note added to person '{person_id}'."
