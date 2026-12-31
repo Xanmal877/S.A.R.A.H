@@ -96,6 +96,7 @@ from modules.system.system_info import get_system_info
 from modules.system.windows import list_windows
 from modules.tools.tool_registry import registry
 from modules.tools.executor import tool_dispatch_check
+from modules.tools.skill_report import describe_skill
 
 
 async def speak(text: str):
@@ -106,6 +107,7 @@ def run_command(command: str, use_sudo: bool = False):
     return shell.run_command(command, use_sudo=use_sudo)
 
 def _register_system_tools():
+    registry.register("describe_skill", describe_skill, "Says what one of your tools needs, whether it can work here, its permission and how its approved runs went. Args: name (str).")
     registry.register('tool_dispatch_check', tool_dispatch_check, 'Checks local tool dispatch without invoking any actions.')
     registry.register("get_system_info", get_system_info, "Retrieves detailed system information (distro, uptime, CPU, RAM, Disks).")
     registry.register("install_package", install_package, "Installs a system package using the package manager (requires sudo).")

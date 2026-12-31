@@ -24,6 +24,7 @@ IN = {
 }
 
 OUT = {
+    "skills.json": "part of the program, not state",
     "conversations.json": "recent conversation, gone within a day anyway",
     "action_proposals.json": "proposals and approvals belong to this computer",
     "commitment.json": "which goal the current rounds are on",

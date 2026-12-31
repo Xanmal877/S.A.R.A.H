@@ -10,6 +10,7 @@ GROUPS = {
     CORE: ("always shown", "",
            "get_system_info propose_action list_pending_actions find_files search_files "
            "read_shared_file list_windows get_clipboard check_new_downloads remember_said"),
+    "skills": ("what a tool needs", "tool tools skill skills", "describe_skill"),
     "machine": ("shell, change history",
                 "command shell terminal script sudo run machine computer system disk cpu ram uptime change",
                 "run_command record_change get_recent_changes tool_dispatch_check"),

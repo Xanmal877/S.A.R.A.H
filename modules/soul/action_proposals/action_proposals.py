@@ -196,6 +196,7 @@ READONLY_TOOLS = {
     "find_files", "search_files", "read_shared_file",
     "list_inbox",
     "list_projects", "project_status",
+    "describe_skill",
 }
 
 # Tools that MUST carry an operator-approved proposal before execution. This is

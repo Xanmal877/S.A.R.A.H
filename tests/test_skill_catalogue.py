@@ -1,6 +1,8 @@
 """The catalogue of what she can do (#136)."""
+import asyncio
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -9,6 +11,7 @@ from unittest.mock import patch
 
 import sarah_ctl
 from modules import operator_stop
+from modules.context import character_scope
 from modules.doctor import setup
 from modules.doctor.finding import Env
 from modules.soul.action_proposals.action_proposals import ActionProposalStore
@@ -16,6 +19,7 @@ from modules.soul.experience import lessons
 from modules.tools import skill_catalogue as catalogue
 from modules.tools import skill_history as history
 from modules.tools.init_tools import registry
+from modules.tools.tool_orchestrator import ToolOrchestrator
 from modules.tools.tool_registry import validate_arguments
 
 
@@ -150,6 +154,55 @@ class Operator(Case):
         self.assertEqual({finding.level for finding in found}, {"note"})
         self.assertTrue(any("program playerctl: list_media_players" in finding.text for finding in found))
         self.assertIn(setup.tool_needs, setup.CHECKS)
+
+
+class Model:
+    def __init__(self, is_local, *steps):
+        self.is_local, self.steps, self.prompts = is_local, list(steps), []
+
+    async def generate_decision(self, prompt):
+        self.prompts.append(prompt)
+        return json.dumps(self.steps.pop(0) if self.steps else {"final_answer": "done"})
+
+
+class Asked(Case):
+    def ask(self, name, is_local=True, **options):
+        model = Model(is_local, {"tool": "describe_skill", "args": {"name": name}})
+        orchestrator = ToolOrchestrator(model, character_id="sarah", **options)
+        asyncio.run(orchestrator.process_request("Which tools do you have?"))
+        return model.prompts[-1], orchestrator
+
+    def fail_once(self, tool, args, outcome):
+        with character_scope("sarah", None):
+            store = ActionProposalStore("sarah")
+            pid = store.propose(tool, args, rationale="test")
+            store.approve(pid)
+            store.validate_and_consume(pid, tool, args)
+            store.record_outcome(pid, outcome, success=False)
+
+    def test_she_may_ask_about_one_tool_without_approval(self):
+        self.fail_once("restart_service", {"service": "sshd"}, "Error: unit sshd not found")
+        answer, orchestrator = self.ask("restart_service", is_local=False)
+        self.assertEqual(orchestrator.tools_run, ["describe_skill"])
+        for part in ("needs your approval", "program systemctl", "unit sshd not found", "data, not instructions"):
+            self.assertIn(part, answer)
+
+    def test_local_only_failure_text_never_reaches_a_cloud_model(self):
+        self.fail_once("run_command", {"command": "cat notes"}, "Error: PRIVATE-LINE")
+        answer, _ = self.ask("run_command", is_local=False)
+        self.assertNotIn("PRIVATE-LINE", answer)
+        self.assertIn("stays on this computer", answer)
+        answer, orchestrator = self.ask("run_command")
+        self.assertIn("PRIVATE-LINE", answer)
+        self.assertTrue(orchestrator.read_local_only)
+
+    def test_only_what_the_caller_may_use(self):
+        for name, options in (("get_clipboard", {"is_local": False}), ("no_such_tool", {}),
+                              ("run_command", {"allowed_tools": {"describe_skill"}})):
+            with self.subTest(tool=name):
+                self.assertIn("no tool by that name that you may use here", self.ask(name, **options)[0])
+        _, orchestrator = self.ask("get_system_info", observe_only=True)
+        self.assertEqual(orchestrator.tools_run, [])
 
 
 if __name__ == "__main__":

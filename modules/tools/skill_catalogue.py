@@ -1,5 +1,6 @@
 """One view over the tools she has (#136): nothing here is a second registry or store."""
 import ast
+from contextvars import ContextVar
 import hashlib
 from importlib.util import find_spec
 import inspect
@@ -15,6 +16,8 @@ from modules.tools.tool_groups import group_of
 from modules.tools.tool_registry import registry
 
 DATA = Path(__file__).with_name("skills.json")
+# (what the asking request may use, whether its model is local): set by the orchestrator.
+ASKER = ContextVar("skill_asker", default=None)
 _PERMISSION = {"readonly": "read-only: runs without approval", "ordinary": "runs without approval",
                "approval_required": "needs your approval for each run"}
 _STRUCTURED = ("bool", "dict", "list", "tuple")
