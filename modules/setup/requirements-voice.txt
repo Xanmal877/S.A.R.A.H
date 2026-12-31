@@ -1,5 +1,5 @@
 numpy
 sounddevice
 faster-whisper
-openwakeword
+openwakeword==0.4.0
 piper-tts

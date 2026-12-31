@@ -6,6 +6,7 @@ import sys
 from modules import audit_log
 from modules.memory import local_mark
 from modules.soul.action_proposals import get_action_proposal_store
+from modules.soul.goals import outlook
 from modules.soul.goals.commitment import edit_state, is_overdue, read_state
 from modules.soul.goals.goals import get_goal_store
 
@@ -13,7 +14,13 @@ ACTOR = "operator"
 _ENDED = ("completed", "abandoned")
 
 
-def _describe(goal: dict, focus: str) -> list:
+def _question_lines(question: dict, rounds: int) -> list:
+    return [f"  unknown: {question['unknown']}",
+            f"  budget: {rounds} of {question['rounds']} rounds, "
+            f"{question.get('used', 0)} of {question['requests']} requests"]
+
+
+def _describe(goal: dict, focus: str, held: str = "") -> list:
     flags = [f"[{goal['status']}]", f"origin {goal.get('origin', 'user')}",
              f"priority {goal.get('priority', 3)}"]
     if goal.get("paused"):
@@ -23,6 +30,14 @@ def _describe(goal: dict, focus: str) -> list:
     if goal.get("deadline"):
         flags.append(f"deadline {goal['deadline']}" + (" OVERDUE" if is_overdue(goal) else ""))
     lines = [f"{goal['goal_id']}  {' '.join(flags)}{local_mark.label(goal)}", f"  {goal['title']}"]
+    cause = goal.get("cause")
+    if cause:
+        why = f" ({cause['why']})" if cause.get("why") else ""
+        lines.append(f"  cause: {cause['kind']} {cause['subject']}{why}")
+    if held:
+        lines.append(f"  ranked lower: {held}")
+    if goal.get("question"):
+        lines += _question_lines(goal["question"], (goal.get("checkpoint") or {}).get("rounds", 0))
     checkpoint = goal.get("checkpoint")
     if checkpoint:
         lines.append(f"  checkpoint: {checkpoint.get('rounds', 0)} round(s); tools that ran: "
@@ -35,10 +50,14 @@ def _describe(goal: dict, focus: str) -> list:
 def listing(character_id: str) -> list:
     goals = get_goal_store(character_id).list_active(limit=None)
     focus = read_state(character_id)["focus"]
-    return [line for goal in goals for line in _describe(goal, focus)] or ["No open goals."]
+    held = outlook.held_back(character_id)
+    return [line for goal in goals
+            for line in _describe(goal, focus, held.get(goal["goal_id"], ""))] or ["No open goals."]
 
 
 def _focus(store, state: dict, goal: dict, reason: str) -> str:
+    if goal.get("template") == "home-novelty":
+        raise ValueError("That goal lives in her simulated home; no round works on it.")
     if goal.get("person_id"):
         raise ValueError("That goal belongs to a person; she only works on general goals herself.")
     state["focus"] = goal["goal_id"]

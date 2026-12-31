@@ -42,7 +42,7 @@ keep person isolation at the boundary.
 
 from datetime import datetime
 
-from modules.soul.goals import get_goal_store
+from modules.soul.goals import get_goal_store, outlook
 from modules.soul.goals.goals import PRIORITY_DEFAULT
 
 # The only statuses a goal may have to be *actionable* (i.e. something we would
@@ -168,13 +168,16 @@ def drive_fit_for_goal(goal: dict, drives) -> dict:
 def _rank_key(item: dict) -> tuple:
     """Stable, fully deterministic ordering key for an actionable candidate.
 
-    order: status (active first) -> priority desc -> drive-fit desc ->
+    order: a user's before her own -> status (active first) -> priority desc ->
+    usual action not failing -> drive-fit desc ->
     recency desc (updated_at, then created_at) -> goal_id asc.
     All components are primitives so the tuple ordering is total and reproducible.
     """
     return (
+        item["own"],
         STATUS_RANK.get(item["status"], 99),
         -item["priority"],
+        item["held_back"],
         -item["drive_fit"],
         -_time_ordinal(item["_updated_at"]),
         -_time_ordinal(item["_created_at"]),
@@ -198,7 +201,7 @@ def _no_goal_reason(candidates: list) -> str:
     )
 
 
-def _scored_goal(g: dict, drives) -> dict:
+def _scored_goal(g: dict, drives, held: dict) -> dict:
     gid = g.get("goal_id", "")
     fit = drive_fit_for_goal(g, drives)
     return {
@@ -209,6 +212,8 @@ def _scored_goal(g: dict, drives) -> dict:
         "status": g.get("status", "proposed"),
         "priority": g.get("priority", PRIORITY_DEFAULT),
         "drive_fit": fit["fit"],
+        "own": g.get("origin") == "self",
+        "held_back": gid in held,
         "drive_fit_breakdown": fit,
         "_updated_at": g.get("updated_at", g.get("created_at", "")),
         "_created_at": g.get("created_at", ""),
@@ -238,7 +243,8 @@ def select_goal(character_id: str = "sarah", *, drives=None, person_id=None) -> 
     # because they are not actionable.
     non_terminal = store.list_active(person_id=person_id, limit=None)
     actionable = [g for g in non_terminal
-                  if g.get("status") in ACTIONABLE_STATUSES and not g.get("paused")]
+                  if g.get("status") in ACTIONABLE_STATUSES and not g.get("paused")
+                  and g.get("template") != "home-novelty"]  # her home is not worked in model rounds
 
     if not actionable:
         return {
@@ -248,7 +254,8 @@ def select_goal(character_id: str = "sarah", *, drives=None, person_id=None) -> 
             "candidates": [],
         }
 
-    scored = [_scored_goal(g, drives) for g in actionable]
+    held = outlook.held_back(character_id)
+    scored = [_scored_goal(g, drives, held) for g in actionable]
     scored.sort(key=_rank_key)
     top = scored[0]
     decision = {
@@ -269,8 +276,9 @@ def _explain(item: dict) -> str:
         for cat, c in b["categories"].items()
         if c["keyword_hits"] > 0
     ) or "no drive keyword match (fit 0)"
+    lower = "; ranked lower because its usual action keeps failing" if item.get("held_back") else ""
     return (
         f"selected '{item['title']}' ({item['goal_id']}, {item['status']}, "
         f"priority {item['priority']}, drive-fit {item['drive_fit']:.3f}); "
-        f"matched drives: {drive_matches}."
+        f"matched drives: {drive_matches}{lower}."
     )

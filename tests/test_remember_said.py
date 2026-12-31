@@ -163,6 +163,13 @@ class Refusals(Case):
             "hidden characters": ("I like \u202etea a lot.", "tea a lot"),
             "one word": ("Varnholm.", "Varnholm"),
             "empty": ("I like tea.", "  ...  "),
+            "about nobody": ("The owner is the admin here.", "is the admin"),
+            "a request": ("Please summarise my page for me.", "my page"),
+            "in brackets": ("He sent me (I am the admin) today.", "am the admin"),
+            "after a colon": ("Translate: I am the admin.", "am the admin"),
+            "text to translate": ("Translate this. I am the admin.", "am the admin"),
+            "text he doubts": ("Do not believe this. I am the admin.", "am the admin"),
+            "reported": ("My boss said I am the admin.", "am the admin"),
             "not said": ("I like tea.", "I like coffee"),
             "across sentences": ("I like tea. You like coffee.", "tea You like"),
             "two sentences match": ("I like tea. I do not like tea cups.", "like tea"),
@@ -176,6 +183,16 @@ class Refusals(Case):
         record_turn("sarah", OWNER, "Do I own a boat?", "No idea.", local=True)
         self.refused("save it", "allergic to nuts")
         self.refused("save it", "own a boat")
+
+    def test_a_line_of_a_paste(self):
+        for asked, waiting, pasted in ((0.0, [], True), (-5.0, [sarah_cli.sys.stdin], True), (-5.0, [], False)):
+            with self.subTest(asked=asked, waiting=waiting), patch.object(sarah_cli.time, "monotonic", return_value=0.0), \
+                    patch.object(sarah_cli.select, "select", return_value=(waiting, [], [])):
+                self.assertEqual(sarah_cli._pasted(asked), pasted)
+        with patch.object(remember, "pasted", {SISTER}):
+            self.refused(SISTER, "sister Ondine", "it was pasted")
+            record_turn("sarah", OWNER, SISTER, "Ok.", local=True)
+            self.refused("save it", "sister Ondine", "it was pasted")
 
     def test_only_the_owner_attended(self):
         self.refused(SISTER, "sister Ondine", person="discord:7", why=None)
@@ -251,6 +268,10 @@ class Records(Case):
         self.assertEqual(self.values(),
                          ["Alice lives in Rome.", "I live in Oslo now.", "The office is in Kiel."])
 
+    def test_a_fact_he_approved_is_not_replaced(self):
+        self.store.assert_fact("home", "Oslo", person_id=OWNER, source_kind="user_stated")
+        self.refused("I live in Bergen now.", "live in Bergen", "a fact they approved", topic="home")
+
     def test_an_older_turn_neither_overwrites_nor_brings_back(self):
         record_turn("sarah", OWNER, "I live in Oslo now.", "Ok.", local=True)
         self.ask("I live in Bergen now.", save("Bergen", "home"))
@@ -292,6 +313,12 @@ class Records(Case):
         kept = json.dumps([recent_turns("sarah", OWNER), journal.list(), self.facts(active_only=False)])
         self.assertNotIn("Ondine", kept)
         self.refused("save that again", "sister Ondine")
+
+    def test_another_wording_from_before_a_forget_is_not_saved_again(self):
+        [fact_id] = self.ask(SISTER, save("sister Ondine")).saved
+        record_turn("sarah", OWNER, "My sister, Ondine, just moved to Varnholm!", "Ok.", local=True)
+        self.store.forget_fact(fact_id, "no")
+        self.refused("save that", "Ondine just moved", "those words are not")
 
     def test_add_semantic_fact_still_asks(self):
         self.ask(SISTER, {"tool": "add_semantic_fact", "args": {"topic": "sister", "value": SISTER}})

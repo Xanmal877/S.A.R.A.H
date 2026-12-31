@@ -27,6 +27,8 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl profiles [--person ID]   # each note, preference and consent, with its source
     sarah_ctl world [pause|resume]     # her simulated home, when enabled
     sarah_ctl identity                 # her interests, dislikes, opinions and notes
+    sarah_ctl identity correct NAME "new wording" --reason R  # or remove NAME --reason R
+    sarah_ctl identity accept ID       # a waiting change of hers; or decline ID
     sarah_ctl journal [--limit N]      # her reflection journal, with what ran and what was refused
     sarah_ctl dispute <entry-id> --note "what was wrong"   # withdraw an inaccurate entry (kept on disk)
     sarah_ctl screen grant [--hours N] | revoke | status   # consent for screen capture
@@ -101,13 +103,15 @@ if __name__ == "__main__" and sys.argv[1:2] == ["service"]:
     raise SystemExit(_args.func(_args))
 
 from modules import (  # noqa: E402
-    audit_log, auto_backup, backup, ollama_key, operator_stop, quiet_hours, restore_drill, usage, watchdog,
+    audit_log, auto_backup, backup, ollama_key, operator_stop, quiet_hours, recovery, restore_drill, usage,
+    watchdog,
 )
+from modules.hive import config as hive_config  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory import remember  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
-from modules.memory.json_file_store import StateBusy, daemon_lock, state_root  # noqa: E402
+from modules.memory.json_file_store import StateBusy, daemon_lock, state_root, write_json_atomic  # noqa: E402
 from modules.memory.episodic_memory import _NOT_FORGOTTEN, get_episodic_store  # noqa: E402
 from modules.memory.semantic_memory import (  # noqa: E402
     _person_label,
@@ -129,6 +133,7 @@ from modules.soul.action_proposals.action_proposals import (  # noqa: E402
     PROPOSAL_LIST_LIMIT,
 )
 from modules.soul.identity_state.identity_state import active_character_id, get_identity_state  # noqa: E402
+from modules.soul.identity_state import opinions as opinion_rules, owner as identity_owner  # noqa: E402
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store  # noqa: E402
 from modules.context import character_scope  # noqa: E402
 from modules.memory import local_mark  # noqa: E402
@@ -209,13 +214,129 @@ def _model_status() -> str:
     line = client.describe_runtime()
     if gaps := client.capability_gaps("decide"):
         line += f"; cannot make structured decisions: {', '.join(gaps)}"
+    signed = ""
     if client.api_type == "openai-codex":
-        line += f"; Codex sign-in: {codex_sign_in()}"
+        line += f"; Codex sign-in: {(signed := codex_sign_in())}"
     elif client.api_type == "hermes":
-        line += f"; Hermes sign-in: {hermes_sign_in_status()}"
+        line += f"; Hermes sign-in: {(signed := hermes_sign_in_status())}"
     elif client.api_type == "ollama-cloud":
         line += f"; Ollama key: {'saved' if ollama_key.read() else 'missing (run `sarah_ctl.py ollama-key`)'}"
+    if kind := recovery.state(client, signed):
+        line += f"; problem: {recovery.say(kind)}"
     return f"{line} (configuration only; the route was not contacted)"
+
+
+MODEL_APIS = ("ollama", "openai", "ollama-cloud", "openai-codex", "hermes")
+MODEL_KEYS = ("model", "api_type", "base_url")
+
+
+def _model_config() -> dict:
+    """hive_config.json as written; a broken file is refused, never replaced."""
+    try:
+        saved = json.loads(Path(hive_config.CONFIG_PATH).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    if not isinstance(saved, dict):
+        raise ValueError("hive_config.json does not hold an object")
+    return saved
+
+
+def _client_for(setting: dict) -> LLMClient:
+    merged = {**hive_config.DEFAULT_CONFIG, **{k: v for k, v in setting.items() if v is not None}}
+    given = {name: merged[name] for name in (*MODEL_KEYS, "num_ctx") if merged.get(name) is not None}
+    return LLMClient(**given)
+
+
+def _described(client) -> str:
+    return re.sub(r"(://)[^/\s@]+@", r"\1", client.describe_runtime())
+
+
+def _route_problem(client) -> str | None:
+    """Why this route cannot be used now; asks the server what it has, never the model."""
+    if client.route == "unsupported":
+        return recovery.state(client)
+    result = client.probe()
+    ask = {"openai-codex": codex_sign_in, "hermes": hermes_sign_in_status}.get(client.api_type)
+    return recovery.probe_kind(result, client, ask() if ask and result != "ok" else "")
+
+
+def _what_stays(client) -> str:
+    if client.route == "local":
+        return "This model runs on this computer: her thinking happens here."
+    return ("This is a CLOUD model. What you say, the recent talk, her identity, goals and memories and "
+            "what she knows about you are sent to it. Your screen, clipboard, files and logs stay on this "
+            "computer (except folders you shared with --cloud), and so do records marked local only and "
+            "the earlier replies of a model on this computer.")
+
+
+def _save_model(saved: dict, new: dict) -> None:
+    previous = {name: saved.get(name) for name in MODEL_KEYS}
+    kept = {name: value for name, value in saved.items() if name not in MODEL_KEYS}
+    kept.update({name: value for name, value in new.items() if value is not None}, previous_model=previous)
+    write_json_atomic(Path(hive_config.CONFIG_PATH), kept)
+    client = _client_for(kept)
+    audit_log.note("setting.changed", "model", f"{client.api_type}:{os.path.basename(client.model)}", "operator")
+    print(f"Now set: {_described(client)}")
+    print(_what_stays(client))
+    print("To go back: sarah_ctl.py model back")
+    print("A daemon, chat or bot that is already running keeps the old model until you restart it.")
+
+
+def _model_show(args, saved) -> int:
+    client = _client_for(saved)
+    print(f"model: {_described(client)}")
+    if kind := recovery.state(client):
+        print(f"problem: {recovery.say(kind)}")
+    print(_what_stays(client))
+    if isinstance(previous := saved.get("previous_model"), dict):
+        print(f"kept setting: {_described(_client_for(previous))} (go back: sarah_ctl.py model back)")
+    return 0
+
+
+def _model_use(args, saved) -> int:
+    api = saved.get("api_type") or hive_config.DEFAULT_CONFIG["api_type"]
+    base = args.base_url or (saved.get("base_url") if args.api_type == api else None)
+    new = {"model": args.model, "api_type": args.api_type, "base_url": base}
+    if new == {**{name: saved.get(name) for name in MODEL_KEYS}, "api_type": api}:
+        print("That is the present setting; nothing changed.")
+        return 0
+    if kind := _route_problem(_client_for({**saved, "base_url": None, **new})):
+        print(f"Not changed. {recovery.say(kind)}", file=sys.stderr)
+        return 1
+    _save_model(saved, new)
+    return 0
+
+
+def _model_back(args, saved) -> int:
+    previous = saved.get("previous_model")
+    if not isinstance(previous, dict):
+        print("No earlier setting is kept; nothing changed.", file=sys.stderr)
+        return 1
+    previous = {name: previous.get(name) for name in MODEL_KEYS}
+    if kind := _route_problem(_client_for({**saved, "base_url": None, **previous})):
+        print(f"Going back although it is not ready: {recovery.say(kind)}")
+    _save_model(saved, previous)
+    return 0
+
+
+def cmd_model(args) -> int:
+    action = {None: _model_show, "use": _model_use, "back": _model_back}[args.model_action]
+    try:
+        return action(args, _model_config())
+    except (OSError, ValueError) as e:
+        print(f"Model setting not changed: {e}", file=sys.stderr)
+        return 1
+
+
+def _add_model_commands(sub):
+    p = sub.add_parser("model", help="show the model; use another one (checked first) or go back")
+    p.set_defaults(func=cmd_model)
+    actions = p.add_subparsers(dest="model_action")
+    use = actions.add_parser("use", help="change to another model after checking its route")
+    use.add_argument("model")
+    use.add_argument("--api-type", required=True, choices=MODEL_APIS)
+    use.add_argument("--base-url", help="only for a model server on another port of this computer")
+    actions.add_parser("back", help="return to the setting before the last change")
 
 
 def _proposal_status(character: str) -> str:
@@ -682,6 +803,43 @@ def cmd_profiles(args) -> int:
     return 0
 
 
+def _opinion_line(row) -> str:
+    why = f"; why: {row['reasoning']}" if row.get("reasoning") else ""
+    who = "set by you" if row.get("by") == opinion_rules.OWNER else "hers"
+    return (f"{row.get('opinion')}  ({str(row.get('updated_at') or '?')[:19]}{why})"
+            f"  [{opinion_rules.kind_of(row)}, {who}, source: {row.get('basis') or 'none'}]")
+
+
+def cmd_identity_change(args) -> int:
+    field = getattr(args, "field", None) or "opinion"
+    try:
+        done, said = identity_owner.change(
+            args.character, args.change, args.name, field=field, text=getattr(args, "text", ""),
+            reason=args.reason, kind=getattr(args, "kind", ""))
+    except (OSError, ValueError) as e:
+        done, said = False, f"Could not change the identity: {e}"
+    print(said, file=sys.stdout if done else sys.stderr)
+    return 0 if done else 1
+
+
+def _add_identity_commands(sub):
+    parser = sub.add_parser("identity", help="her interests, dislikes, opinions and notes; correct them")
+    parser.set_defaults(func=cmd_identity)
+    actions = parser.add_subparsers(dest="change")
+    for name, text in (("correct", "replace the wording"), ("remove", "take it away"),
+                       ("accept", "put a waiting change in force"), ("decline", "drop a waiting change")):
+        p = actions.add_parser(name, help=text)
+        p.add_argument("name", help="waiting change id" if name in ("accept", "decline") else "topic or value")
+        if name == "correct":
+            p.add_argument("text", help="the new wording")
+            p.add_argument("--kind", choices=opinion_rules.KINDS, default="")
+        if name in identity_owner.NEEDS_REASON:
+            for field in identity_owner.FIELDS:
+                p.add_argument(f"--{field}", dest="field", action="store_const", const=field)
+        p.add_argument("--reason", default="", required=name in identity_owner.NEEDS_REASON)
+        p.set_defaults(func=cmd_identity_change)
+
+
 def cmd_identity(args) -> int:
     try:
         state = get_identity_state(args.character).to_dict()
@@ -689,11 +847,12 @@ def cmd_identity(args) -> int:
         print(f"Could not read the identity: {e}", file=sys.stderr)
         return 1
     print(f"identity: {args.character}, revision {state['revision']}")
+    for row in state.get("waiting", []):
+        print(f"waiting {row['id']}, on {row['topic']}: {_opinion_line(row)}")
     for field in ("interests", "dislikes"):
         print(f"{field}: {', '.join(state[field]) or 'none'}")
     for topic, data in state["opinions"].items():
-        why = f"; why: {data['reasoning']}" if data.get("reasoning") else ""
-        print(f"opinion {topic}: {data.get('opinion')}  ({str(data.get('updated_at') or '?')[:19]}{why})")
+        print(f"opinion {topic}: {_opinion_line(data)}")
     for row in state["relationship_notes"]:
         if isinstance(row, dict):
             print(f"note: {row.get('note')}  ({str(row.get('timestamp') or '?')[:19]})")
@@ -1181,8 +1340,7 @@ def _add_memory_commands(sub):
     p.add_argument("--reason", required=True)
     p.set_defaults(func=cmd_forget_episode)
 
-    sub.add_parser("identity", help="her interests, dislikes, opinions and notes, read-only"
-                   ).set_defaults(func=cmd_identity)
+    _add_identity_commands(sub)
     p = sub.add_parser("personality", help="how her experiences shifted her; undo, freeze, reset")
     p.add_argument("action", nargs="?", choices=("undo", "freeze", "unfreeze", "reset"))
     p.add_argument("id", nargs="?", type=int, help="the change to undo")
@@ -1585,7 +1743,7 @@ def _main() -> int:
                    ).set_defaults(func=cmd_status)
 
     for add in (_add_proposal_commands, _add_goal_commands, _add_stop_commands, _add_memory_commands,
-                _add_backup_commands, _add_panel_command, add_archive_commands):
+                _add_backup_commands, _add_panel_command, add_archive_commands, _add_model_commands):
         add(sub)
     add_files_commands(sub)
     add_project_commands(sub)

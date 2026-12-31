@@ -50,6 +50,7 @@ def _was_running(host, pending) -> bool:
 
 def _changed_requirements(host, record, old, new) -> list:
     names = env.requirement_files(record.get("features", []))
+    names += [env.lock_of(name) for name in names]
     return env.git(host, "diff", "--name-only", old, new, "--", *names).split()
 
 

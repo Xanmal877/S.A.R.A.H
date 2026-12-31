@@ -79,7 +79,8 @@ PRIORITY_MAX = 5
 PRIORITY_DEFAULT = 3
 
 OPTIONAL_FIELDS = ("origin", "template", "desired_outcome", "deadline", "paused", "paused_at",
-                   "checkpoint", "local_only")
+                   "checkpoint", "local_only", "cause",
+                   "question")
 
 # Bound for context / model-visible goal recall.
 ACTIVE_GOALS_LIMIT = 6

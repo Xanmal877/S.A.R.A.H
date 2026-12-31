@@ -75,7 +75,7 @@ CHANNELS = {
         "add_goal", "complete_goal", "create_goal", "list_active_goals", "update_goal",
         "mark_goal_active", "mark_goal_blocked", "request_goal_approval", "complete_goal_explicit",
         "abandon_goal"), ("ACTIVE GOALS",)),
-    "proposals": ("the model's rationale and arguments", ("propose_action", "list_pending_actions"), ()),
+    "proposals": ("the model's rationale and arguments", ("propose_action", "list_pending_actions", "remember_said"), ()),
     "journal and lessons": ("earlier rounds", (), ("RECENT EXPERIENCES", "MEASURED RESULTS")),
     "conversation history": ("the caller and earlier replies", (), ("RECENT CONVERSATION",)),
     "screen": ("anything on the screen", (), ("PERCEPTION", "SCREEN")),

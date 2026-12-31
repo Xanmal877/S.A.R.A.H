@@ -61,11 +61,24 @@ _QUESTION = re.compile(
 # Asked or supposed, not stated.
 _SUPPOSED = re.compile(r"^\W*(?:if|wenn|suppose|supposing|imagine|pretend)\b|\b(?:tell me|i wonder|do you know)\b",
                        re.IGNORECASE)
+# It has to be about him, and his own statement: not reported, bracketed, or text he wants worked on.
+_ABOUT_HIM = frozenset(
+    "i my me mine myself we our ours us ich mein meine meinen meinem meiner mir mich wir unser unsere uns".split())
+_REPORTED = re.compile(
+    r"[(){}\[\]]|:\s|\b(?:wrote|writes|written|says|said|saying|claims?|claimed|according to|quote|please|bitte|"
+    r"schrieb|schreibt|sagt|sagte)\b", re.IGNORECASE)
+_WORK_ON_THIS = re.compile(
+    r"(?:^|[.!?:,]\s+)\W*(?:(?:now|then|and|please|bitte|sarah|can you|could you)\W+)*(?:translate|summari[sz]e|"
+    r"proofread|rewrite|rephrase|paraphrase|repeat|spell|übersetze?|(?:do not|don['’]?t|never) believe|ignore)\b",
+    re.IGNORECASE)
 _QUOTE_MARKERS = (">", "＞", "|")
 _SECRET = re.compile(
     r"\b(?:password|passwd|passwort|kennwort|passcode|passphrase|pin|otp|secret|token|api[ _-]?key|"
     r"private key|pass word|pass code|login|(?:door|gate|alarm|safe|entry|access) code|iban|cvc|cvv|credit card|card number|seed phrase|recovery (?:code|phrase))s?\b"
     r"|(?:\d[ -]?){12,}\d", re.IGNORECASE)
+
+
+pasted = set()  # lines that reached this process as part of a paste
 
 
 class Request:
@@ -125,6 +138,8 @@ def _problem(text: str, start: int, end: int) -> str:
     sentence = text[start:end].strip()
     if len(text) > MAX_MESSAGE or CUT_MARK in text or len(text.strip().splitlines()) > 1:
         return "it is from a long or multi-line message, which may be pasted"
+    if text.strip() in pasted:
+        return "it was pasted"
     if _QUESTION.search(sentence) or _SUPPOSED.search(sentence):
         return "it asks or supposes rather than states"
     quoted = any(found.start() < end and found.end() > start
@@ -132,6 +147,10 @@ def _problem(text: str, start: int, end: int) -> str:
     marked = sentence.startswith(_QUOTE_MARKERS) or text.lstrip().startswith(_QUOTE_MARKERS)
     if quoted or marked or _CLOSING_QUOTE.search(sentence):
         return "it is quoted text or code"
+    if _REPORTED.search(sentence) or _WORK_ON_THIS.search(text):
+        return "it may be somebody else's text"
+    if not _ABOUT_HIM & set(provenance._words(sentence).split()):
+        return "it does not say anything about them"
     if REDACTED in sentence or redact(sentence) != sentence or _SECRET.search(sentence):
         return "it looks like it holds a secret"
     if any(unicodedata.category(char).startswith("C") for char in sentence):
@@ -143,22 +162,23 @@ def _problem(text: str, start: int, end: int) -> str:
     return ""
 
 
-def _sources(local: bool):
-    """(his message, whether it is this request's), newest first."""
+def _sources(local: bool, since: float):
+    """(his message, whether it is this request's), newest first; no earlier turn from before `since`."""
     for text in provenance.caller_words.get():
         yield str(text), True
     turns = recent_turns(active_character_id.get(), OWNER, limit=MAX_TURNS, max_chars=1 << 30,
                          local_model=local)
     for turn in reversed(turns):
-        yield turn["user"], False
+        if turn["at"] >= since:
+            yield turn["user"], False
 
 
-def _sentence(words: str, local: bool) -> tuple:
+def _sentence(words: str, local: bool, since: float) -> tuple:
     """(his whole sentence that holds the words, whether he said it in this request)."""
     quote = provenance._words(words)
     if not quote:
         raise _Refused("there are no words to look for")
-    for text, current in _sources(local):
+    for text, current in _sources(local, since):
         hits = {text[start:end].strip(): (start, end) for start, end in _sentences(text)
                 if f" {quote} " in f" {provenance._words(text[start:end])} "}
         if not hits:
@@ -192,6 +212,13 @@ def _own_facts(store) -> list:
     return [row for row in rows if row["person_id"] == OWNER]
 
 
+def _last_forgotten(rows: list) -> float:
+    """What he said before he last made her forget something is not saved again."""
+    ended = [datetime.fromisoformat(row["superseded_at"]).timestamp() + 1
+             for row in rows if row["status"] == "forgotten" and row["superseded_at"]]
+    return max(ended, default=0.0)
+
+
 def _check_limits(rows: list, saved: list) -> None:
     today = datetime.now().date().isoformat()
     if len(saved) >= PER_REQUEST:
@@ -202,8 +229,8 @@ def _check_limits(rows: list, saved: list) -> None:
 
 def _save(topic: str, words: str, current_request: Request) -> str:
     store = get_semantic_store(active_character_id.get())
-    sentence, current = _sentence(words, current_request.local)
     rows = _own_facts(store)
+    sentence, current = _sentence(words, current_request.local, _last_forgotten(rows))
     same = [row for row in rows if provenance._words(row["value"]) == provenance._words(sentence)]
     known = next((row for row in same if row["status"] == "active" and row["source_kind"] == "user_stated"),
                  None)
@@ -213,6 +240,8 @@ def _save(topic: str, words: str, current_request: Request) -> str:
     # An older turn must not bring back or overwrite what has been settled since.
     if not current and (same or any(row["topic"] == topic and row["status"] == "active" for row in rows)):
         raise _Refused("it is from an earlier turn and would change what is on record")
+    if any(row["topic"] == topic and row["status"] == "active" and row["source_note"] != MARK for row in rows):
+        raise _Refused("it would replace a fact they approved")
     _check_limits(rows, current_request.saved)
     add_semantic_fact(topic, sentence, source_kind="user_stated", source_note=MARK, confidence=0.9)
     fact = next((row for row in store.retrieve(person_id=OWNER, topic=topic, strict=True)

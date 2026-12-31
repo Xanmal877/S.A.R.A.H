@@ -40,7 +40,7 @@ def _run(args) -> dict:
     if client.route == "unsupported":
         raise ValueError("that model and address are not a supported route")
     evaluate = talks.evaluate if args.talks else runner.evaluate
-    chosen = talks.load() if args.talks else [
+    chosen = talks.load() + talks.load(talks.PATH.with_name("remember.json")) if args.talks else [
         task for task in tasks.load() if not args.group or task["group"] in args.group]
     # The key is under the caller's state root: read it before switching, hold it in memory only.
     key, read = ollama_key.read(), ollama_key.read

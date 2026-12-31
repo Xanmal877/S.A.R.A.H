@@ -72,8 +72,12 @@ def _goals(character):
 @contextmanager
 def _opinions(character):
     with get_identity_state(character)._edit() as state:
-        yield [_row(topic, f"{topic}: {row['opinion']}", row)
-               for topic, row in state["opinions"].items() if row.get(FIELD)]
+        rows = list(state["opinions"].items())
+        rows += [(f"waiting|{row['id']}", row) for row in state.get("waiting", [])]
+        rows += [(f"history|{topic}|{row['ended_at']}", row)
+                 for topic, past in state.get("history", {}).items() for row in past]
+        yield [_row(key, f"{row.get('topic', key)}: {row['opinion']}", row)
+               for key, row in rows if row.get(FIELD)]
 
 
 def _listed(field):

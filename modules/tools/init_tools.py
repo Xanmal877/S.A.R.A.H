@@ -159,7 +159,7 @@ def _register_identity_and_goal_tools():
     # per-character via active_character_id, independent of whichever LLM
     # is reasoning. Also included automatically every cycle as [SARAH] in
     # Sarah's own world state specifically (see modules/observationModule.py).
-    registry.register("form_opinion", form_opinion, "Records the character's own opinion on a topic, persisted independent of the LLM. Args: topic (str), opinion (str), reasoning (str, optional).")
+    registry.register("form_opinion", form_opinion, "Records the character's own opinion on a topic, persisted independent of the LLM. A different one waits for the owner. Args: topic (str), opinion (str), reasoning (str, optional), kind (fact, view, taste or unsure), rests_on (\"fact:<id>\" or \"episode:<id>\"; a fact needs one).")
     registry.register("get_opinion", get_opinion, "Retrieves the character's previously formed opinion on a topic, if any. Args: topic (str).")
     registry.register("add_interest", add_interest, "Adds something to the character's persistent interests. Args: interest (str).")
     registry.register("add_dislike", add_dislike, "Adds something to the character's persistent dislikes. Args: dislike (str).")

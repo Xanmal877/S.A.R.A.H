@@ -11,6 +11,8 @@ from modules.memory.semantic_memory import get_semantic_store
 from modules.panel import sections, views
 from modules.panel.words import when
 from modules.soul.goals import controls as goal_controls
+from modules.soul.identity_state import owner as identity_owner
+from modules.soul.identity_state.identity_state import get_identity_state
 
 _CHANGED = "This changed or expired since you saw it. Nothing was done; look again."
 
@@ -75,6 +77,30 @@ def _freeze(ctl, character, body) -> tuple:
 
 def _unfreeze(ctl, character, body) -> tuple:
     return _personality(ctl, character, "unfreeze")
+
+
+def _identity_row(state, verb, body):
+    """What the button was drawn from, as it is now."""
+    field, name = body.get("field", "opinion"), body.get("id", "")
+    if verb in ("accept", "decline"):
+        return next((row for row in state.get("waiting", []) if row["id"] == name), None)
+    if field == "opinion":
+        return state["opinions"].get(name)
+    if field not in identity_owner.FIELDS or name not in state[f"{field}s"]:
+        return None
+    return [name, state.get("added", {}).get(f"{field}s", {}).get(name, {})]
+
+
+def _opinion(verb, ctl, character, body) -> tuple:
+    row = _identity_row(get_identity_state(character).to_dict(), verb, body)
+    if row is None or sections.identity_seen(row) != body.get("seen"):
+        return False, _CHANGED
+    said = body.get("reason", "")  # the one text box: the new wording, or why
+    text, reason = (said, "corrected in the panel") if verb == "correct" else ("", said)
+    if verb in ("accept", "decline"):
+        reason = f"{verb}ed in the panel"
+    return identity_owner.change(character, verb, body.get("id", ""), field=body.get("field", "opinion"),
+                                 text=text, reason=reason)
 
 
 def _inbox_add(ctl, character, body) -> tuple:
@@ -148,6 +174,7 @@ ACTIONS = {
     "stop": _stop,
     "resume": _resume,
     **{f"goal.{name}": _bind(_goal, name) for name in ("focus", "unfocus", "pause", "resume", "drop")},
+    **{f"opinion.{verb}": _bind(_opinion, verb) for verb in ("correct", "remove", "accept", "decline")},
     "personality.undo": _undo,
     "personality.freeze": _freeze,
     "personality.unfreeze": _unfreeze,
