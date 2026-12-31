@@ -235,7 +235,8 @@ EXPERIENCE_HEADER = (
     "what you concluded earlier, not an observation: only the tools it lists as actually run were used, "
     "and a reflection without that list predates tool tracking, so treat any check it mentions as "
     "unverified. An action outcome 'succeeded' when the tool ran without an error; its real effect was "
-    "not checked. Operator decisions and corrections come from the operator and override what they name.)"
+    "not checked unless the entry says a check confirmed it. Operator decisions and corrections come from "
+    "the operator and override what they name.)"
 )
 
 
