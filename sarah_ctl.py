@@ -123,6 +123,7 @@ from modules.snapshot import install as snapshot_install  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory import remember  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
+from modules.memory import forget_left  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
 from modules.memory.json_file_store import StateBusy, daemon_lock, state_root, write_json_atomic  # noqa: E402
 from modules.memory import episode_source  # noqa: E402
@@ -612,6 +613,8 @@ def cmd_goals(args) -> int:
     try:
         if args.action in (None, "list"):
             print("\n".join(_indented(line) for line in goal_controls.listing(args.character)))
+        elif args.action == "erase":
+            print(forget_left.erase_goal(args.character, args.goal_id))
         elif args.action == "steps" and args.step_action == "list":
             print("\n".join(_indented(line) for line in step_edits.listing(args.character, args.goal_id)))
         elif args.action == "steps":
@@ -634,7 +637,8 @@ def _add_goal_commands(sub):
     for name, text in (("list", "list open goals"), ("focus", "work on this goal first"),
                        ("unfocus", "clear the focus"), ("pause", "stop working on a goal"),
                        ("resume", "allow a paused goal again"), ("drop", "abandon a goal"),
-                       ("under", "put a goal under a parent goal"), ("out", "take a goal out of its parent")):
+                       ("under", "put a goal under a parent goal"), ("out", "take a goal out of its parent"),
+                       ("erase", "drop a goal and erase its text (irreversible)")):
         action = actions.add_parser(name, help=text)
         if name not in ("list", "unfocus"):
             action.add_argument("goal_id")
@@ -808,6 +812,7 @@ def _forget(what: str, item_id: int, forget, texts, character, derived=(), say=_
         return 1
     say(f"Copies erased: {copies['journal']} journal entries, {copies['conversation']} conversation "
         f"turns, {copies['proposals']} action proposals (pending ones are rejected). Backups keep theirs.")
+    say("\n".join(forget_left.left(character, texts)))
     return 0
 
 

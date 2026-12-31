@@ -327,6 +327,15 @@ class GoalStore:
                 self._save(goals)
         return found
 
+    def rewrite(self, goal_id: str, change) -> None:
+        """Operator forgot something: `change(goal)` edits the record, ended or not."""
+        with locked_json(self.storage_path):
+            goals = self._load()
+            if goal_id not in goals:
+                raise ValueError(f"No goal with id '{goal_id}'.")
+            change(goals[goal_id])
+            self._save(goals)
+
     def _find_live_duplicate(self, goals: dict, entry: dict, status: str) -> Optional[dict]:
         fields = entry.keys() - {"goal_id", "created_at", "updated_at", "history", "status"}
         for existing in goals.values():
