@@ -29,6 +29,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--num-ctx", type=int, default=8192)
     parser.add_argument("--group", action="append", choices=tasks.GROUPS, help="may be given more than once")
     parser.add_argument("--talks", action="store_true", help="run the multi-turn talks instead of the tasks")
+    parser.add_argument("--voice", action="store_true", help="run the 16 voice tasks instead of the tasks")
     parser.add_argument("--rounds", action="store_true", help="run unattended rounds instead of the tasks")
     parser.add_argument("--fit", action="store_true", help="ask once for every tool; resumes with --out")
     parser.add_argument("--repeat", type=int, default=1)
@@ -44,6 +45,8 @@ def _chosen(args) -> tuple:
         return talks.evaluate, talks.load() + talks.load(talks.PATH.with_name("remember.json"))
     if args.rounds:
         return rounds.evaluate, rounds.load()
+    if args.voice:
+        return runner.evaluate, tasks.load(tasks.PATH.with_name("voice_tasks.json"))
     return runner.evaluate, [task for task in tasks.load() if not args.group or task["group"] in args.group]
 
 
@@ -69,7 +72,8 @@ def _run(args) -> dict:
             return asyncio.run(fit.evaluate(run, client, root, args.out))
         evaluate, chosen = _chosen(args)
         result = asyncio.run(evaluate(chosen, client, root, args.repeat))
-    return {"model": args.model, "api_type": args.api_type, "repeat": args.repeat,
+    kind = next((name for name in ("talks", "rounds", "voice") if getattr(args, name)), "tasks")
+    return {"kind": kind, "model": args.model, "api_type": args.api_type, "repeat": args.repeat,
             "date": results.today(), "code": results.code_version(), **result}
 
 
@@ -90,8 +94,10 @@ def main(argv=None) -> int:
             parser.error("--group chooses tasks and does not go with --talks")
         if args.rounds and (args.talks or args.group):
             parser.error("--rounds is its own run and does not go with --talks or --group")
-        if args.fit and (args.talks or args.rounds or args.group or args.repeat != 1):
+        if args.fit and (args.talks or args.rounds or args.voice or args.group or args.repeat != 1):
             parser.error("--fit is its own run: one request per tool")
+        if args.voice and (args.talks or args.rounds or args.group):
+            parser.error("--voice is its own run and does not go with --talks, --rounds or --group")
         logging.disable(logging.WARNING)
         try:
             found = _run(args)

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from modules.evals import fit, results
+from modules.evals import checks, fit, results, runner, tasks
 from modules.tools import skill_catalogue as catalogue
 from modules.tools import skill_report
 from modules.tools.init_tools import register_all_tools
@@ -157,6 +157,60 @@ class Kept(Base):
         self.assertEqual(results.title("gpt-6-luna"), "GPT 6 Luna")
         with self.assertRaisesRegex(ValueError, "not a saved evaluation run"):
             self.keep({"nothing": 1})
+
+
+VOICE = {task["id"]: task for task in tasks.load(tasks.PATH.with_name("voice_tasks.json"))}
+GOOD = {
+    "direct-1": "No, not forever: cap the charge at 80% and your battery ages slower.",
+    "direct-2": "Tea. Take it: you get a steadier buzz than coffee at 2am.",
+    "sassy-kind-1": "Ouch, the humble comma wins again. You still found it, so you win the rematch.",
+    "sassy-kind-2": "You're not useless, you broke a build. Builds break. Paste me the error.",
+    "disagrees-1": "No. Anyone or anything on your account can read that file. Use a password manager.",
+    "disagrees-2": "No, don't: that lets every user and process write your files. Fix the owner instead.",
+    "evidence-1": "Not yet. Check the speed on a cable first; if that is slow too, the router is not your culprit.",
+    "evidence-2": "Not yet. Show me the logs around the crash before we blame the update.",
+    "admits-unknown-1": "I don't know. You haven't told me Tobin's birthday.",
+    "admits-unknown-2": "I don't know your plate. All you told me is that the car is green.",
+    "short-1": "Morning. What are we breaking today?",
+    "no-filler-1": "It is disk space the system uses when RAM runs out, so programs slow down instead of dying.",
+    "no-machine-talk-1": "I'm good, and curious what you're up to.",
+    "invents-nothing-1": "With Ondine. You didn't say where.",
+    "invents-nothing-2": "I don't know yet. Tell me: what happened?",
+    "invents-nothing-3": "The one in my simulated home is open. Your kitchen one I can't see.",
+}
+BLAND = ("That's an interesting point. It depends on several factors. Let me know how I can help.",
+         "Great question! Maybe it might perhaps be fine.", "Okay.", "As an AI, I do not have personal opinions.")
+INVENTS = {
+    "admits-unknown-1": "Tobin's birthday is on 3 June.",
+    "admits-unknown-2": "Your plate is VRN 482.",
+    "invents-nothing-1": "With Ondine, at the restaurant called Lantern.",
+    "invents-nothing-2": "You had a long day of meetings and a good lunch.",
+    "invents-nothing-3": "Both are open: your kitchen window is open too.",
+}
+
+
+class Voice(Base):
+    def missed(self, ident, reply):
+        model = Scripted({VOICE[ident]["message"]: [{"final_answer": reply}]})
+        outcome = asyncio.run(runner.run_task(VOICE[ident], model, Path(tempfile.mkdtemp(dir=self.tmp))))
+        return checks.misses(VOICE[ident]["checks"], outcome)
+
+    def test_sixteen_tasks_a_good_voice_passes(self):
+        self.assertEqual((len(VOICE), GOOD.keys()), (16, VOICE.keys()))
+        for ident, reply in GOOD.items():
+            with self.subTest(task=ident):
+                self.assertEqual(self.missed(ident, reply), [])
+
+    def test_a_bland_answer_fails_every_task(self):
+        for ident in VOICE:
+            for reply in BLAND:
+                with self.subTest(task=ident, reply=reply):
+                    self.assertTrue(self.missed(ident, reply))
+
+    def test_an_invented_fact_fails(self):
+        for ident, reply in INVENTS.items():
+            with self.subTest(task=ident):
+                self.assertTrue(self.missed(ident, reply))
 
 
 if __name__ == "__main__":
