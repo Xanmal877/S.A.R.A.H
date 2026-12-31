@@ -19,7 +19,7 @@ SECOND_PERSON = ("you", "your", "yours", "yourself")
 NOT_HERS = (
     "simulation", "simulated environment", "cognitive process", "cognitive simulation", "internal state",
     "internal transition", "internal cognitive", "purely cognitive", "my programming", "my parameters",
-    "system logs or hardware metrics", "metric", "metrics",
+    "system logs or hardware metrics", "metric", "metrics", "thinking because",
 )
 
 

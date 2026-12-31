@@ -200,6 +200,13 @@ class HisGoalTests(Rounds):
         self.assertIn("a goal can move, one he gave you: Check that the clock", self.prompt())
         self.assertEqual(self.store.get_goal(gid)["steps"][0]["state"], "doing")
 
+    async def test_she_is_told_that_a_new_goal_needs_no_activation(self):
+        register_all_tools()
+        with character_scope("sarah", "local:operator"):
+            said = await executor.execute("create_goal", title="Check the clock")
+        self.assertIn("needs no activation", said)
+        self.assertEqual(choose_goal("sarah")["selected"]["title"], "Check the clock")
+
     async def test_he_can_focus_it_and_it_comes_before_hers(self):
         self.store.create_goal("Study the moon", status="active", priority=5, origin="self")
         gid = await self.given("local:operator")

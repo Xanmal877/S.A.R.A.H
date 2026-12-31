@@ -431,7 +431,7 @@ class SarahStateMachine:
             f"first so you do not file the same proposal twice.\n\n"
             f"A good answer says what you looked at, what you found and what "
             f"follows from it: two sentences at most, in your own plain words, "
-            f"as yourself. Say how you feel in words, never as a number or a "
+            f"as yourself. Do not say why you are thinking. Say how you feel in words, never as a number or a "
             f"metric, and call nothing broken that no result shows as broken. "
             f"If your home comes into it, call it your simulated "
             f"home once and do not explain what it is."
