@@ -5,6 +5,7 @@ Every measurement runs in a child with HOME and SARAH_STATE_DIR inside WORK_DIR,
 closed and the model replaced, so no model is ever queried."""
 import argparse
 import asyncio
+import itertools
 import json
 import os
 from pathlib import Path
@@ -18,7 +19,7 @@ import time
 
 REPO = Path(__file__).resolve().parents[1]
 RUNS = 5
-SETTLE_S = 20
+SETTLE_S = 30  # start-up work and the first round
 ASKED = "what did I say about the garden backup"
 DAEMON_IMPORTS = "import main, modules.tools.tool_orchestrator, mainAgent"
 
@@ -31,7 +32,9 @@ def guard():
     socket.socket.connect = socket.socket.connect_ex = closed
     from modules.llmClient import LLMClient
 
-    LLMClient._send = lambda self, prompt, decision: "Nothing new to report."
+    rounds = itertools.count(1)
+    LLMClient._send = lambda self, prompt, decision: json.dumps(
+        {"final_answer": f"Nothing new to report, round {next(rounds)}."})
     LLMClient.probe = lambda self: "ok"
 
 
@@ -109,8 +112,10 @@ def child_backup() -> dict:
 
 
 def _io_bytes() -> int:
-    """Bytes handed to write calls; write_bytes stays 0 on a memory file system."""
-    return int(dict(line.split(": ") for line in Path("/proc/self/io").read_text().splitlines())["wchar"])
+    """The larger of what reached the disk and what was handed to write calls
+    (the first stays 0 on a memory file system)."""
+    found = dict(line.split(": ") for line in Path("/proc/self/io").read_text().splitlines())
+    return max(int(found["write_bytes"]), int(found["wchar"]))
 
 
 def _rss_mb() -> float:
@@ -218,7 +223,8 @@ def parent(work: Path, seconds: float, keep: bool):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", nargs="?")
-    parser.add_argument("--daemon-seconds", type=float, default=120, help="0 skips the daemon")
+    parser.add_argument("--daemon-seconds", type=float, default=150,
+                        help="measured after the first 30 s; 0 skips the daemon"))
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--child", choices=("calls", "chat", "backup", "daemon"))
     args = parser.parse_args()
