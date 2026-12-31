@@ -41,6 +41,7 @@ The owner asked for a sprint until about 3 am. Everything below is built, review
 | #142 | Goals under goals; the surer of two close plans; where a tool comes from | `modules/soul/goals/family.py` |
 | #144 | Beside every proposal: how the target is now, what should change, how often it worked; read only, nothing is run | `modules/soul/action_proposals/rehearsal.py` |
 | #143 | Independent review of #133 to #142: eight groups of defects fixed. A first permission also waits for the owner unless the person said it plainly | `tests/test_sprint_review3.py` |
+| #145 | Correct one note about a person; a stated name is protected; one boundary under two names; waiting profile changes in "Waiting for you" | `modules/soul/person_profiles/{notes,waiting}.py` |
 | #127 | Opinions with a kind and source; he corrects them; a different one waits | `modules/soul/identity_state/` |
 
 **Owner's rulings that evening:** she may save what he tells her himself without asking, only his own words, visible and deletable; two pinned backup tests may include the audit log; one correction of a tool mistake per request (five older test files changed: nested contract, registration drift, argument types, transport contract, model decisions).

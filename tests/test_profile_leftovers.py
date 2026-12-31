@@ -117,6 +117,15 @@ class Names(Case):
         upsert_person_profile("bob", "Robert", source_kind="user_stated")
         self.assertEqual((self.name(), self.waits()), ("Robert", []))
 
+    def test_an_account_name_does_not_replace_the_name_the_person_gave(self):
+        people = get_person_profile_store("sarah")
+        for name in ("moth_9000", "moth_9001"):
+            people.upsert_profile("discord:7", display_name=name, source=waiting.ACCOUNT)
+        self.assertEqual(people.get_profile("discord:7")["display_name"], "moth_9001")
+        people.upsert_profile("discord:7", display_name="Mia", source="chat", source_kind="user_stated")
+        people.upsert_profile("discord:7", display_name="moth_9001", source=waiting.ACCOUNT)
+        self.assertEqual(people.get_profile("discord:7")["display_name"], "Mia")
+
     def test_a_name_from_before_records_is_not_guessed_over(self):
         self.people.upsert_profile("bob", display_name="Bobby", source_kind="user_stated")
         with self.people._edit("bob") as profile:
@@ -211,21 +220,21 @@ class Panel(PanelCase):
         return self.people.get_preference(person, "drink")["value"]
 
     def test_only_the_owners_change_is_listed_and_accepted_as_the_operator(self):
-        [item] = self.client.items("profile")
-        self.assertNotIn("discord", json.dumps(self.client.state()["sections"][1]))
+        [item] = self.client.items("waiting")
+        self.assertNotIn("discord", json.dumps(self.client.state()["sections"][0]))
         accept = item["actions"][0]
         self.assertEqual(self.client.do(accept["do"], accept["args"])[0], 200)
-        self.assertEqual((self.held(), self.client.items("profile")), ("coffee for local:operator", []))
+        self.assertEqual((self.held(), self.client.items("waiting")), ("coffee for local:operator", []))
         [entry] = [row for row in audit_log.records() if row["event"] == "profile.changed"]
         self.assertEqual(entry["actor"], "operator")
 
     def test_decline_keeps_what_was_stated(self):
-        decline = self.client.offered("profile", "profile.decline")
+        decline = self.client.offered("waiting", "profile.decline")
         self.assertEqual(self.client.do(decline["do"], decline["args"])[0], 200)
-        self.assertEqual((self.held(), self.client.items("profile")), ("tea", []))
+        self.assertEqual((self.held(), self.client.items("waiting")), ("tea", []))
 
     def test_an_old_click_or_another_persons_id_is_refused(self):
-        accept = self.client.offered("profile", "profile.accept")
+        accept = self.client.offered("waiting", "profile.accept")
         other = self.people.get_profile("discord:7")["waiting"][0]["id"]
         self.assertEqual(self.client.do(accept["do"], {**accept["args"], "id": other})[0], 409)
         self.people.set_preference(ME, "drink", "water", source_kind="user_stated")

@@ -13,6 +13,7 @@ from modules.memory import local_mark
 from modules.soul.identity_state import opinions as rules
 
 SECTIONS = {"preferences": "preference", "consent_boundaries": "consent boundary", "name": "display name"}
+ACCOUNT = "discord-author"  # what discord/main.py writes
 NAME = ("name", "display_name")  # the display name is kept like a preference, under this section and key
 # Only an exact refusal is known to be the stricter value; anything else cannot be judged.
 REFUSALS = frozenset(("no", "never", "none", "declined", "refused", "denied", "forbidden",
@@ -113,9 +114,12 @@ def show_name(profile):
 
 
 def set_name(profile, record):
-    """A write by the runtime or the operator. The same name again keeps the stronger record."""
+    """A write by the runtime or the operator. The same name again keeps the stronger record, and
+    an account's name never replaces the one the person gave."""
     _load_name(profile)
     present = profile[NAME[0]].get(NAME[1])
+    if present and record["source"] == ACCOUNT and _protected(present):
+        return
     if not present or rules.words(present["value"]) != rules.words(record["value"]):
         replace(profile, *NAME, record)
     elif _protected(record) or not _protected(present):

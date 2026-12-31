@@ -9,7 +9,6 @@ from modules.files import shared
 from modules.inbox import store as inbox_store
 from modules.inbox import view as inbox_view
 from modules.llmClient import LLMClient
-from modules.memory.semantic_memory import source_kind_label
 from modules.panel.shape import action, item
 from modules.panel.words import date_word, stamps, when
 from modules.soul.experience import lessons
@@ -162,14 +161,14 @@ def opinions(ctl, character) -> dict:
     return {"items": items + _listed(state, "interest") + _listed(state, "dislike")}
 
 
-def profile_changes(ctl, character) -> dict:
+def profile_changes(character) -> list:
     """Changes to the owner's own profile that wait; another person's records stay out."""
     items = []
     for person, profile in get_person_profile_store(character).to_dict()["people"].items():
         if of_someone_else(person):
             continue
         items += [_profile_change(profile, row) for row in profile.get("waiting", [])]
-    return {"items": items}
+    return items
 
 
 def profile_change_seen(profile, row) -> str:
@@ -182,19 +181,22 @@ def profile_change_seen(profile, row) -> str:
 
 def _profile_change(profile, row) -> dict:
     section, key = row["section"], row["key"]
-    what = profile_waiting.label(section, key)
+    what = {"name": "Your name", "preferences": f"Your preference: {key}",
+            "consent_boundaries": f"What you allow: {key}"}[section]
+    value = str(row.get("value"))
+    short = value if len(value) <= 80 else value[:80] + "..."
     if section == profile_waiting.NAME[0]:
         present = profile.get("display_name")
     else:
         present = profile.get(section, {}).get(key, {}).get("value")
     hers = row.get("source_kind") != "user_stated"
     known = {"id": row["id"], "seen": profile_change_seen(profile, row)}
-    return item(f"profile-{row['id']}", f"A change to your {what}", hers=hers, tag="Waiting for you",
-                facts=[("Source", f"{row.get('source') or 'unknown'}, {source_kind_label(row.get('source_kind'))}"),
+    return item(f"profile-{row['id']}", what, hers=hers, tag="Waiting for you",
+                facts=[("Where from", "she guessed it" if hers else "she says you said it"),
                        ("Age", when(row["recorded_at"]) if row.get("recorded_at") else "unknown")],
                 fields=[("Now", present or "Nothing is in force.", False), ("New", row.get("value"), hers)],
-                actions=[action("Accept", "profile.accept", confirm=f"Accept the new {what}?", **known),
-                         action("Decline", "profile.decline", confirm=f"Decline the new {what}?", **known)])
+                actions=[action("Accept", "profile.accept", confirm=f"{what}. Change it to \"{short}\"?", **known),
+                         action("Decline", "profile.decline", confirm=f"{what}. Keep it as it is now?", **known)])
 
 
 def learned(ctl, character) -> dict:
