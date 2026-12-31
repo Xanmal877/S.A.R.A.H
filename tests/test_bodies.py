@@ -1,6 +1,9 @@
 """One registry of her bodies, each with one owner (#137)."""
 import asyncio
 import io
+import json
+import os
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from types import SimpleNamespace
@@ -10,11 +13,22 @@ from modules.avatar import AvatarBridge, get_bridge, register_bridge
 from modules.avatar.avatar_tools import avatar_say
 from modules.bodies import Body, Registry, registry, start
 from modules.bodies.model import CHAT, HOME, ROBOT, SCREEN, VOICE
-from modules.context import character_scope
+from modules.context import assemble_character_context, character_scope
+from modules.hive import config as hive_config
+from modules.inner_world import daemon as inner_world_daemon
+from modules.inner_world.home import load_home
+from modules.memory import conversation
+from modules.memory.semantic_memory import get_semantic_store
+from modules.memory.semantic_tools import add_semantic_fact
 from modules.observationModule import ObservationModule
 from modules.panel import sections, views
 from modules.robotics import RoboticsRuntime, get_runtime, register_runtime
+from modules.soul.goals.goals import _clear_goal_store_cache, get_goal_store
+from modules.soul.mental_state.mental_state import MentalState
 import sarah_ctl
+
+
+PERSON = "local:operator"
 
 
 class FakeWriter:
@@ -182,6 +196,94 @@ class Views(unittest.TestCase):
         self.assertNotIn("fake7", out.getvalue() + str(items))
         self.assertEqual([i["title"] for i in items], ["Screen avatar", "Robot", "Voice", "Chat"])
         self.assertIn("bodies", [row[0] for row in views.SECTIONS])
+
+
+class ChangingBodies(Live):
+    """Each body is taken away and another brought while a goal, a talk and a home action are
+    under way. What she is stays; only the body line and the home section follow the bodies."""
+
+    def setUp(self):
+        super().setUp()
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {"HOME": folder, "SARAH_STATE_DIR": folder + "/.sarah"}))
+        self.config = {"inner_world": {"enabled": True}}
+        self.enterContext(patch.object(hive_config, "load_config", lambda: dict(self.config)))
+        _clear_goal_store_cache()
+        self.addCleanup(_clear_goal_store_cache)
+        self.mood = MentalState()
+        self.mood.startup(False, {})
+        identity = SimpleNamespace(summary=lambda: "me")
+        self.agent = SimpleNamespace(character_id="sarah", characterName="Sarah", currentTask="",
+                                     soul=SimpleNamespace(mental_state=self.mood, identity=identity))
+        self.goals = get_goal_store("sarah")
+        self.goals.create_goal("water the tomato plants", status="active", person_id=PERSON)
+        add_semantic_fact("tomato plants", "They stand on the balcony.", source_kind="user_stated")
+        conversation.record_turn("sarah", PERSON, "Remember the tomato plants.", "I will.", local=True)
+        self.clock = 0.0
+        self.world = self.live_world()
+        while not (self.world.life.state["activity"] or {}).get("phase") == "doing":
+            self.clock += 1
+            self.mood.tick(0.1)
+            self.world.tick(self.mood)
+        self.world.save()
+
+    def live_world(self):
+        return inner_world_daemon.LiveWorld("sarah", load_home(), clock=lambda: self.clock)
+
+    def kept(self):
+        home = self.world.life.state
+        return json.loads(json.dumps({
+            "goals": self.goals.list_active(limit=None),
+            "talk": conversation.recent_turns("sarah", PERSON, local_model=True),
+            "memories": get_semantic_store("sarah").retrieve(limit=20),
+            "mood": self.mood.to_dict(),
+            "home action": [home["activity"], home["position"], home["history"]]}, default=str))
+
+    def context(self):
+        with character_scope("sarah", PERSON):
+            return assemble_character_context(
+                self.agent, request="tomato plants", local_model=True,
+                body_state=ObservationModule()._body_state(self.agent))
+
+    def check(self, before, body_line):
+        self.assertEqual(self.kept(), before)
+        text = self.context()
+        for told in ("water the tomato plants", "They stand on the balcony.", "Remember the tomato plants."):
+            self.assertIn(told, text)
+        said = [line for line in text.splitlines() if line.startswith("[BODY]")]
+        self.assertEqual(said, [body_line] if body_line else [])
+        return text
+
+    def test_screen_then_robot_then_screen(self):
+        before = self.kept()
+        screen = AvatarBridge("sarah", port=0)
+        screen._writer = FakeWriter()
+        register_bridge("sarah", screen)
+        self.check(before, "[BODY] avatar")
+        asyncio.run(screen.stop())
+        self.check(before, None)
+        robot = RoboticsRuntime("sarah", {"enabled": True, "mode": "sim"})
+        asyncio.run(robot.start())
+        register_runtime("sarah", robot)
+        self.check(before, "[BODY] sim robot")
+        asyncio.run(robot.close())
+        back = AvatarBridge("sarah", port=0)
+        back._writer = FakeWriter()
+        register_bridge("sarah", back)
+        self.check(before, "[BODY] avatar")
+
+    def test_the_home_taken_away_and_brought_back(self):
+        before = self.kept()
+        self.assertIn("[INNER WORLD]", self.check(before, None))
+        self.config = {}
+        screen = AvatarBridge("sarah", port=0)
+        screen._writer = FakeWriter()
+        register_bridge("sarah", screen)
+        self.assertNotIn("[INNER WORLD]", self.check(before, "[BODY] avatar"))
+        asyncio.run(screen.stop())
+        self.config = {"inner_world": {"enabled": True}}
+        self.world = self.live_world()
+        self.assertIn("[INNER WORLD]", self.check(before, None))
 
 
 if __name__ == "__main__":
