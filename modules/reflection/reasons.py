@@ -1,0 +1,150 @@
+"""Whether an unattended round has a reason to ask a model at all (#129).
+
+Read from stored state, never from a model. Kept beside the commitment state under "thinking"."""
+
+from datetime import datetime, timedelta
+import logging
+from typing import NamedTuple, Optional
+
+from modules.context import bounded_text, contained
+from modules.inbox import store as inbox
+from modules.memory import conversation, local_mark
+from modules.soul.goals.commitment import edit_state, read_state
+from modules.soul.reflection_log import reflection_log
+
+logger = logging.getLogger("Reasons")
+
+PERSON = "local:operator"
+NOTHING = "nothing to think about"
+FREE_GAP = timedelta(hours=4)
+SAID_CHARS = 300
+_EVENTS = {"service-failed": "the service {} has newly failed",
+           "disk-low": "space has newly run short on {}",
+           "backup-failed": "{} has newly failed",
+           "action-contradicted": "an approved action turned out to have no effect"}
+
+
+class Reason(NamedTuple):
+    kind: str
+    key: str
+    text: str
+    seen: tuple = ()  # the events and due items that stop being new once a round answered
+
+
+def _event_news(state: dict) -> dict:
+    news = {}
+    for key in state.get("events") or {}:
+        kind, subject = key.split("|", 1)
+        if kind in _EVENTS:
+            news[f"event|{key}"] = _EVENTS[kind].format(contained(bounded_text(subject, 120)))
+    return news
+
+
+def _is_due(item: dict, now: datetime) -> bool:
+    due, today = item.get("due"), now.date().isoformat()
+    if item.get("state") != "open" or not due:
+        return False
+    return due < today or (due == today and item.get("at", "") <= now.strftime("%H:%M"))
+
+
+def _due_news(items: list, now: datetime, local: bool) -> dict:
+    news = {}
+    for item in items:
+        if _is_due(item, now):
+            words = ("" if item.get(local_mark.FIELD) and not local
+                     else f": {contained(bounded_text(item['text'], SAID_CHARS))}")
+            key = f"due|{item['id']}|{item['due']}|{item.get('at', '')}|{now.date()}"
+            news[key] = f"something on his list is due{words}"
+    return news
+
+
+def _readable(what: str, read, empty):
+    try:
+        return read()
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        logger.warning("Could not look at %s: %s", what, type(e).__name__)
+        return empty
+
+
+def _said(character_id: str, since: float, local: bool) -> Optional[str]:
+    """What he wrote to her since; only the words this model may read are quoted."""
+    turns = conversation.recent_turns(character_id, PERSON)
+    if not any(turn["at"] > since for turn in turns):
+        return None
+    shown = [turn for turn in conversation.recent_turns(character_id, PERSON, local_model=local)
+             if turn["at"] > since and not turn.get(local_mark.FIELD)]
+    if not shown:
+        return "he said something to you"
+    words = " ".join(shown[-1]["user"].split())
+    return f"he said to you: \"{contained(bounded_text(words, SAID_CHARS))}\""
+
+
+def _did(character_id: str, items: list, since: float) -> Optional[str]:
+    after = datetime.fromtimestamp(since).isoformat()
+    entries = reflection_log.get_reflection_log_store(character_id).list()
+    if any(e.get("kind") != reflection_log.ENTRY_AUTONOMOUS and e.get("recorded_at", "") > after
+           for e in entries):
+        return "he decided on or corrected something of yours"
+    if any(item.get("changed", "") > after and item["history"][-1]["by"] == "operator" for item in items):
+        return "he changed something on his list"
+    return None
+
+
+def _spoke(character_id: str, items: list, last, local: bool) -> Optional[Reason]:
+    since = last or 0.0
+    said = _readable("the conversation", lambda: _said(character_id, since, local), None)
+    did = said is None and last is not None and _readable(
+        "what he did", lambda: _did(character_id, items, since), None)
+    text = said or did
+    return Reason("said", f"said|{since}", f"{text} since you last thought") if text else None
+
+
+def goal_can_move(character_id: str, goal_dec: Optional[dict], state: dict = None,
+                  now: datetime = None) -> bool:
+    selected = (goal_dec or {}).get("selected")
+    if not selected:
+        return False
+    resting = (state or read_state(character_id))["resting"]
+    return resting.get(selected.get("goal_id", ""), "") <= (now or datetime.now()).isoformat()
+
+
+def _goal(character_id: str, state: dict, goal_dec: Optional[dict], now: datetime) -> Optional[Reason]:
+    if not goal_can_move(character_id, goal_dec, state, now):
+        return None
+    selected = goal_dec["selected"]
+    whose = "one of your own" if selected.get("own") else "one he gave you"
+    return Reason("goal", selected.get("goal_id", ""), f"a goal can move, {whose}: {selected['title']}")
+
+
+def _thinking(state: dict) -> dict:
+    return state.get("thinking") or {}
+
+
+def decide(character_id: str, goal_dec: Optional[dict], local: bool, now: datetime = None) -> Optional[Reason]:
+    """The first reason that holds and is not resting; None means no request is made."""
+    now = now or datetime.now()
+    state = read_state(character_id)
+    memory = _thinking(state)
+    items = _readable("his list", lambda: inbox.items(character_id, PERSON), [])
+    events, due = _event_news(state), _due_news(items, now, local)
+    present = {*events, *due}
+    seen = set(memory.get("seen", ()))
+    resting = {k for k, until in memory.get("resting", {}).items() if until > now.isoformat()}
+    for kind, news in (("event", events), ("due", due)):
+        fresh = sorted(k for k in news if k not in seen and k not in resting)
+        if fresh:
+            return Reason(kind, fresh[0], news[fresh[0]], tuple(present))
+    last = memory.get("last")
+    reason = _spoke(character_id, items, last, local) or _goal(character_id, state, goal_dec, now)
+    if reason is None and "free" not in resting and (
+            last is None or abs(now.timestamp() - last) >= FREE_GAP.total_seconds()):
+        reason = Reason("free", "free", "it has been a long while: one free thought is yours")
+    return reason and reason._replace(seen=tuple(present))
+
+
+def thought(character_id: str, reason: Reason, now: datetime = None) -> None:
+    """A round answered: what it was about is no longer new."""
+    with edit_state(character_id) as state:
+        memory = state.setdefault("thinking", {})
+        memory["last"] = (now or datetime.now()).timestamp()
+        memory["seen"] = sorted(reason.seen)

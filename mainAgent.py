@@ -29,7 +29,7 @@ from modules.observationModule import ObservationModule
 from modules.perception import ScreenWatcher, screen_exclusions, screen_grant
 from modules.personaMapper import PersonaMapper
 from modules.redaction import redact
-from modules.reflection import ReflectionScheduler
+from modules.reflection import ReflectionScheduler, reasons
 from modules.soul.goals import events, roots
 from modules.memory import local_mark
 from modules.soul.goals.commitment import carried, shown_decision, choose_goal
@@ -62,6 +62,7 @@ class SarahStateMachine:
         self.isProcessingState = False
 
         self.observe_events = events.observe
+        self.find_reason = reasons.decide
 
         # LLM Integration Modules
         self.llm_client = LLMClient.from_node_config()
@@ -189,6 +190,13 @@ class SarahStateMachine:
             return None
         try:
             goal_dec, goal_focus = self._goal_focus()
+            character_id = getattr(self.agent, "character_id", "sarah")
+            find = getattr(self, "find_reason", None)  # injected, like observe_events
+            reason = find(character_id, goal_dec, self.screen_allowed) if find else None
+            if find and reason is None:
+                return self._nothing_to_think_about()
+            if reason and reason.kind != "goal" and not self._can_move(goal_dec):
+                goal_dec, goal_focus = None, ""
             selected = goal_dec.get("selected") if goal_dec else None
             world_state = self._autonomous_world_state(selected["title"] if selected else None)
             world_state = carried(getattr(self.agent, "character_id", "sarah"), goal_dec,
@@ -204,7 +212,7 @@ class SarahStateMachine:
             with usage.purpose("autonomous"):
                 response_text = await asyncio.wait_for(
                     orchestrator.process_request(
-                        self._autonomous_prompt(world_state, goal_focus),
+                        self._autonomous_prompt(world_state, goal_focus, reason),
                         system_context=world_state,
                     ),
                     timeout=self.orchestrator_timeout_s,
@@ -223,12 +231,29 @@ class SarahStateMachine:
             with local_mark.after(orchestrator):
                 self._report_reflection(response_text, goal_dec)
                 self._finish_goal_round(goal_dec, response_text, succeeded)
+            self._thought_about(reason)
             return True
         except asyncio.TimeoutError:
             logger.warning(f"Reflection timeout after {self.orchestrator_timeout_s}s")
         except Exception as e:
             logger.exception("Error in reflection task: %s", e)
         return False
+
+    def _nothing_to_think_about(self) -> None:
+        """No reason, no request: healthy, and neither a success nor a failure."""
+        if self.reflection_scheduler is not None:
+            self.reflection_scheduler._reflection_status = reasons.NOTHING
+
+    def _can_move(self, goal_dec) -> bool:
+        return reasons.goal_can_move(getattr(self.agent, "character_id", "sarah"), goal_dec)
+
+    def _thought_about(self, reason) -> None:
+        if reason is None:
+            return
+        try:
+            reasons.thought(getattr(self.agent, "character_id", "sarah"), reason)
+        except (OSError, ValueError) as e:
+            logger.warning("Could not note the round: %s", e)
 
     def _finish_goal_round(self, goal_dec, response_text, succeeded) -> None:
         """Best-effort: goal bookkeeping must never fail a usable round."""
@@ -306,8 +331,9 @@ class SarahStateMachine:
         return goal_dec, ("\n[SELECTED GOAL] (deterministic focus for this turn)\n"
                           + contained(bounded_text(focus, GOAL_FOCUS_CHARS)))
 
-    def _autonomous_prompt(self, world_state: str, goal_focus: str) -> str:
+    def _autonomous_prompt(self, world_state: str, goal_focus: str, reason=None) -> str:
         return (
+            (f"Why you are thinking now: {reason.text}.\n" if reason else "") +
             f"You are {self.agent.characterName} in your autonomous loop. "
             f"Current context:\n{world_state}\n"
             f"{goal_focus}\n\n"
