@@ -1,10 +1,16 @@
 """The catalogue of what she can do (#136)."""
+import contextlib
+import io
 import os
+from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import sarah_ctl
 from modules import operator_stop
+from modules.doctor import setup
+from modules.doctor.finding import Env
 from modules.soul.action_proposals.action_proposals import ActionProposalStore
 from modules.soul.experience import lessons
 from modules.tools import skill_catalogue as catalogue
@@ -113,6 +119,37 @@ class Measured(Case):
         self.assertEqual(history.runs("sarah"), {})
         self.assertEqual(path.read_text(encoding="utf-8"), "broken")
         self.assertEqual(os.listdir(path.parent), ["lessons.json"])
+
+
+class Operator(Case):
+    def run_ctl(self, *argv):
+        said = io.StringIO()
+        with patch("sys.argv", ["sarah_ctl.py", "skills", *argv]), contextlib.redirect_stdout(said):
+            code = sarah_ctl.main()
+        return code, said.getvalue()
+
+    def test_skills_lists_every_tool_and_one_in_full(self):
+        code, text = self.run_ctl()
+        self.assertEqual(code, 0)
+        for name in registry.list_tools():
+            self.assertIn(f"\n{name}: ", "\n" + text)
+        code, text = self.run_ctl("restart_service")
+        for part in ("takes: service (string, required)", "needs your approval", "program systemctl",
+                     'example: {"service": "sshd"}', "read back afterwards", "version: ", "too few to tell"):
+            self.assertIn(part, text)
+
+    def test_missing_shows_only_what_cannot_work_and_why(self):
+        with patch.object(catalogue.shutil, "which", return_value=None):
+            _, text = self.run_ctl("--missing")
+        self.assertIn("list_images: read-only: runs without approval; cannot work here: needs program docker", text)
+        self.assertNotIn("\nstore_memory:", text)
+
+    def test_doctor_notes_it_and_finds_no_problem(self):
+        with patch.object(catalogue.shutil, "which", return_value=None):
+            found = setup.tool_needs(Env(root=Path(self.root), checkout=Path(self.root)))
+        self.assertEqual({finding.level for finding in found}, {"note"})
+        self.assertTrue(any("program playerctl: list_media_players" in finding.text for finding in found))
+        self.assertIn(setup.tool_needs, setup.CHECKS)
 
 
 if __name__ == "__main__":

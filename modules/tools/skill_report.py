@@ -1,0 +1,101 @@
+"""The catalogue in plain words (#136): for the operator, and for describe_skill."""
+import json
+import sys
+
+from modules.context import bounded_text, contained
+from modules.memory import local_mark
+from modules.soul.experience.postconditions import CONTRADICTED
+from modules.tools import skill_catalogue as catalogue
+from modules.tools import skill_history as history
+from modules.tools.tool_registry import registry
+
+FAILURE_CHARS = 200
+_STATE = {True: "there", False: "MISSING", None: "cannot be checked without running it"}
+
+
+def _inputs(schema) -> str:
+    def kind(value):
+        found = value.get("type") or "any"
+        return found if isinstance(found, str) else " or ".join(found)
+
+    return ", ".join(f"{name} ({kind(value)}{', required' if name in schema['required'] else ''})"
+                     for name, value in schema["properties"].items()) or "nothing"
+
+
+def _failure(run) -> str:
+    at, verdict, _ = run
+    return f"{at[:10]} " + ("a check showed no effect" if verdict == CONTRADICTED else "failed")
+
+
+def _said(proposal) -> str:
+    text = contained(bounded_text(proposal.get("outcome", ""), FAILURE_CHARS))
+    return " ".join(text.split())
+
+
+def _operator_failure(run) -> str:
+    proposal = run[2]
+    if proposal is None:
+        return _failure(run)
+    return f"{_failure(run)}: {_said(proposal)}{local_mark.label(proposal)}"
+
+
+def _page(entry, rows, failure) -> str:
+    needs = [f"  {what}: {_STATE[there]}" for what, there in entry["needs"]] or ["  nothing"]
+    lines = [f"{entry['name']}: {entry['description']}",
+             f"takes: {_inputs(entry['input'])}",
+             f"gives: {entry['output']}",
+             f"permission: {'; '.join(entry['permission'])}",
+             "needs:", *needs,
+             f"example: {json.dumps(entry['example'])}",
+             f"afterwards: {entry['check']}",
+             f"version: {entry['version']}",
+             f"measured: {history.summary(rows)}"]
+    failed = [f"  {line}" for line in map(failure, history.failures(rows))]
+    return "\n".join([*lines, "last failures:", *failed] if failed else lines)
+
+
+def show(name, character) -> str:
+    """One tool, for the operator."""
+    return _page(catalogue.entry(name), history.runs(character).get(name, []), _operator_failure)
+
+
+def _state_word(found) -> str:
+    if catalogue.missing(found):
+        return "cannot work here: needs " + ", ".join(catalogue.missing(found))
+    return "not checkable here" if any(there is None for _, there in found) else "ready"
+
+
+def listing(character, missing_only=False) -> str:
+    runs, rows, lines = history.runs(character), catalogue.data(), []
+    for name in sorted(registry.list_tools()):
+        found = catalogue.needs(name, rows=rows)
+        if missing_only and not catalogue.missing(found):
+            continue
+        line = f"{name}: {catalogue.permissions(name)[0]}; {_state_word(found)}"
+        if name in runs:
+            line += f"; {history.summary(runs[name])}"
+        lines.append(line)
+    if not lines:
+        return "No tool is missing anything that can be checked here."
+    return "\n".join(lines)
+
+
+def cmd_skills(args) -> int:
+    if args.name and args.name not in registry.list_tools():
+        print("There is no tool with that name; `sarah_ctl.py skills` lists them.", file=sys.stderr)
+        return 1
+    if args.name and args.missing:
+        absent = catalogue.missing(catalogue.needs(args.name))
+        print(f"{args.name} needs: {', '.join(absent)}" if absent else f"{args.name} is missing nothing.")
+    elif args.name:
+        print(show(args.name, args.character))
+    else:
+        print(listing(args.character, args.missing))
+    return 0
+
+
+def add_skill_commands(sub):
+    p = sub.add_parser("skills", help="what she can do: each tool's needs, permission and measured success")
+    p.add_argument("name", nargs="?", help="one tool, in full")
+    p.add_argument("--missing", action="store_true", help="only what cannot work here, and why")
+    p.set_defaults(func=cmd_skills)

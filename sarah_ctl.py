@@ -150,6 +150,7 @@ from modules.context import character_scope  # noqa: E402
 from modules.memory import local_mark  # noqa: E402
 from modules.files.cli import add_files_commands  # noqa: E402
 from modules.projects.cli import add_project_commands  # noqa: E402
+from modules.tools.skill_report import add_skill_commands  # noqa: E402
 from modules.inner_world import asking  # noqa: E402
 from modules.inner_world import store as inner_world_store  # noqa: E402
 from modules.inner_world.config import inner_world_enabled  # noqa: E402
@@ -1848,6 +1849,7 @@ def _main() -> int:
         add(sub)
     add_files_commands(sub)
     add_project_commands(sub)
+    add_skill_commands(sub)
     add_inbox_commands(sub)
     add_local_only_commands(sub)
     _add_lesson_commands(sub)
