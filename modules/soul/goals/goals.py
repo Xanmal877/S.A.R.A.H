@@ -481,6 +481,8 @@ def _render_goal(character_id: str, goal: dict) -> str:
         label = _person_label(character_id, pid)
         if label:
             parts.append(f"about {label}")
+    if goal.get("paused"):
+        parts.append("paused by the operator")
     if goal.get("next_action"):
         parts.append(f"next: {goal['next_action']}")
     if goal.get("blockers"):

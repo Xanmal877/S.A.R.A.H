@@ -30,7 +30,7 @@ from modules.redaction import redact
 from modules.reflection import ReflectionScheduler
 from modules.soul.goals import own_goals
 from modules.soul.goals.commitment import choose_goal
-from modules.soul.goals.rounds import finish_round, watch_results
+from modules.soul.goals.rounds import finish_round, focus_lines, watch_results
 
 logger = logging.getLogger("SarahStateMachine")
 
@@ -207,7 +207,7 @@ class SarahStateMachine:
             refused = getattr(orchestrator, "tools_refused", None)
             self._tools_refused = list(refused) if isinstance(refused, list) else []
             self._report_reflection(response_text, goal_dec)
-            self._finish_goal_round(selected, succeeded)
+            self._finish_goal_round(goal_dec, response_text, succeeded)
             return True
         except asyncio.TimeoutError:
             logger.warning(f"Reflection timeout after {self.orchestrator_timeout_s}s")
@@ -215,13 +215,14 @@ class SarahStateMachine:
             logger.exception("Error in reflection task: %s", e)
         return False
 
-    def _finish_goal_round(self, selected, succeeded) -> None:
+    def _finish_goal_round(self, goal_dec, response_text, succeeded) -> None:
         """Best-effort: goal bookkeeping must never fail a usable round."""
-        if not selected:
+        if not (goal_dec and goal_dec.get("selected")):
             return
         try:
-            finish_round(getattr(self.agent, "character_id", "sarah"), selected, succeeded=succeeded,
-                         mental_state=self.agent.soul.mental_state)
+            finish_round(getattr(self.agent, "character_id", "sarah"), goal_dec,
+                         response=response_text, ran=self._tools_run, succeeded=succeeded,
+                         local=self.screen_allowed, mental_state=self.agent.soul.mental_state)
         except Exception as e:  # noqa: BLE001
             logger.warning("Could not record the goal round: %s", e)
 
@@ -269,11 +270,17 @@ class SarahStateMachine:
         selected = goal_dec["selected"] if goal_dec else None
         if not selected:
             return goal_dec, ""
+        try:
+            earlier = focus_lines(getattr(self.agent, "character_id", "sarah"),
+                                  selected["goal_id"], self.screen_allowed)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Could not read the goal checkpoint: %s", e)
+            earlier = ""
         return goal_dec, (
             f"\n[SELECTED GOAL] (deterministic focus for this turn)\n"
             f"{selected['title']} [{selected['status']}, priority "
             f"{selected['priority']}]\n"
-            f"why: {goal_dec['reason']}"
+            f"why: {goal_dec['reason']}{earlier}"
         )
 
     def _autonomous_prompt(self, world_state: str, goal_focus: str) -> str:

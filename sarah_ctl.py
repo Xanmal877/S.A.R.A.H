@@ -90,6 +90,7 @@ from modules.memory.semantic_memory import (  # noqa: E402
     source_kind_label,
 )
 from modules.soul import personality_growth  # noqa: E402
+from modules.soul.goals import controls as goal_controls  # noqa: E402
 from modules.soul.person_profiles import get_person_profile_store  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
@@ -352,6 +353,33 @@ def cmd_resolve(args) -> int:
     _interpret(updated, args.character)
     print(f"Recorded {updated['id']} ({updated['tool']}) as {args.result}. Nothing was run.")
     return 0
+
+
+def cmd_goals(args) -> int:
+    try:
+        if args.action in (None, "list"):
+            print("\n".join(_indented(line) for line in goal_controls.listing(args.character)))
+        else:
+            print(goal_controls.apply(args.character, args.action, getattr(args, "goal_id", ""),
+                                      getattr(args, "reason", "")))
+    except (OSError, ValueError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    return 0
+
+
+def _add_goal_commands(sub):
+    p = sub.add_parser("goals", help="list her goals; focus, pause, resume or drop one")
+    p.set_defaults(func=cmd_goals)
+    actions = p.add_subparsers(dest="action")
+    for name, text in (("list", "list open goals"), ("focus", "work on this goal first"),
+                       ("unfocus", "clear the focus"), ("pause", "stop working on a goal"),
+                       ("resume", "allow a paused goal again"), ("drop", "abandon a goal")):
+        action = actions.add_parser(name, help=text)
+        if name not in ("list", "unfocus"):
+            action.add_argument("goal_id")
+        if name == "drop":
+            action.add_argument("--reason", required=True)
 
 
 def cmd_stop(args) -> int:
@@ -1055,7 +1083,7 @@ def _main() -> int:
     sub.add_parser("status", help="read-only overview of daemon, stop, model, proposals, memory"
                    ).set_defaults(func=cmd_status)
 
-    for add in (_add_proposal_commands, _add_stop_commands, _add_memory_commands,
+    for add in (_add_proposal_commands, _add_goal_commands, _add_stop_commands, _add_memory_commands,
                 _add_backup_commands, add_archive_commands):
         add(sub)
     args = ap.parse_args()

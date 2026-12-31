@@ -25,6 +25,10 @@ def read_state(character_id: str) -> dict:
     return load_json(_path(character_id), _default())
 
 
+def edit_state(character_id: str):
+    return edit_json(_path(character_id), _default())
+
+
 def _deadline(goal: dict):
     try:
         due = datetime.fromisoformat(goal["deadline"])
@@ -68,12 +72,16 @@ def _pick(state: dict, order: list, keys: dict, now: datetime) -> tuple:
 
 def _commit(state: dict, decision: dict, goals: dict, now: datetime) -> dict:
     state["resting"] = {k: v for k, v in state["resting"].items() if v > now.isoformat()}
+    if state["focus"] not in goals:
+        state["focus"] = ""  # the focused goal ended
     candidates = [c for c in decision["candidates"] if c["goal_id"] in goals]
     if not candidates:
         return decision
     keys = {c["goal_id"]: _key(goals[c["goal_id"]], now) for c in candidates}
     order = sorted(candidates, key=lambda c: keys[c["goal_id"]])
-    chosen, why = _pick(state, order, keys, now)
+    focused = next((c for c in candidates if c["goal_id"] == state["focus"]), None)
+    chosen, why = ((focused, "the operator asked me to focus on this") if focused
+                   else _pick(state, order, keys, now))
     goal_id = chosen["goal_id"]
     state["rounds"] = state["rounds"] + 1 if goal_id == state["current"] else 1
     state["current"] = goal_id
@@ -93,6 +101,7 @@ def choose_goal(character_id: str, *, drives=None, now: datetime = None) -> dict
     now = now or datetime.now()
     live = get_goal_store(character_id).list_active(person_id=None, limit=None)
     goals = {g["goal_id"]: g for g in live if g["status"] in NON_TERMINAL_STATUSES}
-    with edit_json(_path(character_id), _default()) as state:
+    with edit_state(character_id) as state:
         decision = _commit(state, decision, goals, now)
-    return {**decision, "started": now.isoformat(timespec="microseconds")}
+        focus = state["focus"]
+    return {**decision, "focus": focus, "started": now.isoformat(timespec="microseconds")}
