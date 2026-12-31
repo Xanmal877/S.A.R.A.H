@@ -104,9 +104,14 @@ def _raw(path) -> dict | None:
     return data
 
 
+def saved(character_id) -> dict | None:
+    """The stored object as written, without renaming or writing anything."""
+    return _raw(state_path(character_id))
+
+
 def read_state(character_id, home) -> dict | None:
     """Read-only: never renames or writes."""
-    raw = _raw(state_path(character_id))
+    raw = saved(character_id)
     return None if raw is None else clean(raw, home, character_id)
 
 
@@ -135,9 +140,9 @@ def save_state(character_id, state):
     """`paused` belongs to the operator: the value on disk wins over the one in memory."""
     path = state_path(character_id)
     with locked_json(path):
-        saved = _raw_or_set_aside(path)
-        if saved and type(saved.get("paused")) is bool:
-            state["paused"] = saved["paused"]
+        stored = _raw_or_set_aside(path)
+        if stored and type(stored.get("paused")) is bool:
+            state["paused"] = stored["paused"]
         write_json_atomic(path, state)
 
 

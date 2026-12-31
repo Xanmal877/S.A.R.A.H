@@ -191,6 +191,14 @@ def _add_perception(lines: list, screen_text: str, hive_summary: str, body_state
         lines.append("\n[PERCEPTION]\n" + "\n\n".join(perception))
 
 
+def _add_inner_world(lines: list, character_id: str) -> None:
+    from modules.inner_world.report import context_section
+
+    section = context_section(character_id)
+    if section:
+        lines.append("\n" + section)
+
+
 def assemble_character_context(agent=None, *, goal: str = None, screen_text: str = None,
                                hive_summary: str = None, body_state: str = None,
                                local_model: bool = None, request: str = None) -> str:
@@ -208,6 +216,7 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
                      user's message or selected goal) when given
       [RECENT CONVERSATION] the bound caller's own recent turns
       [PERCEPTION]   screen + hive + body, as provided
+      [INNER WORLD]  her simulated home, only when enabled
     """
     character_id = getattr(agent, "character_id", None) or active_character_id.get()
     identity_summary, mental_state_summary = _identity_and_mental_state(agent, character_id)
@@ -221,6 +230,7 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
 
     lines.append(f"\n[MENTAL STATE] (needs/drives/personality; 0.0-1.0 unless noted)\n{mental_state_summary}")
 
+    _add_inner_world(lines, character_id)
     _add_active_person(lines, character_id)
     _add_recalled_memory(lines, goal, character_id, request)
     _add_recent_conversation(lines, agent, character_id, local_model)

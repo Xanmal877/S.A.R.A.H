@@ -9,6 +9,7 @@ from contextlib import AsyncExitStack
 from modules import operator_stop
 from modules.daemon_log import cap_daemon_log
 from modules.health import RuntimeHealth
+from modules.inner_world import daemon as inner_world
 from modules.retention import Retention
 from modules.tools.executor import probe_tool_dispatch
 
@@ -55,6 +56,10 @@ async def _tick_body(agent):
     # drives (modules/soul/mental_state/mental_state.py) alive so
     # personality actually shifts internal state over time.
     agent.soul.mental_state.tick(0.1)
+
+    # Her simulated home, in real elapsed seconds (no-op unless enabled).
+    if getattr(agent, "inner_world", None) is not None:
+        agent.inner_world.tick(agent.soul.mental_state)
 
     # Robotics body step (no-op when robotics is disabled).
     if getattr(agent, "robotics_runtime", None) is not None:
@@ -110,6 +115,8 @@ async def _tick_loop(agent, health):
         seconds_since_save += 1.0
         if seconds_since_save >= MENTAL_STATE_SAVE_INTERVAL_S:
             save_mental_state(agent.soul.mental_state, agent.character_id)
+            if getattr(agent, "inner_world", None) is not None:
+                agent.inner_world.save()
             cap_daemon_log()
             retention.poll()
             seconds_since_save = 0.0
@@ -288,6 +295,8 @@ class BaseCharacter:
             def checkpoint():
                 if started:
                     save_mental_state(self.soul.mental_state, self.character_id)
+                    if self.inner_world is not None:
+                        self.inner_world.save()
 
             async def stop_scheduler():
                 scheduler = self.stateMachine.reflection_scheduler
@@ -299,6 +308,7 @@ class BaseCharacter:
             resources.push_async_callback(stop_scheduler)
             resources.push_async_callback(self._stop_robotics)
             await self._start_robotics()
+            self.inner_world = inner_world.start(self.character_id)
             self.stateMachine._setup_scheduler()
             resources.callback(self.watchdog.disarm)
             self.watchdog.arm()
