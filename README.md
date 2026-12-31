@@ -452,6 +452,18 @@ python sarah_ctl.py personality freeze        # and: unfreeze
 python sarah_ctl.py personality reset --yes   # every shift back to 0; history is kept
 ```
 
+## Inbox
+
+Your own tasks, ideas and notes, separate from her goals. In a conversation she can add an item, list your open ones and mark one done; she only ever touches the inbox of the person talking, and an unattended round can only read the operator's list. Dropping, editing and reopening are yours alone. Due dates are only shown: there are no reminders or notifications, and nothing is sent anywhere. Each person's items are in `inbox.json` in the character's state directory, included in backups. Discord users have no inbox tools.
+
+```
+python sarah_ctl.py inbox                    # open items: overdue, today, then priority and age
+python sarah_ctl.py inbox add "Fix the fan" --project pc --priority high --due friday
+python sarah_ctl.py inbox done 1             # and: drop, reopen, show
+python sarah_ctl.py inbox edit 1 --next "order the part" --due none
+python sarah_ctl.py inbox --project pc --all
+```
+
 ## Game-System Heritage
 
 Parts of `modules/soul/` descend from the NPC Soul/stat architecture in **Autumn's Dungeoneering**.

@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from modules import backup
+from modules.inbox import store as inbox_store
 from modules.inner_world import store as inner_world_store
 from modules.memory import conversation
 from modules.memory.change_history import ChangeHistory
@@ -74,6 +75,7 @@ STORES = (
     ("mental state", lambda c: len(load_mental_state(c))),
     ("conversations", _conversations),
     ("inner world", _inner_world),
+    ("inbox", inbox_store.count),
     ("personality growth", lambda c: len(personality_growth.read(c)["history"])),
     ("person profiles", lambda c: len(PersonProfileStore(c).list_profiles())),
     ("episodes", lambda c: len(EpisodicMemoryStore(c).retrieve(limit=_ALL, max_limit=_ALL, strict=True))),
