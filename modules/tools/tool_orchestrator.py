@@ -22,6 +22,7 @@ from modules.memory.conversation import (
 from modules.memory.json_file_store import state_dir
 from modules.soul.experience import postconditions
 from modules.soul.goals import asked
+from modules.soul.identity_state import her_say
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.soul.person_profiles import relationship
 from modules.system import check_machine
@@ -317,6 +318,9 @@ class ToolOrchestrator:
             offered = None
             if person_id:
                 system_context, offered = self._with_where_we_were(system_context, person_id)
+            view = self._her_view(user_request, person_id)
+            if view:
+                system_context = f"{system_context}\n\n{view.line}"
             messages = self._request_messages(user_request, system_context)
             self._model_calls, self._next_step = 0, "answer it"
             try:
@@ -329,12 +333,29 @@ class ToolOrchestrator:
                 self.read_local_only = scope.marked
             if person_id and reply.startswith(operator_stop.PREFIX) and self._model_calls:
                 self._keep_place(person_id, user_request)
+            if view and not reply.startswith(("Error:", operator_stop.PREFIX)):
+                self._note_said(view)
             if offered and reply.startswith("Error:"):
                 self._offer_again(person_id, offered)
             if person_id:
                 self._remember_turn(person_id, user_request, reply)
                 self.read_local_only = scope.marked
             return reply
+
+    def _her_view(self, user_request, person_id):
+        if self.observe_only:
+            return None
+        try:
+            return her_say.choose(self.character_id, person_id, str(user_request))
+        except Exception as exc:  # noqa: BLE001 - her view must never stop a request
+            logger.warning("No view was chosen: %s", type(exc).__name__)
+            return None
+
+    def _note_said(self, view):
+        try:
+            her_say.said(self.character_id, view.key)
+        except Exception as exc:  # noqa: BLE001 - memory must never change the reply
+            logger.warning("Could not note what was said: %s", type(exc).__name__)
 
     def _with_where_we_were(self, system_context, person_id):
         row = take_checkpoint(self.character_id, person_id, local_model=self.local_data_allowed)

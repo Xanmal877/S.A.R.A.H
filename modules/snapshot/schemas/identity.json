@@ -4,6 +4,12 @@
  "description": "her opinions, interests, dislikes, notes and old identity goals (identity_state.json)",
  "type": "object",
  "properties": {
+  "said": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "string"
+   }
+  },
   "opinions": {
    "type": "object",
    "additionalProperties": {
