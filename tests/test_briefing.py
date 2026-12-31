@@ -349,7 +349,7 @@ class BuildTest(Case):
         late = self.fill()
         lines = self.build()
         text = "\n".join(lines)
-        order = ["Needs you:", "proposal waiting for you: run_command", "1 contradiction(s)",
+        order = ["Needs you:", "proposal waiting for you: Run the command", "1 contradiction(s)",
                  "automatic backup is failing", "she is stopped: lunch", "model is signed out",
                  "Today:", f"overdue since {late}: #1 pay rent - next: find the form",
                  "next step: #2 fix the fan - next: order it", "Since yesterday:",

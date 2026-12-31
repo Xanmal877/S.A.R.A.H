@@ -11,6 +11,7 @@ from modules.inbox import schedule, store, view
 from modules.inner_world import store as inner_world_store
 from modules.inner_world.config import inner_world_enabled
 from modules.memory.semantic_memory import get_semantic_store
+from modules.panel import words
 from modules.redaction import redact
 from modules.soul.action_proposals.action_proposals import _interrupted
 from modules.system import notifications
@@ -35,7 +36,7 @@ def _short(text, width=WIDTH) -> str:
 
 
 def _proposal_line(entry) -> str:
-    what = f"{entry['tool']} ({entry['id']})"
+    what = f"{words.sentence(entry['tool'], entry.get('args'))} ({entry['id']})"
     if _interrupted(entry):
         return f"interrupted, outcome unknown: {what}"
     if entry["status"] not in ("proposed", "approved"):

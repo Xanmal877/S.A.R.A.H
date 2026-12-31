@@ -190,7 +190,7 @@ def _back_up_before_upgrade(root) -> Path:
     made = root / "backups" / f"{stamp}{SUFFIX}"
     partial = made.with_name(made.name + ".partial")
     try:
-        backup.create_backup(partial)
+        backup.create_backup(partial, with_log=True)
         if problems := backup.verify_backup(partial):
             raise ValueError("; ".join(problems[:5]))
         os.rename(partial, made)

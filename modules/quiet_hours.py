@@ -8,6 +8,7 @@ import re
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
+from modules import audit_log
 from modules.memory.json_file_store import locked_json, state_root, write_json_atomic
 
 logger = logging.getLogger("QuietHours")
@@ -92,6 +93,7 @@ def _edit():
         data = load()
         yield data
         write_json_atomic(_path(), data)
+    audit_log.note("setting.changed", "quiet hours", actor="operator")
 
 
 def parse_days(text: str) -> list:
@@ -141,6 +143,7 @@ def clear() -> None:
             data["periods"] = []
     except ValueError:
         _path().unlink(missing_ok=True)
+        audit_log.note("setting.changed", "quiet hours", "cleared", "operator")
 
 
 def focus_on(hours: int = 1, now: datetime = None) -> datetime:

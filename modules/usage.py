@@ -12,6 +12,7 @@ import os
 import threading
 import time
 
+from modules import audit_log
 from modules.memory.json_file_store import private_dirs, state_root, write_json_atomic
 
 logger = logging.getLogger("Usage")
@@ -136,10 +137,12 @@ def limits() -> dict | None:
 
 def set_limits(changes: dict) -> None:
     write_json_atomic(state_root() / LIMITS_FILE, {**(limits() or {}), **changes})
+    audit_log.note("setting.changed", "usage limits", actor="operator")
 
 
 def clear_limits() -> None:
     (state_root() / LIMITS_FILE).unlink(missing_ok=True)
+    audit_log.note("setting.changed", "usage limits", "cleared", "operator")
 
 
 def _spent(rows: dict, purpose_name: str = None) -> tuple[int, int]:

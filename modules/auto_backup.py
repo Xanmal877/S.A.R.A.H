@@ -162,7 +162,7 @@ def _check_stop() -> None:
 def _make(base, partial, now) -> str | None:
     """Write, check and drill one backup; the reason it is no good, or None."""
     _check_space(base)
-    backup.create_backup(partial)
+    backup.create_backup(partial, with_log=True)
     _check_stop()
     if problems := backup.verify_backup(partial):
         return "the backup does not match what was written: " + "; ".join(problems[:5])

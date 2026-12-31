@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 
-from modules import auto_backup, backup, restore_drill
+from modules import audit_log, auto_backup, backup, restore_drill
 from modules.doctor.finding import note, ok, problem, warning
 
 PUBLIC_FILES = ("hive_cert.pem",)
@@ -122,6 +122,15 @@ def last_backup(env):
     return [*failed, warning(text, "sarah_ctl.py backup") if days > OLD_BACKUP_DAYS else ok(text)]
 
 
+def audit_chain(env):
+    if not audit_log.names(env.root):
+        return note("Nothing has been recorded in the audit log yet.")
+    found, _, count = audit_log.verify(env.root)
+    if found:
+        return problem(f"The audit log was changed or damaged: {found}.", "sarah_ctl.py audit --verify")
+    return ok(f"The audit log is intact ({count} lines).")
+
+
 def _leftover(base, path) -> str | None:
     if ".unreadable-" in path.name:
         return "unreadable"
@@ -151,4 +160,4 @@ def leftovers(env):
     return found or ok("No leftover or half-written files.")
 
 
-CHECKS = (permissions, stores, free_disk, last_backup, leftovers)
+CHECKS = (permissions, stores, free_disk, last_backup, audit_chain, leftovers)

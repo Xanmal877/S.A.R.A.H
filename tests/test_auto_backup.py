@@ -153,8 +153,8 @@ class Making(Case):
     def damaged(self):
         real = backup.create_backup
 
-        def create(dest):
-            made = real(dest)
+        def create(dest, **options):
+            made = real(dest, **options)
             next(made.rglob("*.sqlite")).write_bytes(b"damaged")
             return made
 

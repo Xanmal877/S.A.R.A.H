@@ -920,6 +920,7 @@ def cmd_backup_copy(args) -> int:
 def cmd_auto_backup(args) -> int:
     try:
         auto_backup.change(enabled=args.action == "on")
+        audit_log.note("setting.changed", "automatic backups", args.action)
     except (OSError, ValueError) as e:
         print(f"Not changed: {e}", file=sys.stderr)
         return 1

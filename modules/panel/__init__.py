@@ -1,6 +1,7 @@
 """Her state and the owner's decisions in a browser on this computer only (#103)."""
 import webbrowser
 
+from modules import audit_log
 from modules.panel import views
 from modules.panel.actions import ACTIONS
 from modules.panel.server import PanelServer
@@ -11,6 +12,7 @@ def build(ctl, character: str, port: int = 0, **options) -> PanelServer:
     """`ctl` is the sarah_ctl module, so both use the same functions."""
     def as_her(function, *args):
         active_character_id.set(character)  # each request has its own thread and context
+        audit_log.acting.set("operator")
         return function(*args)
 
     actions = {name: (lambda body, act=act: as_her(act, ctl, character, body)) for name, act in ACTIONS.items()}

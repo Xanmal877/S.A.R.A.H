@@ -110,11 +110,11 @@ def _load(label, count, character, warnings) -> bool:
     return not problem
 
 
-def _audit_log() -> bool:
+def _audit_log() -> None:
+    """Reported, not failed: a damaged log copied faithfully must not cost the rest its backups."""
     problem, torn, count = audit_log.verify()
     half = f", {len(torn)} half-written" if torn else ""
-    print("audit log: " + (f"FAILED ({problem})" if problem else f"{count} lines{half}"))
-    return problem is None
+    print("audit log: " + (f"NOT INTACT ({problem})" if problem else f"{count} lines{half}"))
 
 
 def _set_aside() -> set:
@@ -127,9 +127,9 @@ def main() -> int:
     folder = state_root() / "state"
     characters = sorted(p.name for p in folder.iterdir() if p.is_dir()) or ["sarah"]
     before = _set_aside()
-    loaded = [_audit_log()]  # first: loading a store may add a line
-    loaded += [_load(label, count, character, warnings)
-               for character in characters for label, count in STORES]
+    _audit_log()  # first: loading a store may add a line
+    loaded = [_load(label, count, character, warnings)
+              for character in characters for label, count in STORES]
     renamed = sorted(_set_aside() - before)
     for path in renamed:
         print(f"FAILED: a load renamed a file to {path.relative_to(state_root())}")
