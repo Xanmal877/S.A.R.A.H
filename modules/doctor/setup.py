@@ -1,14 +1,18 @@
 """Python, packages and the config file."""
 import difflib
+from importlib import metadata
 from importlib.machinery import PathFinder
 from importlib.util import find_spec
 import json
+from pathlib import Path
+import re
 import shutil
 import sys
 
 from modules.doctor.finding import note, ok, plain_name, problem, warning
 from modules.hive import config
 from modules.robotics.config import DEFAULT_ROBOTICS_CONFIG
+from modules.setup.env import BASE, FEATURES as SETUP_FEATURES, LOCKED_PYTHONS, canonical, lock_of, locked_pins
 
 MIN_PYTHON = (3, 11)
 REQUIRED = ("PIL", "psutil", "requests", "zeroconf")
@@ -18,6 +22,8 @@ FEATURES = (
     ("The browser", ("playwright", "playwright_stealth"), "playwright playwright-stealth"),
     ("Discord", ("discord", "dotenv", "ollama", "yt_dlp", "aiohttp", "pytz"), "-r discord/requirements.txt"),
 )
+LOCKED_LISTS = (BASE, *SETUP_FEATURES.values(), "discord/requirements.txt")
+NOT_COMPARED = {"pip"}
 CAPTURE_PROGRAMS = ("spectacle", "grim", "gnome-screenshot")
 
 
@@ -108,6 +114,61 @@ def optional_features(env):
     return found
 
 
+def _listed(path) -> set:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return {canonical(found[0]) for line in lines if (found := re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", line))}
+
+
+def _locked(env, python, have) -> tuple:
+    """(pins that must be installed, every pin), from the locks of this version."""
+    base = _listed(env.checkout / BASE)
+    wanted, known = {}, {}
+    for name in LOCKED_LISTS:
+        lock = env.checkout / lock_of(name)
+        if not lock.is_file():
+            continue
+        pins = locked_pins(lock.read_text(encoding="utf-8"), python)
+        known.update(pins)
+        if name == BASE or (_listed(env.checkout / name) - base) & have.keys():
+            wanted.update(pins)
+    return wanted, known
+
+
+def _lock_differences(have, wanted, known) -> list:
+    fix = ".venv/bin/pip install --require-hashes --only-binary :all: -r requirements.lock"
+    missing = [f"{plain_name(name)} {wanted[name]}" for name in sorted(wanted.keys() - have.keys())]
+    different = [f"{plain_name(name)} {plain_name(have[name])} (locked {known[name]})"
+                 for name in sorted(have.keys() & known.keys()) if have[name] != known[name]]
+    extra = [plain_name(name) for name in sorted(have.keys() - known.keys() - NOT_COMPARED)]
+    found = []
+    if missing:
+        found.append(warning(f"Locked packages are missing: {', '.join(missing)}.", fix))
+    if different:
+        found.append(warning(f"Installed versions differ from the lock: {', '.join(different)}.",
+                             f"{fix} (and the lock of each feature in use)"))
+    if extra:
+        found.append(note(f"Installed but in no lock: {', '.join(extra)}."))
+    return found
+
+
+def locked_versions(env):
+    """Reads package metadata in .venv only; nothing is imported or changed."""
+    sites = sorted(env.checkout.glob(".venv/lib/python*/site-packages"))
+    if not sites:
+        return note("There is no .venv here, so nothing is compared with the lock files.")
+    if not (env.checkout / lock_of(BASE)).is_file():
+        return note("This copy has no lock file, so installed versions are not compared.",
+                    "python3 scripts/lock_requirements.py")
+    version = re.fullmatch(r"python(\d+)\.(\d+)", Path(sites[-1]).parent.name)
+    python = tuple(map(int, version.groups())) if version else ()
+    if python not in LOCKED_PYTHONS:
+        return warning("The lock files have no entry for the Python of .venv.",
+                       "python3 scripts/lock_requirements.py")
+    have = {canonical(found.metadata["Name"]): found.version
+            for found in metadata.distributions(path=[str(sites[-1])]) if found.metadata["Name"]}
+    return _lock_differences(have, *_locked(env, python, have)) or ok("The installed packages match the lock.")
+
+
 def _wrong(values, schema, prefix=""):
     for key, value in values.items():
         if key in schema:
@@ -145,4 +206,4 @@ def config_file(env):
     return found or ok("The config file is valid.")
 
 
-CHECKS = (python_version, required_packages, optional_features, config_file)
+CHECKS = (python_version, required_packages, optional_features, locked_versions, config_file)

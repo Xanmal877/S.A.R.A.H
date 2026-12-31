@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from modules.setup.env import (BASE, FEATURES, LOCKED_PYTHONS, canonical, lock_of,  # noqa: E402
-                                locked_pins)
+                               locked_pins)
 
 # One .venv holds the first group, so each list is held to what the earlier ones chose.
 SHARED = (BASE, *FEATURES.values(), "discord/requirements.txt")
