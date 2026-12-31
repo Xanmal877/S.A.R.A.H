@@ -37,6 +37,7 @@ Proposal layout (a sibling of goals.json / identity_state.json):
         "decision": str|None,            # operator decision text on approve/reject
         "actor": str|None,               # who approved/rejected (operator id)
         "outcome": str,                  # execution result / failure note
+        "expectation": dict|None,        # from checked runs (experience/lessons.py); absent in old files
         "history": [{ at, action, field?, old?, new?, note?, actor? }]  # append-only audit
       }
     }
@@ -282,6 +283,7 @@ def _new_proposal_entry(tool: str, args, rationale: str, evidence: str, goal_id:
         "decision": None,
         "actor": None,
         "outcome": "",
+        "expectation": None,
         "history": [{
             "at": now,
             "action": "propose",
@@ -295,6 +297,16 @@ def _new_proposal_entry(tool: str, args, rationale: str, evidence: str, goal_id:
         }],
     }
     return entry
+
+
+def _forecast(character_id: str, tool: str, args: dict):
+    """What checked runs say about this one. It informs the reader and decides nothing."""
+    try:
+        from modules.soul.experience import lessons
+        return lessons.forecast(character_id, tool, args)
+    except Exception as e:  # noqa: BLE001 - a proposal is filed with or without experience
+        logger.warning("Could not read lessons: %s", e)
+        return None
 
 
 class ActionProposalStore:
@@ -379,6 +391,7 @@ class ActionProposalStore:
         entry = _new_proposal_entry(tool, args, rationale, evidence, goal_id,
                                     resolved_person, ttl_seconds)
         pid = entry["id"]
+        entry["expectation"] = _forecast(self.character_id, tool, entry["args"])
         with self._transaction():
             if pid in self._proposals:
                 raise ValueError("Proposal ID already exists")
@@ -783,7 +796,7 @@ def _clear_action_proposal_store_cache():
 
 
 # ── model-visible rendering ─────────────────────────────────────────────
-def _render_proposal(proposal: dict) -> str:
+def _render_proposal(proposal: dict, expected: bool = False) -> str:
     """A single model-visible proposal line. Raw args are intentionally NOT
     shown (they can carry sensitive command/file/payload values); the proposal
     references them by stable id only, and exact args are validated at
@@ -792,6 +805,7 @@ def _render_proposal(proposal: dict) -> str:
     head = f"{pid} [{proposal.get('risk_category')}] {proposal.get('tool')}" if pid \
         else f"[{proposal.get('risk_category')}] {proposal.get('tool')}"
     parts = [head, proposal.get("status", "")]
+    parts += _experience_notes(proposal, expected)
     if proposal.get("goal_id"):
         parts.append(f"goal {proposal['goal_id']}")
     if proposal.get("rationale"):
@@ -801,8 +815,19 @@ def _render_proposal(proposal: dict) -> str:
     return "- " + " ".join(" · ".join(map(str, parts)).split())
 
 
-def render_proposals(proposals: list) -> str:
+def _experience_notes(proposal: dict, expected: bool) -> list:
+    """Fixed words; the expectation is for the operator's list, a repeated failure for everyone."""
+    from modules.soul.experience import lessons
+
+    found = proposal.get("expectation")
+    notes = [lessons.describe(found)] if expected and "expectation" in proposal else []
+    if isinstance(found, dict) and found.get("failing"):
+        notes.append(lessons.FAILING_NOTE)
+    return notes
+
+
+def render_proposals(proposals: list, expected: bool = False) -> str:
     """Concise, bounded, model-visible rendering of proposals (no raw args)."""
     if not proposals:
         return ""
-    return "\n".join(_render_proposal(p) for p in proposals)
+    return "\n".join(_render_proposal(p, expected) for p in proposals)

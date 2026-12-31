@@ -210,6 +210,20 @@ def _add_inner_world(lines: list, character_id: str) -> None:
         lines.append("\n" + section)
 
 
+def _add_measured_results(lines: list, character_id: str) -> None:
+    # Subject names come from the operator's actions: other callers do not see them.
+    if active_person_id.get() not in (None, "local:operator"):
+        return
+    try:
+        from modules.soul.experience import lessons
+
+        section = lessons.context_section(character_id)
+    except Exception:  # noqa: BLE001 - recall must never break context assembly
+        return
+    if section:
+        lines.append("\n" + section)
+
+
 def assemble_character_context(agent=None, *, goal: str = None, screen_text: str = None,
                                hive_summary: str = None, body_state: str = None,
                                local_model: bool = None, request: str = None) -> str:
@@ -223,6 +237,7 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
     Sections:
       [AGENT]        identity summary + current goal/task
       [MENTAL STATE] needs/drives/personality (the real digital state)
+      [MEASURED RESULTS] repeated failures and recent surprises of checked actions
       [RELEVANT MEMORIES] / [RELEVANT FACTS] bounded; chosen by `request` (the
                      user's message or selected goal) when given
       [RECENT CONVERSATION] the bound caller's own recent turns
@@ -242,6 +257,7 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
     lines.append(f"\n[MENTAL STATE] (needs/drives/personality; 0.0-1.0 unless noted)\n{mental_state_summary}")
     _add_personality_shift(lines, character_id)
 
+    _add_measured_results(lines, character_id)
     _add_inner_world(lines, character_id)
     _add_active_person(lines, character_id)
     _add_recalled_memory(lines, goal, character_id, request)

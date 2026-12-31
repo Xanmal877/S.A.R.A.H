@@ -94,6 +94,7 @@ from modules.soul.person_profiles import get_person_profile_store  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
 from modules.soul.experience import postconditions  # noqa: E402
+from modules.soul.experience import lessons  # noqa: E402
 from modules.soul.action_proposals import (  # noqa: E402
     get_action_proposal_store,
     render_proposals,
@@ -257,12 +258,12 @@ def cmd_pending(args) -> int:
     pending = store.list_pending(limit=args.limit)
     interrupted = store.list_interrupted()
     if interrupted:
-        print(render_proposals(interrupted))
+        print(render_proposals(interrupted, expected=True))
         print("\nCheck what these really did, then use: sarah_ctl resolve <id> succeeded|failed\n")
     if not pending:
         print("No action proposals awaiting approval.")
         return 0
-    print(render_proposals(pending))
+    print(render_proposals(pending, expected=True))
     print(f"\n{len(pending)} proposal(s) awaiting a decision. "
           f"Use: sarah_ctl show <id>")
     return 0
@@ -289,6 +290,9 @@ def cmd_show(args) -> int:
         print(f"{'outcome':14}: {_indented(entry['outcome'])}")
     if entry.get("outcome_recorded_at"):
         print(f"{'effect':14}: {postconditions.verdict_line(entry.get('verification'))}")
+    if "expectation" in entry:
+        found = entry["expectation"]
+        print(lessons.describe(found) + (f"; {lessons.FAILING_NOTE}" if found and found.get("failing") else ""))
     print("history:")
     for h in entry.get("history", []):
         print(_indented(f"  {h.get('at')}  {h.get('action')}  "
