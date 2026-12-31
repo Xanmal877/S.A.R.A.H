@@ -20,7 +20,7 @@ def _question_lines(question: dict, rounds: int) -> list:
             f"{question.get('used', 0)} of {question['requests']} requests"]
 
 
-def _describe(goal: dict, focus: str, held: str = "") -> list:
+def _describe(goal: dict, focus: str, held: str = "", rather: str = "") -> list:
     flags = [f"[{goal['status']}]", f"origin {goal.get('origin', 'user')}",
              f"priority {goal.get('priority', 3)}"]
     if goal.get("paused"):
@@ -36,6 +36,8 @@ def _describe(goal: dict, focus: str, held: str = "") -> list:
         lines.append(f"  cause: {cause['kind']} {cause['subject']}{why}")
     if held:
         lines.append(f"  ranked lower: {held}")
+    if rather:
+        lines.append(f"  she would rather {' '.join(rather.split())}")
     if goal.get("question"):
         lines += _question_lines(goal["question"], (goal.get("checkpoint") or {}).get("rounds", 0))
     checkpoint = goal.get("checkpoint")
@@ -51,8 +53,10 @@ def listing(character_id: str) -> list:
     goals = get_goal_store(character_id).list_active(limit=None)
     focus = read_state(character_id)["focus"]
     held = outlook.held_back(character_id)
+    rather = outlook.would_rather(character_id)
     return [line for goal in goals
-            for line in _describe(goal, focus, held.get(goal["goal_id"], ""))] or ["No open goals."]
+            for line in _describe(goal, focus, held.get(goal["goal_id"], ""),
+                                  rather.get(goal["goal_id"], ""))] or ["No open goals."]
 
 
 def _focus(store, state: dict, goal: dict, reason: str) -> str:

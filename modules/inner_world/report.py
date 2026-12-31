@@ -82,6 +82,8 @@ def operator_view(home, state) -> list[str]:
              + ("  [PAUSED]" if state["paused"] else ""),
              f"activity: {_doing(home, state)} at {tuple(state['position'])}",
              f"reason: {_line(_why(state), 400)}"]
+    if state["asked"] and state["asked"]["seq"] > state["answered"]:
+        lines.append(f"asked to: {home['actions'][state['asked']['action']]['label']}")
     if state["plan"]:
         lines.append("in mind for after: "
                      + ", then ".join(home["actions"][step]["label"] for step in state["plan"]))

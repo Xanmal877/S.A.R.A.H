@@ -25,7 +25,7 @@ def initial_state(home, character_id="sarah") -> dict:
     seed = int.from_bytes(hashlib.sha256(character_id.encode()).digest()[:4], "big")
     return {"version": VERSION, "paused": False, "seed": seed, "world_seconds": 0.0,
             "position": list(home["start"]), "activity": None, "decision": None,
-            "next_decision": 0.0, "plan": [], "facts": {}, "history": [], "last_done": {},
+            "next_decision": 0.0, "plan": [], "promised": False, "asked": None, "answered": 0, "facts": {}, "history": [], "last_done": {},
             "tries": {}, "doubt": {}, "familiar": {}, "stories": {}, "kept": [], "shaped": {},
             "objects": {name: dict(fields) for name, fields in home["state"].items()}}
 
@@ -46,7 +46,8 @@ def clean(raw, home, character_id="sarah") -> dict:
     """The saved values that still fit this home; anything else starts over."""
     state = initial_state(home, character_id)
     for key, fits in (("world_seconds", _number), ("next_decision", _number),
-                      ("seed", lambda v: type(v) is int), ("paused", lambda v: type(v) is bool)):
+                      ("seed", lambda v: type(v) is int), ("paused", lambda v: type(v) is bool),
+                      ("promised", lambda v: type(v) is bool), ("answered", lambda v: type(v) is int)):
         if fits(raw.get(key)):
             state[key] = raw[key]
     state["next_decision"] = min(state["next_decision"], state["world_seconds"] + 3600)
@@ -66,9 +67,8 @@ def clean(raw, home, character_id="sarah") -> dict:
     state["tries"] = _clean_tries(raw.get("tries"), state["history"], home)
     state["doubt"] = {key: level for key, level in _dict(raw.get("doubt")).items()
                       if key in home["facts"] and type(level) is int and 0 < level <= DOUBT_MOST}
-    kept = raw.get("plan")
-    if isinstance(kept, list):
-        state["plan"] = [step for step in kept if isinstance(step, str) and step in home["actions"]][:3]
+    state["plan"] = _steps(raw.get("plan"), home)
+    state["asked"] = _clean_asked(raw.get("asked"), home)
     state["familiar"] = {key: entry for key, entry in _dict(raw.get("familiar")).items()
                          if key in home["actions"] and _number(_dict(entry).get("at"))
                          and _number(entry.get("level")) and entry["level"] <= 1}
@@ -77,6 +77,41 @@ def clean(raw, home, character_id="sarah") -> dict:
     if isinstance(_dict(raw.get("decision")).get("reason"), str):
         state["decision"] = raw["decision"]
     return state
+
+
+def _steps(value, home):
+    if not isinstance(value, list):
+        return []
+    return [step for step in value if isinstance(step, str) and step in home["actions"]][:3]
+
+
+def _clean_asked(asked, home):
+    asked = _dict(asked)
+    action = asked.get("action")
+    if not (isinstance(action, str) and action in home["actions"] and type(asked.get("seq")) is int):
+        return None
+    says = asked.get("says")
+    return {"action": action, "seq": asked["seq"], "after": _steps(asked.get("after"), home),
+            "says": says[:300] if isinstance(says, str) else ""}
+
+
+def newer_request(state, stored):
+    """A request on disk that the life in memory has not heard of yet."""
+    asked = _dict(stored.get("asked"))
+    mine = state["asked"]["seq"] if state["asked"] else state["answered"]
+    if type(asked.get("seq")) is int and asked["seq"] > mine:
+        state["asked"] = stored["asked"]
+
+
+def ask(character_id, action_id, says="", after=()):
+    """Leaves the owner's request where a running life will find it. The last one wins."""
+    path = state_path(character_id)
+    with locked_json(path):
+        data = _raw(path) or {"version": VERSION}
+        last = [_dict(data.get("asked")).get("seq"), data.get("answered")]
+        seq = max([n for n in last if type(n) is int], default=0) + 1
+        data["asked"] = {"action": action_id, "seq": seq, "says": says, "after": list(after)}
+        write_json_atomic(path, data)
 
 
 def _clean_stories(state, raw, home):
@@ -181,6 +216,8 @@ def save_state(character_id, state):
         stored = _raw_or_set_aside(path)
         if stored and type(stored.get("paused")) is bool:
             state["paused"] = stored["paused"]
+        if stored:
+            newer_request(state, stored)
         write_json_atomic(path, state)
 
 

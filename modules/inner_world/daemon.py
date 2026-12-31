@@ -58,7 +58,7 @@ class LiveWorld:
         self.life.tick(elapsed, mental_state)
 
     def _read_pause(self):
-        """Picks up `sarah_ctl.py world pause`. Read every tick: file times are too coarse to
+        """Picks up `sarah_ctl.py world pause` and `world ask`. Read every tick: file times are too coarse to
         show that a write happened."""
         try:
             saved = store.saved(self.character_id)
@@ -66,6 +66,8 @@ class LiveWorld:
             return
         if saved and type(saved.get("paused")) is bool:
             self.life.state["paused"] = saved["paused"]
+        if saved:
+            store.newer_request(self.life.state, saved)
 
 
 def start(character_id, on_outcome=None) -> LiveWorld | None:

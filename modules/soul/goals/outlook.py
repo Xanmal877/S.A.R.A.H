@@ -1,7 +1,9 @@
 """What lessons say about the action a goal usually files (AUTO-08). Ranking only, no gate."""
 
 from collections import Counter
+import json
 
+from modules.soul import persistence
 from modules.soul.action_proposals import get_action_proposal_store
 from modules.soul.experience import lessons
 
@@ -17,6 +19,34 @@ def held_back(character_id: str) -> dict:
                 if (why := _why(character_id, entries))}
     except (OSError, ValueError):
         return {}
+
+
+def would_rather(character_id: str) -> dict:
+    """{goal_id: her own goal's title}, where hers would rank above his if his did not come first."""
+    from modules.soul.goals import goal_selection  # it imports this module
+
+    try:
+        scored = goal_selection.select_goal(character_id, drives=_saved_drives(character_id))["candidates"]
+    except (OSError, ValueError):
+        return {}
+
+    def merit(goal):
+        return goal_selection._rank_key(goal)[1:]
+
+    hers = min((goal for goal in scored if goal["own"]), key=merit, default=None)
+    if hers is None:
+        return {}
+    return {goal["goal_id"]: hers["title"] for goal in scored if not goal["own"] and merit(hers) < merit(goal)}
+
+
+def _saved_drives(character_id: str):
+    """Her drives as last saved. Read only; without them goals rank on the rest."""
+    try:
+        with open(persistence._state_path(character_id), encoding="utf-8") as stream:
+            saved = json.load(stream)
+    except (OSError, ValueError):
+        return None
+    return saved.get("drives") if isinstance(saved, dict) else None
 
 
 def _why(character_id: str, entries: list) -> str:

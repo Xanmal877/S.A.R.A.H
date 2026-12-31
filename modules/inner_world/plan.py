@@ -20,7 +20,7 @@ def think(home, state, mental_state, ranked, around) -> list[dict]:
     held = next((row for row in ranked if row["id"] in kept and _calls(row)), None)
     if held and held not in firsts:
         firsts[-1:] = [held]
-    plans = [_play(home, _believed(home, state), _imagined(mental_state), row, around) for row in firsts]
+    plans = [play(home, state, mental_state, row, around) for row in firsts]
     return sorted(plans, key=lambda plan: (-plan["score"], plan["steps"][:1] != kept))
 
 
@@ -28,7 +28,9 @@ def _calls(row) -> bool:
     return row["blocked"] is None and row["pull"] >= THRESHOLD
 
 
-def _play(home, belief, mind, row, around) -> dict:
+def play(home, state, mental_state, row, around) -> dict:
+    """One plan from this first step on, tried only in copies."""
+    belief, mind = _believed(home, state), _imagined(mental_state)
     steps, score, weight = [], 0.0, 1.0
     while row:
         action = home["actions"][row["id"]]
@@ -77,6 +79,12 @@ def _rank(home, belief, mind, around):
         position=belief["position"], objects=belief["objects"], facts=belief["facts"],
         last_done=belief["last_done"], now=belief["now"], tries=belief["tries"],
         familiar=belief["familiar"], doubt=belief["doubt"], around=_sky(home, around, belief["now"]))
+
+
+def unexpected(action, outcome, chance) -> bool:
+    """Whether what she found differs from what a plan counted on."""
+    works = chance >= experience.PRIOR
+    return outcome["succeeded"] != works or (works and outcome.get("learns", {}) != usual(action).get("learns", {}))
 
 
 def usual(action) -> dict:

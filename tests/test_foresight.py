@@ -1,16 +1,25 @@
 """#132: confidence in what she knows, short plans in a copy of what she believes, and asking."""
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
+import os
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from modules.inner_world import plan, report, store
+import sarah_ctl
+from modules.hive import config as hive_config
+from modules.inner_world import daemon, plan, report, store
 from modules.inner_world.choice import chosen
 from modules.inner_world.home import load_home
 from modules.inner_world.life import InnerLife
 from modules.inner_world.world import confidence, current_facts, weather_at
+from modules.soul.goals import controls, goal_selection
+from modules.soul.goals.goals import get_goal_store
 from modules.soul.mental_state.mental_state import MentalState
+from modules.soul.persistence import save_mental_state
 
 CALM = {"hunger": 0.05, "thirst": 0.05, "fatigue": 0.2, "boredom": 0.0, "loneliness": 0.0}
 SARAH = {"energy": 70, "mind": 90, "nature": 60, "tactics": 30, "identity": 80}
@@ -132,6 +141,82 @@ class ThinkingAhead(unittest.TestCase):
                     "started": 0.0, "reason": "test", "numbers": {}})
                 InnerLife(home, state).tick(900, mind())
                 self.assertEqual(state["plan"], kept)
+
+
+class Asking(unittest.TestCase):
+    def setUp(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.dict(os.environ, {"HOME": str(folder),
+                                                  "SARAH_STATE_DIR": str(folder / ".sarah")}))
+        self.enterContext(patch.object(hive_config, "load_config",
+                                       lambda: {"inner_world": {"enabled": True}}))
+        self.home = load_home()
+        thirsty = mind(thirst=0.95, hunger=0.9)
+        save_mental_state(thirsty, "sarah")
+
+    def ctl(self, *arguments):
+        out = io.StringIO()
+        with patch.object(sys, "argv", ["sarah_ctl", *arguments]), redirect_stdout(out), redirect_stderr(out):
+            return sarah_ctl.main(), out.getvalue()
+
+    def test_she_does_it_at_once_says_what_she_would_rather_and_does_that_after(self):
+        world = daemon.LiveWorld("sarah", self.home, clock=lambda: 0.0)
+        state_of_mind = mind(thirst=0.95, hunger=0.9)
+        world.tick(state_of_mind)
+        world.life.tick(1, state_of_mind)
+        self.assertNotEqual(world.life.state["activity"]["action"], "write_letter")
+        code, out = self.ctl("world", "ask", "write_letter")
+        self.assertEqual(code, 0, out)
+        said, does = out.strip().splitlines()
+        self.assertTrue(said.startswith("She would rather "), out)
+        self.assertEqual(does, "She will write a letter to keep in the desk now.")
+        world.save()
+        self.assertIn("asked to: write a letter to keep in the desk", self.ctl("world")[1])
+        world.tick(state_of_mind)
+        state = world.life.state
+        self.assertEqual(state["activity"]["action"], "write_letter")
+        self.assertIn("He asked her to write a letter to keep in the desk. She would rather", state["activity"]["reason"])
+        kept = state["plan"][0]
+        while state["activity"] and state["activity"]["action"] == "write_letter":
+            world.life.tick(10, state_of_mind)
+        state_of_mind = mind(thirst=0.95, hunger=0.9)
+        while not state["activity"]:
+            world.life.tick(10, state_of_mind)
+        self.assertEqual(state["activity"]["action"], kept)
+        self.assertIn("kept for afterwards", state["activity"]["reason"])
+        world.save()
+        self.assertEqual(store.saved("sarah")["answered"], 1)
+
+    def test_nothing_outside_her_home_can_be_asked_for(self):
+        for name in ("rm /", "run_command", ""):
+            code, out = self.ctl("world", "ask", *name.split())
+            self.assertEqual(code, 1, out)
+            self.assertIn("She has no such thing to do at home", out)
+        self.assertFalse(store.state_path("sarah").exists())
+
+    def test_what_cannot_be_done_now_is_said_and_not_left_waiting(self):
+        state = store.initial_state(self.home)
+        state["world_seconds"] = 14 * 3600
+        store.save_state("sarah", state)
+        code, out = self.ctl("world", "ask", "stargaze")
+        self.assertEqual((code, "as things are" in out), (1, True), out)
+        self.assertIsNone(store.read_state("sarah", self.home)["asked"])
+
+
+class PreferenceWithoutRefusal(unittest.TestCase):
+    def test_hers_is_shown_beside_his_and_his_still_comes_first(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.dict(os.environ, {"HOME": str(folder),
+                                                  "SARAH_STATE_DIR": str(folder / ".sarah")}))
+        goals = get_goal_store("sarah")
+        his = goals.create_goal("Sort the receipts", priority=2)
+        self.assertNotIn("would rather", "\n".join(controls.listing("sarah")))
+        hers = goals.create_goal("Study the moon", priority=4, origin="self")
+        shown = controls.listing("sarah")
+        self.assertIn("  she would rather Study the moon", shown)
+        self.assertEqual(goal_selection.select_goal("sarah")["selected"]["goal_id"], his)
+        goals.abandon_goal(hers, "done with it")
+        self.assertNotIn("would rather", "\n".join(controls.listing("sarah")))
 
 
 if __name__ == "__main__":
