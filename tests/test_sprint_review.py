@@ -79,3 +79,17 @@ class NewerStoresAreRefused(Case):
             with self.assertRaises(upgrade.Refused, msg=name):
                 upgrade.refuse_newer()
             os.remove(path)
+
+
+class ForgettingSurvivesADamagedGoalFile(Case):
+    def test_the_other_copies_are_still_erased(self):
+        from modules.memory.forget_quotes import erase_quotes
+        from modules.memory.json_file_store import state_dir
+        from modules.soul.reflection_log.reflection_log import get_reflection_log_store
+        journal = get_reflection_log_store("sarah")
+        journal.append("autonomous", f"I noted that {FORGOTTEN_TEXT}.")
+        with open(os.path.join(state_dir("sarah"), "goals.json"), "w") as stream:
+            stream.write("{damaged")
+        with self.assertRaises(ValueError):
+            erase_quotes("sarah", [FORGOTTEN_TEXT])
+        self.assertNotIn("blue pot", str(journal.list()))

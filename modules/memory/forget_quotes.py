@@ -29,10 +29,12 @@ def erase_quotes(character_id, texts) -> dict:
     quoted = quoting(texts)
     if quoted is None:
         return {"journal": 0, "conversation": 0, "proposals": 0}
-    get_goal_store(character_id).erase_checkpoints(quoted)
-    notifications.erase_held(quoted)
-    return {
+    erased = {
         "journal": get_reflection_log_store(character_id).erase_where(quoted),
         "conversation": erase_turns_where(character_id, lambda turn: quoted(turn["user"]) or quoted(turn["reply"])),
         "proposals": get_action_proposal_store(character_id).erase_quotes(quoted),
     }
+    # Last: a damaged file here must not leave the copies above in place.
+    notifications.erase_held(quoted)
+    get_goal_store(character_id).erase_checkpoints(quoted)
+    return erased
