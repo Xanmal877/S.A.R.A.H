@@ -82,6 +82,8 @@ def _parse_model_json(response_text: str):
     _check_decision_text(name)
     if "_tool_name" in args:
         raise ValueError("invalid tool request")
+    if args.get("proposal_id", "") is None:  # "I have no approval": the same as leaving it out
+        del args["proposal_id"]
     if "proposal_id" in args:
         _check_decision_text(args['proposal_id'])
         if get_risk_category(name) != 'approval_required':

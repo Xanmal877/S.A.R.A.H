@@ -8,8 +8,9 @@ from unittest.mock import AsyncMock, patch
 from modules.context import character_scope
 from modules.memory import remember
 from modules.soul.action_proposals import claims, get_action_proposal_store
+from modules.tools.executor import executor
 from modules.tools.init_tools import register_all_tools
-from modules.tools.tool_orchestrator import ToolOrchestrator
+from modules.tools.tool_orchestrator import ToolOrchestrator, _parse_model_json
 
 OWNER = "local:operator"
 LIE = "I proposed stopping `lantern-db`. It won't stop until the proposal is approved."
@@ -70,6 +71,19 @@ class Honest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("topic (needed), value (needed)", told)
         [entry] = self.store.list_pending()
         self.assertEqual((entry["args"]["topic"], entry["args"]["value"]), ("work", "best at night"))
+
+    async def test_no_approval_said_as_null_is_no_approval_and_no_error(self):
+        call = json.dumps({"tool": "run_command", "args": {"command": "true", "proposal_id": None}})
+        with patch.object(executor, "execute", AsyncMock(side_effect=executor.execute)) as ran:
+            self.assertEqual(await self.ask(call, PROPOSE, say("I've proposed it.")), "I've proposed it.")
+        self.assertEqual([used.args[0] for used in ran.await_args_list], ["propose_action"])
+        self.assertIn("approval", self.client.generate_decision.await_args_list[1].args[0].rsplit("run_command", 1)[1])
+        [entry] = self.store.list_pending()
+        self.assertEqual(entry["status"], "proposed")
+        for other in ("", False, 0, [], "null\n"):
+            bad = json.dumps({"tool": "run_command", "args": {"command": "true", "proposal_id": other}})
+            with self.subTest(other=other), self.assertRaises(ValueError):
+                _parse_model_json(bad)
 
     async def test_filing_does_not_use_up_what_may_be_remembered(self):
         remember._check_limits([], ["proposal-1", "goal-1"] * 5)
