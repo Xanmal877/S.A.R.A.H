@@ -278,7 +278,7 @@ class MentalState:
         ]
         if p is not None:
             lines.append(
-                f"Personality: E{p.energy} N{p.mind} F{p.nature} P{p.tactics} "
+                f"Personality: E{p.energy:.0f} N{p.mind:.0f} F{p.nature:.0f} P{p.tactics:.0f} "
                 f"(confidence {p.confidence:.2f}, risk tolerance {p.risk_tolerance:.2f})"
             )
         return "\n".join(lines)

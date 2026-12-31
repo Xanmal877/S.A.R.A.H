@@ -191,6 +191,17 @@ def _add_perception(lines: list, screen_text: str, hive_summary: str, body_state
         lines.append("\n[PERCEPTION]\n" + "\n\n".join(perception))
 
 
+def _add_personality_shift(lines: list, character_id: str) -> None:
+    from modules.soul import personality_growth
+
+    try:
+        line = personality_growth.summary(character_id)
+    except ValueError:  # not a character that keeps state
+        return
+    if line:
+        lines.append(line)
+
+
 def _add_inner_world(lines: list, character_id: str) -> None:
     from modules.inner_world.report import context_section
 
@@ -229,6 +240,7 @@ def assemble_character_context(agent=None, *, goal: str = None, screen_text: str
         lines.append(f"\n[ACTIVE GOALS] (explicit goal lifecycle, bounded)\n{active_goals}")
 
     lines.append(f"\n[MENTAL STATE] (needs/drives/personality; 0.0-1.0 unless noted)\n{mental_state_summary}")
+    _add_personality_shift(lines, character_id)
 
     _add_inner_world(lines, character_id)
     _add_active_person(lines, character_id)

@@ -33,6 +33,7 @@ than success == True/False - and the resulting value is clamped to the module's
 
 import logging
 
+from modules.soul import personality_growth
 from modules.soul.experience.postconditions import CONFIRMED, CONTRADICTED
 from modules.soul.reflection_log.reflection_log import (
     ENTRY_DECISION,
@@ -169,6 +170,25 @@ def _handle_goal(success: bool, proposal: dict, character_id: str) -> dict:
     return result
 
 
+def _shape_personality(proposal: dict, character_id: str) -> None:
+    """Only a checked success or a real failure shapes her, once per proposal; the reason
+    carries the tool name and nothing else."""
+    verification = proposal.get("verification")
+    if proposal.get("status") == "failed":
+        sign, what = -1, "failed"
+    elif verification == CONTRADICTED:
+        sign, what = -1, "had no effect when checked"
+    elif verification == CONFIRMED:
+        sign, what = 1, "was confirmed by a check"
+    else:
+        return
+    if proposal.get("id"):
+        personality_growth.experience(
+            character_id, {"identity": sign},
+            f"An approved {str(proposal.get('tool', ''))[:60]} run {what}.",
+            f"proposal:{proposal['id']}")
+
+
 def _journal_rejection(proposal: dict, character_id: str) -> bool:
     """An operator rejection becomes a decision entry, so later rounds know the
     proposal never ran and why. No mood or goal change."""
@@ -238,5 +258,6 @@ def interpret_outcome(proposal: dict, mental_state=None, *, character_id: str = 
         logger.warning("Could not journal outcome: %s", e)
 
     _apply_mood_nudge(success, mental_state)
+    _shape_personality(proposal, cid)
 
     return summary

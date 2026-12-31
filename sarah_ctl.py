@@ -88,6 +88,7 @@ from modules.memory.semantic_memory import (  # noqa: E402
     get_semantic_store,
     source_kind_label,
 )
+from modules.soul import personality_growth  # noqa: E402
 from modules.soul.person_profiles import get_person_profile_store  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
@@ -534,6 +535,70 @@ def cmd_identity(args) -> int:
     return 0
 
 
+def _baseline(character: str) -> dict:
+    """The traits SetupPersonality sets, without building the agent and its state."""
+    from types import SimpleNamespace
+
+    from agents.baseAgent import BaseCharacter
+    from agents.sarah import SarahAgent
+    from modules.personalityModule import PersonalityModule
+    from modules.soul.mental_state.mental_state import MentalState
+
+    stand_in = SimpleNamespace(personalityModule=PersonalityModule(),
+                               soul=SimpleNamespace(mental_state=MentalState()))
+    (SarahAgent if character == "sarah" else BaseCharacter).SetupPersonality(stand_in)
+    return {trait: getattr(stand_in.personalityModule, trait)
+            for trait in personality_growth.TRAITS}
+
+
+def _print_personality(character: str) -> None:
+    data, baseline = personality_growth.read(character), _baseline(character)
+    print(f"personality: {character}, {'frozen' if data['frozen'] else 'not frozen'}")
+    print(f"limits: {personality_growth.STEP} a step, {personality_growth.DAILY_LIMIT} a day, "
+          f"{personality_growth.TOTAL_LIMIT} in all from the baseline (per trait, of 100)")
+    for trait in personality_growth.TRAITS:
+        shift = data["shifts"].get(trait, 0.0)
+        current = max(0, min(100, baseline[trait] + shift))
+        print(f"{trait:8} baseline {baseline[trait]}  shift {shift:+.2f}  current {current:.2f}")
+    print("last changes, newest first:" if data["history"] else "no changes yet")
+    for row in reversed(data["history"][-10:]):
+        change = f"{row['trait']} {row['delta']:+.3f}" if row["trait"] else "all"
+        print(f"  {row['id']:4}  {row['at']}  {change}  {_quoted(row['why'])}"
+              f"{'  (undone)' if row['undone'] else ''}")
+
+
+def _change_personality(args) -> int:
+    if args.action == "undo":
+        if args.id is None:
+            print("Give the id of the change to undo.", file=sys.stderr)
+            return 1
+        if refused := personality_growth.undo(args.character, args.id):
+            print(f"Not undone: {refused}.", file=sys.stderr)
+            return 1
+        print(f"Undid change {args.id}.")
+    elif args.action == "reset":
+        if not args.yes:
+            print("Would return every shift to 0 and keep the history. Run again with --yes.")
+            return 0
+        personality_growth.reset(args.character)
+        print("Every shift is back to 0.")
+    else:
+        personality_growth.set_frozen(args.character, args.action == "freeze")
+        print(f"Personality growth {'frozen' if args.action == 'freeze' else 'unfrozen'}.")
+    return 0
+
+
+def cmd_personality(args) -> int:
+    try:
+        if args.action:
+            return _change_personality(args)
+        _print_personality(args.character)
+    except (OSError, ValueError) as e:
+        print(f"Could not use the personality store: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def _screen_status() -> str:
     until = screen_grant.expires_at()
     if until is None:
@@ -854,6 +919,12 @@ def _add_memory_commands(sub):
 
     sub.add_parser("identity", help="her interests, dislikes, opinions and notes, read-only"
                    ).set_defaults(func=cmd_identity)
+    p = sub.add_parser("personality", help="how her experiences shifted her; undo, freeze, reset")
+    p.add_argument("action", nargs="?", choices=("undo", "freeze", "unfreeze", "reset"))
+    p.add_argument("id", nargs="?", type=int, help="the change to undo")
+    p.add_argument("--yes", action="store_true", help="really reset")
+    p.set_defaults(func=cmd_personality)
+
     p = sub.add_parser("world", help="her simulated home: activity, reason, objects, history")
     p.add_argument("action", nargs="?", choices=("pause", "resume"))
     p.set_defaults(func=cmd_world)

@@ -15,6 +15,7 @@ from modules.memory.episodic_memory import EpisodicMemoryStore
 from modules.memory.json_file_store import _read_json, load_json, state_root
 from modules.memory.persistent_memory import PersistentMemory
 from modules.memory.semantic_memory import SemanticMemoryStore
+from modules.soul import personality_growth
 from modules.soul.action_proposals.action_proposals import ActionProposalStore
 from modules.soul.goals.goals import GoalStore
 from modules.soul.identity_state.identity_state import IdentityState
@@ -73,6 +74,7 @@ STORES = (
     ("mental state", lambda c: len(load_mental_state(c))),
     ("conversations", _conversations),
     ("inner world", _inner_world),
+    ("personality growth", lambda c: len(personality_growth.read(c)["history"])),
     ("person profiles", lambda c: len(PersonProfileStore(c).list_profiles())),
     ("episodes", lambda c: len(EpisodicMemoryStore(c).retrieve(limit=_ALL, max_limit=_ALL, strict=True))),
     ("facts", _facts),
