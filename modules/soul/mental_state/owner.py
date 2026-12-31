@@ -18,7 +18,12 @@ LEVELS = ((0.2, "very low"), (0.4, "low"), (0.6, "middling"), (0.8, "high"))
 PUSHES = ((-0.05, "against it"), (0.05, "neither way"), (0.3, "somewhat"))
 STANDS_FOR = (("curiosity", "explore", "finding out what she does not know"),
               ("maintenance", "purpose", "keeping what she looks after in order"),
-              ("competence", "competence", "doing things well"))
+              ("competence", "competence", "doing things well"),
+              ("company", "social_need", "having you to talk to"),
+              ("fun", "recreation", "time for what she likes"),
+              ("rest", "rest", "light work after a lot of it"))
+FED_BY = {"explore": "from what there was to find out lately (wonder)",
+          "rest": "from how much she worked lately (effort)"}
 
 
 def _word(value, table, top) -> str:
@@ -101,7 +106,7 @@ def view(character) -> list:
             else:
                 lines.append(f"  {name}: {_word(value, PUSHES, 'strongly')} ({value:.2f}), "
                              "worked out from needs and personality"
-                             + (", and from what there was to find out lately (wonder)" if name == "explore" else ""))
+                             + (f", and {FED_BY[name]}" if name in FED_BY else ""))
     return lines + _motives(mind.drives) + [lessons.confidence_words(character)]
 
 

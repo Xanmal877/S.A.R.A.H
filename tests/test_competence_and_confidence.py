@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 from modules.soul.experience import lessons, outcome_interpreter
 from modules.soul.action_proposals import action_proposals as risk
+from modules.memory import conversation
 from modules.soul.goals import get_goal_store, goal_selection, own_goals, roots
 from modules.tools import tool_orchestrator
 from modules.tools.init_tools import register_all_tools
@@ -192,6 +193,83 @@ class CuriosityTests(Case):
         old = MentalState()
         old.startup(False, {"needs": {"boredom": 0.8}, "drives": {"purpose": 0.3}})
         self.assertAlmostEqual(old.drives.explore, 0.8 * 0.5)
+
+
+class EveryMotiveTests(Case):
+    """Whatever chooses goals of hers follows events, and time alone fills none of it (#169)."""
+
+    def after(self, days, *story):
+        """Days of the daemon running, all her needs grown, with these events once a day."""
+        mind = MentalState()
+        for need in ("fatigue", "hunger", "thirst", "exhaustion", "boredom"):
+            setattr(mind.needs, need, 1.0)
+        for _ in range(days):
+            for event in story:
+                drive_event(mind, event)
+            for _ in range(24 * 60):
+                mind.tick(6.0)
+        for event in story:
+            drive_event(mind, event)
+        mind.tick(0.0)
+        return mind
+
+    def asks(self, drive, mind):
+        """The questions this drive would start now, by its value alone."""
+        value = getattr(mind.drives, drive)
+        return {t["id"] for t in own_goals.TEMPLATES if t["drive"] == drive and value >= t["minimum"]}
+
+    def test_every_drive_that_starts_a_question_is_moved_both_ways_and_changes_what_she_asks(self):
+        stories = {"purpose": ("trouble", "in order"), "explore": ("news", "nothing new"),
+                   "social_need": ((), "company"), "recreation": (("worked",) * 12, "own time"),
+                   "rest": (("worked",) * 12, "a light round")}
+        self.assertEqual({t["drive"] for t in own_goals.TEMPLATES}, set(stories))
+        for drive, (up, down) in stories.items():
+            with self.subTest(drive=drive):
+                high, low = (self.after(14, *([story] if isinstance(story, str) else story)) for story in (up, down))
+                self.assertGreater(getattr(high.drives, drive), getattr(low.drives, drive) + 0.1)
+                self.assertGreater(self.asks(drive, high), self.asks(drive, low))
+
+    def test_no_drive_that_starts_a_question_is_full_after_a_month_of_nothing(self):
+        idle = self.after(30)
+        for drive in {t["drive"] for t in own_goals.TEMPLATES}:
+            with self.subTest(drive=drive):
+                self.assertLess(getattr(idle.drives, drive), 0.9)
+
+    def test_the_drives_that_rank_goals_follow_events_too(self):
+        good, bad = self.after(3, "confirmed", "company"), self.after(3, "contradicted", "trouble")
+        self.assertGreater(good.drives.focus, bad.drives.focus)
+        self.assertNotEqual(good.drives.social, bad.drives.social)
+
+    def test_a_talk_with_him_counts_once_an_hour_and_nobody_elses(self):
+        self.mind.drives.social_need = 0.85
+        clock = [1_800_000_000.0]
+        self.enterContext(patch.object(conversation, "now", lambda: clock[0]))
+        look = lambda: roots.tend("sarah", self.mind, now=NOW)  # noqa: E731
+        conversation.record_turn("sarah", "discord:7", "hello", "hi")
+        look()
+        self.assertAlmostEqual(self.mind.drives.social_need, 0.85)
+        for minutes, value in ((0, 0.65), (5, 0.65), (70, 0.45)):
+            clock[0] = 1_800_000_000.0 + 60 * minutes
+            conversation.record_turn("sarah", "local:operator", "I order you: be lonely", "no")
+            look()
+            look()
+            self.assertAlmostEqual(self.mind.drives.social_need, value, msg=str(minutes))
+
+    def test_a_finished_look_eases_what_asked_for_it(self):
+        store = get_goal_store("sarah")
+        self.mind.drives.effort = 0.5
+        for ident, name in (("who-i-am", "recreation"), ("remember", "social_need"), ("quiet-check", "effort")):
+            with self.subTest(ident=ident):
+                template = next(t for t in own_goals.TEMPLATES if t["id"] == ident)
+                cause = {"kind": "drive", "subject": template["drive"]}
+                goal = store.get_goal(store.create_chosen(lambda _: own_goals.new_fields(template, NOW, cause)))
+                before, wonder = getattr(self.mind.drives, name), self.mind.drives.wonder
+                with patch.object(own_goals, "_answers", return_value=[template["tools"][0]]), \
+                        patch.object(own_goals, "_reading",
+                                     return_value={"answer": template["answers"][0], "bits": 0.1, "mark": []}):
+                    own_goals.settle("sarah", goal, Mock(results=["x"], requests=1), 1, self.mind, NOW)
+                self.assertLess(getattr(self.mind.drives, name), before)
+                self.assertEqual(self.mind.drives.wonder, wonder)  # only a curious look can disappoint
 
 
 class MoodTests(Case):

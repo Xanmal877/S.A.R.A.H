@@ -36,6 +36,7 @@ from modules.soul.goals import cancel, events, roots, step_edits, step_rounds
 from modules.memory import local_mark
 from modules.soul.goals.commitment import carried, shown_decision, choose_goal, forced_goal
 from modules.soul.goals.rounds import cancel_round, finish_round, focus_lines, late_tool, watch_results
+from modules.soul.mental_state.mental_state import drive_event
 
 logger = logging.getLogger("SarahStateMachine")
 GOAL_FOCUS_CHARS = 3000
@@ -327,6 +328,7 @@ class SarahStateMachine:
                     orchestrator.process_request(self._autonomous_prompt(world_state, goal_focus, reason),
                                                  system_context=world_state),
                     timeout=self.orchestrator_timeout_s)
+            self._worked()
             guard.check()
             if goal_dec and goal_dec.get("selected"):
                 goal_dec["verdict"] = await self._check_step(goal_dec)
@@ -339,6 +341,12 @@ class SarahStateMachine:
         except (asyncio.CancelledError, asyncio.TimeoutError):
             self._keep_place(orchestrator, goal_dec, guard, guard.reason() or "it was interrupted")
             raise
+
+    def _worked(self) -> None:
+        try:
+            drive_event(self.agent.soul.mental_state, "worked")
+        except Exception as e:  # noqa: BLE001 - her mood must never fail a usable round
+            logger.warning("Could not count a round of work: %s", e)
 
     def _keep_place(self, orchestrator, goal_dec, guard, why: str) -> None:
         if not (goal_dec and goal_dec.get("selected")):

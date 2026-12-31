@@ -85,6 +85,9 @@
     "wonder": {
      "type": "number"
     },
+    "effort": {
+     "type": "number"
+    },
     "aggression": {
      "type": "number"
     },

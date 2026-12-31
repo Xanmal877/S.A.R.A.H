@@ -9,7 +9,8 @@ from modules.inner_world import store as home_store
 from modules.inner_world.config import inner_world_enabled
 from modules.inner_world.home import load_home
 from modules.inner_world.life import InnerLife
-from modules.memory import local_mark
+from modules.inbox.store import OPERATOR
+from modules.memory import conversation, local_mark
 from modules.soul.goals import events, own_goals, worth
 from modules.soul.goals.commitment import edit_state
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
@@ -22,12 +23,16 @@ logger = logging.getLogger("GoalRoots")
 RESOURCES = {"disk-low": r"disk|space", "model-paused": r"model", "service-failed": ""}
 
 
+COMPANY_SECONDS = 3600
+
+
 def tend(character_id: str, mental_state, *, observe=None, now: datetime = None,
          local_model: bool = True):
     """One look per round: end what is over, then start at most one goal; returns its id."""
     now = now or datetime.now()
     own_goals.expire(character_id, now)
     _take_due(character_id, mental_state)
+    _company(character_id, mental_state)
     if operator_stop.is_stopped():
         return None
     waiting = _events(character_id, observe(character_id), mental_state) if observe else []
@@ -53,6 +58,21 @@ def _take_due(character_id: str, mental_state) -> None:
     for event in due:
         if event in EVENT_STEPS:
             drive_event(mental_state, event)
+
+
+def _company(character_id: str, mental_state) -> None:
+    """That he talked with her, at most once for each hour of it. Only the time of a turn is read."""
+    try:
+        last = max((turn["at"] for turn in conversation.recent_turns(character_id, OPERATOR)), default=0.0)
+        with edit_state(character_id) as state:
+            counted = state.get("company")
+            if last < (counted if type(counted) in (int, float) else 0.0) + COMPANY_SECONDS:
+                return
+            state["company"] = last
+    except (OSError, ValueError) as e:
+        logger.warning("Could not see whether he talked with her: %s", type(e).__name__)
+        return
+    drive_event(mental_state, "company")
 
 
 def _by_worth(character_id: str, waiting: list, now: datetime, drives) -> list:

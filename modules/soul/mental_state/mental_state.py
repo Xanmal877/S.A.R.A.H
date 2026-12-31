@@ -85,6 +85,7 @@ class DrivesModule(DictAttrsMixin):
         self.spirituality = 0.5
         self.competence = 0.5
         self.wonder = 0.5  # how much there was to find out lately; the part of explore that events move
+        self.effort = 0.0  # how much she worked lately; the part of rest that events move
         self.aggression = 0.5
         self.retreat = 0.5
         self.social = 0.5
@@ -97,13 +98,12 @@ class DrivesModule(DictAttrsMixin):
     TICK_RATES = {
         "stress": -0.0004,
         "anxiety": -0.0003,
-        "social_need": 0.0003,
-        "recreation": 0.0002,
         "spirituality": 0.00005,
     }
     # Where a drive comes to rest and how many hours half of the way there takes. Time alone never fills
     # one of these: how far it is from its rest says what happened lately (#165).
-    RESTS = {"purpose": (0.85, 12.0), "competence": (0.5, 72.0), "wonder": (0.5, 24.0)}
+    RESTS = {"purpose": (0.85, 12.0), "competence": (0.5, 72.0), "wonder": (0.5, 24.0),
+             "social_need": (0.85, 24.0), "recreation": (0.75, 24.0), "effort": (0.0, 8.0)}
     TICKED_PER_HOUR = 360.0  # the daemon ticks 0.1 for each second it runs; the hours above are real ones
 
     def startup(self, existing_save: dict = {}, needs=None, mbti=None):
@@ -171,6 +171,7 @@ class DrivesModule(DictAttrsMixin):
 
     def calculate_rest(self, needs) -> float:
         pos = needs.fatigue * 0.15 + needs.hunger * 0.1 + needs.thirst * 0.1 + needs.pain * 0.1 + needs.exhaustion * 0.2
+        pos += self.effort * 0.4
         neg = self.stress * 0.05 + needs.boredom * 0.1
         return self._clamp(pos - neg)
 
@@ -270,28 +271,32 @@ def noting(mental_state, why):
             moved[name] = {"why": str(why), "at": at}
 
 
-# What an event does to the wish to do things well, to keep things in order and to find things out. Nothing else
-# moves these besides the slow way back to where they rest.
+# What an event does to what moves her. Besides these only time moves them, back to where each rests.
 EVENT_STEPS = {
     "confirmed": ({"competence": -0.05, "purpose": -0.05}, "an action that a check confirmed"),
-    "contradicted": ({"competence": 0.1, "purpose": 0.05}, "an action that a check contradicted"),
-    "failed": ({"competence": 0.1, "purpose": 0.05}, "an action that failed"),
+    "contradicted": ({"competence": 0.1, "purpose": 0.05, "stress": 0.1}, "an action that a check contradicted"),
+    "failed": ({"competence": 0.1, "purpose": 0.05, "stress": 0.1}, "an action that failed"),
     "answered": ({"competence": -0.02}, "a question of her own that ended on an answer"),
     "spent": ({"competence": 0.03}, "a question of her own that ended on its budget"),
-    "trouble": ({"purpose": 0.1}, "something she looks after that is not in order"),
+    "trouble": ({"purpose": 0.1, "stress": 0.05}, "something she looks after that is not in order"),
     "in order": ({"purpose": -0.3}, "a look that found things in order"),
     "news": ({"wonder": 0.15}, "something she did not know yet"),
     "nothing new": ({"wonder": -0.15}, "a look that found nothing new"),
+    "company": ({"social_need": -0.2, "loneliness": -0.2}, "you talked with her"),
+    "remembered": ({"social_need": -0.1}, "thinking back on what you shared"),
+    "worked": ({"effort": 0.05, "recreation": 0.02}, "a round of work"),
+    "own time": ({"recreation": -0.2}, "some time on what she likes"),
+    "a light round": ({"effort": -0.1}, "a quiet look around"),
 }
 
 
 def drive_event(mental_state, event: str) -> None:
-    drives = getattr(mental_state, "drives", None)
     steps, why = EVENT_STEPS[event]
     with noting(mental_state, why):
         for name, step in steps.items():
-            if hasattr(drives, name):
-                setattr(drives, name, max(0.0, min(1.0, getattr(drives, name) + step)))
+            part = getattr(mental_state, SETTABLE[name], None)
+            if hasattr(part, name):
+                setattr(part, name, max(0.0, min(1.0, getattr(part, name) + step)))
 
 
 class MentalState:

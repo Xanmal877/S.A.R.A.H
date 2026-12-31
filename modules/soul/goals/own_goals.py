@@ -47,7 +47,7 @@ TEMPLATES = tuple(dict(zip(_FIELDS, row)) for row in (
     ("what-plays", "recreation", 0.8, "See what is playing",
      "Something to share, if anything is on.", "I know whether anything is playing.",
      "Check the media players.", ("media_status", "list_media_players"), 4),
-    ("quiet-check", "rest", 0.35, "Take a quiet look around",
+    ("quiet-check", "rest", 0.5, "Take a quiet look around",
      "A light task while I am worn down.", "I know nothing obvious needs attention.",
      "Read the system information.", ("get_system_info",), 3),
 ))
@@ -106,7 +106,9 @@ IN_ORDER = {"failed-services": ("none",), "machine-health": ("fine",), "service-
             "disk-low": ("fine",), "backup-failed": (),  # its question reads memory and disks, not the backup
             "project-problem": ("nothing open",)}
 # What she learns feeds her curiosity: one of these answers, or any that surprised her this much (#168).
-NEWS, NEWS_BITS = ("new ones", "another one", "something else", "changed"), 1.0
+NEWS, NEWS_BITS = ("new ones", "another one", "changed"), 1.0
+# What it does her good to have done, by the drive that asked for it (#169).
+EASES = {"social_need": "remembered", "recreation": "own time", "rest": "a light round"}
 _BY_ID = {**{t["id"]: t for t in TEMPLATES}, **STARTING}
 for _id, _template in _BY_ID.items():
     _template["answers"] = ANSWERS[_id]
@@ -227,7 +229,7 @@ def _answer_from_records(store, character_id: str, goal_id: str, now: datetime, 
         "at": now.isoformat(timespec="microseconds"), "end": f"answered: {answer}; {counted}"})
     if store.complete_goal(goal_id, f"Counted from my own records: {counted}.", audit_actor=SELF):
         drive_event(mental_state, "answered")
-        _wonder(mental_state, answer, bits)
+        _wonder(mental_state, RECORD_TEMPLATE["id"], answer, bits)
 
 
 def expire(character_id: str, now: datetime = None) -> None:
@@ -305,8 +307,15 @@ def _after_round(question: dict, spent: int, asked: int, day: str, used: list, n
             "on": {**on, day: on.get(day, 0) + asked}}
 
 
-def _wonder(mental_state, answer: str, bits: float) -> None:
-    drive_event(mental_state, "news" if answer in NEWS or bits >= NEWS_BITS else "nothing new")
+def _wonder(mental_state, template: str, answer: str, bits: float) -> None:
+    """Only a look she took out of curiosity can disappoint it. What a memory search finds depends on
+    the words the model chose, so it says nothing about news."""
+    if template == "remember":
+        return
+    if answer in NEWS or bits >= NEWS_BITS:
+        drive_event(mental_state, "news")
+    elif _BY_ID.get(template, RECORD_TEMPLATE).get("drive") == "explore":
+        drive_event(mental_state, "nothing new")
 
 
 def _counted(character_id: str, goal: dict, found: dict) -> bool:
@@ -350,7 +359,10 @@ def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_s
             drive_event(mental_state, "answered")
             counted = _counted(character_id, goal, found)
             if not counted:
-                _wonder(mental_state, found["answer"], found["bits"])
+                _wonder(mental_state, goal.get("template"), found["answer"], found["bits"])
+            eases = EASES.get(_BY_ID.get(goal.get("template"), {}).get("drive"))
+            if eases:
+                drive_event(mental_state, eases)
             if goal.get("template") in IN_ORDER:
                 well = found["answer"] in IN_ORDER[goal["template"]]
                 if well or not counted:
