@@ -64,14 +64,16 @@ def record_episode(kind: str, content: str, source: str = "local",
 
 
 def retrieve_episodes(query: str = "", kinds: str = None, limit: int = RELEVANT_MEMORY_LIMIT,
-                      rank: str = "salience", person_id: str = None):
+                      rank: str = "salience", person_id: str = None, since: str = "",
+                      until: str = "", goal_id: str = ""):
     """Retrieve relevant episodic memories for the current character. Read-only,
     bounded, and never crosses character/person boundaries.
 
     Args: query (str, optional keyword filter), kinds (str, optional comma
     separated, e.g. 'conversation,task'), limit (int, default 6), rank
     ('salience' or 'recency'), person_id (str, optional match; defaults to
-    the current caller)."""
+    the current caller), since and until (str, optional local days YYYY-MM-DD,
+    both included), goal_id (str, optional)."""
     store = _active_store()
     kind_list = None
     if kinds:
@@ -81,10 +83,13 @@ def retrieve_episodes(query: str = "", kinds: str = None, limit: int = RELEVANT_
     # model cannot use a tool argument to read a different person's episodes.
     if person_id not in (None, active_person):
         return "Refused: the current caller identity cannot be overridden."
-    episodes = store.retrieve(
-        query=query or None, person_id=active_person, kinds=kind_list,
-        limit=limit, rank=rank,
-    )
+    try:
+        episodes = store.retrieve(
+            query=query or None, person_id=active_person, kinds=kind_list,
+            limit=limit, rank=rank, since=since, until=until, goal_id=goal_id,
+        )
+    except ValueError as e:
+        return f"Nothing retrieved: {e}. Dates are YYYY-MM-DD."
     if not episodes:
         return "No matching memories found."
     return render_episodes(store.character_id, episodes)
