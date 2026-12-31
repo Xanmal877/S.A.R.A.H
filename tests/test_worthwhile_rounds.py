@@ -11,14 +11,19 @@ from unittest.mock import AsyncMock, Mock, patch
 from mainAgent import SarahStateMachine
 from modules import digest, operator_stop, watchdog
 from modules.context import assemble_autonomous_context
-from modules.evals import rounds as eval_rounds
 from modules.evals.voice import voice_misses
 from modules.inbox import store as inbox
 from modules.memory import conversation
-from modules.reflection import ReflectionScheduler, reasons
+from modules.reflection import ReflectionScheduler
 from modules.soul.goals import controls, own_goals
 from modules.soul.mental_state.mental_state import MentalState
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store
+
+try:
+    from modules.evals import rounds as eval_rounds
+    from modules.reflection import reasons
+except ImportError:  # the old code: the behaviour tests below still run and fail there
+    eval_rounds = reasons = None
 from modules.soul.goals.goals import get_goal_store
 
 
@@ -59,7 +64,7 @@ class Rounds(Case):
         machine.orchestrator_timeout_s = 5
         self.seen = {}
         machine.observe_events = lambda character_id: self.seen
-        machine.find_reason = reasons.decide
+        machine.find_reason = getattr(reasons, "decide", None)
         self.enterContext(patch("modules.context.assemble_autonomous_context", return_value="fixture"))
         self.clock, self.quiet = 0.0, None
         machine.reflection_scheduler = ReflectionScheduler(
