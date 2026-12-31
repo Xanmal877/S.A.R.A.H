@@ -1,6 +1,7 @@
 "use strict";
 
 const REFRESH_MS = 5000;
+const FIRST = ["waiting", "now"]; // what needs the owner stays on the first screen
 const byId = (id) => document.getElementById(id);
 const drawn = new WeakMap(); // node -> the data it was drawn from
 let csrf = "";
@@ -37,13 +38,16 @@ async function call(path, body) {
 }
 
 async function act(name, args) {
+  let done = false;
   say("Working…");
   try {
     say((await call(`/api/${name}`, args)).message);
+    done = true;
   } catch (error) {
     say(error.status ? error.message : "No answer from the panel. Check below whether it happened.");
   }
   await refresh();
+  return done;
 }
 
 function closeForm(card) {
@@ -68,6 +72,7 @@ function openForm(card, action, opener) {
   const question = input ? el("label", {textContent: action.ask}, input) : el("p", {textContent: action.confirm});
   const form = el("div", {className: "confirm"}, question, el("div", {className: "actions"}, yes, no));
   form.dataset.do = action.do;
+  form.dataset.action = JSON.stringify(action);
   form.addEventListener("keydown", (event) => {
     if (event.key === "Escape") cancel();
     if (event.key === "Enter" && input && event.target === input) yes.click();
@@ -102,27 +107,48 @@ function fieldList(fields) {
   return list;
 }
 
+function factRow(facts) {
+  if (!facts.length) return null;
+  return el("dl", {className: "facts"}, ...facts.map(([label, text]) =>
+    el("div", {}, el("dt", {textContent: label}), el("dd", {textContent: text}))));
+}
+
+// One bar per trait, 0 to 100, with a mark at the baseline; the words beside it say the same.
+function barList(bars) {
+  if (!bars.length) return null;
+  return el("ul", {className: "bars"}, ...bars.map(([name, value, base]) => {
+    const drawing = byId("bar").content.firstElementChild.cloneNode(true);
+    drawing.querySelector(".value").setAttribute("width", value);
+    drawing.querySelector(".base").setAttribute("x", base - 0.4);
+    return el("li", {}, el("span", {textContent: name}), drawing,
+      el("span", {className: "amount", textContent: `${value} now, baseline ${base}`}));
+  }));
+}
+
+function codeBlock(item) {
+  if (!item.code) return [];
+  const code = el("pre", {textContent: item.code, tabIndex: 0});
+  code.setAttribute("role", "group");
+  code.setAttribute("aria-label", `Exact arguments of ${item.tool}, ${item.ref}`);
+  return [el("p", {className: "label", textContent: `Tool ${item.tool}, exact arguments`}), code];
+}
+
+function moreBlock(details) {
+  if (!details.length) return null;
+  const summary = el("summary", {textContent: "More"});
+  summary.dataset.focus = "more";
+  return el("details", {}, summary, el("ul", {}, ...details.map((line) => el("li", {textContent: line}))));
+}
+
 function drawItem(item) {
-  const card = el("article", {});
+  const card = el("article", {className: item.look});
   const head = el("div", {className: "head"}, el("h3", {textContent: item.title}),
     item.tag ? el("span", {className: "tag", textContent: item.tag}) : null,
     item.hers ? hersBadge() : null);
-  card.append(head, fieldList(item.fields));
-  if (item.code) {
-    const code = el("pre", {textContent: item.code, tabIndex: 0});
-    code.setAttribute("role", "group");
-    code.setAttribute("aria-label", `Exact arguments, ${item.ref}`);
-    card.append(el("p", {className: "label", textContent: "Exact arguments"}), code);
-  }
-  if (item.details.length) {
-    const summary = el("summary", {textContent: "More"});
-    summary.dataset.focus = "more";
-    card.append(el("details", {}, summary,
-      el("ul", {}, ...item.details.map((line) => el("li", {textContent: line})))));
-  }
   const buttons = item.actions.map((action) => button(card, action, item.title));
-  card.append(el("div", {className: "actions"}, ...buttons));
-  if (item.ref) card.append(el("p", {className: "ref", textContent: `Reference ${item.ref}`}));
+  card.append(...[head, fieldList(item.fields), barList(item.bars), factRow(item.facts),
+    ...codeBlock(item), moreBlock(item.details), el("div", {className: "actions"}, ...buttons),
+    item.ref ? el("p", {className: "ref", textContent: `Reference ${item.ref}`}) : null].filter(Boolean));
   return card;
 }
 
@@ -132,10 +158,12 @@ function carry(old, card, item) {
   const open = old.querySelector("details")?.open;
   if (open && card.querySelector("details")) card.querySelector("details").open = true;
   const form = old.querySelector(".confirm");
-  const asked = form && item.actions.find((action) => action.do === form.dataset.do && action.ask);
+  const asked = form && item.actions.find((action) => action.do === form.dataset.do
+    && (action.ask || JSON.stringify(action) === form.dataset.action));
   if (asked) {
     const opener = card.querySelector(`button[data-do="${asked.do}"]`);
-    openForm(card, asked, opener).value = form.querySelector("input").value;
+    openForm(card, asked, opener);
+    if (asked.ask) card.querySelector(".confirm input").value = form.querySelector("input").value;
   } else if (form) {
     say("Something you were about to confirm has changed. Read it again.");
   }
@@ -164,13 +192,27 @@ function update(parent, items) {
   });
 }
 
+// Drawn once, so a refresh never takes away what is being typed.
+function addForm(add) {
+  const input = el("input", {type: "text", maxLength: 1000, required: true});
+  const form = el("form", {className: "add"}, el("label", {textContent: add.field}, input),
+    el("button", {type: "submit", textContent: add.label}));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = input.value;
+    if (await act(add.do, {text}) && input.value === text) input.value = "";
+  });
+  return form;
+}
+
 function makeSection(section) {
   const id = `s-${section.id}`;
   const node = el("section", {id}, el("h2", {id: `${id}-title`, textContent: section.title}),
-    el("p", {className: "note"}), el("p", {className: "empty"}), el("div", {className: "items"}),
+    el("p", {className: "note"}), section.add ? addForm(section.add) : null,
+    el("p", {className: "empty"}), el("div", {className: "items"}),
     el("div", {className: "controls"}));
   node.setAttribute("aria-labelledby", `${id}-title`);
-  byId("sections").append(node);
+  byId(FIRST.includes(section.id) ? "first" : "rest").append(node);
   byId("nav").append(el("a", {href: `#${id}`, textContent: section.title}));
   return node;
 }

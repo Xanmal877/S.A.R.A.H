@@ -1,18 +1,25 @@
 """What the panel shows, read through the same stores and functions the command line uses.
 
-A later feature is one reader and one row in SECTIONS; the page draws any section from this shape:
-items of {key, title, hers, tag, fields: [(label, text, hers)], code, details, ref, actions}."""
+A later feature is one reader and one row in SECTIONS; the shape of an item is in shape.py."""
 import hashlib
 import json
 import re
 from datetime import datetime
 
+from modules import operator_stop
 from modules.inner_world import store as inner_world_store
 from modules.inner_world.config import inner_world_enabled
 from modules.inner_world.home import load_home
 from modules.inner_world.report import operator_view
+from modules.inner_world.world import clock_text, weather_at
+from modules.files import shared
 from modules.llmClient import LLMClient
-from modules.memory.semantic_memory import _person_label, get_semantic_store, source_kind_label
+from modules.memory.semantic_memory import get_semantic_store, source_kind_label
+from modules.panel import sections
+from modules.panel.shape import action as _action
+from modules.panel.shape import item as _item
+from modules.panel.words import date_word, model_line, person, sentence, time_left, when
+from modules.perception import screen_grant
 from modules.redaction import redact
 from modules.soul.action_proposals.action_proposals import PENDING_STATUSES
 from modules.soul.experience import postconditions
@@ -22,24 +29,6 @@ from modules.soul.reflection_log.reflection_log import get_reflection_log_store
 
 _VERBATIM = ("code", "args")  # exact arguments stay exact; they are already plain ASCII
 _HER_KINDS = ("inferred", "generated")
-
-
-def _when(iso) -> str:
-    try:
-        return datetime.fromisoformat(iso).astimezone().strftime("%Y-%m-%d %H:%M")
-    except (TypeError, ValueError, OverflowError, OSError):
-        return str(iso or "unknown")
-
-
-def _item(key, title, *, hers=False, tag="", fields=(), code="", details=(), ref="", actions=()) -> dict:
-    return {"key": str(key), "title": str(title), "hers": hers, "tag": tag,
-            "fields": [[label, str(text), who] for label, text, who in fields if text not in (None, "")],
-            "code": code, "details": [str(line) for line in details], "ref": str(ref),
-            "actions": list(actions)}
-
-
-def _action(label, do, *, confirm="", ask="", danger=False, **args) -> dict:
-    return {"label": label, "do": do, "args": args, "confirm": confirm, "ask": ask, "danger": danger}
 
 
 def seen(entry: dict) -> str:
@@ -54,32 +43,35 @@ def _args(entry) -> str:
 
 def _decision_actions(entry) -> list:
     tool, known = entry["tool"], {"id": entry["id"], "seen": seen(entry)}
+    asked = f"“{sentence(tool, entry.get('args'))}” ({tool})"
     reject = _action("Reject", "proposal.reject", danger=True,
-                     confirm=f"Reject this {tool} request? It can never run after that.", **known)
+                     confirm=f"Reject {asked}? It can never run after that.", **known)
     if entry["status"] == "approved":
         return [_action("Run now", "proposal.run",
-                        confirm=f"Run {tool} now, once, with exactly the arguments shown?", **known), reject]
+                        confirm=f"Run {asked} now, once, with exactly the arguments shown?", **known), reject]
     return [_action("Approve", "proposal.approve",
-                    confirm=f"Approve {tool} with exactly the arguments shown? This does not run it.",
+                    confirm=f"Approve {asked} with exactly the arguments shown? This does not run it.",
                     **known), reject]
 
 
-def _proposal(entry, tag, actions=()) -> dict:
-    return _item(entry["id"], f"She wants to use {entry['tool']}", tag=tag, ref=entry["id"],
+def _proposal(character, entry, tag, actions=()) -> dict:
+    said = sentence(entry["tool"], entry.get("args"))
+    title = f"She wants to use {said}" if said == entry["tool"] else f"She wants to: {said}"
+    return _item(entry["id"], title, tag=tag, ref=entry["id"], tool=entry["tool"],
                  code=_args(entry), actions=actions, fields=[
                      ("Her reason", entry.get("rationale"), True),
-                     ("Her evidence", entry.get("evidence"), True),
-                     ("For", entry.get("person_id"), False),
-                     ("Risk", str(entry.get("risk_category") or "").replace("_", " "), False),
-                     ("Expires", _when(entry.get("expires_at")), False)])
+                     ("Her evidence", entry.get("evidence"), True)], facts=[
+                     ("For", person(character, entry.get("person_id"))),
+                     ("Risk", str(entry.get("risk_category") or "").replace("_", " ")),
+                     ("Expires", time_left(entry.get("expires_at")))])
 
 
 def _waiting(ctl, character) -> dict:
     store = ctl._store(character)
-    items = [_proposal(e, "Interrupted: outcome unknown", ()) for e in store.list_interrupted()]
+    items = [_proposal(character, e, "Interrupted: outcome unknown") for e in store.list_interrupted()]
     for entry in store.list_pending(limit=200):
         tag = "Approved, not run yet" if entry["status"] == "approved" else "Waiting for your decision"
-        items.append(_proposal(entry, tag, _decision_actions(entry)))
+        items.append(_proposal(character, entry, tag, _decision_actions(entry)))
     note = ""
     if any(item["tag"].startswith("Interrupted") for item in items):
         note = ("Check what an interrupted action really did, then record it: "
@@ -89,11 +81,13 @@ def _waiting(ctl, character) -> dict:
 
 def _past(entry) -> dict:
     fields = [("Your note", entry.get("decision"), False),
-              ("Result, from the tool", entry.get("outcome"), True)]
+              ("Result, from the tool", entry.get("outcome"), False)]
+    facts = [("Asked", when(entry.get("created_at")))]
     if entry.get("outcome_recorded_at"):
-        fields.append(("Effect", postconditions.verdict_line(entry.get("verification")), False))
-    return _item(entry["id"], entry["tool"], tag=entry["status"].capitalize(), ref=entry["id"],
-                 code=_args(entry), fields=[("Asked", _when(entry.get("created_at")), False), *fields])
+        facts.append(("Effect", postconditions.verdict_line(entry.get("verification"))))
+    return _item(entry["id"], sentence(entry["tool"], entry.get("args")), tool=entry["tool"],
+                 tag=entry["status"].capitalize(), ref=entry["id"], code=_args(entry), fields=fields,
+                 facts=facts)
 
 
 def _decided(ctl, character) -> dict:
@@ -101,28 +95,40 @@ def _decided(ctl, character) -> dict:
     return {"items": [_past(e) for e in entries if e["status"] not in PENDING_STATUSES][:8]}
 
 
-def _model() -> str:
-    return re.sub(r"(://)[^/\s@]+@", r"\1", LLMClient.from_node_config().describe_runtime())
-
-
-def _now(ctl, character) -> dict:
+def _doing(ctl, character, code) -> list:
     record = ctl.watchdog.heartbeat_snapshot(ctl.watchdog.DEFAULT_HEARTBEAT_PATH) or {}
-    code, daemon, outcomes = ctl._daemon_status()
     current = read_state(character)["current"]
     goal = get_goal_store(character).get_goal(current) if current else None
     last = next((e for e in get_reflection_log_store(character).list() if e.get("kind") == "autonomous"), {})
-    doing = [("Task", record.get("task") if code != 1 else None, True),
-             ("Goal she is on", (goal or {}).get("title"), (goal or {}).get("origin") == "self"),
+    doing = [("Task", record.get("task") if code != 1 else None, False),
+             ("Goal she is on", (goal or {}).get("title"), False),
              ("Last reflection", last.get("content"), True),
-             ("Reflected at", last and _when(last.get("recorded_at")), False)]
-    if not any(text for _, text, _ in doing):
-        doing = [("", "Nothing recorded yet.", False)]
-    return {"items": [
-        _item("doing", "Right now" if code != 1 else "Before she stopped running", fields=doing),
-        _item("model", "Model", fields=[("", _model(), False)],
-              details=["From the configuration. The model was not contacted."]),
-        _item("screen", "Screen", fields=[("", ctl._screen_status(), False)]),
-        _item("process", "Process", fields=[("", daemon, False)], details=[f"Last outcomes: {outcomes}"])]}
+             ("Reflected", last and when(last.get("recorded_at")), False)]
+    return doing if any(text for _, text, _ in doing) else [("", "Nothing recorded yet.", False)]
+
+
+def _model() -> dict:
+    client = LLMClient.from_node_config()
+    raw = re.sub(r"(://)[^/\s@]+@", r"\1", client.describe_runtime())
+    return _item("model", "Model", look="plain", fields=[("", model_line(client, shared.any_cloud_folder()), False)],
+                 details=[raw, "From the configuration. The model was not contacted."])
+
+
+def _screen(ctl) -> dict:
+    until = screen_grant.expires_at()
+    line = (f"She may capture your screen until {when(until.isoformat())}."
+            if until and until > datetime.now() else "Nothing is captured: you have not allowed it.")
+    if LLMClient.from_node_config().route != "local":
+        line = "Nothing is captured: the model is not on this computer."
+    return _item("screen", "Screen", look="plain", fields=[("", line, False)], details=[ctl._screen_status()])
+
+
+def _now(ctl, character) -> dict:
+    code, daemon, outcomes = ctl._daemon_status()
+    doing = _item("doing", "Right now" if code != 1 else "Before she stopped running",
+                  fields=_doing(ctl, character, code),
+                  details=[f"Process: {daemon}", f"Last outcomes: {outcomes}"])
+    return {"items": [doing, _model(), _screen(ctl)]}
 
 
 def _goal_actions(goal, focus) -> list:
@@ -137,27 +143,40 @@ def _goal_actions(goal, focus) -> list:
     return actions
 
 
-def _goal(goal, focus) -> dict:
-    hers = goal.get("origin") == "self"
+def _goal(character, goal, focus) -> dict:
+    own = goal.get("origin") == "self"  # her own goals are fixed texts of the runtime
     checkpoint = goal.get("checkpoint") or {}
     flags = [goal["status"].replace("_", " ").capitalize(),
              "paused" if goal.get("paused") else "", "focus" if goal["goal_id"] == focus else "",
              "overdue" if goal.get("deadline") and is_overdue(goal) else ""]
-    return _item(goal["goal_id"], goal["title"], hers=hers, tag=", ".join(filter(None, flags)),
+    return _item(goal["goal_id"], goal["title"], tag=", ".join(filter(None, flags)),
                  ref=goal["goal_id"], actions=_goal_actions(goal, focus), fields=[
-                     ("Why", goal.get("rationale"), True),
-                     ("Next step", goal.get("next_action"), True),
+                     ("Why", goal.get("rationale"), not own),
+                     ("Next step", goal.get("next_action"), not own),
                      ("Blocked by", "; ".join(goal.get("blockers") or []), True),
-                     ("Her inference", checkpoint.get("inference"), True),
-                     ("Deadline", goal.get("deadline"), False),
-                     ("Priority", f"{goal.get('priority', 3)} of 5", False),
-                     ("Asked by", "her own idea" if hers else "someone else", False)])
+                     ("Her inference", checkpoint.get("inference"), True)], facts=[
+                     ("Deadline", goal.get("deadline") and date_word(goal["deadline"])),
+                     ("Priority", f"{goal.get('priority', 3)} of 5"),
+                     ("For", "her own idea" if own else person(character, goal.get("person_id")))])
 
 
 def _goals(ctl, character) -> dict:
     goals = get_goal_store(character).list_active(limit=None)
     focus = read_state(character)["focus"]
-    return {"items": [_goal(goal, focus) for goal in goals]}
+    return {"items": [_goal(character, goal, focus) for goal in goals]}
+
+
+def _home_item(home, state) -> dict:
+    now, activity = state["world_seconds"], state["activity"]
+    doing = "She is resting."
+    if activity:
+        label = home["actions"][activity["action"]]["label"]
+        doing = (f"She is walking over to {label}." if activity["phase"] == "walking"
+                 else f"What she is doing: {label}.")
+    why = (activity or state["decision"] or {}).get("reason") or "No decision yet."
+    weather = weather_at(home, state["seed"], now)
+    return _item("home", doing, details=[why, *operator_view(home, state)], fields=[
+        ("", f"It is {clock_text(home, now)} in her home, and the weather is {weather}.", False)])
 
 
 def _home(ctl, character) -> dict:
@@ -168,41 +187,40 @@ def _home(ctl, character) -> dict:
     if state is None:
         return {"items": [], "empty": "Enabled. She has not lived there yet.",
                 "actions": [_action("Pause her world", "world.pause")]}
-    lines = operator_view(home, state)
     toggle = (_action("Resume her world", "world.resume") if state["paused"]
               else _action("Pause her world", "world.pause"))
-    return {"items": [_item("home", lines[0], fields=[("", line, True) for line in lines[1:3]],
-                            details=lines[3:])],
+    return {"items": [_home_item(home, state)],
             "actions": [toggle], "note": "Simulated. Nothing here happened to real things."}
 
 
 def _change(row) -> dict:
-    what = f"{row['trait']} {row['delta']:+.3f}" if row["trait"] else "all traits"
+    what = f"{row['trait'].capitalize()} {row['delta']:+.3f}" if row["trait"] else "All traits"
     actions = []
     if row["trait"] and not row["undone"]:
         actions.append(_action("Undo", "personality.undo", id=str(row["id"]),
                                confirm=f"Undo the change to {row['trait']}?"))
-    return _item(f"change-{row['id']}", f"Changed {what}", tag="Undone" if row["undone"] else "",
-                 ref=row["id"], actions=actions,
-                 fields=[("Why", row["why"], True), ("When", _when(row["at"]), False)])
+    return _item(f"change-{row['id']}", f"{what}, {when(row['at'])}", look="compact",
+                 tag="Undone" if row["undone"] else "", actions=actions,
+                 details=[f"Why: {row['why']}", f"Change {row['id']}"])
 
 
 def _personality(ctl, character) -> dict:
     data, rows = ctl._personality(character)
-    traits = [f"{trait}: {current:.2f} of 100 (baseline {base}, shift {shift:+.2f})"
-              for trait, base, shift, current in rows]
-    items = [_item("traits", "Traits", fields=[("", line, False) for line in traits])]
+    bars = [(trait.capitalize(), round(current, 2), base) for trait, base, _, current in rows]
+    items = [_item("traits", "Traits now", bars=bars)]
     items += [_change(row) for row in reversed(data["history"][-10:])]
     if data["frozen"]:
-        return {"items": items, "note": "Frozen. To unfreeze: sarah_ctl.py personality unfreeze"}
+        return {"items": items, "note": "Frozen: her experiences change nothing.", "actions": [_action(
+            "Unfreeze personality", "personality.unfreeze",
+            confirm="Unfreeze her personality? Her experiences can shift it again.")]}
     note = "" if data["history"] else "No changes yet."
     return {"items": items, "note": note, "actions": [_action(
         "Freeze personality", "personality.freeze",
-        confirm="Freeze her personality? Unfreezing needs the command line.")]}
+        confirm="Freeze her personality? Her experiences will change nothing until you unfreeze it.")]}
 
 
 def _fact(character, fact) -> dict:
-    person = fact.get("person_id")
+    about = fact.get("person_id")
     hers = fact.get("source_kind") in _HER_KINDS
     contradiction = fact.get("hypothesis")
     tag = "Open contradiction" if contradiction else "Unconfirmed" if fact["status"] == "hypothesis" else ""
@@ -211,10 +229,10 @@ def _fact(character, fact) -> dict:
         source += f": {fact['source_note']}"
     return _item(f"fact-{fact['fact_id']}", fact["topic"], hers=hers, tag=tag, ref=fact["fact_id"], fields=[
         ("Remembered", fact["value"], hers),
-        ("She also inferred", contradiction, True),
-        ("Source", source, False),
-        ("About", person and (_person_label(character, person) or person), False),
-        ("Confidence", f"{fact['confidence']:.2f}", False)])
+        ("She also inferred", contradiction, True)], facts=[
+        ("Source", source),
+        ("About", person(character, about)),
+        ("Confidence", f"{fact['confidence']:.0%}")])
 
 
 def _memory(ctl, character) -> dict:
@@ -232,10 +250,10 @@ def _entry(entry, disputed) -> dict:
     tools = entry.get("tools")
     return _item(entry["id"], _KINDS.get(entry.get("kind"), "Entry"), hers=entry.get("kind") == "autonomous",
                  tag="Disputed" if entry["id"] in disputed else "", ref=entry["id"], fields=[
-                     ("", entry.get("content"), entry.get("kind") == "autonomous"),
-                     ("Tools that ran", (", ".join(tools) or "none") if isinstance(tools, list) else None, False),
-                     ("Tried, not run", ", ".join(entry.get("refused") or []), False),
-                     ("When", _when(entry.get("recorded_at")), False)])
+                     ("", entry.get("content"), entry.get("kind") == "autonomous")], facts=[
+                     ("When", when(entry.get("recorded_at"))),
+                     ("Tools that ran", (", ".join(tools) or "none") if isinstance(tools, list) else None),
+                     ("Tried, not run", ", ".join(entry.get("refused") or []))])
 
 
 def _journal(ctl, character) -> dict:
@@ -247,12 +265,19 @@ def _journal(ctl, character) -> dict:
 SECTIONS = (  # id, title, reader, what an empty one says
     ("waiting", "Waiting for you", _waiting, "Nothing is waiting for you."),
     ("now", "What she is doing", _now, ""),
+    ("inbox", "Your inbox", sections.inbox, "No open items."),
+    ("today", "Today", sections.today, ""),
     ("goals", "Goals", _goals, "She has no open goals."),
+    ("quiet", "Quiet time", sections.quiet, ""),
+    ("usage", "Usage", sections.requests, ""),
     ("home", "Her home", _home, ""),
     ("personality", "Personality", _personality, ""),
     ("memory", "What she remembers", _memory, "No facts stored."),
+    ("lessons", "What she learned from actions", sections.learned, "No checked experience yet."),
     ("journal", "Journal", _journal, "The journal is empty."),
     ("decided", "Past requests", _decided, "No finished requests."),
+    ("backups", "Backups", sections.backups, ""),
+    ("folders", "Shared folders", sections.folders, "No folders are shared."),
 )
 
 
@@ -274,12 +299,19 @@ def _section(ctl, character, section_id, title, read, empty) -> dict:
     return result
 
 
+def _stop_line() -> str:
+    record = operator_stop.current()
+    if record is None:
+        return ""
+    reason = "".join(c if c.isprintable() else " " for c in record["reason"])
+    since = record.get("stopped_at")
+    return f"Stopped {when(since) if since else 'at an unknown time'}: {reason}"
+
+
 def _status(ctl) -> dict:
     code = ctl._daemon_status()[0]
-    record = ctl.operator_stop.current()
     return {"running": {0: "She is running", 1: "She is not running"}.get(code, "She is running with problems"),
-            "stopped": record is not None,
-            "stop_line": "" if record is None else ctl._stop_status()[1]}
+            "stopped": operator_stop.is_stopped(), "stop_line": _stop_line()}
 
 
 def state(ctl, character) -> dict:
