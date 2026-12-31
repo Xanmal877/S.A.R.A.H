@@ -102,6 +102,7 @@ article {
   white-space: nowrap;
 }
 .hers { border: 1px dashed var(--control); background: none; font-weight: 400; }
+dt .hers { margin-inline-start: 0.5rem; }
 
 dl { margin: 0.5rem 0 0; }
 dl:empty { display: none; }
@@ -109,7 +110,8 @@ dt { margin-block-start: 0.5rem; color: var(--muted); font-size: 0.8125rem; }
 dd { margin: 0; white-space: pre-wrap; max-width: 65ch; }
 .facts { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.875rem; }
 .facts div { display: flex; gap: 0.375rem; align-items: baseline; min-width: 0; }
-.facts dt { margin: 0; }
+.facts dt { flex: none; margin: 0; white-space: nowrap; }
+.facts dd { min-width: 0; overflow-wrap: anywhere; }
 
 article.plain { padding: 0; background: none; border: 0; }
 article.plain h3 { font-size: 0.8125rem; color: var(--muted); }

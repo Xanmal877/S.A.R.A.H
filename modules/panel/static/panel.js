@@ -98,10 +98,11 @@ function hersBadge() {
   return el("span", {className: "hers", textContent: "Her words"});
 }
 
-function fieldList(fields) {
+function fieldList(fields, titleSaysHers) {
   const list = el("dl", {});
   for (const [label, text, hers] of fields) {
-    if (label || hers) list.append(el("dt", {textContent: label}, hers ? hersBadge() : null));
+    const badge = hers && !titleSaysHers && !label.startsWith("Her ") ? hersBadge() : null;
+    if (label || badge) list.append(el("dt", {textContent: label}, badge));
     list.append(el("dd", {textContent: text}));
   }
   return list;
@@ -146,7 +147,7 @@ function drawItem(item) {
     item.tag ? el("span", {className: "tag", textContent: item.tag}) : null,
     item.hers ? hersBadge() : null);
   const buttons = item.actions.map((action) => button(card, action, item.title));
-  card.append(...[head, fieldList(item.fields), barList(item.bars), factRow(item.facts),
+  card.append(...[head, fieldList(item.fields, item.hers), barList(item.bars), factRow(item.facts),
     ...codeBlock(item), moreBlock(item.details), el("div", {className: "actions"}, ...buttons),
     item.ref ? el("p", {className: "ref", textContent: `Reference ${item.ref}`}) : null].filter(Boolean));
   return card;

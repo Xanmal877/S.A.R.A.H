@@ -133,7 +133,9 @@ def _now(ctl, character) -> dict:
 
 def _goal_actions(goal, focus) -> list:
     goal_id, actions = goal["goal_id"], []
-    if goal_id != focus and not goal.get("person_id"):
+    if goal_id == focus:
+        actions.append(_action("Stop focusing", "goal.unfocus", id=goal_id))
+    elif not goal.get("person_id"):
         actions.append(_action("Focus", "goal.focus", id=goal_id))
     if goal.get("paused"):
         actions.append(_action("Resume", "goal.resume", id=goal_id))

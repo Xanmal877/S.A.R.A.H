@@ -176,7 +176,7 @@ class Security(PanelCase):
         for path in ("/index.html", "/static/panel.js", "/../sarah_ctl.py", "/%2e%2e/sarah_ctl.py",
                      "/panel.js/..", "/api/state?x=1", "/api/", "//etc/passwd", "/favicon.ico"):
             self.assertEqual(self.client.request("GET", path)[0], 404, path)
-        for path in ("/api/run_command", "/api/..", "/api/proposal.resolve", "/stop", "/api/goal.unfocus"):
+        for path in ("/api/run_command", "/api/..", "/api/proposal.resolve", "/stop", "/api/goal.create"):
             self.assertEqual(self.client.request("POST", path, {})[0], 404, path)
         for method in ("PUT", "DELETE", "OPTIONS"):
             status, headers, _ = self.client.request(method, "/api/stop")
