@@ -2,6 +2,7 @@
 
 Run by make_states.py inside an old checkout. A store that version did not have is skipped;
 a store it had must accept the data, or this fails. argv[1] receives what must survive."""
+from datetime import datetime, timedelta
 import importlib
 import importlib.util
 import inspect
@@ -10,6 +11,7 @@ import os
 from pathlib import Path
 import sys
 import time
+from unittest import mock
 
 WHO, PERSON = "sarah", "local:operator"
 FAR = 10 ** 9  # seconds: a made-up proposal must not expire while it sits in a fixture
@@ -22,6 +24,14 @@ FACTS = [
 ]
 EPISODES = [("conversation", "We planned a made-up picnic."), ("observation", "The test lamp blinked twice.")]
 TURNS = [("Remember the word heron.", "I will remember heron."), ("What did I say?", "You said heron.")]
+
+
+class Tomorrow(datetime):
+    """The clock a day on, for one call: proposals cannot be made to lapse in a second."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return datetime.now(tz) + timedelta(days=1)
 
 
 def has(module):
@@ -86,9 +96,11 @@ def facts(kept):
         call(store.add_fact, topic, value, **({"source_kind": kind} if sourced else {}))
     store.add_fact("editor", "made-up editor one")
     store.add_fact("editor", "made-up editor two")
-    kept["facts"] = [[t, v, "active", k if sourced else None] for t, v, k in FACTS]
-    kept["facts"] += [["editor", "made-up editor two", "active", None],
-                      ["editor", "made-up editor one", "superseded", None]]
+    # A version without source kinds wrote none ("unknown" today); a later one defaulted to inferred.
+    plain = "inferred" if sourced else "unknown"
+    kept["facts"] = [[t, v, "active", k if sourced else plain] for t, v, k in FACTS]
+    kept["facts"] += [["editor", "made-up editor two", "active", plain],
+                      ["editor", "made-up editor one", "superseded", plain]]
     changed_facts(store, sourced, kept)
 
 
@@ -96,7 +108,7 @@ def changed_facts(store, sourced, kept):
     if hasattr(store, "retract_fact"):
         wrong = store.add_fact("pet", "a made-up newt")
         store.retract_fact(wrong, "it was made up", "operator")
-        kept["facts"].append(["pet", "a made-up newt", "retracted", None])
+        kept["facts"].append(["pet", "a made-up newt", "retracted", "inferred" if sourced else "unknown"])
     if hasattr(store, "forget_fact"):
         gone = store.add_fact("secret_word", "must not return")
         store.forget_fact(gone, "asked to forget")
@@ -164,12 +176,13 @@ def proposals(kept):
     store.reject(make("rejected"), decision="not now")
     run_out(store, make, ("executed", True), ("failed", False))
     checked_run(store)
-    make("expired", ttl=1)
+    lapsed = make("expired", ttl=1)
     store.approve(cut := make("interrupted"))
     store.validate_and_consume(cut, "run_command", {"command": "echo interrupted"})
-    time.sleep(1.2)
-    store.list_pending()
-    store.get(next(k for k, v in store.to_dict()["proposals"].items() if v["rationale"] == "expired"))
+    with mock.patch.object(module, "datetime", Tomorrow):
+        store.approve(lapsed)  # too late, which also marks it expired
+    assert store.to_dict()["proposals"][lapsed]["status"] == "expired"
+    store.approve(make("saved after the expiry"))
     kept["proposals"] = {"waiting": "proposed", "approved": "approved", "rejected": "rejected",
                          "executed": "executed", "failed": "failed", "expired": "expired",
                          "interrupted": "executed", "checked": "failed"}

@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import secrets
 import socket
@@ -42,8 +43,9 @@ def load_config() -> dict:
         try:
             with open(CONFIG_PATH, "r") as f:
                 cfg.update(json.load(f))
-        except Exception:
-            pass
+        except Exception as e:
+            logging.getLogger("HiveConfig").warning(
+                "Could not read %s; using the defaults: %s", CONFIG_PATH, type(e).__name__)
     if not cfg.get("node_name"):
         cfg["node_name"] = socket.gethostname()
     return cfg

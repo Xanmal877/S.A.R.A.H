@@ -1,5 +1,5 @@
 {
-  "made_at": 1798681852.715515,
+  "made_at": 1798682099.0316753,
   "needs": {
     "hunger": 0.31,
     "morale": 0.82,
@@ -61,19 +61,19 @@
       "editor",
       "made-up editor two",
       "active",
-      null
+      "inferred"
     ],
     [
       "editor",
       "made-up editor one",
       "superseded",
-      null
+      "inferred"
     ],
     [
       "pet",
       "a made-up newt",
       "retracted",
-      null
+      "inferred"
     ],
     [
       "favourite_tea",
@@ -130,7 +130,7 @@
       "You said heron."
     ]
   ],
-  "screen_grant_until": "2026-12-31T18:50:54",
+  "screen_grant_until": "2026-12-31T18:54:59",
   "hive_config": {
     "node_name": "made-up-node",
     "port": 8765,
@@ -163,7 +163,7 @@
   ],
   "auto_backup_enabled": false,
   "shared_folders": [
-    "/tmp/tmpy6b10g2p/made-up-shared"
+    "/tmp/tmp5cmgjtzw/made-up-shared"
   ],
   "stop_reason": "made-up stop for the fixture",
   "lesson_tools": [

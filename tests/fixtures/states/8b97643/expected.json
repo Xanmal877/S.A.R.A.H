@@ -1,5 +1,5 @@
 {
-  "made_at": 1798681845.0329611,
+  "made_at": 1798682097.192026,
   "needs": {
     "hunger": 0.31,
     "morale": 0.82,
@@ -37,37 +37,37 @@
       "favourite_tea",
       "green tea",
       "active",
-      null
+      "unknown"
     ],
     [
       "disk_layout",
       "two made-up disks",
       "active",
-      null
+      "unknown"
     ],
     [
       "likely_hobby",
       "gardening",
       "active",
-      null
+      "unknown"
     ],
     [
       "story_seed",
       "a lighthouse",
       "active",
-      null
+      "unknown"
     ],
     [
       "editor",
       "made-up editor two",
       "active",
-      null
+      "unknown"
     ],
     [
       "editor",
       "made-up editor one",
       "superseded",
-      null
+      "unknown"
     ]
   ],
   "episodes": [
