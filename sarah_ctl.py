@@ -140,7 +140,7 @@ from modules.soul import personality_growth  # noqa: E402
 from modules.soul.goals import seen as goal_seen  # noqa: E402
 from modules.soul.goals import controls as goal_controls  # noqa: E402
 from modules.soul.goals import step_edits  # noqa: E402
-from modules.soul.person_profiles import changes as profile_changes
+from modules.soul.person_profiles import changes as profile_changes  # noqa: E402
 from modules.soul.person_profiles import owner as profile_owner  # noqa: E402
 from modules.soul.person_profiles import get_person_profile_store, relationship  # noqa: E402
 from modules.soul.person_profiles import notes as profile_notes  # noqa: E402
