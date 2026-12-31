@@ -244,6 +244,8 @@ The semantic and episodic databases are created owner-only (directory 0700, file
 
 Stores durable information about specific people while respecting trusted caller identity boundaries.
 
+The runtime, never a model, records relationship events (a kind and a day, no words) and a familiarity from 0 to 1 that rises with days of contact and fades slowly without it (#135). Familiarity only adds one tone line to the context; it changes no permission, approval, secret or goal order. `sarah_ctl.py profiles --person ID` shows both; add `--forget` to erase that person's profile and recent conversation. Another person's records appear on none of a caller's surfaces, and the panel, digest and briefing show only the owner's and general ones.
+
 ### Reflection log
 
 Stores autonomous thoughts, suggestions, and interpreted action outcomes.

@@ -149,6 +149,36 @@ class Familiarity(_Home):
         self.assertIn("For your tone only: you hardly know each other yet; you last talked 3 days ago.", text)
 
 
+class Operator(_Home):
+    def test_profiles_shows_events_and_familiarity(self):
+        self.talk(ALICE)
+        code, said = run(sarah_ctl.cmd_profiles, person=ALICE, forget=False)
+        self.assertEqual(code, 0)
+        self.assertIn("familiarity 0.0", said)
+        self.assertIn("first talk", said)
+
+    def test_forgetting_a_person_removes_them(self):
+        from modules.memory import conversation
+
+        self.talk(ALICE)
+        self.talk(BOB)
+        conversation.record_turn("sarah", ALICE, "hi", "hello")
+        self.assertEqual(run(sarah_ctl.cmd_profiles, person=ALICE, forget=True)[0], 0)
+        self.assertIsNone(self.profile(ALICE))
+        self.assertEqual(conversation.recent_turns("sarah", ALICE), [])
+        self.assertEqual(self.kinds(BOB), ["first_talk"])
+        self.assertEqual(run(sarah_ctl.cmd_profiles, person=None, forget=True)[0], 1)
+
+    def test_a_forgotten_text_leaves_the_notes_too(self):
+        from modules.memory.forget_quotes import erase_quotes
+
+        store = get_person_profile_store("sarah")
+        store.add_relationship_note(ALICE, "her locker code is 4711")
+        store.add_relationship_note(ALICE, "likes tea")
+        erase_quotes("sarah", ["locker code is 4711"])
+        self.assertEqual([n["note"] for n in self.profile(ALICE)["relationship_notes"]], ["likes tea"])
+
+
 class OnlyTone(_Home):
     """The same world seen by a stranger and by an old friend."""
 

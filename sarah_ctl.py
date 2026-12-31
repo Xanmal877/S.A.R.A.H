@@ -24,7 +24,8 @@ Stored memory, inspected and erased by the operator only:
 
     sarah_ctl facts [--topic T] [--history]
     sarah_ctl episodes [--query Q]
-    sarah_ctl profiles [--person ID]   # each note, preference and consent, with its source
+    sarah_ctl profiles [--person ID]   # familiarity, events, notes, preferences and consent
+    sarah_ctl profiles --person ID --forget   # erase that profile and conversation
     sarah_ctl world [pause|resume]     # her simulated home, when enabled
     sarah_ctl world ask ACTION         # ask her to do something there
     sarah_ctl identity                 # her interests, dislikes, opinions and notes
@@ -809,7 +810,28 @@ def _profile_line(label: str, value, entry: dict) -> str:
             f"confidence {entry.get('confidence', '?')})")
 
 
+def _forget_person(character: str, person_id: str) -> int:
+    if not person_id:
+        print("Nothing forgotten: --forget needs --person ID.", file=sys.stderr)
+        return 1
+    try:
+        turns = forget_conversation(character, person_id)
+        found = get_person_profile_store(character).forget_person(person_id)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"Nothing forgotten: {e}", file=sys.stderr)
+        return 1
+    if not (found or turns):
+        print(f"No profile for {person_id}.", file=sys.stderr)
+        return 1
+    audit_log.note("memory.forgotten", "person profile", f"rows={int(found)} turns={turns}", "operator")
+    print(f"Forgot the profile of {person_id}, its events and familiarity, and {turns} conversation turn(s). "
+          "Facts, episodes, goals and inbox items are separate; backups keep theirs.")
+    return 0
+
+
 def cmd_profiles(args) -> int:
+    if getattr(args, "forget", False):
+        return _forget_person(args.character, args.person)
     try:
         people = get_person_profile_store(args.character).to_dict()["people"]
     except (OSError, ValueError, KeyError) as e:
@@ -822,6 +844,8 @@ def cmd_profiles(args) -> int:
         return 1 if args.person else 0
     for pid, profile in sorted(people.items()):
         print(f"{profile.get('display_name') or '(no display name)'}  [{pid}]")
+        for line in relationship.described(profile):
+            print(f"  {line}")
         for note in profile.get("relationship_notes", []):
             print(_profile_line("note", note.get("note"), note))
         for section, label in (("preferences", "preference"), ("consent_boundaries", "consent")):
@@ -1381,6 +1405,8 @@ def _add_memory_commands(sub):
 
     p = sub.add_parser("profiles", help="what Sarah holds about each person, with where it came from")
     p.add_argument("--person", help="only this person id, e.g. local:operator")
+    p.add_argument("--forget", action="store_true",
+                   help="erase that person's profile, events, familiarity and conversation (irreversible)")
     p.set_defaults(func=cmd_profiles)
 
     p = sub.add_parser("expire", help="forget memories and finished proposals older than N days")

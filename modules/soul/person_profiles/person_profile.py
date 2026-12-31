@@ -133,6 +133,28 @@ class PersonProfileStore:
             for p in self._people.values()
         ]
 
+    def forget_person(self, person_id: str) -> bool:
+        """Erase the whole profile: notes, preferences, consent, events and familiarity."""
+        if person_id not in self._people:
+            return False
+        with edit_json(self.storage_path, _empty()) as state:
+            return state["people"].pop(person_id, None) is not None
+
+    def erase_where(self, quoted) -> int:
+        """Drop the relationship notes that quote something forgotten."""
+        def stays(note):
+            return not quoted(note["note"])
+
+        if all(all(map(stays, p.get("relationship_notes", []))) for p in self._people.values()):
+            return 0
+        with edit_json(self.storage_path, _empty()) as state:
+            removed = 0
+            for profile in state["people"].values():
+                kept = list(filter(stays, profile.get("relationship_notes", [])))
+                removed += len(profile.get("relationship_notes", [])) - len(kept)
+                profile["relationship_notes"] = kept
+        return removed
+
     # ── relationship notes ──────────────────────────────────────────
     def add_relationship_note(
         self,
