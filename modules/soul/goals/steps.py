@@ -5,6 +5,7 @@ import json
 from modules import operator_stop
 from modules.context import character_scope
 from modules.memory import local_mark
+from modules.system import check_machine
 from modules.soul.action_proposals.action_proposals import READONLY_TOOLS
 from modules.tools.executor import ToolTimeout, executor
 
@@ -24,6 +25,8 @@ def _checked_check(check):
     tool, args = check.get("tool"), check.get("args") or {}
     if tool not in READONLY_TOOLS or str(tool).startswith("browser_"):
         raise ValueError(f"A check may only use a read-only tool, not {tool!r}.")
+    if check_machine.private(tool, args):
+        raise ValueError("A check runs unattended, so it may not look at folder names.")
     want, value = check.get("want", "contains"), check.get("value")
     if want not in WANTS or not isinstance(value, (str, int, float)):
         raise ValueError(f"A check wants one of {', '.join(WANTS)} and a plain value.")

@@ -157,7 +157,7 @@ def local_only_refusal(tool_name):
 
 _OBSERVE_ALLOWLIST = frozenset({
     "get_recent_logs", "get_recent_changes", "get_identity_summary",
-    "get_system_info", "service_status", "list_failed_services",
+    "get_system_info", "check_machine", "service_status", "list_failed_services",
     "list_containers", "list_images", "container_logs",
     "list_media_players", "media_status",
     "list_windows", "git_status", "git_log", "git_diff",
