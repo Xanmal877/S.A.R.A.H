@@ -17,7 +17,7 @@ function el(tag, props, ...children) {
 
 function say(text) {
   byId("result-text").textContent = text;
-  byId("result").hidden = !text;
+  byId("result").classList.toggle("quiet", !text); // stays in the tree, so it is announced
 }
 
 function setText(id, text) {
@@ -95,7 +95,8 @@ function hersBadge() {
 function fieldList(fields) {
   const list = el("dl", {});
   for (const [label, text, hers] of fields) {
-    list.append(el("dt", {textContent: label}, hers ? hersBadge() : null), el("dd", {textContent: text}));
+    if (label || hers) list.append(el("dt", {textContent: label}, hers ? hersBadge() : null));
+    list.append(el("dd", {textContent: text}));
   }
   return list;
 }
@@ -118,7 +119,7 @@ function drawItem(item) {
     card.append(el("details", {}, summary,
       el("ul", {}, ...item.details.map((line) => el("li", {textContent: line})))));
   }
-  const buttons = item.actions.map((action) => button(card, action, item.ref || item.title));
+  const buttons = item.actions.map((action) => button(card, action, item.title));
   card.append(el("div", {className: "actions"}, ...buttons));
   if (item.ref) card.append(el("p", {className: "ref", textContent: `Reference ${item.ref}`}));
   return card;

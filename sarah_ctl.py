@@ -597,12 +597,18 @@ def _trait_values(data: dict, baseline: dict) -> list:
             for shift in [data["shifts"].get(trait, 0.0)]]
 
 
+def _personality(character: str) -> tuple:
+    """(stored changes, a row per trait)."""
+    data = personality_growth.read(character)
+    return data, _trait_values(data, _baseline(character))
+
+
 def _print_personality(character: str) -> None:
-    data, baseline = personality_growth.read(character), _baseline(character)
+    data, traits = _personality(character)
     print(f"personality: {character}, {'frozen' if data['frozen'] else 'not frozen'}")
     print(f"limits: {personality_growth.STEP} a step, {personality_growth.DAILY_LIMIT} a day, "
           f"{personality_growth.TOTAL_LIMIT} in all from the baseline (per trait, of 100)")
-    for trait, base, shift, current in _trait_values(data, baseline):
+    for trait, base, shift, current in traits:
         print(f"{trait:8} baseline {base}  shift {shift:+.2f}  current {current:.2f}")
     print("last changes, newest first:" if data["history"] else "no changes yet")
     for row in reversed(data["history"][-10:]):
@@ -611,34 +617,34 @@ def _print_personality(character: str) -> None:
               f"{'  (undone)' if row['undone'] else ''}")
 
 
-def _change_personality(args) -> int:
+def _change_personality(args, say) -> int:
     if args.action == "undo":
         if args.id is None:
-            print("Give the id of the change to undo.", file=sys.stderr)
+            say("Give the id of the change to undo.", error=True)
             return 1
         if refused := personality_growth.undo(args.character, args.id):
-            print(f"Not undone: {refused}.", file=sys.stderr)
+            say(f"Not undone: {refused}.", error=True)
             return 1
-        print(f"Undid change {args.id}.")
+        say(f"Undid change {args.id}.")
     elif args.action == "reset":
         if not args.yes:
-            print("Would return every shift to 0 and keep the history. Run again with --yes.")
+            say("Would return every shift to 0 and keep the history. Run again with --yes.")
             return 0
         personality_growth.reset(args.character)
-        print("Every shift is back to 0.")
+        say("Every shift is back to 0.")
     else:
         personality_growth.set_frozen(args.character, args.action == "freeze")
-        print(f"Personality growth {'frozen' if args.action == 'freeze' else 'unfrozen'}.")
+        say(f"Personality growth {'frozen' if args.action == 'freeze' else 'unfrozen'}.")
     return 0
 
 
-def cmd_personality(args) -> int:
+def cmd_personality(args, say=_say) -> int:
     try:
         if args.action:
-            return _change_personality(args)
+            return _change_personality(args, say)
         _print_personality(args.character)
     except (OSError, ValueError) as e:
-        print(f"Could not use the personality store: {e}", file=sys.stderr)
+        say(f"Could not use the personality store: {e}", error=True)
         return 1
     return 0
 

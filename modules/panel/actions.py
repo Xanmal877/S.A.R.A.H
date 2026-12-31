@@ -6,7 +6,6 @@ from modules import operator_stop
 from modules.inner_world import store as inner_world_store
 from modules.inner_world.config import inner_world_enabled
 from modules.panel import views
-from modules.soul import personality_growth
 from modules.soul.goals import controls as goal_controls
 
 _CHANGED = "This changed or expired since you saw it. Nothing was done; look again."
@@ -52,17 +51,22 @@ def _goal(action, ctl, character, body) -> tuple:
         return False, str(e)
 
 
+def _personality(ctl, character, action, number=None) -> tuple:
+    said = []
+    code = ctl.cmd_personality(Namespace(character=character, action=action, id=number, yes=False),
+                               lambda text, error=False: said.append(str(text)))
+    return code == 0, "\n".join(said)
+
+
 def _undo(ctl, character, body) -> tuple:
     number = body.get("id", "")
     if not (number.isascii() and number.isdigit() and len(number) < 12):
         return False, "There is no change with that id."
-    refused = personality_growth.undo(character, int(number))
-    return (False, f"Not undone: {refused}.") if refused else (True, f"Undid change {number}.")
+    return _personality(ctl, character, "undo", int(number))
 
 
 def _freeze(ctl, character, body) -> tuple:
-    personality_growth.set_frozen(character, True)
-    return True, "Personality growth frozen."
+    return _personality(ctl, character, "freeze")
 
 
 def _world(paused, ctl, character, body) -> tuple:

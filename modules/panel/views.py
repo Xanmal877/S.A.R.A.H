@@ -2,7 +2,6 @@
 
 A later feature is one reader and one row in SECTIONS; the page draws any section from this shape:
 items of {key, title, hers, tag, fields: [(label, text, hers)], code, details, ref, actions}."""
-import functools
 import hashlib
 import json
 import re
@@ -15,7 +14,6 @@ from modules.inner_world.report import operator_view
 from modules.llmClient import LLMClient
 from modules.memory.semantic_memory import _person_label, get_semantic_store, source_kind_label
 from modules.redaction import redact
-from modules.soul import personality_growth
 from modules.soul.action_proposals.action_proposals import PENDING_STATUSES
 from modules.soul.experience import postconditions
 from modules.soul.goals.commitment import is_overdue, read_state
@@ -178,11 +176,6 @@ def _home(ctl, character) -> dict:
             "actions": [toggle], "note": "Simulated. Nothing here happened to real things."}
 
 
-@functools.lru_cache(maxsize=8)
-def _baseline(ctl, character):
-    return ctl._baseline(character)
-
-
 def _change(row) -> dict:
     what = f"{row['trait']} {row['delta']:+.3f}" if row["trait"] else "all traits"
     actions = []
@@ -195,9 +188,9 @@ def _change(row) -> dict:
 
 
 def _personality(ctl, character) -> dict:
-    data = personality_growth.read(character)
+    data, rows = ctl._personality(character)
     traits = [f"{trait}: {current:.2f} of 100 (baseline {base}, shift {shift:+.2f})"
-              for trait, base, shift, current in ctl._trait_values(data, _baseline(ctl, character))]
+              for trait, base, shift, current in rows]
     items = [_item("traits", "Traits", fields=[("", line, False) for line in traits])]
     items += [_change(row) for row in reversed(data["history"][-10:])]
     if data["frozen"]:
