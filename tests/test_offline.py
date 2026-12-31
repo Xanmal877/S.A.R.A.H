@@ -1,22 +1,48 @@
 """#122: plain recovery for every model failure, work without a model, a model change
 by command, and the same Sarah across a swap. No model or network is used."""
 import asyncio
+from collections import Counter
+from datetime import datetime
+import difflib
 import json
 import os
 from pathlib import Path
+import re
+import shutil
+import socket
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import requests
 
-from modules import audit_log, llmClient, operator_stop, recovery, usage
-from modules.files import shared
+from agents import baseAgent
+from agents.sarah import SarahAgent
+from modules import (audit_log, auto_backup, backup, briefing, digest, llmClient, operator_stop, recovery,
+                     usage)
+from modules.context import assemble_character_context, character_scope
+from modules.files import search, shared
+from modules.health import RuntimeHealth
 from modules.hive import config as hive_config
 from modules.inbox import store as inbox
+from modules.inner_world import daemon as inner_world_daemon, store as inner_world_store
+from modules.inner_world.home import load_home
 from modules.llmClient import LLMClient
+from modules.memory import local_mark
+from modules.memory.semantic_tools import add_semantic_fact
+from modules.panel import views
+from modules.projects.overview import Overview
 from modules.soul.action_proposals import get_action_proposal_store
-from modules.tools.tool_orchestrator import ToolOrchestrator
+from modules.soul.goals.goals import get_goal_store
+from modules.soul.identity_state.identity_state import get_identity_state
+from modules.soul.person_profiles import get_person_profile_store
+from modules.system import notifications
+from modules.tools.init_tools import register_all_tools
+from modules.tools.tool_orchestrator import LOCAL_ONLY_TOOLS, ToolOrchestrator
+import sarah_ctl
 
 LOCAL = "gemma4:e4b"
 CLOUD = "deepseek-v4-flash:cloud"
@@ -85,7 +111,6 @@ class Table(Home):
         self.assertEqual(recovery.classify(usage.ALL_LIMIT, LLMClient(model=LOCAL)), "owner_limit")
 
     def test_status_doctor_and_panel_use_the_table(self):
-        import sarah_ctl
         from modules.doctor import reach
         from modules.panel import words
 
@@ -171,7 +196,6 @@ class ModelChange(Home):
 
     def ctl(self, *argv, installed=(LOCAL, CLOUD)):
         import io
-        import sarah_ctl
 
         out = io.StringIO()
         tags = {"models": [{"name": name} for name in installed]}
@@ -211,6 +235,167 @@ class ModelChange(Home):
         self.config.write_text("{")
         self.assertEqual(self.ctl("model", "use", LOCAL, "--api-type", "ollama")[0], 1)
         self.assertEqual(self.config.read_text(), "{")
+
+
+
+PERSON = "local:operator"
+HELD_NOTE = "1 fact is kept on this computer and not shown to a cloud model"
+
+
+class ModelSwap(Home):
+    """One talk, two scripted models of different kinds, through the real orchestrator and context."""
+
+    def setUp(self):
+        super().setUp()
+        get_goal_store("sarah").create_goal("GOAL-garden", source="operator", status="active", person_id=PERSON)
+        get_identity_state("sarah").add_relationship_note("BOND-we build together")
+        profiles = get_person_profile_store("sarah")
+        profiles.upsert_profile(PERSON, display_name="Ada", source="operator")
+        profiles.set_preference(PERSON, "tea", "PREF-green", source="operator")
+        profiles.add_relationship_note(PERSON, "NOTE-likes short answers", source="operator")
+        with character_scope("sarah", PERSON):
+            add_semantic_fact("kettle", "FACT-kettle is blue", source_kind="user_stated")
+            with local_mark.scope(True, True):
+                add_semantic_fact("kettle-screen", "SCREEN-kettle window", source_kind="tool_evidence")
+        self.agent = SarahAgent()
+
+    def turn(self, model, message, root):
+        """One CLI turn on the state in `root`; returns the prompt that model was given."""
+        client = LLMClient(model=model)
+        answer = {"response": json.dumps({"final_answer": f"ANSWER-{model.split(':')[0]} about the kettle"})}
+        with patch.dict(os.environ, SARAH_STATE_DIR=root), character_scope("sarah", PERSON), \
+                patch.object(LLMClient, "_request_local", return_value=answer) as request:
+            orchestrator = ToolOrchestrator(client, agent=self.agent)
+            context = assemble_character_context(
+                self.agent, local_model=orchestrator.local_data_allowed, request=message)
+            asyncio.run(orchestrator.process_request(message, system_context=context))
+        return request.call_args.kwargs["payload"]["prompt"]
+
+    def swap(self, first, second):
+        """The prompts each model would get for the second turn of a talk `first` began."""
+        register_all_tools()
+        self.turn(first, "TURN-ONE what colour is the kettle?", self.root)
+        prompts = {}
+        for model in (first, second):
+            copy = Path(self.enterContext(tempfile.TemporaryDirectory()), "state")
+            shutil.copytree(self.root, copy)
+            prompts[model] = self.turn(model, "and the kettle now?", str(copy))
+        if os.environ.get("SHOW_SWAP"):
+            print(f"\n=== talk begun by {first}; {first} -> {second} ===", file=sys.stderr)
+            print("\n".join(difflib.unified_diff(*(p.splitlines() for p in prompts.values()),
+                                                 first, second, lineterm="", n=0)), file=sys.stderr)
+        return prompts
+
+    def check(self, prompts):
+        local, cloud = prompts[LOCAL], prompts[CLOUD]
+        for prompt in (local, cloud):
+            for same in ("Sarah", "YOUR VOICE", "GOAL-garden", "BOND-we build together", "PREF-green",
+                         "NOTE-likes short answers", "FACT-kettle is blue", "[MENTAL STATE]"):
+                self.assertIn(same, prompt)
+        self.assertIn("SCREEN-kettle", local)
+        self.assertNotIn("SCREEN-kettle", cloud)
+        self.assertIn(HELD_NOTE, cloud)
+        manifest = local.split("YOUR VOICE")[0]
+        self.assertTrue(cloud.startswith(manifest))
+        gone = [line for line in set(local.splitlines()) - set(cloud.splitlines())]
+        talk = local.partition("[RECENT CONVERSATION]")[2]
+        for line in gone:
+            tool = any(re.search(rf"\b{name}\b", line) for name in LOCAL_ONLY_TOOLS)
+            self.assertTrue(tool or "SCREEN-kettle" in line or line in talk or "[RECENT CONVERSATION]" in line,
+                            line)
+
+    def test_local_to_cloud_holds_back_only_what_stays_local(self):
+        prompts = self.swap(LOCAL, CLOUD)
+        self.check(prompts)
+        self.assertIn("ANSWER-gemma4", prompts[LOCAL])
+        for held in ("TURN-ONE", "ANSWER-gemma4"):
+            self.assertNotIn(held, prompts[CLOUD])
+
+    def test_cloud_to_local_keeps_the_whole_talk(self):
+        prompts = self.swap(CLOUD, LOCAL)
+        self.check(prompts)
+        for prompt in prompts.values():
+            for said in ("TURN-ONE", "ANSWER-deepseek-v4-flash"):
+                self.assertIn(said, prompt)
+
+
+class NoNetwork(Home):
+    """Every socket refused: what she does by herself keeps working and nothing hammers."""
+
+    def setUp(self):
+        super().setUp()
+        config = Path(self.root, "hive_config.json")
+        config.write_text(json.dumps({"model": LOCAL, "api_type": "ollama", "inner_world": {"enabled": True}}))
+        self.enterContext(patch.object(hive_config, "CONFIG_PATH", str(config)))
+        self.clock, self.attempts = [0.0], []
+
+        def refused(sock, address):
+            self.attempts.append(self.clock[0])
+            raise OSError(101, "Network is unreachable")
+
+        for name in ("connect", "connect_ex"):
+            self.enterContext(patch.object(socket.socket, name, refused))
+
+    async def live(self, seconds):
+        """The daemon's own tick loop on a clock that moves one second per tick."""
+        real_sleep, real_time = asyncio.sleep, time.clock_gettime
+        agent = SarahAgent()
+        agent.watchdog = Mock()
+        agent.inner_world = inner_world_daemon.start("sarah")
+        agent.soul.mental_state.drives.purpose = 0.9
+        health = RuntimeHealth(agent.stateMachine.llm_client, "sarah")
+
+        async def next_second(delay):
+            if delay != 1.0:
+                return await real_sleep(delay)
+            if others := asyncio.all_tasks() - {asyncio.current_task()}:
+                await asyncio.wait(others, timeout=10)
+            self.clock[0] += 1
+            if self.clock[0] >= seconds:
+                raise asyncio.CancelledError
+
+        def boot_time(which):
+            return 1000.0 + self.clock[0] if which == time.CLOCK_BOOTTIME else real_time(which)
+
+        with patch.object(time, "clock_gettime", boot_time), patch.object(asyncio, "sleep", next_second), \
+                patch.object(baseAgent, "cap_daemon_log"), patch.object(notifications, "send_notification"):
+            agent.stateMachine._setup_scheduler()
+            with self.assertRaises(asyncio.CancelledError):
+                await baseAgent._tick_loop(agent, health)
+        return agent, health
+
+    def test_ticks_home_and_own_goals_run_and_the_model_is_not_hammered(self):
+        register_all_tools()
+        agent, health = asyncio.run(self.live(600))
+        self.assertEqual(self.clock[0], 600)
+        self.assertEqual(health.status, {"storage_status": "ok", "model_status": "failed", "backup_status": "ok"})
+        self.assertTrue(agent.inner_world)
+        self.assertTrue(inner_world_store.read_state("sarah", load_home()))
+        self.assertTrue([g for g in get_goal_store("sarah").list_active(limit=None) if g.get("origin") == "self"])
+        # At most one health look and one reflection a minute (reflection backs off after ten failures).
+        self.assertTrue(10 <= len(self.attempts) <= 20, self.attempts)
+        per_minute = Counter(int(at // 60) for at in self.attempts)
+        self.assertLessEqual(max(per_minute.values()), 2, self.attempts)
+
+    def test_files_projects_inbox_brief_digest_panel_and_backups_work(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        project = folder / "shed"
+        project.mkdir()
+        subprocess.run(["git", "init", "-q", str(project)], check=True, timeout=30)
+        (project / "plan.txt").write_text("the blue kettle\n")
+        shared.share(str(folder), False)
+        inbox.add("sarah", inbox.OPERATOR, "call Ada", source="operator", due="today")
+        self.assertIn("plan.txt", search.find("plan"))
+        self.assertIn("blue kettle", search.search("kettle"))
+        self.assertIn("shed", [found.name for found in Overview(True, "sarah").read()])
+        self.assertIn("call Ada", "\n".join(briefing.build("sarah", datetime.now())))
+        self.assertIn("Digest for sarah", digest.build("sarah", sarah_ctl._shift_history))
+        self.assertIn("call Ada", json.dumps(views.state(sarah_ctl, "sarah"), default=str))
+        made = backup.create_backup()
+        self.assertEqual(backup.verify_backup(made), [])
+        auto_backup.run_once()
+        self.assertTrue(auto_backup.good(auto_backup.folder()))
+        self.assertEqual(self.attempts, [])
 
 
 if __name__ == "__main__":
