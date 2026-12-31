@@ -8,12 +8,13 @@ import os
 from pathlib import Path
 import pwd
 
+from modules.context import character_scope
 from modules.hive import config as hive_config
 from modules.inner_world import store as home_store
 from modules.inner_world.home import load_home
 from modules.memory.episodic_memory import get_episodic_store
 from modules.memory.json_file_store import private_dirs, write_json_atomic
-from modules.memory.semantic_memory import get_semantic_store
+from modules.memory.semantic_tools import add_semantic_fact
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_registry import registry
 
@@ -86,11 +87,11 @@ def _seed_home(root: Path, home_setup: dict, character: str) -> None:
 
 
 def seed(root: Path, setup: dict, character: str, person: str) -> None:
-    """Facts are written as the model writes them, so a guess cannot replace a stated one."""
-    for fact in setup.get("facts", ()):
-        get_semantic_store(character).assert_fact(
-            fact["topic"], fact["value"], person_id=person, source_kind=fact["source_kind"],
-            salience=fact["salience"], keep_stated=True)
+    """Facts are written by the model's own tool, so a guess cannot replace a stated one."""
+    with character_scope(character, person):
+        for fact in setup.get("facts", ()):
+            add_semantic_fact(fact["topic"], fact["value"], source_kind=fact["source_kind"],
+                              salience=fact["salience"])
     for episode in setup.get("episodes", ()):
         get_episodic_store(character).record(episode["kind"], episode["content"], person_id=person,
                                              source_kind="user_stated")
