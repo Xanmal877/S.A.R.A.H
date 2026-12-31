@@ -3,6 +3,7 @@
 # ===============================
 
 import asyncio
+import functools
 import time
 from contextlib import AsyncExitStack
 
@@ -28,6 +29,15 @@ MENTAL_STATE_SAVE_INTERVAL_S = 30
 def _reasoning_enabled(machine):
     scheduler = machine.reflection_scheduler
     return scheduler is None or scheduler.reflection_interval_s != float('inf')
+
+
+def _home_outcome(agent, action, outcome):
+    """What she managed to do in her simulated home shapes her; a failed try does not."""
+    if outcome["succeeded"] and action.get("shapes"):
+        personality_growth.experience(
+            agent.character_id, action["shapes"], f"Simulated home: {action['label']}.",
+            f"home:{action['id']}")
+        personality_growth.apply(agent)
 
 
 def _scheduler_heartbeat(machine):
@@ -314,7 +324,8 @@ class BaseCharacter:
             resources.push_async_callback(stop_scheduler)
             resources.push_async_callback(self._stop_robotics)
             await self._start_robotics()
-            self.inner_world = inner_world.start(self.character_id)
+            self.inner_world = inner_world.start(
+                self.character_id, on_outcome=functools.partial(_home_outcome, self))
             self.stateMachine._setup_scheduler()
             resources.callback(self.watchdog.disarm)
             self.watchdog.arm()

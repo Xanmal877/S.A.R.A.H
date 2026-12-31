@@ -11,9 +11,10 @@ _DONE = 1e-9
 class InnerLife:
     """Advances one stored state. Its only effects are on that state and on her needs."""
 
-    def __init__(self, home, state, on_change=None):
+    def __init__(self, home, state, on_change=None, on_outcome=None):
         self.home, self.state = home, state
         self.on_change = on_change or (lambda: None)
+        self.on_outcome = on_outcome or (lambda action, outcome: None)
 
     def tick(self, delta: float, mental_state):
         if self.state["paused"]:
@@ -111,6 +112,7 @@ class InnerLife:
         state["activity"] = None
         state["next_decision"] = now + DECIDE_EVERY
         self.on_change()
+        self.on_outcome(action, outcome)
 
 
 def _feel(mental_state, action, succeeded):

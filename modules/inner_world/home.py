@@ -85,6 +85,9 @@ def _check_action(action, state, facts):
     for trait, tilt in action.get("suits", {}).items():
         _require(trait in TRAITS, f"{name}: unknown trait {trait}")
         _require(_number(tilt) and -1 <= tilt <= 1, f"{name}: tilt for {trait} must be -1 to 1")
+    for trait, sign in action.get("shapes", {}).items():
+        _require(trait in TRAITS, f"{name}: unknown trait {trait}")
+        _require(type(sign) is int and sign in (1, -1), f"{name}: {trait} can only be shaped by 1 or -1")
     _check_condition(name, action.get("when", {}), state)
     for key in action.get("futile_while", {}):
         _require(key in facts, f"{name}: unknown fact {key}")

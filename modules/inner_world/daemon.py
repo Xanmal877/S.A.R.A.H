@@ -14,10 +14,10 @@ MAX_STEP_SECONDS = 10.0
 
 
 class LiveWorld:
-    def __init__(self, character_id, home, clock=time.monotonic):
+    def __init__(self, character_id, home, clock=time.monotonic, on_outcome=None):
         self.character_id, self.clock = character_id, clock
         state = store.load_state(character_id, home)
-        self.life = InnerLife(home, state, on_change=self._write)
+        self.life = InnerLife(home, state, on_change=self._write, on_outcome=on_outcome)
         self._last = None
         self.broken = False
         self._write()
@@ -61,11 +61,11 @@ class LiveWorld:
             self.life.state["paused"] = saved["paused"]
 
 
-def start(character_id) -> LiveWorld | None:
+def start(character_id, on_outcome=None) -> LiveWorld | None:
     if not inner_world_enabled():
         return None
     try:
-        return LiveWorld(character_id, load_home())
+        return LiveWorld(character_id, load_home(), on_outcome=on_outcome)
     except Exception as e:  # noqa: BLE001 - a bad home or disk must not stop the daemon
         logger.warning("Inner world disabled: %s", e)
         return None
