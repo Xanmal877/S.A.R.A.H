@@ -8,9 +8,12 @@ import hashlib
 import json
 import re
 
+from modules.memory.provenance import OWN_RECORDS
+
 FILLING_PERCENT = 80
 FULL_PERCENT = 92
 _SERVICE = re.compile(r"[\w@.:\\-]+\.service")
+_WITHHELD = "kept on this computer and not shown"  # local_mark.note: she did not see it
 
 
 def _mark(things) -> list:
@@ -18,7 +21,11 @@ def _mark(things) -> list:
 
 
 def _text(result) -> str:
-    return result.strip() if isinstance(result, str) else ""
+    """The tool's own words, without the label the executor puts first; an error says nothing."""
+    text = result if isinstance(result, str) else ""
+    for label in OWN_RECORDS.values():
+        text = text.removeprefix(label)
+    return "" if text.startswith("Error") else text.strip()
 
 
 def failed_services(result, before, cause):
@@ -45,11 +52,12 @@ def system_info(result, before, cause):
 
 
 def recent_changes(result, before, cause):
+    text = _text(result)
     try:
-        rows, _ = json.JSONDecoder().raw_decode(_text(result))
+        rows, _ = json.JSONDecoder().raw_decode(text)
     except ValueError:
         return None
-    if not isinstance(rows, list):
+    if not isinstance(rows, list) or (not rows and _WITHHELD in text):
         return None
     if not rows:
         return "none", []
@@ -72,7 +80,7 @@ def containers(result, before, cause):
 
 def memory(result, before, cause):
     text = _text(result)
-    if not text:
+    if not text or _WITHHELD in text:
         return None
     if text.startswith("No memory found"):
         return "nothing found", []
@@ -94,6 +102,9 @@ def media(result, before, cause):
         return None
     if text.startswith("No media"):
         return "nothing", _mark(["nothing"])
+    status = re.search(r"\((Playing|Paused|Stopped)\)$", text, re.MULTILINE)
+    if not status:  # a list of player names does not say whether anything plays
+        return None
     return ("playing" if "(Playing)" in text else "a player, not playing"), _mark([text])
 
 

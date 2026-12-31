@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import sarah_ctl
+from modules.memory import provenance
 from modules.soul.goals import controls, get_goal_store, own_goals, roots, rounds, worth
 
 try:
@@ -116,6 +117,19 @@ class AnswerTests(Case):
             template = own_goals.template_of({"template": template_id})
             with self.subTest(template=template_id, result=result):
                 self.assertEqual(answers.read(template, result, [], cause)[0], expected)
+
+    def test_the_executors_label_errors_and_withheld_rows(self):
+        hidden = "1 change is kept on this computer and not shown to a cloud model"
+        for template_id, tool, result, expected in (
+                ("recent-changes", "get_recent_changes", '[{"action": "x"}]', "new ones"),
+                ("remember", "retrieve_memory", "tea", "something else"),
+                ("recent-changes", "get_recent_changes", "[]\n" + hidden, None),
+                ("what-plays", "media_status", "Error: playerctl not available", None),
+                ("what-plays", "list_media_players", "firefox", None)):
+            template = own_goals.template_of({"template": template_id})
+            with self.subTest(template=template_id, result=result):
+                found = answers.read(template, provenance.label_result(tool, result), [], {})
+                self.assertEqual(found and found[0], expected)
 
     def test_the_same_names_are_the_same_as_before(self):
         template = own_goals.template_of({"template": "failed-services"})
