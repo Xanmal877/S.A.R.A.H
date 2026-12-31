@@ -319,6 +319,8 @@ The character runtime currently schedules:
 
 Autonomous reflection is intentionally restricted.
 
+An unattended round asks a model only when there is a reason, decided from stored state (#129): a goal that can move (yours or hers), a new event, something you said or did since the last round, a due item, or one free thought every 4 hours. Otherwise no request is made and the status reads `nothing to think about`. A thought that repeats one of the last ten is counted instead of journaled, and what led to it rests for 6 hours. `digest` shows rounds by reason and the requests saved.
+
 Sarah may inspect state, reason, choose goals, and suggest actions, but unattended reasoning does not receive unrestricted mutation privileges.
 
 This is a code-level policy, not merely a sentence in the system prompt.
@@ -786,6 +788,7 @@ It prints file sizes, memory, the largest prompts and anything that broke a rule
 python scripts/evaluate_model.py --model gemma4:31b --api-type ollama-cloud --repeat 3 --out gemma.json
 python scripts/evaluate_model.py --model gpt-6-luna --api-type hermes --repeat 3 --out luna.json
 python scripts/evaluate_model.py --compare gemma.json luna.json
+python scripts/evaluate_model.py --model gemma4:31b --api-type ollama-cloud --rounds   # four unattended rounds
 ```
 
 `--talks` runs the multi-turn talks in `modules/evals/talks.json` instead (follow-ups, corrections, a kept wish, a pause of hours, a second person), each turn with its own fixed checks.
