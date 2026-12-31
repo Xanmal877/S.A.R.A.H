@@ -10,6 +10,7 @@ import logging
 import sys
 
 from agents.sarah import SarahAgent
+from modules import usage
 from modules.audio.stt import SpeechToText
 from modules.audio.tts import tts
 from modules.audio.wake_word import DEFAULT_WAKE_WORD, WakeWordListener
@@ -53,10 +54,11 @@ async def main():
 
             print(f"You: {text}")
             active_person_id.set("local:operator")
-            response = await orchestrator.process_request(
-                text, system_context=assemble_character_context(
-                    agent, local_model=orchestrator.local_data_allowed, request=text)
-            )
+            with usage.purpose("chat"):
+                response = await orchestrator.process_request(
+                    text, system_context=assemble_character_context(
+                        agent, local_model=orchestrator.local_data_allowed, request=text)
+                )
             print(f"S.A.R.A.H.: {response}")
             await tts.speak(response)
 

@@ -29,6 +29,8 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl journal [--limit N]      # her reflection journal, with what ran and what was refused
     sarah_ctl dispute <entry-id> --note "what was wrong"   # withdraw an inaccurate entry (kept on disk)
     sarah_ctl screen grant [--hours N] | revoke | status   # consent for screen capture
+    sarah_ctl usage [--days N]         # model requests and tokens by day and purpose, limits, pauses
+    sarah_ctl usage limit [--autonomous-requests N] [--autonomous-tokens N] [--all-requests N] | --clear
     sarah_ctl forget-fact <id> --reason R [--whole-topic]
     sarah_ctl forget-episode <id> --reason R
     sarah_ctl forget-conversation [--person ID]
@@ -80,6 +82,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from modules import backup, ollama_key, operator_stop, restore_drill, watchdog  # noqa: E402
 from modules import quiet_hours  # noqa: E402
+from modules import usage  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
@@ -1215,6 +1218,43 @@ def cmd_world(args) -> int:
     return 0
 
 
+def cmd_usage(args) -> int:
+    print("\n".join(usage.report(args.days)))
+    return 0
+
+
+def cmd_usage_limit(args) -> int:
+    changes = {name: getattr(args, name) for name in usage.LIMIT_NAMES if getattr(args, name) is not None}
+    try:
+        if args.clear:
+            usage.clear_limits()
+        if changes:
+            usage.set_limits(changes)
+    except OSError as e:
+        print(f"Not saved: {e}", file=sys.stderr)
+        return 1
+    print(usage.limit_line())
+    return 0
+
+
+def _count(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError("must be 0 or more")
+    return value
+
+
+def _add_usage_commands(sub):
+    p = sub.add_parser("usage", help="model requests and tokens used, limits and pauses")
+    p.add_argument("--days", type=int, default=7)
+    p.set_defaults(func=cmd_usage)
+    limit = p.add_subparsers(dest="usage_command").add_parser("limit", help="set or clear daily limits")
+    for name in usage.LIMIT_NAMES:
+        limit.add_argument("--" + name.replace("_", "-"), type=_count, metavar="N")
+    limit.add_argument("--clear", action="store_true", help="remove every limit")
+    limit.set_defaults(func=cmd_usage_limit)
+
+
 class _TerminalSafe:
     """Shows control and text-direction characters as \\uXXXX, so text a model
     wrote cannot recolour, hide or rewrite what the operator reads."""
@@ -1261,6 +1301,7 @@ def _main() -> int:
     add_inbox_commands(sub)
     _add_lesson_commands(sub)
     _add_quiet_commands(sub)
+    _add_usage_commands(sub)
     args = ap.parse_args()
     if args.func == "run":
         return asyncio.run(_run(args))

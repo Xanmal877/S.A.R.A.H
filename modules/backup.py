@@ -12,7 +12,7 @@ import sqlite3
 from modules.memory.json_file_store import locked_json, open_private_sqlite, private_dirs, state_root
 
 MANIFEST = "MANIFEST.json"
-TOP_FILES = ("operator_stop.json", "hive_config.json")
+TOP_FILES = ("operator_stop.json", "hive_config.json", "usage.json", "usage_limits.json")
 EXCLUDED = ("ollama_api_key", "hive_secret", "hive_key.pem", "hive_cert.pem", "browser_profile",
             "heartbeat.json", "daemon.pid", "watch")
 _SQLITE = (".sqlite", ".sqlite3", ".db")

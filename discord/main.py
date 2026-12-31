@@ -95,9 +95,11 @@ load_dotenv(ENV_PATH)
 # Sarah's own daemon uses, rather than talking to Ollama directly with no
 # identity/tools at all.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from modules import usage
 from modules.llmClient import LLMClient
 from modules.redaction import install_log_redaction
 install_log_redaction()
+usage.set_default_purpose("chat")
 from modules.avatar.avatar_tools import avatar_move_to, avatar_play, avatar_say
 from modules.memory.goal_tools import add_active_goal, complete_goal_titled
 from modules.memory.identity_tools import (

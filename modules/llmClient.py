@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from modules import hermes_sign_in, ollama_key
+from modules import hermes_sign_in, ollama_key, operator_stop, usage
 from modules.model_capabilities import capabilities_for
 
 logging.basicConfig(level=logging.INFO)
@@ -39,7 +39,8 @@ HERMES_SIGNED_OUT = ("Error: OpenAI refused the request: Hermes on this machine 
 OLLAMA_KEY_REFUSED = ("Error: Ollama Cloud refused the request: the saved key is missing or no longer "
                       "valid (run `sarah_ctl.py ollama-key`).")
 USAGE_LIMIT = "Error: the model's usage limit was reached. Try again later."
-NAMED_ERRORS = (UNAUTHORIZED, CODEX_SIGNED_OUT, HERMES_SIGNED_OUT, OLLAMA_KEY_REFUSED, USAGE_LIMIT)
+NAMED_ERRORS = (UNAUTHORIZED, CODEX_SIGNED_OUT, HERMES_SIGNED_OUT, OLLAMA_KEY_REFUSED, USAGE_LIMIT,
+                *usage.REFUSALS)
 # Both reach OpenAI; they differ in whose sign-in is used.
 OPENAI_APIS = ("openai-codex", "hermes")
 
@@ -52,7 +53,25 @@ OLLAMA_CLOUD_URL = "https://ollama.com"
 
 def _http_error(error, unauthorized=UNAUTHORIZED) -> str:
     known = {401: unauthorized, 429: USAGE_LIMIT}
-    return known.get(getattr(error.response, "status_code", None), f"Error: HTTP request failed: {error!s}")
+    status = getattr(error.response, "status_code", None)
+    if status == 429:
+        usage.note_retry_after((getattr(error.response, "headers", None) or {}).get("Retry-After"))
+    return known.get(status, f"Error: HTTP request failed: {error!s}")
+
+
+_FAILURE_KINDS = {USAGE_LIMIT: "limit", UNAUTHORIZED: "auth", CODEX_SIGNED_OUT: "auth",
+                  HERMES_SIGNED_OUT: "auth", OLLAMA_KEY_REFUSED: "auth"}
+
+
+def _failure_kind(reply) -> str | None:
+    """Which failure a reply stands for, or None for an answer."""
+    if not isinstance(reply, str) or not reply.startswith("Error:"):
+        return None
+    if reply in _FAILURE_KINDS:
+        return _FAILURE_KINDS[reply]
+    if "timed out" in reply:
+        return "timeout"
+    return "connect" if "Failed to connect" in reply else "other"
 
 
 def _codex_token() -> str | None:
@@ -127,6 +146,9 @@ def _codex_text(lines) -> str:
         elif kind in ("response.failed", "response.incomplete", "error"):
             raise requests.exceptions.RequestException("the model did not finish its reply")
         elif kind == "response.completed":
+            response = event.get("response")
+            usage.note_tokens(response.get("usage") if isinstance(response, dict) else None,
+                              "input_tokens", "output_tokens")
             completed = True
             break
     if not completed:
@@ -393,6 +415,7 @@ class LLMClient:
             payload["format"] = DECISION_SCHEMA
         try:
             reply = self._request_ollama_cloud("POST", "/api/generate", 120, payload)
+            usage.note_tokens(reply, "prompt_eval_count", "eval_count")
             text = reply.get("response")
             if reply.get("done") is not True or reply.get("done_reason") == "length" or not isinstance(text, str):
                 return "Error: HTTP request failed: the model did not finish its reply"
@@ -437,6 +460,11 @@ class LLMClient:
             return f"Error: HTTP request failed: {e!s}"
 
     def _sync_generate(self, prompt: str, decision: bool = False) -> str:
+        if self.route == "unsupported":
+            return self._send(prompt, decision)
+        return usage.metered(usage.Call(self, prompt), lambda: self._send(prompt, decision), _failure_kind)
+
+    def _send(self, prompt: str, decision: bool) -> str:
         if self.api_type in OPENAI_APIS and self.route == "cloud":
             return self._codex_generate(prompt, decision)
         if self.api_type == "ollama-cloud" and self.route == "cloud":
@@ -456,7 +484,9 @@ class LLMClient:
                     payload["keep_alive"] = self.keep_alive
                 if self.num_ctx:
                     payload["options"] = {"num_ctx": self.num_ctx}
-                text = self._request_local("POST", url, payload=payload, timeout=120).get("response", "")
+                body = self._request_local("POST", url, payload=payload, timeout=120)
+                usage.note_tokens(body, "prompt_eval_count", "eval_count")
+                text = body.get("response", "")
             elif self.api_type == "openai":
                 url = f"{base}/v1/chat/completions"
                 # max_tokens is generous on purpose: a "thinking" model (see
@@ -466,7 +496,9 @@ class LLMClient:
                 payload = {"model": self.model, "messages": [{"role": "user", "content": prompt}], "max_tokens": self.capabilities["max_output_tokens"] or 1024}
                 if decision and self.capabilities["structured_output"]:
                     payload["response_format"] = {"type": "json_schema", "json_schema": {"name": "decision", "schema": DECISION_SCHEMA}}
-                message = self._request_local("POST", url, payload=payload, timeout=120)["choices"][0]["message"]
+                body = self._request_local("POST", url, payload=payload, timeout=120)
+                usage.note_tokens(body.get("usage"), "prompt_tokens", "completion_tokens")
+                message = body["choices"][0]["message"]
                 text = message.get("content") or (
                     "" if reasoning == "think_tags" else message.get("reasoning_content", ""))
             else:
@@ -488,15 +520,23 @@ class LLMClient:
         Generates a response given a prompt and a system prompt.
         """
         full_prompt = f"SYSTEM: {system_prompt}\n\nUSER: {prompt}"
+        if await usage.yield_to_chat() and (stopped := operator_stop.refusal()):
+            return stopped
         return await asyncio.to_thread(self._sync_generate, full_prompt)
 
     async def generate_decision(self, prompt: str) -> str:
+        if await usage.yield_to_chat() and (stopped := operator_stop.refusal()):
+            return stopped
         return await asyncio.to_thread(self._sync_generate, prompt, decision=True)
 
     def _sync_generate_vision(self, prompt: str, image_b64: str) -> str:
         base = self._local_endpoint()
         if base is None:
             return "Error: local-only inference requires a local model and loopback endpoint."
+        return usage.metered(usage.Call(self, prompt, "vision"),
+                             lambda: self._send_vision(base, prompt, image_b64), _failure_kind)
+
+    def _send_vision(self, base: str, prompt: str, image_b64: str) -> str:
         try:
             if self.api_type != "ollama":
                 raise ValueError("Vision generation currently only supports api_type='ollama'.")
@@ -506,11 +546,15 @@ class LLMClient:
                 payload["keep_alive"] = self.keep_alive
             if self.num_ctx:
                 payload["options"] = {"num_ctx": self.num_ctx}
-            return self._request_local("POST", url, payload=payload, timeout=120).get("response", "")
+            body = self._request_local("POST", url, payload=payload, timeout=120)
+            usage.note_tokens(body, "prompt_eval_count", "eval_count")
+            return body.get("response", "")
         except requests.exceptions.Timeout:
             return "Error: Vision request timed out."
         except requests.exceptions.ConnectionError:
             return "Error: Failed to connect to the local vision model."
+        except requests.exceptions.HTTPError as e:
+            return _http_error(e)
         except requests.exceptions.RequestException as e:
             return f"Error: HTTP request failed: {e!s}"
         except Exception as e:
