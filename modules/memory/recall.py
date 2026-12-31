@@ -151,13 +151,26 @@ class _WordMatches(dict):
         return found
 
 
+def _finder(wanted: list):
+    """Finds the words that could match a term, without splitting the whole text into words."""
+    stems, short = [], []
+    for term in wanted:
+        stem = term[:3]
+        stems.append(rf"{re.escape(stem)}(?<![^\W_]{'.' * len(stem)})[^\W_]*")
+        for end in ("s", "es"):
+            form = term[:-len(end)]
+            if term.endswith(end) and 0 < len(form) < len(stem):
+                short.append(rf"{re.escape(form)}(?<![^\W_]{'.' * len(form)})(?![^\W_])")
+    return re.compile("|".join(stems + short) or "(?!)").findall
+
+
 def rank(records: list, wanted: list, text_of) -> list:
     """The records sharing a word with the terms: most distinct terms, then rarest. Among equals
     a stated or tool-shown fact precedes an inferred one, then salience and recency; facts of one
     topic keep together, newest first."""
-    hits, matches = [], _WordMatches(wanted)
+    hits, matches, words_in = [], _WordMatches(wanted), _finder(wanted)
     for record in records:
-        found = set().union(*map(matches.__getitem__, _words(text_of(record))))
+        found = set().union(*map(matches.__getitem__, words_in(str(text_of(record)).casefold())))
         if found:
             hits.append((record, [term for term in wanted if term in found]))
     found = Counter(term for _, matched in hits for term in matched)
