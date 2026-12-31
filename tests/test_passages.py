@@ -253,7 +253,7 @@ class Snapshot(Case):
         self.assertEqual(kinds, ["talk", "action", "archive", None])
         first = self.members()
         self.assertNotIn(b"private.md", b"".join(first.values()))
-        self.assertIn(b"links from episodes to files on this computer", first["MANIFEST.json"])
+        self.assertIn(b"only links to files are cleared", first["MANIFEST.json"])
         again = self.root / "again.tar"
         actions.export(again, self.growth)
         second = self.members(again)

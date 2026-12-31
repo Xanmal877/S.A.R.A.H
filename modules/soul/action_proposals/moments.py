@@ -73,7 +73,7 @@ def _row(proposal: dict, goal_id, project: dict) -> dict:
             "origin": episode_source.action(proposal), "local_only": bool(marked)}
 
 
-def write(character: str, proposal: dict, project: dict = None) -> bool:
+def write(character: str, proposal: dict, project: dict = None, *, source_kind: str) -> bool:
     """Make or update the proposal's memory. True when the proposal got its memory's id now."""
     try:
         stages, _ = _stages(proposal)
@@ -87,7 +87,8 @@ def write(character: str, proposal: dict, project: dict = None) -> bool:
             store.rewrite_moment(proposal["moment"], **row)
             return False
         person = proposal.get("person_id") or (None if goal_id else OPERATOR)
-        proposal["moment"] = store.add_moment(person, goal_id, 0.5 if goal_id else 0.3, **row)
+        proposal["moment"] = store.add_moment(person, goal_id, 0.5 if goal_id else 0.3,
+                                              source_kind, **row)
         return True
     except Exception as e:  # noqa: BLE001 - a decision stands with or without its memory
         logger.warning("Could not remember the action: %s", type(e).__name__)

@@ -683,7 +683,7 @@ class ActionProposalStore:
         try:
             from modules.soul.action_proposals import moments
 
-            if moments.write(self.character_id, entry, project):
+            if moments.write(self.character_id, entry, project, source_kind="tool_evidence"):
                 self._save()
         except Exception as e:  # noqa: BLE001 - a decision stands with or without its memory
             logger.warning("Could not remember the action: %s", type(e).__name__)

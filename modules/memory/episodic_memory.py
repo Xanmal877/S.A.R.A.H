@@ -276,7 +276,7 @@ class EpisodicMemoryStore:
             logger.warning("episodic write failed for %s: %s", self.storage_path, e)
             return None
 
-    def add_moment(self, person_id: str, goal_id: str, salience: float, **row) -> int:
+    def add_moment(self, person_id: str, goal_id: str, salience: float, source_kind: str, **row) -> int:
         """An action's one memory. Numbered below zero, so it takes no number from the other
         memories; the number is returned."""
         with closing(self._connect()) as conn, conn:
@@ -284,8 +284,9 @@ class EpisodicMemoryStore:
             number = conn.execute("SELECT MIN(COALESCE(MIN(id), 0), 0) - 1 FROM episodes").fetchone()[0]
             conn.execute("INSERT INTO episodes (id, recorded_at, character_id, person_id, kind, content, "
                          "source, confidence, salience, goal_id, source_kind) VALUES (?, ?, ?, ?, "
-                         "'action', '', 'action_proposals', 1.0, ?, ?, 'tool_evidence')",
-                         (number, row["recorded_at"], self.character_id, person_id, salience, goal_id))
+                         "'action', '', 'action_proposals', 1.0, ?, ?, ?)",
+                         (number, row["recorded_at"], self.character_id, person_id, salience, goal_id,
+                          source_kind))
         self.rewrite_moment(number, **row)
         return number
 
