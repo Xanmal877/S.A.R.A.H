@@ -91,6 +91,15 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from modules.setup.cli import add_service_commands  # noqa: E402
+
+# The rest needs the project's packages, which `service install` is there to install.
+if __name__ == "__main__" and sys.argv[1:2] == ["service"]:
+    _early = argparse.ArgumentParser(prog="sarah_ctl")
+    add_service_commands(_early.add_subparsers(dest="command"))
+    _args = _early.parse_args()
+    raise SystemExit(_args.func(_args))
+
 from modules import (  # noqa: E402
     auto_backup, backup, ollama_key, operator_stop, quiet_hours, restore_drill, usage, watchdog,
 )
@@ -1568,6 +1577,7 @@ def _main() -> int:
     _add_audit_commands(sub)
     _add_upgrade_command(sub)
     _add_brief_commands(sub)
+    add_service_commands(sub)
     args = ap.parse_args()
     if args.func == "run":
         return asyncio.run(_run(args))

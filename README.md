@@ -603,25 +603,25 @@ Limits are per local day and off until you set them. At an autonomous limit her 
 
 ## Desktop runtime
 
-From `~/Projects/repositories/S.A.R.A.H`, set up the daemon and CLI without installing the optional voice and browser packages:
+From the checkout, wherever it is:
 
 ```bash
-uv venv --python /usr/bin/python3 .venv
-uv pip install --python .venv/bin/python -r requirements.txt
+python3 sarah_ctl.py service            # what is there and what would change; changes nothing
+python3 sarah_ctl.py service install    # .venv, requirements, user service; add --voice or --browser
+python3 sarah_ctl.py service update     # pull by fast-forward, restart, go back if she does not come up
+python3 sarah_ctl.py service back       # undo the last update
+python3 sarah_ctl.py service remove     # stop and remove the service; her data and the checkout stay
 ```
+
+Each changing command prints its plan and asks once (`--yes` skips the question). They act only on your own files: no sudo, no system unit. `install` waits up to 90 seconds for a heartbeat and disables the service again if none comes; a different `sarah.service` that was there is kept as `sarah.service.before-<time>`. `update` refuses a checkout with local changes or a branch that cannot fast-forward. An interrupted command is finished by running it again. `back` restores code and packages, never her data: it says when the newer version already wrote it and names the backup made before the upgrade.
 
 The daemon captures the desktop only while the operator has granted it (#14): `sarah_ctl.py screen grant [--hours N]` (1 to 24, default 8), `sarah_ctl.py screen revoke`, `sarah_ctl.py screen status`; `sarah_ctl.py status` shows the same `screen:` line. Without a grant, after it expires, or if the grant file is unreadable, nothing is captured and perception reports `disabled`. Granting, revoking and expiry each show a desktop notification. The grant is checked before every capture and again before the frame is described, so a revoke takes effect at once. No model tool can create or end a grant, and the operator stop still overrides one. Capture still uses Spectacle (no new dependency). It uses the configured reasoning backend. Owner ruling, December 24 (#15): "Cloud is fine for chat and goals, screen stays local." So a cloud model through this machine's Ollama (a `:cloud` or `-cloud` tag, such as the default `deepseek-v4-flash:cloud`) may reason about conversation, goals, memory and tool results, while images, the screen description, peers' screen descriptions and `list_windows` reach only a local model: with a cloud model the autonomous context has no `[SCREEN]` section, peers' screens read "withheld", and the window tool is neither offered nor run. Follow-up ruling (#26): "Keep clipboard and files local too." `LOCAL_ONLY_TOOLS` in `modules/tools/tool_orchestrator.py` (window list, clipboard read, directory diff, new downloads, the git tools) are offered and run only for a provably local model. Shell output (#29) and logs (#30: `get_recent_logs`, `container_logs`) are covered too; `service_status` reports status without journal lines for any model. Pages on this machine or its network (loopback, LAN, Tailscale, `.local`) are neither opened nor read for a cloud model, peer file-copy output stays with the operator, and conversation turns and journal reflections a local model wrote are not recalled for a cloud one (#37, #38). Non-loopback endpoints stay refused. The client sends requests directly to loopback without environment proxies or redirects; for a cloud tag, the local Ollama forwards them to its cloud service. With a cloud model the screen is not looked at at all (perception status `disabled`), so the local vision model is never loaded for nothing; peers then get no screen description from this node either. Owner, December 24 (#28): "Just use Luna 6.1 or the latest Luna from OpenAI". With `{"model": "gpt-6-luna", "api_type": "openai-codex"}` in `hive_config.json`, Sarah reasons with OpenAI's Luna (no 6.1 Luna is offered; `gpt-6-luna` is the latest) through this machine's Codex CLI sign-in (`codex login`; read from `$CODEX_HOME` or `~/.codex/auth.json` on every request, never stored, logged or refreshed). The request only ever goes to `https://chatgpt.com/backend-api/codex`, whatever `base_url` says. It is a cloud route like the others, so the screen, clipboard, files and logs stay local. With any cloud model, an approved `run_command` or `run_remote_command` still runs, but its output reaches only the operator (`sarah_ctl.py run` prints it; `sarah_ctl.py show <id>` keeps it): the model is told only that it ran (#29).
 
 While the grant lasts, no capture is taken or described when an excluded application has a window that is not minimized, on any virtual desktop, or when that cannot be checked (no KWin, a failed or malformed answer, an unreadable list). KWin is asked before and after each capture and answers only yes or no; perception reports `skipped`. The defaults are common password managers, private messengers and password prompts (matched anywhere in a window's class or name). The operator edits the list with `sarah_ctl.py screen exclude APP`, `screen allow APP` and `screen exclusions`; no model tool can. It covers applications only, not the same content in a browser tab.
 
-Run `.venv/bin/python main.py` in the foreground, or install the user service below. Use only one launcher at a time. The unit targets the checkout path above; adjust all paths if you moved it. It inherits the graphical session environment from the user manager.
+Run `.venv/bin/python main.py` in the foreground, or use the user service above. Use only one launcher at a time. The service inherits the graphical session environment from the user manager.
 
-```bash
-install -Dm644 sarah.service ~/.config/systemd/user/sarah.service
-systemctl --user daemon-reload
-systemctl --user enable --now sarah.service
-systemctl --user status sarah.service
-```
+By hand instead: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`, copy `sarah.service` to `~/.config/systemd/user/`, replace the checkout path in it, then `systemctl --user daemon-reload` and `systemctl --user enable --now sarah.service`.
 
 If the project interpreter is missing or required imports fail, systemd skips startup. Restore the project environment and start the unit again. Clean exits stay stopped. Failures retry after 10 seconds, limited to three starts in 120 seconds. After fixing a rate-limited failure, use `systemctl --user reset-failed sarah.service` before starting again. The unit being active does not prove perception or reasoning works.
 
