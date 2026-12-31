@@ -1,13 +1,15 @@
 """Counts model requests per local day in the state root (#101). Numbers only, never text."""
+import asyncio
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 import fcntl
 import json
 import logging
 import math
 import os
+import threading
 import time
 
 from modules.memory.json_file_store import private_dirs, state_root, write_json_atomic
@@ -19,6 +21,7 @@ KEEP_DAYS = 60
 FIELDS = ("requests", "input_tokens", "output_tokens", "estimated_input_tokens", "seconds")
 LOCK_WAIT_S = 1.0
 MAX_COUNT = 10 ** 12
+CHAT_WAIT_S = 60.0
 LIMITS_FILE = "usage_limits.json"
 LIMIT_NAMES = ("autonomous_requests", "autonomous_tokens", "all_requests")
 PAUSE_STEPS_S = (15 * 60, 30 * 60, 60 * 60)
@@ -34,6 +37,8 @@ REFUSALS = (ALL_LIMIT, AUTONOMOUS_LIMIT, PAUSED, NOT_COUNTABLE)
 _purpose = ContextVar("usage_purpose", default=None)
 _call = ContextVar("usage_call", default=None)
 _default_purpose = "other"
+_chats = 0
+_chats_lock = threading.Lock()
 
 
 def set_default_purpose(name: str) -> None:
@@ -46,13 +51,32 @@ def current_purpose() -> str:
     return _purpose.get() or _default_purpose
 
 
+def _count_chat(step: int) -> None:
+    global _chats
+    with _chats_lock:
+        _chats += step
+
+
 @contextmanager
 def purpose(name: str):
+    """A chat holds this for its whole request, so autonomous work waits behind it."""
     token = _purpose.set(name)
+    _count_chat(name == "chat")
     try:
         yield
     finally:
+        _count_chat(-(name == "chat"))
         _purpose.reset(token)
+
+
+async def yield_to_chat() -> bool:
+    """Autonomous requests let a waiting chat go first, for at most CHAT_WAIT_S; True if one did."""
+    if current_purpose() != "autonomous" or not _chats:
+        return False
+    deadline = time.monotonic() + CHAT_WAIT_S
+    while _chats and time.monotonic() < deadline:
+        await asyncio.sleep(0.1)
+    return True
 
 
 class Call:
@@ -316,3 +340,51 @@ def metered(call: Call, send, kind_of) -> str:
     finally:
         _call.reset(token)
         _finish(call, kind, time.monotonic() - started)
+
+
+_COLUMNS = "{:<10}  {:<10}  {:>8}  {:>9}  {:>9}  {:>9}  {:>8}  {}"
+_HEADINGS = ("day", "purpose", "requests", "input", "estimate", "output", "seconds", "failures")
+
+
+def _table(days: dict, count: int) -> list[str]:
+    oldest = (date.today() - timedelta(days=max(1, min(count, KEEP_DAYS)) - 1)).isoformat()
+    lines = []
+    for day in sorted((day for day in days if day >= oldest), reverse=True):
+        by_purpose = {}
+        for key, row in days[day].items():
+            by_purpose.setdefault(key.rsplit("|", 1)[-1], []).append(row)
+        for name, rows in sorted(by_purpose.items()):
+            total = {field: sum(row[field] for row in rows) for field in FIELDS}
+            failures = {}
+            for row in rows:
+                for kind, number in row["failures"].items():
+                    failures[kind] = failures.get(kind, 0) + number
+            lines.append(_COLUMNS.format(
+                day, name, total["requests"], total["input_tokens"], total["estimated_input_tokens"],
+                total["output_tokens"], round(total["seconds"]),
+                ", ".join(f"{kind} {number}" for kind, number in sorted(failures.items())) or "-"))
+    return [_COLUMNS.format(*_HEADINGS), *lines] if lines else ["no model requests recorded"]
+
+
+def limit_line() -> str:
+    allowed = limits()
+    if allowed is None:
+        return (f"limits: {LIMITS_FILE} is unreadable, so autonomous use is stopped "
+                "(set them again or use --clear)")
+    if not allowed:
+        return "limits: none"
+    return "limits per day: " + ", ".join(f"{name.replace('_', ' ')} {value}" for name, value in allowed.items())
+
+
+def report(days: int = 7) -> list[str]:
+    data = read()
+    lines = _table(data["days"], days)
+    lines.append("estimate: prompt characters / 4; input and output are what the server reported")
+    lines.append(limit_line())
+    if refused := _over_limit(data, "autonomous"):
+        lines.append(f"now: {refused.removeprefix('Error: ')}")
+    for route, pause in sorted(data["pauses"].items()):
+        if until := paused_until(data, route):
+            lines.append(f"pause: autonomous requests on {route} until "
+                         f"{datetime.fromtimestamp(until):%Y-%m-%d %H:%M} (usage limit, {pause['strikes']} in a row)")
+    return lines

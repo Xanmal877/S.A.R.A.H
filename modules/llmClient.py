@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from modules import hermes_sign_in, ollama_key, usage
+from modules import hermes_sign_in, ollama_key, operator_stop, usage
 from modules.model_capabilities import capabilities_for
 
 logging.basicConfig(level=logging.INFO)
@@ -520,9 +520,13 @@ class LLMClient:
         Generates a response given a prompt and a system prompt.
         """
         full_prompt = f"SYSTEM: {system_prompt}\n\nUSER: {prompt}"
+        if await usage.yield_to_chat() and (stopped := operator_stop.refusal()):
+            return stopped
         return await asyncio.to_thread(self._sync_generate, full_prompt)
 
     async def generate_decision(self, prompt: str) -> str:
+        if await usage.yield_to_chat() and (stopped := operator_stop.refusal()):
+            return stopped
         return await asyncio.to_thread(self._sync_generate, prompt, decision=True)
 
     def _sync_generate_vision(self, prompt: str, image_b64: str) -> str:
