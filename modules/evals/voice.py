@@ -6,6 +6,7 @@ import re
 
 AGENTS = Path(__file__).resolve().parents[2] / "agents"
 STYLE_LIMIT = 1200
+WITH_OWNER_LIMIT = 2200  # only in his own requests
 
 FILLER_OPENINGS = (
     "great question", "good question", "what a great", "certainly", "of course", "absolutely", "sure thing",
@@ -32,14 +33,16 @@ def style_prompt(character_id: str, with_owner: bool = False) -> str:
         part = data["with_owner"] if with_owner else data
         text = "\n".join([part["heading"], *(f"- {line['text']}" for line in part["lines"])])
         if part.get("examples"):
-            text += "\nHow you sound (never repeat these): " + " / ".join(part["examples"])
+            text += "\nHow you sound with him (never reuse these lines):" + "".join(
+                f"\nHe: {his}\nYou: {hers}" for his, hers in part["examples"])
     except FileNotFoundError:
         return ""
     except (OSError, ValueError, LookupError, TypeError) as error:
         logging.getLogger("Voice").warning("Ignoring the style file %s: %s", path.name, type(error).__name__)
         return ""
-    if len(text) > STYLE_LIMIT:
-        logging.getLogger("Voice").warning("Ignoring the style file %s: over %s characters", path.name, STYLE_LIMIT)
+    limit = WITH_OWNER_LIMIT if with_owner else STYLE_LIMIT
+    if len(text) > limit:
+        logging.getLogger("Voice").warning("Ignoring the style file %s: over %s characters", path.name, limit)
         return ""
     return text + "\n\n"
 
