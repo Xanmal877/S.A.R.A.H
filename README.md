@@ -234,7 +234,7 @@ The operator can look at and erase memories directly; the model cannot reach the
 
 Her writes to memory need your approval, with one exception (#125): `remember_said` saves a sentence you typed or said yourself in your own local conversation, whole and exactly as written, as `user_stated`. The runtime finds it, not the model, and refuses questions, sentences that are not about you, quoted, reported or pasted text and code, long or multi-line messages, anything that looks like a secret, and whenever it is unsure; then the proposal route remains. It replaces only facts saved the same way, never one you approved. Nothing is saved this way unattended, on Discord, through MCP or during an operator stop, and at most 5 per request and 40 a day. The command line and voice mode show each one (`saved: "..." (forget-fact ID)`), the panel lists them first with a Forget button, and the digest and briefing count them. `sarah_ctl.py remember off` turns it off (`on`, `status`).
 
-To move her to another installation, `sarah_ctl.py snapshot export FILE` writes one checked file of who she is, without keys, settings, conversations or approvals; `snapshot show FILE` says what it holds and `snapshot import FILE [--replace]` takes it in with the daemon stopped (`docs/backup-strategy.md`, #131).
+To move her to another installation, `sarah_ctl.py snapshot export FILE` writes one checked file of who she is, as plain JSON with its schemas, without keys, settings, conversations or approvals; `snapshot show FILE` says what it holds and `snapshot import FILE [--replace]` takes it in with the daemon stopped (`docs/backup-strategy.md`, #131, #140).
 
 ### Recent conversation
 

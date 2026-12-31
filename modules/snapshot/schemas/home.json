@@ -1,0 +1,116 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "home",
+ "description": "her life in the simulated home (inner_world.json); nothing in it is real",
+ "type": "object",
+ "properties": {
+  "version": {},
+  "paused": {},
+  "seed": {},
+  "world_seconds": {},
+  "position": {},
+  "activity": {
+   "properties": {
+    "action": {},
+    "phase": {},
+    "walked": {},
+    "progress": {},
+    "started": {},
+    "reason": {},
+    "numbers": {}
+   },
+   "additionalProperties": false,
+   "type": [
+    "object",
+    "null"
+   ]
+  },
+  "decision": {
+   "properties": {
+    "at": {},
+    "action": {},
+    "reason": {},
+    "ranked": {}
+   },
+   "additionalProperties": false,
+   "type": [
+    "object",
+    "null"
+   ]
+  },
+  "next_decision": {},
+  "plan": {},
+  "promised": {},
+  "asked": {
+   "properties": {
+    "action": {},
+    "seq": {},
+    "says": {},
+    "after": {}
+   },
+   "additionalProperties": false,
+   "type": [
+    "object",
+    "null"
+   ]
+  },
+  "answered": {},
+  "facts": {
+   "type": "object",
+   "additionalProperties": {
+    "properties": {
+     "value": {},
+     "at": {}
+    },
+    "additionalProperties": false
+   }
+  },
+  "history": {
+   "type": "array",
+   "items": {
+    "properties": {
+     "at": {},
+     "action": {},
+     "label": {},
+     "succeeded": {},
+     "noticed": {},
+     "story": {},
+     "expected": {},
+     "surprise": {},
+     "learned": {},
+     "reason": {},
+     "numbers": {}
+    },
+    "additionalProperties": false
+   }
+  },
+  "last_done": {},
+  "tries": {},
+  "doubt": {},
+  "familiar": {
+   "type": "object",
+   "additionalProperties": {
+    "properties": {
+     "level": {},
+     "at": {}
+    },
+    "additionalProperties": false
+   }
+  },
+  "stories": {
+   "type": "object",
+   "additionalProperties": {
+    "properties": {
+     "stage": {},
+     "day": {},
+     "told": {}
+    },
+    "additionalProperties": false
+   }
+  },
+  "kept": {},
+  "shaped": {},
+  "objects": {}
+ },
+ "additionalProperties": false
+}

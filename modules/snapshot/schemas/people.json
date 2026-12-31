@@ -1,0 +1,116 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "people",
+ "description": "the people she has a profile of (person_profiles.json)",
+ "type": "object",
+ "properties": {
+  "version": {
+   "type": "integer"
+  },
+  "people": {
+   "type": "object",
+   "additionalProperties": {
+    "$ref": "#/$defs/profile"
+   }
+  }
+ },
+ "additionalProperties": false,
+ "$defs": {
+  "profile": {
+   "type": "object",
+   "properties": {
+    "person_id": {
+     "type": "string"
+    },
+    "display_name": {
+     "type": "string"
+    },
+    "name_local_only": {
+     "type": "boolean"
+    },
+    "relationship_notes": {
+     "type": "array",
+     "items": {
+      "properties": {
+       "note": {},
+       "source": {},
+       "source_kind": {},
+       "confidence": {},
+       "recorded_at": {},
+       "local_only": {}
+      },
+      "additionalProperties": false
+     }
+    },
+    "preferences": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/record"
+     }
+    },
+    "consent_boundaries": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/record"
+     }
+    },
+    "provenance": {
+     "type": "array",
+     "items": {
+      "properties": {
+       "source": {},
+       "source_kind": {},
+       "confidence": {},
+       "recorded_at": {},
+       "local_only": {}
+      },
+      "additionalProperties": false
+     }
+    },
+    "relationship": {
+     "type": "object",
+     "properties": {
+      "events": {
+       "type": "array",
+       "items": {
+        "properties": {
+         "kind": {},
+         "day": {},
+         "at": {}
+        },
+        "additionalProperties": false
+       }
+      },
+      "older": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "integer"
+       }
+      },
+      "contact": {
+       "properties": {
+        "days": {},
+        "day": {},
+        "familiarity": {}
+       },
+       "additionalProperties": false
+      }
+     },
+     "additionalProperties": false
+    }
+   },
+   "additionalProperties": false
+  },
+  "record": {
+   "properties": {
+    "value": {},
+    "source": {},
+    "source_kind": {},
+    "confidence": {},
+    "recorded_at": {},
+    "local_only": {}
+   },
+   "additionalProperties": false
+  }
+ }
+}

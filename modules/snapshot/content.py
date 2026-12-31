@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from modules import upgrade
 from modules.memory import episodic_memory, semantic_memory
 from modules.memory.json_file_store import open_private_sqlite
-from modules.snapshot import Refused
+from modules.snapshot import Refused, form
 from modules.snapshot.parts import OPERATOR
 from modules.soul.goals.goals import sound_work
 
@@ -82,6 +82,18 @@ def database_bytes(name: str, rows: list) -> bytes:
                     conn.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES "
                                  f"({', '.join('?' for _ in row)})", list(row.values()))
         return path.read_bytes()
+
+
+def built(data: bytes, name: str, character: str, part: str) -> tuple:
+    """(a new database, its number of rows) from the JSON lines of a format 2 member."""
+    rows = form.from_lines(data, part, name)
+    _, columns = _expected(name)
+    key = DATABASES[name][2]
+    if len({row[key] for row in rows}) != len(rows):
+        raise Refused(f"{form.member(name)} holds the same {key} twice")
+    if any(set(row) - set(columns) or row["character_id"] != character for row in rows):
+        raise Refused(f"{form.member(name)} holds a row of another character or store")
+    return database_bytes(name, rows), len(rows)
 
 
 def _numbers(value) -> bool:
@@ -186,7 +198,7 @@ def packed(path: Path, name: str, character: str, left: set, growth) -> tuple:
             rows = [row for row in rows if not _others(row.get("person_id"))]
         for row in rows:  # where a passage is on this computer means nothing on another
             row.update({key: None for key in ("origin_kind", "origin_ref", "origin_sha256") if key in row})
-        return database_bytes(name, rows), len(rows)
+        return form.to_lines(rows, _expected(name)[1]), len(rows)
     raw = path.read_bytes()
     data = parse(raw, name, growth)
     if "people" in left and _without_people(name, data):

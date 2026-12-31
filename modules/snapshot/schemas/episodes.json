@@ -1,0 +1,97 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "episodes",
+ "description": "memories of events, one per line of episodes.jsonl, by id; this schema describes one line",
+ "type": "object",
+ "properties": {
+  "id": {
+   "type": "integer"
+  },
+  "recorded_at": {
+   "type": "string"
+  },
+  "character_id": {
+   "type": "string"
+  },
+  "person_id": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "kind": {
+   "type": "string"
+  },
+  "content": {
+   "type": "string"
+  },
+  "source": {
+   "type": "string"
+  },
+  "confidence": {
+   "type": "number"
+  },
+  "salience": {
+   "type": "number"
+  },
+  "goal_id": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "metadata_json": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "source_kind": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "local_only": {
+   "type": [
+    "integer",
+    "null"
+   ]
+  },
+  "project": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "origin_kind": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "origin_ref": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "origin_sha256": {
+   "type": [
+    "string",
+    "null"
+   ]
+  }
+ },
+ "additionalProperties": false,
+ "required": [
+  "id",
+  "recorded_at",
+  "character_id",
+  "kind",
+  "content",
+  "source",
+  "confidence",
+  "salience"
+ ]
+}
