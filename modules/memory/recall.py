@@ -2,6 +2,7 @@
 import re
 from collections import Counter
 from datetime import date, timedelta
+from itertools import chain
 
 MAX_TERMS = 24
 RECORD_LIMIT = 500
@@ -164,20 +165,31 @@ def _finder(wanted: list):
     return re.compile("|".join(stems + short) or "(?!)").findall
 
 
+def _hits(records: list, wanted: list, text_of) -> list:
+    """(record, the terms it holds, in the message's order) for every record holding one."""
+    hits, matches, words_in, known = [], _WordMatches(wanted), _finder(wanted), {}
+    for record in records:
+        words = tuple(words_in(str(text_of(record)).casefold()))
+        matched = known.get(words)
+        if matched is None:
+            found = set().union(*map(matches.__getitem__, words))
+            matched = known[words] = tuple(term for term in wanted if term in found)
+        if matched:
+            hits.append((record, matched))
+    return hits
+
+
 def rank(records: list, wanted: list, text_of) -> list:
     """The records sharing a word with the terms: most distinct terms, then rarest. Among equals
     a stated or tool-shown fact precedes an inferred one, then salience and recency; facts of one
     topic keep together, newest first."""
-    hits, matches, words_in = [], _WordMatches(wanted), _finder(wanted)
-    for record in records:
-        found = set().union(*map(matches.__getitem__, words_in(str(text_of(record)).casefold())))
-        if found:
-            hits.append((record, [term for term in wanted if term in found]))
-    found = Counter(term for _, matched in hits for term in matched)
+    hits = _hits(records, wanted, text_of)
+    found = Counter(chain.from_iterable(matched for _, matched in hits))
+    rarity = {matched: sum(1 / found[term] for term in matched) for matched in {m for _, m in hits}}
     scored, topic_salience = [], {}
     for record, matched in hits:
         topic = record.get("topic")
-        quality = (len(matched), sum(1 / found[term] for term in matched),
+        quality = (len(matched), rarity[matched],
                    topic is not None and record.get("source_kind") in _STATED)
         salience = record.get("salience", 0)
         if topic is not None:
