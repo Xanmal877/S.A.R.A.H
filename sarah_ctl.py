@@ -92,9 +92,8 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from modules import (  # noqa: E402
-    auto_backup, backup, ollama_key, operator_stop, quiet_hours, restore_drill, usage, watchdog,
+    audit_log, auto_backup, backup, ollama_key, operator_stop, quiet_hours, restore_drill, usage, watchdog,
 )
-from modules import audit_log, backup, ollama_key, operator_stop, restore_drill, watchdog  # noqa: E402
 from modules.llmClient import LLMClient, codex_sign_in, hermes_sign_in_status  # noqa: E402
 from modules.memory.conversation import forget_conversation  # noqa: E402
 from modules.memory.forget_quotes import erase_quotes  # noqa: E402
