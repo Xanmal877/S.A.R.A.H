@@ -1,9 +1,11 @@
 """The operator's controls over goals (#94): list, focus, pause, resume, drop."""
 
 from datetime import datetime
+import sys
 
 from modules import audit_log
 from modules.memory import local_mark
+from modules.soul.action_proposals import get_action_proposal_store
 from modules.soul.goals.commitment import edit_state, is_overdue, read_state
 from modules.soul.goals.goals import get_goal_store
 
@@ -62,7 +64,14 @@ def _drop(store, state: dict, goal: dict, reason: str) -> str:
     store.abandon_goal(goal["goal_id"], reason.strip(), audit_actor=ACTOR)
     if state["focus"] == goal["goal_id"]:
         state["focus"] = ""
-    return f"Dropped {goal['goal_id']}."
+    rejected = _reject_actions(store.character_id, goal["goal_id"])
+    return f"Dropped {goal['goal_id']}." + (f" {rejected} waiting action(s) for it rejected." if rejected else "")
+
+
+def _reject_actions(character_id: str, goal_id: str) -> int:
+    proposals = get_action_proposal_store(character_id)
+    waiting = [p["id"] for p in proposals.list_pending(limit=sys.maxsize) if p.get("goal_id") == goal_id]
+    return sum(proposals.reject(pid, actor=ACTOR, decision="its goal was dropped") is not None for pid in waiting)
 
 
 _ACTIONS = {"focus": _focus, "pause": _pause, "resume": _resume, "drop": _drop}

@@ -1149,7 +1149,7 @@
                  {"after": 9, "says": "The line runs north-east, past the tree, at nothing in particular. Yet."},
                  {
                   "after": 9,
-                  "says": "Sunrise came up the line of stones, near enough to make her sit down.",
+                  "says": "The sun had come up at the end of the line of stones that day, near enough to make her sit down.",
                   "if": {"season": "summer"},
                   "waits": "The line points at a bare bit of sky. Perhaps it is the wrong time of year.",
                   "passes": "She worked it out from shadows: the stones point where midsummer sun rises.",

@@ -8,7 +8,6 @@ from datetime import datetime, timedelta
 
 from modules import operator_stop
 from modules.memory import local_mark
-from modules.memory.json_file_store import edit_json, load_json, state_dir
 from modules.memory.json_file_store import _read_json, edit_json, load_json, locked_json, state_dir
 from modules.soul.goals import goal_selection
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store

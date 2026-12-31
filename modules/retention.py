@@ -9,7 +9,6 @@ import time
 from datetime import datetime, timedelta
 
 from modules import audit_log, operator_stop
-from modules import operator_stop
 from modules.memory.json_file_store import state_root
 from modules.memory.semantic_memory import get_semantic_store
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store

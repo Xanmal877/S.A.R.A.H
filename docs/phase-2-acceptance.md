@@ -13,7 +13,7 @@ Exit evidence from the roadmap: a drive makes her act without a prompt, personal
 - AUTO-07: **not met** - let one goal template start from world state (a new or changed object).
 - AUTO-08: **not met** - feed the expected outcome from lessons into goal ranking.
 - AUTO-09: **not met** - a parent and dependency field on goals with a checked postcondition.
-- AUTO-10: **not met** - make dropping a goal reject its approved proposals (bug), then cancel a round in flight.
+- AUTO-10: **not met** - cancel a round in flight (dropping a goal now rejects its waiting actions, #120).
 - AUTO-11: **met** - `test_autonomous_policy.py`; live rounds ran read-only tools.
 - AUTO-12: **not needed here** - general routines belong to Hermes cron.
 - AUTO-13: **not met** - see a held summary delivered on the desktop; decide whether game and meeting modes are wanted.

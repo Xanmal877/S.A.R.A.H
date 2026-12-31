@@ -18,8 +18,6 @@ Built and tested does not mean tried: much of this has never run on your desktop
 
 First:
 - Run her for real: she is not installed on your desktop, and her new parts have never run together for a day. [OPS-01, QA-12]
-- Two faults to fix: dropping a goal still lets its approved action run, and a forgotten fact can survive in a goal note. [AUTO-10, MEM-10]
-- Screen text read by a local model can still reach a cloud model later through memory (being fixed). [BRAIN-04]
 - Connect Hermes to her one memory and identity. [BRAIN-01, MEM-01]
 
 Next:

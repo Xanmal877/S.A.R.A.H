@@ -133,5 +133,33 @@ class ToldInTheTalk(Case):
         self.assertIn("you already know, saved or not", text)
 
 
+class DroppingAGoal(Case):
+    ARGS = {"service": "nginx"}
+
+    def approved(self):
+        from modules.soul.action_proposals import get_action_proposal_store
+        from modules.soul.goals import get_goal_store
+        store = get_action_proposal_store("sarah")
+        goal = get_goal_store("sarah").create_goal("Restart the web service", status="active")
+        mine, other = (store.propose("restart_service", self.ARGS, rationale="r", goal_id=g) for g in (goal, None))
+        store.approve(mine)
+        return store, goal, mine, other
+
+    def test_its_waiting_actions_are_rejected_and_no_others(self):
+        from modules.soul.goals import controls
+        store, goal, mine, other = self.approved()
+        controls.apply("sarah", "pause", goal)
+        self.assertIn("1 waiting action(s)", controls.apply("sarah", "drop", goal, "no"))
+        self.assertEqual((store.get(mine)["status"], store.get(other)["status"]), ("rejected", "proposed"))
+        self.assertIn("error", store.validate_and_consume(mine, "restart_service", self.ARGS))
+
+    def test_an_approval_is_void_when_the_goal_ended_another_way(self):
+        from modules.soul.goals import get_goal_store
+        store, goal, mine, _ = self.approved()
+        get_goal_store("sarah").abandon_goal(goal, "given up")
+        self.assertIn("was dropped", store.validate_and_consume(mine, "restart_service", self.ARGS)["error"])
+        self.assertEqual(store.get(mine)["status"], "approved")
+
+
 if __name__ == "__main__":
     unittest.main()
