@@ -12,12 +12,13 @@ def _identity():
     return get_identity_state(active_character_id.get())
 
 
-def form_opinion(topic: str, opinion: str, reasoning: str = ""):
+def form_opinion(topic: str, opinion: str, reasoning: str = "", kind: str = "", rests_on: str = ""):
     """Records the character's opinion on a topic, persisted independent of the LLM - use
     this instead of just saying an opinion, so it's still theirs next time it comes up.
-    Args: topic (str), opinion (str), reasoning (str, optional)."""
-    _identity().form_opinion(topic, opinion, reasoning)
-    return f"Recorded opinion on '{topic}'."
+    Args: topic (str), opinion (str), reasoning (str, optional), kind (fact, view, taste or
+    unsure), rests_on ("fact:<id>" or "episode:<id>"; a fact needs one)."""
+    notes = _identity().form_opinion(topic, opinion, reasoning, kind, rests_on)
+    return " ".join([f"Recorded opinion on '{topic}'.", *notes])
 
 
 def get_opinion(topic: str):

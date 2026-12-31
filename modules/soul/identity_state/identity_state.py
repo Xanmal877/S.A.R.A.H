@@ -9,6 +9,7 @@ from typing import Optional
 
 from modules.memory import local_mark
 from modules.memory.json_file_store import character_store, locked_json, state_dir, write_json_atomic
+from modules.soul.identity_state import opinions as rules
 
 
 def _open_snapshot(path, flags):
@@ -81,10 +82,14 @@ class IdentityState:
     def relationship_notes(self):
         return self.to_dict()["relationship_notes"]
 
-    def form_opinion(self, topic: str, opinion: str, reasoning: str = ""):
+    def form_opinion(self, topic: str, opinion: str, reasoning: str = "", kind: str = "",
+                     rests_on: str = "") -> list:
+        kind, basis, _, notes = rules.classify(self.character_id, active_person_id.get(), kind, rests_on)
         with self._edit() as state:
-            row = {"opinion": opinion, "reasoning": reasoning, "updated_at": _now()}
+            row = {"opinion": opinion, "reasoning": reasoning, "updated_at": _now(),
+                   "kind": kind, "basis": basis}
             state["opinions"][topic] = local_mark.mark(row, state["opinions"].get(topic))
+        return notes
 
     def get_opinion(self, topic: str):
         return self.to_dict()["opinions"].get(topic)
@@ -136,7 +141,10 @@ class IdentityState:
         recent = opinions[-max_opinions:] if max_opinions > 0 else []
         if recent:
             parts.append("Recent opinions: " + "; ".join(
-                f"{topic}: {data['opinion']}{local_mark.label(data)}" for topic, data in recent))
+                f"{topic}: {data['opinion']}{local_mark.label(data)} ({rules.kind_of(data)})"
+                for topic, data in recent))
+            if any(rules.kind_of(data) == "view" for _, data in recent):
+                parts.append("A view is your own opinion, not an established fact.")
         notes = local_mark.visible(state["relationship_notes"])
         shown = notes[-max_notes:] if max_notes > 0 else []
         if shown:
