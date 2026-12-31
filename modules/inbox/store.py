@@ -49,6 +49,20 @@ def parse_due(value, today: date) -> str:
     raise InboxError(f"'{word[:40]}' is not a date: use YYYY-MM-DD, today, tomorrow or a weekday name")
 
 
+def parse_at(value) -> str:
+    """'' (no time) or a local HH:MM."""
+    word = one_line(value).casefold()
+    if word in ("", "none"):
+        return ""
+    if not _is_time(word.zfill(5)):
+        raise InboxError(f"'{word[:40]}' is not a time: use HH:MM from 00:00 to 23:59")
+    return word.zfill(5)
+
+
+def _is_time(value) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value) is not None
+
+
 def _is_date(value) -> bool:
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
         return False
@@ -62,6 +76,8 @@ def _is_date(value) -> bool:
 def _clean(name, value, today) -> str:
     if name == "due":
         return parse_due(value, today)
+    if name == "at":
+        return parse_at(value)
     value = one_line(value)
     choices = {"kind": KINDS, "priority": PRIORITIES, "state": STATES}.get(name)
     if choices:
@@ -92,7 +108,16 @@ _SHAPE = {
 
 
 def _is_item(item) -> bool:
-    return isinstance(item, dict) and all(key in item and fits(item[key]) for key, fits in _SHAPE.items())
+    return (isinstance(item, dict) and all(key in item and fits(item[key]) for key, fits in _SHAPE.items())
+            and (item.get("at", "") == "" or _is_time(item["at"])))
+
+
+def _tie_time(fields, item, today):
+    """A time needs a date: a new time alone means today, and clearing the date clears it."""
+    if fields.get("at") and not fields.get("due", item.get("due", "")):
+        fields["due"] = today.isoformat()
+    elif fields.get("due") == "" and item.get("at"):
+        fields["at"] = ""
 
 
 def _is_box(box) -> bool:
@@ -189,12 +214,15 @@ def _check_room(rows):
 
 
 def add(character, person, text, *, source, kind="task", project="", priority="normal", due="",
-        next_step="", now=None) -> tuple[dict, bool]:
+        next_step="", at="", now=None) -> tuple[dict, bool]:
     """(item, True), or (the open item with the same words, False)."""
     now = now or datetime.now()
     given = {"kind": kind, "text": text, "project": project, "priority": priority, "due": due,
-             "next_step": next_step}
+             "next_step": next_step, "at": at}
     fields = {name: _clean(name, value, now.date()) for name, value in given.items()}
+    _tie_time(fields, {}, now.date())
+    if not fields["at"]:
+        del fields["at"]
     words = fields["text"].casefold()
     with _editing(character, person) as box:
         for item in box["items"]:
@@ -217,7 +245,9 @@ def change(character, person, item_id, changes: dict, *, by, only_from=None, now
         item = _find(box["items"], item_id)
         if only_from and item["state"] not in only_from:
             raise InboxError(f"item #{item_id} is {item['state']}")
-        differs = {name: [item[name], value] for name, value in fields.items() if item[name] != value}
+        _tie_time(fields, item, now.date())
+        differs = {name: [item.get(name, ""), value] for name, value in fields.items()
+                   if item.get(name, "") != value}
         if not differs:
             return item
         if fields.get("state") == "open" and item["state"] != "open":

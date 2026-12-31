@@ -1339,6 +1339,46 @@ def _add_quiet_commands(sub):
     p.set_defaults(func=cmd_digest)
 
 
+def _print_brief_settings(character) -> None:
+    from modules.inbox import schedule
+
+    saved = schedule.load(character)
+    days = ",".join(quiet_hours.DAYS[day] for day in saved["days"])
+    print(f"daily briefing: {saved['at']} on {days} (local time)" if saved["at"] else "daily briefing: off")
+    print(f"inbox reminders: {'on' if saved['reminders'] else 'off'}")
+
+
+def cmd_brief(args) -> int:
+    from modules import briefing
+    from modules.inbox import schedule
+
+    try:
+        if args.brief_command == "at":
+            days = quiet_hours.parse_days(args.days)
+            schedule.set_briefing(args.character, quiet_hours._clock(args.time), days)
+        elif args.brief_command == "off":
+            schedule.set_briefing(args.character, "")
+        if args.brief_command:
+            _print_brief_settings(args.character)
+        else:
+            print("\n".join(briefing.build(args.character, datetime.now())))
+    except (OSError, ValueError) as e:
+        print(f"Briefing: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _add_brief_commands(sub):
+    p = sub.add_parser("brief", help="today's briefing; at, off, status set the daily notification")
+    p.set_defaults(func=cmd_brief)
+    actions = p.add_subparsers(dest="brief_command")
+    at = actions.add_parser("at", help="send it daily at this local time")
+    at.add_argument("time", help="HH:MM")
+    at.add_argument("--days", default="daily", help="mon-fri, sat,sun or daily (default)")
+    actions.add_parser("off", help="stop sending it")
+    actions.add_parser("status", help="what is set")
+
+
 _NOT_FOR_TERMINALS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]")
 
 
@@ -1526,6 +1566,7 @@ def _main() -> int:
     _add_doctor_command(sub)
     _add_audit_commands(sub)
     _add_upgrade_command(sub)
+    _add_brief_commands(sub)
     args = ap.parse_args()
     if args.func == "run":
         return asyncio.run(_run(args))

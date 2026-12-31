@@ -7,6 +7,7 @@ import re
 
 from modules.inbox import store, view
 from modules.memory import provenance, recall
+from modules.inbox import schedule, store, view
 from modules.redaction import redact
 from modules.soul.identity_state.identity_state import active_character_id, active_person_id
 
@@ -16,18 +17,34 @@ NO_CALLER = "Refused: nobody is talking, and an inbox is only changed by the per
 
 
 def add_inbox_item(text: str, kind: str = "task", project: str = "", priority: str = "normal",
-                   due: str = "", next_step: str = ""):
+                   due: str = "", next_step: str = "", at: str = ""):
     person = active_person_id.get()
     if not person:
         return NO_CALLER
     try:
         item, added = store.add(
             active_character_id.get(), person, redact(text), source="chat", kind=kind,
-            project=redact(project), priority=priority, due=due, next_step=redact(next_step))
+            project=redact(project), priority=priority, due=due, next_step=redact(next_step), at=at)
     except (OSError, ValueError) as e:
         return f"Error: not added: {e}"
     said = "Added to the inbox" if added else "Already in the inbox, not added twice"
-    return f"{said}: {view.line(item, date.today().isoformat())}"
+    return f"{said}: {view.line(item, date.today().isoformat())}{_ring_note(item, at, person)}"
+
+
+def _ring_note(item, at, person) -> str:
+    """What she has to say when a time was asked for and nothing may ring."""
+    wanted = store.parse_at(at)
+    if not wanted:
+        return ""
+    if item.get("at", "") != wanted:
+        return "\nThe time was not changed; only the operator can do that."
+    if person != store.OPERATOR:
+        return "\nReminders only reach the owner's desktop, so nothing will ring."
+    try:
+        on = schedule.load(active_character_id.get())["reminders"]
+    except (OSError, ValueError):
+        return "\nThe reminder settings are unreadable, so nothing will ring."
+    return "" if on else "\nReminders are off, so nothing will ring; `sarah_ctl.py inbox remind on` turns them on."
 
 
 def list_inbox(project: str = "", limit: int = LIST_LIMIT):

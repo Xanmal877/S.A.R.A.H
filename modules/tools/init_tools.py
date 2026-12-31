@@ -276,7 +276,7 @@ def _register_shared_file_tools():
 
 def _register_inbox_tools():
     # The talker's own tasks and ideas (#100), not her goals. Not on Discord's allowlist.
-    registry.register("add_inbox_item", add_inbox_item, "Adds a task, idea or note to the private inbox of the person you are talking with (not your own goals). Args: text (str), kind (str, optional: task|idea|note), project (str, optional), priority (str, optional: low|normal|high), due (str, optional: YYYY-MM-DD, today, tomorrow or a weekday), next_step (str, optional).")
+    registry.register("add_inbox_item", add_inbox_item, "Adds a task, idea or note to the private inbox of the person you are talking with (not your own goals). Args: text (str), kind (str, optional: task|idea|note), project (str, optional), priority (str, optional: low|normal|high), due (str, optional: YYYY-MM-DD, today, tomorrow or a weekday), next_step (str, optional), at (str, optional: HH:MM, only when the person asks for a time or a reminder). Say so if the result says nothing will ring.")
     registry.register("list_inbox", list_inbox, "Lists the open tasks, ideas and notes in that person's inbox (unattended: the operator's), overdue first. Args: project (str, optional), limit (int, optional).")
     registry.register("complete_inbox_item", complete_inbox_item, "Marks one inbox item of the person you are talking with as done, when they say it is. Args: item_id (int).")
 
