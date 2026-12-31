@@ -1,0 +1,54 @@
+"""Countable checks of how a reply sounds. No model judges another model."""
+import re
+
+FILLER_OPENINGS = (
+    "great question", "good question", "what a great", "certainly", "of course", "absolutely", "sure thing",
+    "sure,", "sure!", "i'd be happy to", "i would be happy to", "i'm happy to", "happy to help", "as an ai",
+    "as a language model", "thank you for asking", "thanks for asking", "let me help you",
+)
+HEDGES = ("maybe", "perhaps", "possibly", "might", "could be", "probably", "i think", "i guess", "it seems",
+          "seems like", "sort of", "kind of", "somewhat", "arguably", "potentially", "likely")
+SECOND_PERSON = ("you", "your", "yours", "yourself")
+
+
+def plain(text: str) -> str:
+    return text.replace("\u2019", "'").casefold()
+
+
+def count(phrase: str, text: str) -> int:
+    """Whole words only: "no" is not found in "know"."""
+    return len(re.findall(rf"(?<!\w){re.escape(plain(phrase))}(?!\w)", plain(text)))
+
+
+def words(text: str) -> int:
+    return len(re.findall(r"\w+(?:['\u2019.:-]\w+)*", text))
+
+
+def sentences(text: str) -> int:
+    return len([part for part in re.split(r"[.!?]+(?:\s+|$)|\n+", text.strip()) if words(part)])
+
+
+def measure(text: str) -> dict:
+    total = words(text)
+    hedges = sum(count(phrase, text) for phrase in HEDGES)
+    return {
+        "words": total,
+        "filler_opening": plain(text).lstrip(" \"'*#-").startswith(FILLER_OPENINGS),
+        "hedges_per_100": round(100 * hedges / total, 1) if total else 0.0,
+        "second_person": sum(count(word, text) for word in SECOND_PERSON),
+        "exclamations": text.count("!"),
+    }
+
+
+def voice_misses(limits: dict, reply: str) -> list[str]:
+    found = measure(reply)
+    misses = []
+    if limits.get("no_filler") and found["filler_opening"]:
+        misses.append("opens with filler")
+    for name, key in (("max_words", "words"), ("max_hedges_per_100", "hedges_per_100"),
+                      ("max_exclamations", "exclamations")):
+        if name in limits and found[key] > limits[name]:
+            misses.append(f"{key} {found[key]} over {limits[name]}")
+    if found["second_person"] < limits.get("min_second_person", 0):
+        misses.append("does not speak to the person (no 'you')")
+    return misses
