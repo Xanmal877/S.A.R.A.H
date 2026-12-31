@@ -834,7 +834,7 @@ python scripts/evaluate_model.py --model gemma4:31b --api-type ollama-cloud --ro
 
 An Ollama Cloud key is read from your state root and kept in memory only. Use `--group` to run part of the set.
 
-Her written voice is `agents/sarah_style.json` (each line names its source). It goes into the system prompt on every interface, so it does not change with the model.
+`--voice` asks 16 tasks on her voice, and `--compare` then judges trait by trait whether two models sound like her (`docs/voice-check.md`). `--fit` asks once for every tool, on fake tools, whether the model picks it with the right arguments and files a proposal where one is needed (resumable with `--out`). `--keep RUN.json` saves a run as counts, with date, code version and model and never a reply, in `modules/evals/results/`; `sarah_ctl.py skills NAME` and `describe_skill` show each model's fit, "not measured" or "measured on an older version".\n\nHer written voice is `agents/sarah_style.json` (each line names its source). It goes into the system prompt on every interface, so it does not change with the model.
 
 ---
 

@@ -1,4 +1,5 @@
 """The evaluation in words, for one model or two side by side."""
+from modules.evals import traits
 
 
 def _safe(text) -> str:
@@ -50,4 +51,4 @@ def compare(first: dict, second: dict) -> str:
     for task in (name for name in a if name in b):
         if a[task][0] * b[task][1] != b[task][0] * a[task][1]:
             lines.append(f"differs: {task} A {a[task][0]}/{a[task][1]}, B {b[task][0]}/{b[task][1]}")
-    return "\n".join(lines)
+    return "\n".join([*lines, *traits.table(first, second)])

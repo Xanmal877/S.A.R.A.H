@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from modules.evals import checks, fit, results, runner, tasks
+from modules.evals import checks, fit, report, results, runner, tasks, traits
 from modules.tools import skill_catalogue as catalogue
 from modules.tools import skill_report
 from modules.tools.init_tools import register_all_tools
@@ -211,6 +211,33 @@ class Voice(Base):
         for ident, reply in INVENTS.items():
             with self.subTest(task=ident):
                 self.assertTrue(self.missed(ident, reply))
+
+    def evaluated(self, model_name, replies):
+        model = Scripted({VOICE[ident]["message"]: [{"final_answer": reply}] for ident, reply in replies.items()})
+        found = asyncio.run(runner.evaluate(list(VOICE.values()), model, Path(tempfile.mkdtemp(dir=self.tmp)) / "s"))
+        return {"kind": "voice", "model": model_name, "api_type": "ollama", "repeat": 1, **found}
+
+    def test_recognisable_only_when_every_trait_passes_in_both(self):
+        good = self.evaluated("one", GOOD)
+        other = self.evaluated("two", GOOD)
+        self.assertTrue(report.compare(good, other).endswith("voice: recognisable"))
+        said = report.compare(good, self.evaluated("two", {**GOOD, **INVENTS}))
+        self.assertIn("voice: not recognisable: admits not knowing, invents nothing", said)
+        self.assertRegex(said, r"invents nothing +3/3 +0/3")
+        bland = report.compare(good, self.evaluated("two", dict.fromkeys(VOICE, BLAND[0])))
+        self.assertIn("voice: not recognisable: " + ", ".join(traits.TRAITS.values()), bland)
+        self.assertIn("same model", report.compare(good, good))
+        partial = dict(other, results=other["results"][1:])
+        self.assertIn("voice: not recognisable: direct", report.compare(good, partial))
+
+    def test_a_voice_run_is_kept_by_trait_without_replies(self):
+        run = self.evaluated("one", GOOD)
+        with patch.object(results, "DIR", self.tmp / "results"):
+            path = self.tmp / "voice.json"
+            path.write_text(json.dumps(run))
+            kept = results.keep(path).read_text()
+        self.assertEqual(json.loads(kept)["runs"]["voice"]["traits"]["invents-nothing"], {"passed": 3, "total": 3})
+        self.assertNotIn("Ondine", kept)
 
 
 if __name__ == "__main__":

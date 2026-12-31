@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 
+from modules.evals import traits
 from modules.memory.json_file_store import write_json_atomic
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -90,6 +91,10 @@ def keep(path) -> Path:
             "date": str(run.get("date", saved)), "code": str(run.get("code", "unknown")),
             "passed": sum(group["passed"] for group in groups.values()), "total": len(run["results"]),
             "groups": groups}
+        if _kind(run) == "voice":
+            found["runs"]["voice"]["traits"] = {
+                name: {"passed": row["passed"], "total": row["total"]}
+                for name, row in traits.scores(run["results"]).items()}
     DIR.mkdir(exist_ok=True)
     write_json_atomic(target, found)
     target.chmod(0o644)
