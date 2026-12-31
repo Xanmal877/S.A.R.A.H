@@ -58,6 +58,13 @@ class Trouble(Case):
         self.look({"service-failed": {"a.service": {}}})
         self.assertAlmostEqual(self.purpose(), 0.6)
 
+    def test_a_healthy_machine_does_not_put_a_failed_backup_in_order(self):
+        goal = self.look({"backup-failed": {"the automatic backup": {}}})
+        fine = "{'memory': {'percent': 40}, 'disks': {'/': {'percent': 40}}}"
+        own_goals.settle("sarah", goal, Answered("get_system_info", {}, fine), 1, self.mind, NOW)
+        self.assertEqual(get_goal_store("sarah").get_goal(goal["goal_id"])["status"], "completed")
+        self.assertAlmostEqual(self.purpose(), 0.6)
+
 
 if __name__ == "__main__":
     unittest.main()
