@@ -1,16 +1,28 @@
 """Goals from events, her home and results, each with an end (#126)."""
+import asyncio
+import json
 import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
+
+from mainAgent import SarahStateMachine
 
 from modules import operator_stop
+from modules.reflection import ReflectionScheduler
+from modules.system.shell import shell
+from modules.tools.init_tools import register_all_tools
+
+try:
+    from modules.soul.experience import salience
+    from modules.soul.goals import events, roots
+except ImportError:  # the old code: each test below then fails on its own
+    salience = events = roots = None
 from modules.soul.action_proposals import get_action_proposal_store
-from modules.soul.experience import lessons, outcome_interpreter, salience
-from modules.soul.goals import (commitment, controls, events, get_goal_store, goal_selection,
-                                own_goals, roots, rounds)
+from modules.soul.experience import lessons, outcome_interpreter
+from modules.soul.goals import commitment, controls, get_goal_store, goal_selection, own_goals, rounds
 from modules.soul.mental_state.mental_state import MentalState
 
 NOW = datetime(2027, 1, 4, 9, 0)
@@ -285,6 +297,71 @@ class QuestionTests(Case):
         orchestrator._build_prompt([])
         orchestrator._build_prompt([])
         self.assertEqual(succeeded.requests, 2)
+
+
+class RoundLimitTests(unittest.IsolatedAsyncioTestCase):
+    """Events are looked at inside a round, so what holds a round back holds them back."""
+
+    def setUp(self):
+        self.root = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {"SARAH_STATE_DIR": self.root}))
+        self.seen = Mock(return_value={"service-failed": {"web.service": {}}})
+
+    def machine(self):
+        machine = SarahStateMachine.__new__(SarahStateMachine)
+        machine.agent = SimpleNamespace(character_id="sarah", characterName="Sarah", currentTask="",
+                                        soul=SimpleNamespace(mental_state=calm()))
+        machine.llm_client = Mock(is_local=True)
+        machine.observe_events = self.seen
+        machine.screen_watcher = Mock()
+        machine.screen_watcher.get_summary.return_value = None
+        machine.hive_core = machine.reflection_scheduler = None
+        machine.observation_module = Mock()
+        machine.orchestrator_timeout_s = 5
+        return machine
+
+    async def test_a_round_starts_the_event_goal_and_a_read_answers_it(self):
+        machine = self.machine()
+        machine.llm_client.generate_decision = AsyncMock(side_effect=[
+            json.dumps({"tool": "list_failed_services", "args": {}}),
+            json.dumps({"final_answer": "web is down"})])
+        with patch("modules.context.assemble_autonomous_context", return_value="fixture"), \
+                patch.object(shell, "run_argv", return_value="web.service failed"):
+            register_all_tools()
+            self.assertTrue(await machine._do_reflection())
+        goal = get_goal_store("sarah").list_goals()[0]
+        self.assertEqual((goal["status"], goal["question"]["used"]), ("completed", 2))
+
+    async def test_a_usage_limit_stops_it_before_it_looks(self):
+        with patch("modules.usage.held", return_value="limit"):
+            self.assertIsNone(await self.machine()._do_reflection())
+        self.seen.assert_not_called()
+        self.assertEqual(get_goal_store("sarah").list_goals(), [])
+
+    async def test_quiet_time_runs_no_round(self):
+        ran = AsyncMock()
+        scheduler = ReflectionScheduler(perception_fn=AsyncMock(), reflection_fn=ran,
+                                        perception_interval_s=0, reflection_interval_s=0,
+                                        quiet_fn=lambda: "quiet hours")
+        await scheduler.maybe_reflect()
+        await asyncio.sleep(0)
+        ran.assert_not_called()
+
+
+class DeterminismTests(Case):
+    def test_the_same_clock_and_state_choose_the_same_goals(self):
+        def run():
+            with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"SARAH_STATE_DIR": root}):
+                chosen = []
+                for hour, kind in enumerate(("service_failed", "disk_low", "backup_failed")):
+                    seen = saw(**{kind: {"b": {}, "a": {}}})
+                    gid = self.tend(seen, NOW + timedelta(hours=hour))
+                    store = get_goal_store("sarah")
+                    chosen.append(store.get_goal(gid)["cause"])
+                    store.abandon_goal(gid)
+                return chosen
+
+        self.assertEqual(run(), run())
 
 
 if __name__ == "__main__":
