@@ -238,7 +238,8 @@ def select_goal(character_id: str = "sarah", *, drives=None, person_id=None) -> 
     # because they are not actionable.
     non_terminal = store.list_active(person_id=person_id, limit=None)
     actionable = [g for g in non_terminal
-                  if g.get("status") in ACTIONABLE_STATUSES and not g.get("paused")]
+                  if g.get("status") in ACTIONABLE_STATUSES and not g.get("paused")
+                  and g.get("template") != "home-novelty"]  # her home is not worked in model rounds
 
     if not actionable:
         return {

@@ -8,7 +8,8 @@ from unittest.mock import Mock, patch
 
 from modules import operator_stop
 from modules.soul.action_proposals import get_action_proposal_store
-from modules.soul.goals import controls, events, get_goal_store, own_goals, roots
+from modules.soul.experience import outcome_interpreter, salience
+from modules.soul.goals import controls, events, get_goal_store, goal_selection, own_goals, roots
 from modules.soul.mental_state.mental_state import MentalState
 
 NOW = datetime(2027, 1, 4, 9, 0)
@@ -124,6 +125,87 @@ class SensorTests(Case):
                          ["install_package", "restart_service web"])
         run("restart_service", {"service": "web"}, "confirmed")
         self.assertEqual(sorted(events.contradicted_actions("sarah")), ["install_package"])
+
+
+class HomeTests(Case):
+    def setUp(self):
+        super().setUp()
+        from modules.inner_world import store
+        from modules.inner_world.home import load_home
+        self.enterContext(patch.object(roots, "inner_world_enabled", return_value=True))
+        self.homes, self.home = store, load_home()
+        self.lived = store.initial_state(self.home)
+        store.save_state("sarah", self.lived)
+
+    def curious(self):
+        state = calm()
+        state.drives.explore = 0.39  # enough for her home, not for an errand
+        return state
+
+    def test_something_new_there_becomes_a_simulated_goal_without_tools(self):
+        goal = self.store.get_goal(self.tend(state=self.curious()))
+        self.assertEqual(goal["cause"]["kind"], "home")
+        self.assertTrue(goal["title"].startswith("(Simulated)"))
+        self.assertEqual(own_goals.satisfying_tools(goal), ())
+        self.assertIsNone(goal_selection.select_goal("sarah")["selected"], "a model round would work it")
+        with self.assertRaises(ValueError):
+            controls.apply("sarah", "focus", goal["goal_id"])
+
+    def test_doing_it_there_completes_it_once_a_day(self):
+        gid = self.tend(state=self.curious())
+        action = self.store.get_goal(gid)["cause"]["subject"]
+        self.lived["history"] = [{"at": 5.0, "action": action, "label": "x", "succeeded": True,
+                                  "noticed": "It went fine."}]
+        with patch.object(roots, "_home_of", return_value=(self.home, self.lived)):
+            self.assertIsNone(self.tend(state=self.curious()), "a second home goal the same day")
+        goal = self.store.get_goal(gid)
+        self.assertEqual(goal["status"], "completed")
+        self.assertIn("simulated home: It went fine.", goal["completion_outcome"])
+
+    def test_a_real_event_takes_its_place(self):
+        gid = self.tend(state=self.curious())
+        real = self.tend(saw(service_failed={"web.service": {}}), state=self.curious())
+        self.assertEqual(self.store.get_goal(real)["cause"]["kind"], "service-failed")
+        self.assertEqual(self.store.get_goal(gid)["status"], "abandoned")
+
+    def test_nothing_when_no_drive_cares_or_the_owner_waits(self):
+        self.assertIsNone(self.tend())
+        self.store.create_goal("Owner job")
+        self.assertIsNone(self.tend(state=self.curious()))
+
+
+class MoodAndSalienceTests(Case):
+    def test_the_mood_after_an_outcome_changes_a_later_choice(self):
+        focus = self.store.create_goal("Finish the draft", status="active")
+        social = self.store.create_goal("Greet a friend", status="active")
+        state = MentalState()
+        state.needs.morale = 0.8
+
+        def choice():
+            state.drives.calculate_all(state.needs, state.mbti)
+            return goal_selection.select_goal("sarah", drives=state.drives)["selected"]["goal_id"]
+
+        self.assertEqual(choice(), focus)
+        outcome_interpreter.interpret_outcome(
+            {"character_id": "sarah", "status": "executed", "outcome_recorded_at": NOW.isoformat(),
+             "tool": "start_service", "id": "p1", "args": {"service": "web"}}, state)
+        self.assertEqual(choice(), social)
+
+    def test_only_a_routine_success_is_not_worth_a_line(self):
+        routine = {"checked": 9, "chance": 0.9}
+        self.assertLess(salience.of(True, True, routine, False, False), salience.WORTH_A_LINE)
+        for args in ((False, False, routine, False, False), (True, True, None, False, False),
+                     (True, True, routine, True, False), (True, False, routine, False, True)):
+            self.assertGreaterEqual(salience.of(*args), salience.WORTH_A_LINE, args)
+        self.assertEqual(salience.of(False, False, None, True, True), 1.0)
+
+    def test_the_journal_keeps_to_it(self):
+        base = {"character_id": "sarah", "status": "executed", "outcome_recorded_at": NOW.isoformat(),
+                "tool": "start_service", "id": "p1", "args": {"service": "web"},
+                "verification": "confirmed", "expectation": {"checked": 9, "chance": 0.9}}
+        self.assertFalse(outcome_interpreter.interpret_outcome(base)["journaled"])
+        failed = {**base, "id": "p2", "status": "failed"}
+        self.assertTrue(outcome_interpreter.interpret_outcome(failed)["journaled"])
 
 
 if __name__ == "__main__":

@@ -25,7 +25,8 @@ def _describe(goal: dict, focus: str) -> list:
     lines = [f"{goal['goal_id']}  {' '.join(flags)}{local_mark.label(goal)}", f"  {goal['title']}"]
     cause = goal.get("cause")
     if cause:
-        lines.append(f"  cause: {cause['kind']} {cause['subject']}")
+        why = f" ({cause['why']})" if cause.get("why") else ""
+        lines.append(f"  cause: {cause['kind']} {cause['subject']}{why}")
     checkpoint = goal.get("checkpoint")
     if checkpoint:
         lines.append(f"  checkpoint: {checkpoint.get('rounds', 0)} round(s); tools that ran: "
@@ -42,6 +43,8 @@ def listing(character_id: str) -> list:
 
 
 def _focus(store, state: dict, goal: dict, reason: str) -> str:
+    if goal.get("template") == "home-novelty":
+        raise ValueError("That goal lives in her simulated home; no round works on it.")
     if goal.get("person_id"):
         raise ValueError("That goal belongs to a person; she only works on general goals herself.")
     state["focus"] = goal["goal_id"]

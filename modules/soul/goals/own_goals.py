@@ -62,6 +62,14 @@ EVENT_TEMPLATES = {row[0]: dict(zip(("id", "title", "rationale", "desired_outcom
      ("service_status", "list_containers", "get_system_info")),
 )}
 _BY_ID = {**{t["id"]: t for t in TEMPLATES}, **EVENT_TEMPLATES}
+# The one goal that lives in her simulated home: no real tool can satisfy or serve it.
+HOME_TEMPLATE = {"id": "home-novelty", "title": "(Simulated) Try to {subject} in my home",
+                 "rationale": "Something in my simulated home is new or has changed.",
+                 "desired_outcome": "I have seen for myself how it goes there; nothing real is involved.",
+                 "next_action": "Do it in my simulated home.", "tools": ()}
+HOME_PER_DAY = 1
+HOME_COOLDOWN = timedelta(days=2)
+HOME_DRIVE_MINIMUM = 0.1
 
 
 def satisfying_tools(goal: dict) -> tuple:
