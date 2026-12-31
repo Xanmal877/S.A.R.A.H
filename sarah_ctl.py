@@ -485,7 +485,7 @@ def cmd_facts(args) -> int:
         label = (_person_label(args.character, person) or person) if person else "general"
         print(f"#{fact['fact_id']}  {fact['status']}  {fact['source_kind']}  "
               f"{fact['confidence']:.2f}  {_quoted(fact['topic'])}  "
-              f"{_quoted(fact['value'])}  {label}")
+              f"{_quoted(fact['value'])}  {label}{local_mark.label(fact)}")
     return 0
 
 
@@ -538,7 +538,7 @@ def cmd_episodes(args) -> int:
         print("No episodes.")
     for ep in episodes:
         print(f"#{ep['id']}  {ep['recorded_at']}  {ep['kind']}  {ep['source']}  {ep['source_kind']}  "
-              f"{_quoted(ep['content'][:200])}")
+              f"{_quoted(ep['content'][:200])}{local_mark.label(ep)}")
     return 0
 
 
@@ -1427,6 +1427,7 @@ def main() -> int:
 
 def _main() -> int:
     from modules.inbox.commands import add_inbox_commands
+    from modules.memory.local_records import add_local_only_commands
     from modules.memory.claude_archive import add_archive_commands
 
     ap = argparse.ArgumentParser(
@@ -1448,6 +1449,7 @@ def _main() -> int:
     add_files_commands(sub)
     add_project_commands(sub)
     add_inbox_commands(sub)
+    add_local_only_commands(sub)
     _add_lesson_commands(sub)
     _add_quiet_commands(sub)
     _add_usage_commands(sub)

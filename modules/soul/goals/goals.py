@@ -328,7 +328,7 @@ class GoalStore:
             g["status"] = new_status
             g["updated_at"] = now
             # The runtime's own reasons are fixed words.
-            if (note or outcome) and audit_actor != "outcome_interpreter" and local_mark.stamp():
+            if (note or outcome) and audit_actor not in ("outcome_interpreter", "self") and local_mark.stamp():
                 g[local_mark.FIELD] = True
             if note:
                 g["blockers"] = (g["blockers"] or []) + [note]
