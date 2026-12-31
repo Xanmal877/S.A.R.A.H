@@ -6,10 +6,11 @@ import re
 import shutil
 import subprocess
 
-from modules import auto_backup
+from modules import auto_backup, usage
 from modules.memory import local_mark
 from modules.memory.json_file_store import state_root
 from modules.soul.action_proposals import get_action_proposal_store
+from modules.soul.goals import project_events
 from modules.soul.experience import lessons
 from modules.soul.experience.postconditions import CONTRADICTED, TABLE
 
@@ -53,6 +54,19 @@ def failed_backup():
     return {"the automatic backup": {}} if auto_backup.settings().get("failed_since") else {}
 
 
+def running(unit: str) -> bool:
+    try:
+        return subprocess.run(["systemctl", "is-active", "--quiet", "--", unit], stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=UNIT_TIMEOUT_S).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def paused_routes():
+    """Model routes that are out of use after a usage-limit answer; a success ends it."""
+    return {route: {} for route in usage.read()["pauses"]}
+
+
 def contradicted_actions(character_id: str, now: datetime = None):
     """Recent actions whose check showed no effect, unless a later run of the same one did better."""
     since = ((now or datetime.now()) - CONTRADICTION_AGE).astimezone()
@@ -82,4 +96,5 @@ def observe(character_id: str) -> dict:
     """{kind: {subject: extra goal fields}}; None for a kind that could not be looked at."""
     return {"service-failed": failed_services(), "disk-low": low_disks(),
             "backup-failed": failed_backup(),
-            "action-contradicted": contradicted_actions(character_id)}
+            "action-contradicted": contradicted_actions(character_id),
+            "model-paused": paused_routes(), **project_events.observe(character_id)}

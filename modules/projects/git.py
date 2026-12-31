@@ -41,7 +41,7 @@ class Git:
                     # Never search upwards, never follow a core.worktree elsewhere.
                     "GIT_CEILING_DIRECTORIES": str(path.parent), "GIT_WORK_TREE": str(path)}
 
-    def run(self, *args) -> str:
+    def run(self, *args, ok=(0,)) -> str:
         left = min(CALL_SECONDS, self.deadline - time.monotonic())
         if left <= 0:
             raise OutOfTime("not read: out of time")
@@ -53,7 +53,7 @@ class Git:
             raise OutOfTime("not read: git took too long") from None
         except OSError:
             raise GitFailed("git could not be started") from None
-        if done.returncode:
+        if done.returncode not in ok:
             raise GitFailed("git refuses it: it belongs to another user"
                             if "dubious ownership" in done.stderr else "git could not read it")
         return done.stdout

@@ -2,17 +2,21 @@
 
 from datetime import datetime
 import logging
+import re
 
 from modules import operator_stop
 from modules.inner_world import store as home_store
 from modules.inner_world.config import inner_world_enabled
 from modules.inner_world.home import load_home
 from modules.inner_world.life import InnerLife
-from modules.soul.goals import own_goals
+from modules.soul.goals import events, own_goals
 from modules.soul.goals.commitment import edit_state
-from modules.soul.goals.goals import get_goal_store
+from modules.soul.goals.goals import UNATTENDED, get_goal_store
 
 logger = logging.getLogger("GoalRoots")
+
+# A kind whose end means a resource is back, and the words a goal waiting for it is blocked with.
+RESOURCES = {"disk-low": r"disk|space", "model-paused": r"model", "service-failed": ""}
 
 
 def tend(character_id: str, mental_state, *, observe=None, now: datetime = None):
@@ -99,6 +103,7 @@ def _yield_home(character_id: str) -> None:
 
 def _events(character_id: str, seen: dict, now: datetime) -> list:
     """Close the goals whose condition is gone; return the conditions that have no goal yet."""
+    back = []
     with edit_state(character_id) as state:
         known = dict(state.get("events") or {})
         for kind, subjects in seen.items():
@@ -107,14 +112,17 @@ def _events(character_id: str, seen: dict, now: datetime) -> list:
             for key in [k for k in known if k.split("|", 1)[0] == kind]:
                 if key.split("|", 1)[1] not in subjects:
                     del known[key]
+                    back.append(tuple(key.split("|", 1)))
             for subject in subjects:
                 known.setdefault(f"{kind}|{subject}", False)
         if known or "events" in state:
             state["events"] = known
     _close_gone(character_id, seen)
+    for kind, subject in back:
+        _wake(character_id, kind, subject)
     return sorted((kind, subject, extra) for kind, subjects in seen.items()
                   for subject, extra in (subjects or {}).items()
-                  if not known[f"{kind}|{subject}"])
+                  if kind in own_goals.STARTING and not known[f"{kind}|{subject}"])
 
 
 def _close_gone(character_id: str, seen: dict) -> None:
@@ -128,6 +136,26 @@ def _close_gone(character_id: str, seen: dict) -> None:
                                audit_actor=own_goals.SELF)
 
 
+def _waits_for(goal: dict, words: str) -> bool:
+    blockers = goal.get("blockers") or [""]
+    return (goal["status"] == "blocked" and not goal.get("paused") and goal.get("person_id") in UNATTENDED
+            and re.search(rf"\b({words})\b", str(blockers[-1]), re.IGNORECASE) is not None)
+
+
+def _wake(character_id: str, kind: str, subject: str) -> None:
+    """A resource is back: the goals that waited for it go on. None is started."""
+    words = RESOURCES.get(kind)
+    if words is None or kind == "service-failed" and not events.running(subject):
+        return
+    words = words or re.escape(subject.removesuffix(".service"))
+    store = get_goal_store(character_id)
+    with edit_state(character_id) as state:
+        for goal in store.list_active(limit=None):
+            if _waits_for(goal, words):
+                store.activate_goal(goal["goal_id"], audit_actor=own_goals.SELF)
+                state["resting"].pop(goal["goal_id"], None)
+
+
 def _start_event(character_id: str, kind: str, subject: str, extra: dict, now: datetime):
     cause = {"kind": kind, "subject": subject}
     _yield_home(character_id)
@@ -138,7 +166,7 @@ def _start_event(character_id: str, kind: str, subject: str, extra: dict, now: d
                     for g in mine)
         if today or not own_goals.may_start(goals, mine, now):
             return None
-        template = own_goals.EVENT_TEMPLATES[kind]
+        template = own_goals.STARTING[kind]
         return {**own_goals.new_fields(template, now, cause), **extra}
 
     started = get_goal_store(character_id).create_chosen(choose)

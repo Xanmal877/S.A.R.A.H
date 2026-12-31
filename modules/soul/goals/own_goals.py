@@ -62,7 +62,18 @@ EVENT_TEMPLATES = {row[0]: dict(zip(("id", "title", "rationale", "desired_outcom
      "I know the present state of what that action was meant to change.", "Look at its present state.",
      ("service_status", "list_containers")),
 )}
-_BY_ID = {**{t["id"]: t for t in TEMPLATES}, **EVENT_TEMPLATES}
+# His projects (#141): read under the folders' sharing rules, so not among the tools every model may use.
+PROJECT_TEMPLATES = {row[0]: dict(zip(("id", "title", "rationale", "desired_outcome", "next_action",
+                                       "tools"), row)) for row in (
+    ("project-problem", "Look at what is wrong in {subject}",
+     "Something in this project is left broken or half done.",
+     "I know what state the project is in.", "Read its status.", ("project_status",)),
+    ("deadline-near", "See what {subject} still has open before its deadline",
+     "A release or deadline of his is near and work there is not committed or not pushed.",
+     "I know what is still open there.", "Read its status.", ("project_status",)),
+)}
+STARTING = {**EVENT_TEMPLATES, **PROJECT_TEMPLATES}
+_BY_ID = {**{t["id"]: t for t in TEMPLATES}, **STARTING}
 # The one goal that lives in her simulated home: no real tool can satisfy or serve it.
 HOME_TEMPLATE = {"id": "home-novelty", "title": "(Simulated) Try to {subject} in my home",
                  "rationale": "Something in my simulated home is new or has changed.",
@@ -158,6 +169,10 @@ def _answers(goal: dict, succeeded) -> list:
     was meant, answers nothing."""
     tools = set(satisfying_tools(goal))
     cause = goal.get("cause") or {}
+    if cause.get("kind") in PROJECT_TEMPLATES:
+        asked = [str(args.get("name", "")).strip().casefold()
+                 for tool, args in getattr(succeeded, "calls", []) if tool == "project_status"]
+        return ["project_status"] if cause["subject"].casefold() in asked else []
     if cause.get("kind") not in ("service-failed", "action-contradicted"):
         return sorted(tools & set(succeeded))
     *action, subject = cause["subject"].split()

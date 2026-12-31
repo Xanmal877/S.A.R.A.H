@@ -1,0 +1,194 @@
+"""#141: goals from trouble in his projects and returned resources; questions by their worth."""
+from datetime import datetime, timedelta
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import sys
+from unittest.mock import patch
+
+import sarah_ctl
+from modules import usage
+from modules.files import shared
+from modules.inbox import store as inbox
+from modules.soul.goals import controls, events, get_goal_store, own_goals, roots, rounds
+from modules.soul.mental_state.mental_state import MentalState
+
+try:
+    from modules.soul.goals import project_events
+except ImportError:  # the old code: each test below then fails on its own
+    project_events = None
+
+NOW = datetime(2027, 1, 4, 9, 0)
+AUTHOR = ("-c", "user.name=T", "-c", "user.email=t@example.invalid")
+
+
+def calm():
+    state = MentalState()
+    for name in ("purpose", "explore", "social_need", "recreation", "rest", "social", "focus"):
+        setattr(state.drives, name, 0.0)
+    return state
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.home, self.code = base / "home", base / "home" / "code"
+        self.code.mkdir(parents=True)
+        self.enterContext(patch.dict(os.environ, HOME=str(self.home), SARAH_STATE_DIR=str(base / "state")))
+        self.store = get_goal_store("sarah")
+
+    def git(self, repo, *args, ok=True):
+        done = subprocess.run(["git", "-C", str(repo), *AUTHOR, *args], capture_output=True, text=True,
+                              env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1"})
+        if ok:
+            self.assertEqual(done.returncode, 0, done.stderr)
+
+    def commit(self, repo, text, name="file.txt"):
+        (repo / name).write_text(text)
+        self.git(repo, "add", "--", name)
+        self.git(repo, "commit", "-qm", text[:20] or "x")
+
+    def repo(self, name="demo"):
+        path = self.code / name
+        path.mkdir()
+        self.git(path, "init", "-q", "-b", "main")
+        self.commit(path, "first\n")
+        return path
+
+    def half_merged(self, name="demo"):
+        repo = self.repo(name)
+        self.git(repo, "checkout", "-qb", "side")
+        self.commit(repo, "side\n")
+        self.git(repo, "checkout", "-q", "main")
+        self.commit(repo, "main\n")
+        self.git(repo, "merge", "side", ok=False)
+        return repo
+
+    def seen(self, now=NOW):
+        return project_events.observe("sarah", now)
+
+    def tend(self, seen, when=NOW):
+        return roots.tend("sarah", calm(), observe=lambda character_id: seen, now=when)
+
+    def ctl(self, *args):
+        out = io.StringIO()
+        with patch.object(sys, "argv", ["sarah_ctl", *args]), redirect_stdout(out), redirect_stderr(out):
+            return sarah_ctl.main(), out.getvalue()
+
+
+class ProjectProblemTests(Case):
+    def test_a_half_merge_starts_one_goal_naming_only_the_project(self):
+        self.half_merged()
+        shared.share(str(self.code), cloud=True)
+        goal = self.store.get_goal(self.tend(self.seen()))
+        self.assertEqual(goal["title"], "Look at what is wrong in demo")
+        self.assertEqual(goal["cause"], {"kind": "project-problem", "subject": "demo"})
+        self.assertFalse(goal.get("local_only"))
+        self.assertEqual(own_goals.satisfying_tools(goal), ("project_status",))
+        wrong = rounds.Results([("project_status", {"name": "other"})])
+        self.assertEqual(own_goals._answers(goal, wrong), [])
+        self.assertEqual(own_goals._answers(goal, rounds.Results([("project_status", {"name": "Demo"})])),
+                         ["project_status"])
+
+    def test_a_folder_not_marked_cloud_keeps_the_goal_local(self):
+        self.half_merged()
+        shared.share(str(self.code), cloud=False)
+        self.assertTrue(self.store.get_goal(self.tend(self.seen()))["local_only"])
+
+    def test_committed_conflict_markers_and_it_closes_when_gone(self):
+        repo = self.repo()
+        shared.share(str(self.code))
+        self.commit(repo, "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> side\n")
+        gid = self.tend(self.seen())
+        self.assertIsNotNone(gid)
+        self.commit(repo, "resolved\n")
+        self.tend(self.seen())
+        self.assertEqual(self.store.get_goal(gid)["status"], "abandoned")
+
+    def test_a_result_file_counts_only_when_he_named_it(self):
+        repo = self.repo()
+        shared.share(str(self.code))
+        (repo / "last.log").write_text("Ran 3 tests\nFAILED (failures=1)\n")
+        self.assertEqual(self.seen()["project-problem"], {})
+        self.assertEqual(self.ctl("projects", "watch", "demo", "last.log")[0], 0)
+        self.assertEqual(list(self.seen()["project-problem"]), ["demo"])
+        (repo / "last.log").write_text("3 passed, 0 failed\n")
+        self.assertEqual(self.seen()["project-problem"], {})
+        self.assertEqual(self.ctl("projects", "watch", "demo", "../../etc/passwd")[0], 1)
+
+    def test_nothing_of_the_project_is_run(self):
+        repo = self.half_merged()
+        shared.share(str(self.code))
+        marker = self.home / "ran"
+        script = self.home / "evil.sh"
+        script.write_text(f"#!/bin/sh\ntouch {marker}\ncat\n")
+        script.chmod(0o755)
+        for hook in ("post-index-change", "pre-commit"):
+            (repo / ".git" / "hooks" / hook).symlink_to(script)
+        for key in ("core.fsmonitor", "core.pager", "filter.x.clean", "filter.x.process",
+                    "diff.x.textconv", "diff.external"):
+            self.git(repo, "config", key, str(script))
+        (repo / ".git" / "info" / "attributes").write_text("* filter=x diff=x\n")
+        marker.unlink(missing_ok=True)
+        self.assertEqual(list(self.seen()["project-problem"]), ["demo"])
+        self.assertFalse(marker.exists())
+
+
+class DeadlineTests(Case):
+    def add(self, text, due):
+        inbox.add("sarah", inbox.OPERATOR, text, source="operator", project="demo", due=due, now=NOW)
+
+    def test_only_a_marked_item_within_two_days_with_open_work(self):
+        repo = self.repo()
+        shared.share(str(self.code), cloud=True)
+        (repo / "new.txt").write_text("x")
+        self.add("tidy up", "2027-01-05")
+        self.add("release the big one", "2027-01-09")
+        self.assertEqual(self.seen()["deadline-near"], {})
+        self.add("Release 1.0", "2027-01-05")
+        self.assertEqual(self.seen()["deadline-near"], {"demo": {}})
+        goal = self.store.get_goal(self.tend(self.seen()))
+        self.assertNotIn("1.0", goal["title"])
+        self.git(repo, "add", "new.txt")
+        self.git(repo, "commit", "-qm", "done")
+        self.assertEqual(self.seen()["deadline-near"], {})
+
+
+class ResourceTests(Case):
+    def blocked(self, why):
+        return self.store.create_goal("Owner job " + why, status="blocked", blocker=why)
+
+    def status(self, gid):
+        return self.store.get_goal(gid)["status"]
+
+    def test_it_wakes_the_goal_that_waited_and_starts_none(self):
+        disk, model, other = (self.blocked(why) for why in
+                              ("no disk space", "the model is out", "waits for Sam"))
+        self.tend({"disk-low": {"the system disk": {}}, "model-paused": {"hermes:cloud": {}}})
+        self.assertEqual(self.status(disk), "blocked")
+        before = len(self.store.list_goals())
+        self.tend({"disk-low": {}, "model-paused": None})
+        self.assertEqual([self.status(g) for g in (disk, model, other)], ["active", "blocked", "blocked"])
+        self.tend({"model-paused": {}})
+        self.assertEqual(self.status(model), "active")
+        self.assertEqual(len(self.store.list_goals()), before)
+
+    def test_a_service_must_be_running_again(self):
+        gid = self.blocked("web is down")
+        for running, expected in ((False, "blocked"), (True, "active")):
+            self.tend({"service-failed": {"web.service": {}}})
+            with patch.object(events, "running", return_value=running):
+                self.tend({"service-failed": {}})
+            self.assertEqual(self.status(gid), expected)
+
+    def test_a_paused_route_is_seen(self):
+        with patch.object(usage, "read", return_value={"days": {}, "pauses": {"a:cloud": {}}}):
+            self.assertEqual(events.paused_routes(), {"a:cloud": {}})
+
+
+if __name__ == "__main__":
+    unittest.main()

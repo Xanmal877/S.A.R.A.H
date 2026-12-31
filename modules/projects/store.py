@@ -31,6 +31,23 @@ def read(character) -> dict:
     return marks
 
 
+def watches(character) -> dict:
+    """{project path: the result file he named}. Raises ValueError if it cannot be trusted."""
+    watched = _read_json(path_for(character), _empty()).get("watch", {})
+    if not isinstance(watched, dict) or not all(isinstance(name, str) for name in watched.values()):
+        raise ValueError("malformed projects file")
+    return watched
+
+
+def set_watch(character, project: str, result_file: str) -> None:
+    """An empty file name stops the watching."""
+    with edit_json(path_for(character), _empty()) as data:
+        watched = data.setdefault("watch", {})
+        watched.pop(project, None)
+        if result_file:
+            watched[project] = result_file
+
+
 def count(character) -> int:
     return len(read(character))
 
