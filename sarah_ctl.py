@@ -115,6 +115,7 @@ from modules import (  # noqa: E402
     audit_log, auto_backup, backup, ollama_key, operator_stop, quiet_hours, recovery, restore_drill, usage,
     watchdog,
 )
+from modules import me  # noqa: E402
 from modules.hive import config as hive_config  # noqa: E402
 from modules import snapshot  # noqa: E402
 from modules.bodies import view as body_view  # noqa: E402
@@ -1592,7 +1593,20 @@ def _add_stop_commands(sub):
     p.set_defaults(func=cmd_screen)
 
 
+def cmd_me(args) -> int:
+    try:
+        lines = me.recent(args.character) if args.changes else me.page(args.character)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"Could not read it: {e}", file=sys.stderr)
+        return 1
+    print("\n".join(_one_line(line) for line in lines))
+    return 0
+
+
 def _add_profile_commands(sub):
+    p = sub.add_parser("me", help="who she is and who you are to her, on one page")
+    p.add_argument("--changes", action="store_true", help="the last 30 changes")
+    p.set_defaults(func=cmd_me)
     p = sub.add_parser("profiles", help="what Sarah holds about each person, with where it came from")
     p.add_argument("--person", help="only this person id, e.g. local:operator")
     p.add_argument("--forget", action="store_true",
