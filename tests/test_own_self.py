@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import sarah_ctl
+from modules.inner_world.experience import feel
 from modules.memory.episodic_memory import _clear_episodic_store_cache, get_episodic_store
 from modules.memory.forget_quotes import erase_quotes
 from modules.memory.identity_tools import add_dislike, add_interest
@@ -18,6 +19,9 @@ from modules.memory.provenance import caller_words
 from modules.memory.semantic_memory import _clear_semantic_store_cache, get_semantic_store
 from modules.soul.identity_state import opinions as rules
 from modules.soul.identity_state.identity_state import _clear_identity_state_cache, get_identity_state
+from modules.soul.mental_state.mental_state import MentalState
+from modules.soul.persistence import load_mental_state, save_mental_state
+from modules.soul.reflection_log.reflection_log import _clear_reflection_log_store_cache, get_reflection_log_store
 from modules.soul.person_profiles import _clear_person_profile_store_cache, get_person_profile_store
 
 REPO = Path(__file__).parents[1]
@@ -28,7 +32,7 @@ class Case(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())) / ".sarah"
         self.enterContext(patch.dict(os.environ, SARAH_STATE_DIR=str(self.root)))
         for clear in (_clear_identity_state_cache, _clear_semantic_store_cache, _clear_episodic_store_cache,
-                      _clear_person_profile_store_cache):
+                      _clear_person_profile_store_cache, _clear_reflection_log_store_cache):
             clear()
             self.addCleanup(clear)
 
@@ -156,6 +160,50 @@ class Preferences(Case):
         profile = get_person_profile_store("sarah").get_profile("bob")
         past = [row["value"] for row in profile["history"]["preferences:drink"]]
         self.assertEqual({*past, profile["preferences"]["drink"]["value"]}, {"water", "tea", "coffee"})
+
+
+class Mood(Case):
+    def mind(self):
+        mind = MentalState()
+        mind.startup(False, load_mental_state("sarah"))
+        return mind
+
+    def test_it_reads_in_words_with_what_last_moved_it(self):
+        mind = self.mind()
+        feel(mind, {"label": "make tea", "eases": {"thirst": 0.2}}, True)
+        save_mental_state(mind)
+        out = self.ctl("mood")[1]
+        self.assertIn("thirst: low (0.30), rises with time; last moved by: make tea", out)
+        self.assertIn("worked out from needs and personality", out)
+
+    def test_a_correction_survives_the_daemons_next_save(self):
+        daemon = self.mind()
+        save_mental_state(daemon)
+        code, out = self.ctl("mood", "set", "stress", "0.9", "--reason", "a hard week")
+        self.assertEqual((code, out), (0, "stress: 0.00 -> 0.90.\n"))
+        save_mental_state(daemon)
+        self.assertEqual((daemon.drives.stress, self.mind().drives.stress), (0.9, 0.9))
+        daemon.tick(100)
+        save_mental_state(daemon)
+        self.assertAlmostEqual(self.mind().drives.stress, 0.86)
+        self.assertNotIn("corrections", load_mental_state("sarah"))
+        entry = get_reflection_log_store("sarah").list()[0]
+        self.assertIn("stress from 0.00 to 0.90: a hard week", entry["content"])
+        self.assertEqual((entry["kind"], entry["source"]), ("correction", "operator"))
+        self.assertIn("mood.changed", self.ctl("audit")[1])
+
+    def test_out_of_range_or_derived_or_unexplained_is_refused(self):
+        for args in (("stress", "1.5", "x"), ("focus", "0.5", "x"), ("stress", "nan", "x"), ("pain", "0.1", " ")):
+            code, _ = self.ctl("mood", "set", args[0], args[1], "--reason", args[2])
+            self.assertEqual(code, 1, args)
+        self.assertEqual(load_mental_state("sarah"), {})
+
+    def test_two_processes_both_count(self):
+        code = ("from modules.soul.mental_state import owner\n"
+                "assert owner.set_value('sarah', '{}', 0.8, 'why')[0]")
+        self.processes(code.format("pain"), code.format("boredom"))
+        mind = self.mind()
+        self.assertEqual((mind.needs.pain, mind.needs.boredom), (0.8, 0.8))
 
 
 if __name__ == "__main__":

@@ -36,6 +36,7 @@ import logging
 from modules.soul import personality_growth
 from modules.soul.experience import lessons, salience
 from modules.soul.experience.postconditions import CONFIRMED, CONTRADICTED
+from modules.soul.mental_state.mental_state import noting
 from modules.soul.reflection_log.reflection_log import (
     ENTRY_DECISION,
     ENTRY_OUTCOME,
@@ -111,7 +112,8 @@ def _apply_mood_nudge(success: bool, mental_state, surprised: bool = False) -> N
     offset = SUCCESS_MOOD_OFFSET if success else FAILURE_MOOD_OFFSET
     if surprised:
         offset *= SURPRISE_MOOD_FACTOR
-    setattr(needs, _MOOD_FIELD, _clamp(current + offset))
+    with noting(mental_state, "an action that worked" if success else "an action that failed"):
+        setattr(needs, _MOOD_FIELD, _clamp(current + offset))
 
 
 def _learn(proposal: dict, character_id: str):

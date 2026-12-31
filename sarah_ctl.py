@@ -164,6 +164,7 @@ from modules.inner_world.life import InnerLife  # noqa: E402
 from modules.inner_world.report import operator_view  # noqa: E402
 from modules.soul.mental_state.mental_state import MentalState  # noqa: E402
 from modules.soul.persistence import load_mental_state  # noqa: E402
+from modules.soul.mental_state import owner as mood_owner  # noqa: E402
 from modules.tools.executor import ToolTimeout, executor  # noqa: E402
 from modules.tools.init_tools import register_all_tools  # noqa: E402
 
@@ -1496,6 +1497,28 @@ def _add_memory_commands(sub):
     p.set_defaults(func=cmd_forget_conversation)
 
 
+def cmd_mood(args) -> int:
+    try:
+        if args.mood == "set":
+            done, said = mood_owner.set_value(args.character, args.name, args.value, args.reason)
+            print(said, file=sys.stdout if done else sys.stderr)
+            return 0 if done else 1
+        print("\n".join(mood_owner.view(args.character)))
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"Could not {'change' if args.mood else 'read'} the mood: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _add_mood_commands(sub):
+    p = sub.add_parser("mood", help="her needs and drives in words; correct one")
+    p.set_defaults(func=cmd_mood)
+    change = p.add_subparsers(dest="mood").add_parser("set", help="correct one value, from 0 to 1")
+    change.add_argument("name")
+    change.add_argument("value", type=float)
+    change.add_argument("--reason", required=True)
+
+
 def cmd_lessons(args) -> int:
     try:
         if args.action:
@@ -1963,6 +1986,7 @@ def _main() -> int:
     add_inbox_commands(sub)
     add_local_only_commands(sub)
     _add_lesson_commands(sub)
+    _add_mood_commands(sub)
     _add_quiet_commands(sub)
     _add_usage_commands(sub)
     _add_doctor_command(sub)

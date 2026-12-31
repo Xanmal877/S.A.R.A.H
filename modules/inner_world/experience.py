@@ -1,5 +1,6 @@
 """What doing things has taught her: familiarity, curiosity and what to expect. No chance."""
 import math
+import time
 
 FAMILIAR_STEP = 0.25
 FAMILIAR_FADE_SECONDS = 57600  # about 5% is left after two world days
@@ -70,7 +71,10 @@ def feel(mental_state, action, worked):
         for need, amount in action["eases"].items():
             changes[need] = changes.get(need, 0.0) - amount * worked
     needs = mental_state.needs
+    moved = getattr(mental_state, "moved", {})
     for need, amount in changes.items():
         setattr(needs, need, max(0.0, min(1.0, getattr(needs, need) + amount)))
+        if amount:
+            moved[need] = {"why": action.get("label", "something at home"), "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
     mental_state.drives.calculate_all(needs, mental_state.mbti)
 
