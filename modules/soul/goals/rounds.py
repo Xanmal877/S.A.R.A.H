@@ -90,6 +90,43 @@ def finish_round(character_id: str, decision: dict, *, response: str, ran: list,
         own_goals.settle(character_id, goal, succeeded, checkpoint["rounds"], mental_state)
 
 
+def cancel_round(character_id: str, decision: dict, why: str, finished: list, running: list,
+                 local: bool = True) -> None:
+    """Keep where a cancelled round was, so the next one starts there."""
+    store = get_goal_store(character_id)
+    with edit_state(character_id):
+        goal = store.get_goal(decision["selected"]["goal_id"])
+        if goal is None or goal["status"] in ("completed", "abandoned"):
+            return
+        before = goal.get("checkpoint") or {}
+        step = next((s for s in goal.get("steps") or [] if s["id"] == decision.get("step")), None)
+        checkpoint = _checkpoint(before, finished, before.get("inference", ""), before.get("local", local))
+        checkpoint["rounds"] -= 1
+        at = (step["text"] if step else goal.get("next_action") or goal["title"])[:120]
+        checkpoint["cancelled"] = {"why": why, "next": at, "running": sorted(set(running))}
+        while _size(checkpoint) > CHECKPOINT_LIMIT and checkpoint["inference"]:
+            checkpoint["inference"] = checkpoint["inference"][:-(_size(checkpoint) - CHECKPOINT_LIMIT)]
+        store.set_fields(goal["goal_id"], checkpoint=checkpoint)
+
+
+def late_tool(character_id: str, goal_id: str, tool: str) -> None:
+    """A tool that outlived its cancelled round finished: note it, so it is not run again."""
+    store = get_goal_store(character_id)
+    with edit_state(character_id):
+        checkpoint = (store.get_goal(goal_id) or {}).get("checkpoint") or {}
+        cancelled = checkpoint.get("cancelled")
+        if cancelled and tool in cancelled["running"]:
+            cancelled["running"].remove(tool)
+            checkpoint["tools"] = sorted({*checkpoint["tools"], tool})
+            store.set_fields(goal_id, checkpoint=checkpoint)
+
+
+def _cancelled_lines(cancelled: dict) -> list:
+    running = f"; still running then: {', '.join(cancelled['running'])}" if cancelled["running"] else ""
+    return [f"the last round was cancelled ({cancelled['why']}){running}",
+            f"we were at: {cancelled['next']}"]
+
+
 def focus_lines(character_id: str, goal_id: str, local_model: bool) -> str:
     """What the [SELECTED GOAL] block adds about this goal's aim and earlier rounds."""
     goal = get_goal_store(character_id).get_goal(goal_id) or {}
@@ -109,5 +146,7 @@ def focus_lines(character_id: str, goal_id: str, local_model: bool) -> str:
         # Words written by a local model stay away from a cloud one (#37).
         if done.get("inference") and (local_model or done.get("local") is False):
             lines.append(f"your earlier inference (not verified): {done['inference']}")
+        if done.get("cancelled"):
+            lines += _cancelled_lines(done["cancelled"])
         lines.append("do not repeat what is already answered")
     return "".join(f"\n{line}" for line in lines)

@@ -249,6 +249,11 @@ class GoalStore:
                      if quoted((g.get("checkpoint") or {}).get("inference"))]
             for checkpoint in found:
                 checkpoint["inference"] = ""
+            for stopped in (g["checkpoint"]["cancelled"] for g in goals.values()
+                            if (g.get("checkpoint") or {}).get("cancelled")):
+                if quoted(stopped["next"]):
+                    stopped["next"] = "[forgotten]"
+                    found.append(stopped)
             for step in (s for g in goals.values() for s in g.get("steps") or []):
                 for key, blank in (("text", "[forgotten]"), ("reason", "")):
                     if quoted(step[key]):

@@ -191,6 +191,7 @@ class ToolOrchestrator:
         state_dir(self.character_id)
         self.character_name = character_name or getattr(agent, "characterName", self.character_id.capitalize())
         self.max_iterations = 5
+        self.guard = None  # cancels an autonomous round in flight (#130)
         # None = full registry (the desktop daemon, trusted local operator).
         # A set = hard allowlist - enforced in process_request's dispatch,
         # not just hidden from the prompt, since an LLM can still try to call
@@ -290,10 +291,13 @@ class ToolOrchestrator:
         with character_scope(self.character_id, person_id), \
                 local_mark.scope(self.local_data_allowed, seen) as scope:
             messages = self._request_messages(user_request, system_context)
-            reply = await self._run_decisions(messages)
+            try:
+                reply = await self._run_decisions(messages)
+            finally:
+                self.read_local_only = scope.marked
             if person_id:
                 self._remember_turn(person_id, user_request, reply)
-            self.read_local_only = scope.marked
+                self.read_local_only = scope.marked
             return reply
 
     def _remember_turn(self, person_id, user_request, reply):
@@ -415,10 +419,12 @@ class ToolOrchestrator:
     async def _run_decisions(self, messages):
         shown = self._get_tool_definitions()
         for i in range(self.max_iterations):
+            if self.guard:
+                self.guard.check()
             if refused := operator_stop.refusal():
                 return refused
             logger.info("Reasoning cycle %s/%s", i + 1, self.max_iterations)
-            response = await self.llm_client.generate_decision(self._build_prompt(messages))
+            response = await self._ask_model(self._build_prompt(messages))
             if isinstance(response, str) and response.startswith("Error:"):
                 if response in NAMED_ERRORS:
                     logger.warning("Model request failed: %s", response[len("Error: "):])
@@ -437,6 +443,8 @@ class ToolOrchestrator:
                 return "Error: Invalid structured model response."
             if "final_answer" in decision:
                 return decision["final_answer"]
+            if self.guard:
+                self.guard.check()
             if refused := operator_stop.refusal():
                 return refused
             tool_name = decision["tool"]
@@ -460,7 +468,7 @@ class ToolOrchestrator:
                 else:
                     self._view.used(tool_name)
                     try:
-                        result = await self._execute_gated(tool_name, args, proposal_id)
+                        result = await self._run_tool(tool_name, args, proposal_id)
                     except Exception as exc:
                         logger.error("Tool dispatch failed: %s", type(exc).__name__)
                         return "Error: Tool outcome unknown. Check the action record before retrying."
@@ -469,6 +477,15 @@ class ToolOrchestrator:
             self._append_exchange(messages, response, tool_name, result)
             shown = self._refresh_definitions(messages, shown)
         return "Error: Maximum reasoning iterations reached without a final answer."
+
+    async def _ask_model(self, prompt):
+        if self.guard:
+            return await self.guard.model(lambda: self.llm_client.generate_decision(prompt))
+        return await self.llm_client.generate_decision(prompt)
+
+    async def _run_tool(self, tool_name, args, proposal_id):
+        call = self._execute_gated(tool_name, args, proposal_id)
+        return await (self.guard.tool(tool_name, call) if self.guard else call)
 
     def _append_exchange(self, messages, response, tool_name, result):
         """The one place a tool's answer, and her request for it, enter the prompt."""

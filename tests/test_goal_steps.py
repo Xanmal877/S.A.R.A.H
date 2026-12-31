@@ -8,7 +8,8 @@ from unittest.mock import AsyncMock, patch
 
 from mainAgent import SarahStateMachine
 
-from modules.soul.goals import controls, step_edits, steps
+from modules import operator_stop, quiet_hours
+from modules.soul.goals import cancel, controls, step_edits, steps
 from modules.soul.goals.goals import get_goal_store, _clear_goal_store_cache
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_registry import registry
@@ -168,6 +169,94 @@ class Rounds(Base):
         self.output = "0 loaded units listed."
         await machine(FakeModel())._do_reflection()
         self.assertEqual(self.saved()["steps"][0]["state"], "done")
+
+
+class Cancelling(Base):
+    """A slow fake model and a slow fake tool: nothing is written after the cancel."""
+
+    def setUp(self):
+        super().setUp()
+        register_all_tools()
+        self.goal = self.store.create_goal("watch the units", status="active", next_action="list them")
+        self.ran = []
+        self.gate = asyncio.Event()
+        self.entered = asyncio.Event()
+
+        async def slow_tool():
+            self.entered.set()
+            await self.gate.wait()
+            self.ran.append("tool")
+            return "0 loaded units listed."
+
+        tool = registry.get_tool("list_failed_services")
+        for fake in (patch.dict(tool, {"func": slow_tool}), patch.object(cancel, "POLL_S", 0.01)):
+            fake.start()
+            self.addCleanup(fake.stop)
+
+    async def slow_answer(self):
+        self.entered.set()
+        await self.gate.wait()
+        return {"final_answer": "too late"}
+
+    async def cancel_during(self, model, how):
+        made = machine(model)
+        made._report_reflection = lambda *args: self.fail("reported after a cancel")
+        task = asyncio.create_task(made._do_reflection())
+        await asyncio.wait_for(self.entered.wait(), 5)
+        how()
+        await asyncio.sleep(0.05)
+        return task
+
+    def checkpoint(self):
+        return self.store.get_goal(self.goal)["checkpoint"]
+
+    async def test_every_reason_cancels_at_the_model_call(self):
+        for how, undo in (
+                (lambda: controls.apply("sarah", "pause", self.goal), lambda: controls.apply("sarah", "resume", self.goal)),
+                (lambda: operator_stop.stop("enough"), operator_stop.resume),
+                (lambda: quiet_hours.focus_on(1), quiet_hours.focus_off),
+                (lambda: self.store.create_goal("urgent", status="active", priority=5),
+                 lambda: None)):
+            self.entered.clear()
+            task = await self.cancel_during(FakeModel(self.slow_answer), how)
+            self.assertIsNone(await asyncio.wait_for(task, 5))
+            self.assertEqual(self.checkpoint()["cancelled"]["next"], "list them")
+            self.assertEqual(self.checkpoint()["rounds"], 0)
+            undo()
+
+    async def test_unfocus_cancels(self):
+        controls.apply("sarah", "focus", self.goal)
+        task = await self.cancel_during(FakeModel(self.slow_answer),
+                                        lambda: controls.apply("sarah", "unfocus"))
+        self.assertIsNone(await asyncio.wait_for(task, 5))
+        self.assertEqual(self.checkpoint()["cancelled"]["why"], "the focus changed")
+
+    async def test_started_tool_ends_is_recorded_and_no_further_call_follows(self):
+        model = FakeModel({"tool": "list_failed_services", "args": {}})
+        task = await self.cancel_during(model, lambda: controls.apply("sarah", "pause", self.goal))
+        self.assertFalse(task.done())
+        self.gate.set()
+        self.assertIsNone(await asyncio.wait_for(task, 5))
+        self.assertEqual((self.ran, len(model.asked)), (["tool"], 1))
+        self.assertEqual(self.checkpoint()["tools"], ["list_failed_services"])
+        controls.apply("sarah", "resume", self.goal)
+        again = machine(FakeModel())
+        await again._do_reflection()
+        self.assertIn("the last round was cancelled", again.llm_client.asked[0])
+        self.assertIn("we were at: list them", again.llm_client.asked[0])
+        self.assertNotIn("cancelled", self.checkpoint())
+
+    async def test_cancelled_task_does_not_kill_the_tool(self):
+        task = await self.cancel_during(FakeModel({"tool": "list_failed_services", "args": {}}),
+                                        lambda: None)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertEqual(self.checkpoint()["cancelled"]["running"], ["list_failed_services"])
+        self.gate.set()
+        await asyncio.sleep(0.05)
+        self.assertEqual(self.checkpoint()["tools"], ["list_failed_services"])
+        self.assertEqual(self.checkpoint()["cancelled"]["running"], [])
 
 
 if __name__ == "__main__":
