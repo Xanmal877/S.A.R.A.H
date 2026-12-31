@@ -27,7 +27,7 @@ from modules.soul.identity_state.identity_state import active_person_id
 from modules.soul.person_profiles import relationship
 from modules.system import check_machine
 from modules.tools.executor import ToolTimeout, executor
-from modules.tools import skill_catalogue
+from modules.tools import skill_catalogue, time_budget
 from modules.tools.tool_groups import SHOW_TOOLS, ToolView
 from modules.tools.tool_registry import registry, validate_arguments
 
@@ -139,6 +139,10 @@ RESULT_CHARS = 16_000
 # A tool called in the last step could only end in an error: nobody is left to read its result.
 LAST_STEP = ("This is your last step: call no tool. Give final_answer now: what was done, what was not, "
              "and what you need from them.")
+TIME_UP = ("Their time is nearly up: call no tool. Give final_answer now: what was done, what was found, "
+           "and what is left.")
+# The least a model call gets, and what is kept back for a last answer.
+ANSWER_S = 10.0
 
 
 def _caller_request(text):
@@ -300,6 +304,7 @@ class ToolOrchestrator:
         acting = audit_log.acting.set("autonomous" if self.observe_only else audit_log.acting.get())
         attended = remember.request.set(
             None if self.observe_only else remember.Request(self.saved, self.local_data_allowed))
+        budget = time_budget.current.set(None if self.observe_only else time_budget.start(user_request))
         try:
             with episode_source.request() as said:
                 try:
@@ -307,6 +312,7 @@ class ToolOrchestrator:
                 finally:
                     episode_source.keep(self.character_id, said, getattr(self, "read_local_only", False))
         finally:
+            time_budget.current.reset(budget)
             remember.request.reset(attended)
             audit_log.acting.reset(acting)
             provenance.caller_words.reset(words)
@@ -323,6 +329,7 @@ class ToolOrchestrator:
                 system_context = f"{system_context}\n\n{view.line}"
             messages = self._request_messages(user_request, system_context)
             self._model_calls, self._next_step = 0, "answer it"
+            self._reserve, self._closing, self._have = ANSWER_S, False, ""
             try:
                 reply = await self._run_decisions(messages)
             except asyncio.CancelledError:
@@ -346,7 +353,8 @@ class ToolOrchestrator:
         if self.observe_only:
             return None
         try:
-            return her_say.choose(self.character_id, person_id, str(user_request))
+            return her_say.choose(self.character_id, person_id, str(user_request),
+                                  hurried=time_budget.current.get() is not None)
         except Exception as exc:  # noqa: BLE001 - her view must never stop a request
             logger.warning("No view was chosen: %s", type(exc).__name__)
             return None
@@ -522,9 +530,13 @@ class ToolOrchestrator:
             if refused := operator_stop.refusal():
                 return refused
             logger.info("Reasoning cycle %s/%s", i + 1, self.max_iterations)
+            if i and (report := self._time_check(messages)):
+                return report
             if i and i + 1 == self.max_iterations:
                 messages.append({"role": "system", "content": LAST_STEP})
             response = await self._ask_model(self._build_prompt(messages))
+            if response is None:
+                return self._out_of_time()
             if isinstance(response, str) and response.startswith("Error:"):
                 if response in NAMED_ERRORS:
                     logger.warning("Model request failed: %s", response[len("Error: "):])
@@ -556,6 +568,8 @@ class ToolOrchestrator:
                 self.guard.check()
             if refused := operator_stop.refusal():
                 return refused
+            if self._closing:
+                return self._out_of_time(decision["tool"])
             if i and i + 1 == self.max_iterations:  # she was told: nothing would read the result
                 break
             tool_name = decision["tool"]
@@ -599,15 +613,50 @@ class ToolOrchestrator:
         return "Error: Maximum reasoning iterations reached without a final answer."
 
     async def _ask_model(self, prompt):
+        """None when his time ran out while the model was still thinking."""
         self._model_calls += 1
         if self.guard:
             return await self.guard.model(lambda: self.llm_client.generate_decision(prompt))
-        return await self.llm_client.generate_decision(prompt)
+        left, started = time_budget.left(), time_budget.clock()
+        deadline = asyncio.timeout(None if left is None else max(left, ANSWER_S))
+        try:
+            async with deadline:
+                return await self.llm_client.generate_decision(prompt)
+        except TimeoutError:
+            if not deadline.expired():
+                raise
+            return None
+        finally:
+            self._reserve = max(ANSWER_S, time_budget.clock() - started)
+
+    def _time_check(self, messages):
+        """Before a further model call: the report when the time is over, else nothing."""
+        left = time_budget.left()
+        if left is None:
+            return None
+        if left <= 0:
+            return self._out_of_time()
+        if not self._closing and left < self._reserve:
+            self._closing = True
+            messages.append({"role": "system", "content": TIME_UP})
+        return None
+
+    def _out_of_time(self, waiting=None):
+        """What she has and what is left, written by the runtime: no tool is stopped half way."""
+        parts = [f"Out of time (you said \"{time_budget.current.get().said}\").",
+                 f"Ran: {', '.join(self.tools_run)}." if self.tools_run else "Nothing was run."]
+        if waiting:
+            parts.append(f"Not started: {bounded_text(waiting, 100)}.")
+        parts.append("The rest of what you asked is left.")
+        if self._have:
+            parts.append(f"Last result: {bounded_text(self._have, 500)}")
+        return " ".join(parts)
 
     async def _run_tool(self, tool_name, args, proposal_id):
         self._next_step = f"go on after {tool_name}"
         call = self._execute_gated(tool_name, args, proposal_id)
-        return await (self.guard.tool(tool_name, call) if self.guard else call)
+        self._have = await (self.guard.tool(tool_name, call) if self.guard else call)
+        return self._have
 
     def _append_exchange(self, messages, response, tool_name, result):
         """The one place a tool's answer, and her request for it, enter the prompt."""

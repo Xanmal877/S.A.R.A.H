@@ -1,5 +1,6 @@
 """#160: her held view about a request, said once, and his time kept."""
 import asyncio
+from datetime import datetime
 import json
 import os
 import tempfile
@@ -12,6 +13,7 @@ from modules.hive import config as hive_config
 from modules.soul.experience import lessons
 from modules.soul.identity_state.identity_state import get_identity_state
 from modules.soul.person_profiles import get_person_profile_store
+from modules.tools import time_budget
 from modules.tools.tool_orchestrator import ToolOrchestrator
 
 OWNER = "local:operator"
@@ -137,6 +139,85 @@ class HerView(Case):
         _, prompts = self.ask(call("restart_service", service="nginx"), request="Restart nginx.")
         self.assertIn("requires operator approval", prompts[-1])
         self.assertEqual(len(self.ran), 1)
+
+    def test_not_while_he_is_in_a_hurry(self):
+        self.think()
+        self.assertNotIn(MARK, self.prompt(request="Quick: " + ASKED))
+        self.assertIn(MARK, self.prompt(request="No rush. " + ASKED))
+
+
+class Reading(unittest.TestCase):
+    def test_the_closed_list(self):
+        with patch.object(time_budget, "wall", lambda: datetime(2026, 12, 31, 16, 50)):
+            for words, seconds in (
+                    ("I have 5 minutes, check the disk", 300), ("I've only got an hour.", 3600),
+                    ("Tell me the load in 2 minutes.", 120), ("Quick, is nginx up?", 120),
+                    ("check the logs quickly", 120), ("Finish this before 17:00", 600),
+                    ("I have 5 minutes. Actually I have 2 minutes.", 120)):
+                self.assertEqual(time_budget.read(words)[0], seconds, words)
+
+    def test_what_is_not_his_time(self):
+        with patch.object(time_budget, "wall", lambda: datetime(2026, 12, 31, 16, 50)):
+            for words in ("Remind me in 5 minutes.", "No rush, but I have 5 minutes.", "Explain quicksort.",
+                          "Open the quick start guide.", "What happened before 14:00?",
+                          "Search the notes for \"I have 5 minutes\".", "Did it crash 5 minutes ago?",
+                          "Back up everything before 12:00", "Set the timeout to 2 minutes."):
+                self.assertIsNone(time_budget.read(words), words)
+
+
+class Clocked(Case):
+    def setUp(self):
+        super().setUp()
+        self.now = 0.0
+        self.enterContext(patch.object(time_budget, "clock", lambda: self.now))
+
+    def steps(self, *steps, seconds):
+        """A model whose every call takes that long on the injected clock."""
+        case, model = self, Model(*steps)
+        inner = model.generate_decision
+
+        async def slow(prompt):
+            case.now += seconds
+            return await inner(prompt)
+
+        model.generate_decision = slow
+        return model
+
+    def run_with(self, model, request, announce=None):
+        with character_scope("sarah", OWNER):
+            orchestrator = ToolOrchestrator(model, character_id="sarah")
+            if announce is not None:
+                orchestrator.announce = announce.append
+            return asyncio.run(orchestrator.process_request(request))
+
+
+class HisTime(Clocked):
+    def test_the_loop_ends_in_time_with_what_she_has(self):
+        model = self.steps(call("list_active_goals"), call("list_pending_actions"), seconds=70)
+        reply = self.run_with(model, "I have 2 minutes: check my goals.")
+        for part in ("Out of time", "i have 2 minutes", "Ran: list_active_goals", "left", "Last result"):
+            self.assertIn(part, reply)
+        self.assertEqual([name for name, _ in self.ran], ["list_active_goals"])
+
+    def test_near_the_end_she_is_asked_to_answer(self):
+        model = self.steps(call("list_active_goals"), {"final_answer": "Two goals."}, seconds=70)
+        self.assertEqual(self.run_with(model, "I have 2 minutes: check my goals."), "Two goals.")
+        self.assertIn("time is nearly up", model.prompts[1])
+
+    def test_without_a_budget_nothing_is_cut(self):
+        model = self.steps(call("list_active_goals"), {"final_answer": "Two."}, seconds=4000)
+        self.assertEqual(self.run_with(model, "Check my goals."), "Two.")
+        self.assertNotIn("nearly up", model.prompts[1])
+
+    def test_a_model_that_is_still_thinking_is_left(self):
+        async def never(prompt):
+            await asyncio.sleep(30)
+
+        model = Model()
+        model.generate_decision = never
+        with patch("modules.tools.tool_orchestrator.ANSWER_S", 0.05):
+            reply = self.run_with(model, "I have 0 seconds. I have 1 second: check.")
+        self.assertIn("Nothing was run", reply)
 
 
 if __name__ == "__main__":
