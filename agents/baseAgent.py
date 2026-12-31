@@ -51,6 +51,8 @@ def _scheduler_heartbeat(machine):
                       perception_in_flight=diag.get('perception_task_in_flight', False),
                       reflection_status=diag['reflection_status'],
                       reflection_in_flight=diag['reflection_task_in_flight'])
+        if diag.get('quiet_held_back'):
+            fields['quiet_held_back'] = diag['quiet_held_back']
         age = diag['reflection_seconds_since_last']
         if age < float('inf'):
             fields['reflection_age_s'] = round(age, 1)

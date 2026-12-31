@@ -15,6 +15,7 @@ Key behaviors:
 import asyncio
 import logging
 import time
+from datetime import date
 from typing import Awaitable, Callable, Optional
 
 from modules import operator_stop
@@ -27,6 +28,7 @@ AUTONOMOUS_OVERDUE_S = 180.0
 # BACKOFF_CAP_S, so a signed-out or rate-limited model is not asked every minute.
 BACKOFF_AFTER = 10
 BACKOFF_CAP_S = 3600.0
+HELD_DAYS = 7
 
 
 def _clock_with_suspend() -> float:
@@ -60,6 +62,7 @@ class ReflectionScheduler:
         reflection_interval_s: float = 60.0,
         suggestion_cache_size: int = 50,
         clock_fn: Optional[Callable[[], float]] = None,
+        quiet_fn: Optional[Callable[[], Optional[str]]] = None,
     ):
         """
         Args:
@@ -69,6 +72,7 @@ class ReflectionScheduler:
             reflection_interval_s: interval between reflection calls (default 60s)
             suggestion_cache_size: max size of exact-text suggestion dedup (default 50)
             clock_fn: optional time function (defaults to CLOCK_BOOTTIME, which keeps counting in suspend)
+            quiet_fn: why the operator wants quiet now, or None; while quiet nothing new starts (#97)
         """
         self.perception_fn = perception_fn
         self.reflection_fn = reflection_fn
@@ -76,6 +80,9 @@ class ReflectionScheduler:
         self.reflection_interval_s = reflection_interval_s
         self.suggestion_cache_size = suggestion_cache_size
         self.clock_fn = clock_fn or _clock_with_suspend
+        self.quiet_fn = quiet_fn
+        self._held_last_s = -float('inf')
+        self._held_back = {}
         
         # Timing state
         self._perception_last_s = -float('inf')
@@ -107,6 +114,19 @@ class ReflectionScheduler:
     
     # ===== Interval gating
     
+    def _quiet(self) -> bool:
+        return self.quiet_fn is not None and self.quiet_fn() is not None
+
+    def _hold_back(self, now: float) -> None:
+        """Counts, per day, the rounds that were due and not started because of quiet time."""
+        if now - max(self._reflection_last_s, self._held_last_s) < self.reflection_wait_s():
+            return
+        self._held_last_s = now
+        day = date.today().isoformat()
+        self._held_back[day] = self._held_back.get(day, 0) + 1
+        for old in sorted(self._held_back)[:-HELD_DAYS]:
+            del self._held_back[old]
+
     def _record_cancellations(self) -> None:
         # A task cancelled before entry never reaches the coroutine's exception handler.
         if self._perception_task is not None and self._perception_task.cancelled():
@@ -135,7 +155,7 @@ class ReflectionScheduler:
         """Check if it's time to perceive (interval gate)."""
         if self._shutdown or self._perceiving() or self.perception_interval_s == float('inf'):
             return False
-        if operator_stop.is_stopped():
+        if operator_stop.is_stopped() or self._quiet():
             return False
         now = self._now()
         return (now - self._perception_last_s) >= self.perception_interval_s
@@ -150,6 +170,9 @@ class ReflectionScheduler:
             self._reflection_skipped_in_flight += 1
             return False
         now = self._now()
+        if self._quiet():
+            self._hold_back(now)
+            return False
         if self._perceiving() and now - self._perception_last_s < AUTONOMOUS_OVERDUE_S:
             return False
         return (now - self._reflection_last_s) >= self.reflection_wait_s()
@@ -270,7 +293,12 @@ class ReflectionScheduler:
         if operator_stop.is_stopped():
             perception, reflection = (status if status == 'disabled' else 'stopped'
                                       for status in (perception, reflection))
+        elif self._quiet():
+            # A running round or capture finishes and keeps its own status.
+            perception, reflection = (status if busy or status == 'disabled' else 'quiet'
+                                      for status, busy in ((perception, perceiving), (reflection, reflecting)))
         return {
+            "quiet_held_back": dict(self._held_back),
             "perception_task_in_flight": perceiving,
             "perception_status": perception,
             "reflection_status": reflection,

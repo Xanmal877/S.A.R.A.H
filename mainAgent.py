@@ -22,6 +22,7 @@ import logging
 import os
 from typing import Optional
 
+from modules import quiet_hours
 from modules.llmClient import LLMClient
 from modules.observationModule import ObservationModule
 from modules.perception import ScreenWatcher, screen_exclusions, screen_grant
@@ -136,6 +137,7 @@ class SarahStateMachine:
             perception_interval_s=look,
             reflection_interval_s=interval,
             suggestion_cache_size=50,
+            quiet_fn=quiet_hours.quiet,
         )
 
     async def StateMachineLogic(self, scheduler: Optional[ReflectionScheduler] = None):
