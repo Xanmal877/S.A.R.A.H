@@ -1,12 +1,17 @@
 """Stay with a chosen goal across rounds (#94). select_goal stays pure; this remembers."""
 
+from contextlib import contextmanager
+import logging
 import os
+import time
 from datetime import datetime, timedelta
 
 from modules import operator_stop
-from modules.memory.json_file_store import edit_json, load_json, state_dir
+from modules.memory.json_file_store import _read_json, edit_json, load_json, locked_json, state_dir
 from modules.soul.goals import goal_selection
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
+
+logger = logging.getLogger("Commitment")
 
 MAX_ROUNDS_IN_A_ROW = 6
 REST = timedelta(hours=6)
@@ -25,8 +30,23 @@ def read_state(character_id: str) -> dict:
     return load_json(_path(character_id), _default())
 
 
+def _set_aside_unreadable(path: str) -> None:
+    """This is her own bookkeeping: a damaged file must not stop all goal work for good."""
+    with locked_json(path):
+        try:
+            _read_json(path, _default())
+        except (ValueError, RecursionError):
+            aside = f"{path}.unreadable-{time.strftime('%Y%m%dT%H%M%S')}"
+            os.replace(path, aside)
+            logger.warning("The commitment file was unreadable; kept it as %s and started afresh", aside)
+
+
+@contextmanager
 def edit_state(character_id: str):
-    return edit_json(_path(character_id), _default())
+    path = _path(character_id)
+    _set_aside_unreadable(path)
+    with edit_json(path, _default()) as state:
+        yield state
 
 
 def _deadline(goal: dict):
