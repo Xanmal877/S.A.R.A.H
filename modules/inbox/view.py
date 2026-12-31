@@ -15,8 +15,8 @@ def _when(item, today: str) -> int:
     return 2 if not due or due > today else 1 if due == today else 0
 
 
-def ordered(rows, today: str, project="", everything=False) -> list:
-    wanted = store.one_line(project).casefold()
+def ordered(rows, today: str, project=None, everything=False) -> list:
+    wanted = store.one_line(project or "").casefold()
     shown = [item for item in rows
              if (everything or item["state"] == "open")
              and (not wanted or item["project"].casefold() == wanted)]
