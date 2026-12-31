@@ -8,8 +8,9 @@ from unittest.mock import Mock, patch
 
 from modules import operator_stop
 from modules.soul.action_proposals import get_action_proposal_store
-from modules.soul.experience import outcome_interpreter, salience
-from modules.soul.goals import controls, events, get_goal_store, goal_selection, own_goals, roots
+from modules.soul.experience import lessons, outcome_interpreter, salience
+from modules.soul.goals import (commitment, controls, events, get_goal_store, goal_selection,
+                                own_goals, roots, rounds)
 from modules.soul.mental_state.mental_state import MentalState
 
 NOW = datetime(2027, 1, 4, 9, 0)
@@ -206,6 +207,84 @@ class MoodAndSalienceTests(Case):
         self.assertFalse(outcome_interpreter.interpret_outcome(base)["journaled"])
         failed = {**base, "id": "p2", "status": "failed"}
         self.assertTrue(outcome_interpreter.interpret_outcome(failed)["journaled"])
+
+
+class OutlookTests(Case):
+    def file(self, goal_id, verdicts):
+        proposals = get_action_proposal_store("sarah")
+        for verdict in verdicts:
+            args = {"service": "web"}
+            pid = proposals.propose("restart_service", args, rationale="x", goal_id=goal_id)
+            proposals.approve(pid)
+            proposals.validate_and_consume(pid, "restart_service", args)
+            done = proposals.record_outcome(pid, "done", success=True, verification=verdict)
+            lessons.record(done, "sarah")
+
+    def order(self):
+        return [c["goal_id"] for c in goal_selection.select_goal("sarah")["candidates"]]
+
+    def test_a_goal_whose_usual_action_keeps_failing_goes_down_and_says_why(self):
+        other = self.store.create_goal("Sort the photos", status="active")
+        stuck = self.store.create_goal("Keep the web up", status="active")
+        self.assertEqual(self.order()[0], stuck)
+        self.file(stuck, ["contradicted", "contradicted"])
+        self.assertEqual(self.order(), [other, stuck])
+        self.assertEqual(commitment.choose_goal("sarah")["selected"]["goal_id"], other)
+        listing = "\n".join(controls.listing("sarah"))
+        self.assertIn("ranked lower: restart_service web failed the last 2 checked runs", listing)
+
+    def test_the_owner_stays_above_hers_at_the_extremes(self):
+        hers = own_goals.consider("sarah", {"explore": 1.0}, NOW)
+        self.store.update_goal(hers, priority=5)
+        self.store.activate_goal(hers)
+        owner = self.store.create_goal("Owner job", priority=1)
+        self.file(owner, ["contradicted"] * 4)
+        self.assertEqual(self.order()[0], owner)
+        self.assertEqual(commitment.choose_goal("sarah")["selected"]["goal_id"], owner)
+
+
+class QuestionTests(Case):
+    def start(self):
+        return self.tend(saw(service_failed={"web.service": {}}))
+
+    def round(self, gid, tools, requests=2):
+        succeeded = rounds.Results(tools)
+        succeeded.requests = requests
+        decision = {"selected": {"goal_id": gid}, "focus": ""}
+        rounds.finish_round("sarah", decision, response="It is fine.", ran=tools, succeeded=succeeded)
+        return self.store.get_goal(gid)
+
+    def test_it_states_the_unknown_and_its_budget(self):
+        goal = self.store.get_goal(self.start())
+        self.assertEqual(goal["question"], {"unknown": goal["desired_outcome"], "rounds": 3, "requests": 9})
+        self.assertIn("budget: 0 of 3 rounds, 0 of 9 requests", "\n".join(controls.listing("sarah")))
+
+    def test_an_answer_without_a_successful_tool_does_not_count(self):
+        goal = self.round(self.start(), [])
+        self.assertEqual(goal["status"], "proposed")
+        goal = self.round(goal["goal_id"], ["get_identity_summary"])
+        self.assertEqual(goal["status"], "proposed")
+        goal = self.round(goal["goal_id"], ["service_status"])
+        self.assertEqual((goal["status"], goal["question"]["evidence"], goal["question"]["used"]),
+                         ("completed", ["service_status"], 6))
+        self.assertIn("service_status", goal["completion_outcome"])
+
+    def test_it_is_given_up_with_the_reason_when_either_budget_ends(self):
+        gid = self.start()
+        goal = self.round(gid, [], requests=9)
+        self.assertEqual(goal["status"], "abandoned")
+        self.assertIn("within 9 requests", goal["blockers"][-1])
+        gid = self.tend(saw(service_failed={"db.service": {}}))
+        for _ in range(3):
+            goal = self.round(gid, [], requests=1)
+        self.assertIn("in 3 rounds", goal["blockers"][-1])
+
+    def test_requests_are_counted_from_the_orchestrator(self):
+        orchestrator = SimpleNamespace(_build_prompt=lambda messages: "p", _execute_gated=None)
+        succeeded = rounds.watch_results(orchestrator)
+        orchestrator._build_prompt([])
+        orchestrator._build_prompt([])
+        self.assertEqual(succeeded.requests, 2)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
 SELF = "self"
 MAX_PER_DAY = 3
 MAX_ROUNDS = 3
+MAX_REQUESTS = 9  # model requests one question may cost across its rounds
 MAX_AGE = timedelta(hours=24)
 BOREDOM_RELIEF = 0.1
 
@@ -101,7 +102,15 @@ def new_fields(template: dict, now: datetime, cause: dict) -> dict:
     return {"title": template["title"].format(subject=cause["subject"]), "cause": cause, "rationale": template["rationale"],
             "next_action": template["next_action"], "source": SELF, "priority": 1,
             "created_at": now.isoformat(timespec="microseconds"), "origin": SELF,
-            "template": template["id"], "desired_outcome": template["desired_outcome"]}
+            "template": template["id"], "desired_outcome": template["desired_outcome"],
+            "question": _question(template)}
+
+
+def _question(template: dict):
+    """What is not known yet and what finding out may cost; None when no tool can answer."""
+    if not template["tools"]:
+        return None
+    return {"unknown": template["desired_outcome"], "rounds": MAX_ROUNDS, "requests": MAX_REQUESTS}
 
 
 def may_start(goals: dict, mine: list, now: datetime) -> bool:
@@ -145,6 +154,10 @@ def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_s
         return
     store = get_goal_store(character_id)
     used = sorted(set(succeeded) & set(satisfying_tools(goal)))
+    question = goal.get("question") or {"requests": MAX_REQUESTS}
+    spent = question.get("used", 0) + getattr(succeeded, "requests", 1)
+    if goal.get("question"):
+        store.set_fields(goal["goal_id"], question={**question, "used": spent, "evidence": used})
     if used:
         done = store.complete_goal(goal["goal_id"], f"Checked with {', '.join(used)}.",
                                    audit_actor=SELF)
@@ -153,4 +166,7 @@ def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_s
             needs.boredom = max(0.0, min(1.0, needs.boredom - BOREDOM_RELIEF))
     elif rounds >= MAX_ROUNDS:
         store.abandon_goal(goal["goal_id"], f"No check succeeded in {MAX_ROUNDS} rounds.",
+                           audit_actor=SELF)
+    elif spent >= question["requests"]:
+        store.abandon_goal(goal["goal_id"], f"No check succeeded within {question['requests']} requests.",
                            audit_actor=SELF)

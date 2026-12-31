@@ -14,9 +14,21 @@ INFERENCE_LIMIT = 300
 _FAILED = ("Error", operator_stop.PREFIX)
 
 
-def watch_results(orchestrator) -> list:
+class Results(list):
+    """The tools that succeeded, and how many model requests the round asked."""
+    requests = 0
+
+
+def watch_results(orchestrator) -> Results:
     """Collect the names of the tools whose run in this request did not report an error."""
-    succeeded = []
+    succeeded = Results()
+    build = orchestrator._build_prompt
+
+    def counted(messages):
+        succeeded.requests += 1
+        return build(messages)
+
+    orchestrator._build_prompt = counted
     run = orchestrator._execute_gated
 
     async def watched(tool_name, args, proposal_id):

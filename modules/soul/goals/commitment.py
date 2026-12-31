@@ -68,11 +68,11 @@ def is_overdue(goal: dict, now: datetime = None) -> bool:
     return due is not None and due < (now or datetime.now())
 
 
-def _key(goal: dict, now: datetime) -> tuple:
+def _key(goal: dict, now: datetime, held_back: bool) -> tuple:
     """Smaller goes first; her own goals come after anything a user asked for."""
     return (goal.get("origin") == "self",
             goal_selection.STATUS_RANK.get(goal.get("status"), 99),
-            -goal.get("priority", 3), not due_soon(goal, now))
+            -goal.get("priority", 3), held_back, not due_soon(goal, now))
 
 
 def _pick(state: dict, order: list, keys: dict, now: datetime) -> tuple:
@@ -98,7 +98,7 @@ def _commit(state: dict, decision: dict, goals: dict, now: datetime) -> dict:
     candidates = [c for c in decision["candidates"] if c["goal_id"] in goals]
     if not candidates:
         return decision
-    keys = {c["goal_id"]: _key(goals[c["goal_id"]], now) for c in candidates}
+    keys = {c["goal_id"]: _key(goals[c["goal_id"]], now, c["held_back"]) for c in candidates}
     order = sorted(candidates, key=lambda c: keys[c["goal_id"]])
     focused = next((c for c in candidates if c["goal_id"] == state["focus"]), None)
     chosen, why = ((focused, "the operator asked me to focus on this") if focused
