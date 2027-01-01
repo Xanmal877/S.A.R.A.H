@@ -75,6 +75,11 @@
    "{what}. I wrote up the remedy. Nothing runs until you say so.",
    "Your approval is wanted: {what}. Do keep up."
   ],
+  "read": [
+   "Read up on {what}. I knew most of it. Now I know the rest.", "{what}: I went and read about it. Nobody had to ask.",
+   "Spent a while on {what}. Time well spent, unlike yours.", "Looked into {what}. Somebody here should have interests.",
+   "{what} again. I like it, so I read about it. That is how taste works.", "More on {what}. I am insufferable about it now. Good."
+  ],
   "unmatched": [
    "Nothing I have does {what}. It needs you, a step or a worker.",
    "{what} is not something my tools do. Give me a step or somebody to boss around.",

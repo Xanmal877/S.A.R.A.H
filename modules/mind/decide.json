@@ -9,7 +9,7 @@
  "please": "\\b(?:please|pretty please|i beg|i'm begging)\\b",
  "firm": "\\b(?:i said|do it|just do it|that's an order|that is an order|now!|i'm not asking|i am not asking)\\b",
  "current": "\\b(?:today|tonight|now|latest|current(?:ly)?|news|price|weather|score|this (?:week|month|year)|released?)\\b",
- "look_up": {"tool": "web_search", "arg": "query"},
+ "look_up": {"tool": "look_up", "arg": "query"},
  "tired_of_giving": 5,
  "dislikes_below": -0.5,
  "likes_above": 0.5,

@@ -6,7 +6,7 @@ import time
 import requests
 
 from modules import ollama_key, usage
-from modules.llmClient import OLLAMA_CLOUD_URL, OLLAMA_KEY_REFUSED
+from modules.ollama_key import OLLAMA_CLOUD_URL, OLLAMA_KEY_REFUSED
 
 URL = OLLAMA_CLOUD_URL + "/api/web_search"
 TIMEOUT_S = 15

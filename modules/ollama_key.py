@@ -8,6 +8,10 @@ import tempfile
 from modules import audit_log
 from modules.memory.json_file_store import private_dirs, state_root
 
+OLLAMA_CLOUD_URL = "https://ollama.com"
+OLLAMA_KEY_REFUSED = ("Error: Ollama Cloud refused the request: the saved key is missing or no longer "
+                      "valid (run `sarah_ctl.py ollama-key`).")
+
 NAME = "ollama_api_key"
 
 

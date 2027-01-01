@@ -1,4 +1,5 @@
 """What she does with a round that is hers (#191): her code looks, compares, files and notes it. No model."""
+import asyncio
 import hashlib
 import json
 import logging
@@ -10,6 +11,7 @@ from modules.mind import means, musing, notes
 from modules.soul.goals import answers, own_goals, step_rounds
 from modules.soul.goals.commitment import edit_state, need_mark, read_state
 from modules.soul.goals.goals import get_goal_store
+from modules.web import curious, wonder
 
 logger = logging.getLogger("Alone")
 OPERATOR = "local:operator"
@@ -191,6 +193,17 @@ async def _question(turn: _Round, goal: dict, template: dict) -> Thought:
     return turn.say(group, about, phrase, answer)
 
 
+async def _read_up(turn: _Round, goal: dict) -> Thought:
+    """Something she likes: her own table words the query, the page's best sentence is what she keeps."""
+    subject = goal["cause"]["subject"]
+    sent = await asyncio.to_thread(curious.round, turn.character_id, turn.mind)
+    if not sent:
+        return turn.say("could_not", subject, "the web gave me nothing")
+    turn.hands.tools_run.append("look_up")
+    found = get_goal_store(turn.character_id).get_goal(goal["goal_id"])
+    return turn.say("read", subject, sent, str(found.get("answer") or ""))
+
+
 async def _step(turn: _Round, goal: dict, step: dict):
     """A step with a machine check is asked exactly that."""
     verdict = await step_rounds.check(turn.character_id, turn.decision, turn.hands.local)
@@ -235,6 +248,8 @@ async def _goal(turn: _Round) -> Thought:
         return Thought(local=turn.hands.local)  # its words stay here: nothing to do or say
     if turn.hands.local and goal.get(local_mark.FIELD):
         turn.hands.read_local_only = True
+    if goal.get("template") == wonder.TEMPLATE:
+        return await _read_up(turn, goal)
     if template := own_goals.template_of(goal):
         if template["tools"]:
             return await _question(turn, goal, template)

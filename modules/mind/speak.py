@@ -50,6 +50,8 @@ def fault(reply: str, sheet: str, answer, results=(), text: str = "") -> str:
         return "it is far too long"
     if _claims_untruly(reply, answer, results):
         return "it says something was done that was not"
+    if claims.no_job(reply, text, [tool for tool, _, _, _ in results]):
+        return "it says a job is running, and none is"
     if answer.wanted and any(state == "filed" for _, _, state, _ in results) and not _RE["waits"].search(reply):
         return "you left out that it waits for his approval"
     if answer.stance in ("no", "later") and _RE["agreeing"].search(reply):

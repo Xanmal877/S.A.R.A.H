@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from modules import files, web
 from modules.audio import commands
 from modules.soul import hearing, pain
 from modules.soul.goals import asked
@@ -77,12 +78,39 @@ def _matched(sentence: str, known: Lists):
     return None
 
 
+def _job(what: str, _text: str) -> dict:
+    worker, _, task = what.partition("\n")
+    return {"worker": worker, **({"task": task} if task else {})}
+
+
+def _new_file(_what: str, text: str) -> dict:
+    """Folder, name and content in his words; "that" leaves the text open, her mind knows what was said."""
+    wanted = files.asked_to_write(text)
+    if wanted is None:
+        return {}
+    title, listed, rows = re.split(r"\b(with|containing)\b", wanted["what"], maxsplit=1) \
+        if re.search(r"\b(?:with|containing)\b", wanted["what"]) else (wanted["what"], "", "")
+    content = "\n".join(row for row in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", rows.strip()) if row) or title.strip()
+    name = wanted["name"] or " ".join(re.sub(r"^(?:a|an|the|my)\s+", "", title.strip()).split()[:4]) + ".txt"
+    pointed = title.strip().casefold() in RULES["said_before"]
+    name = "note.txt" if pointed and not wanted["name"] else name
+    return {"folder_or_path": wanted["folder"], "name": name,
+            **({} if pointed and not listed else {"text": content + "\n"})}
+
+
+_ARGS = {"start_worker": _job, "write_new_file": _new_file}
+
+
 def _asked_for(text: str, known: Lists) -> list:
     """What the existing rules of his own words find: runs without a second yes, and his goals."""
     found = []
     for tool, what in on_request.asked_for(text):
         if tool in known.deeds:
-            found.append(Heard("request", tool, {"text": what} if what else {}, what))
+            args = _ARGS[tool](what, text) if tool in _ARGS else {"text": what} if what else {}
+            about = args.get("task") or args.get("worker") or args.get("name") or what
+            found.append(Heard("request", tool, args, about))
+    if "look_up" in known.deeds and (query := web.query_from(text)):
+        found.append(Heard("question about the world", "look_up", {"query": query}, query))
     found += [Heard("request", "create_goal", {"title": what}, what) for what in asked.asked_for(text)]
     return found
 

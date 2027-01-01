@@ -3,6 +3,7 @@ into closed lists and says her settled answer; nothing else of the talk is its d
 import asyncio
 import hashlib
 import logging
+import re
 from dataclasses import asdict
 from datetime import datetime
 
@@ -11,7 +12,7 @@ from modules.context import (GENERAL_HEADING, _memory_reminder_summary, _semanti
                              character_scope)
 from modules.inner_world.report import context_section
 from modules.memory import conversation, local_mark
-from modules.mind import decide, ears, sheet, speak
+from modules.mind import decide, ears, keep, sheet, speak, taste
 from modules.soul import bearing, feelings, hearing, pain
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.goals import asked, word
@@ -21,9 +22,11 @@ from modules.soul.identity_state.identity_state import get_identity_state
 from modules.soul.person_profiles import get_person_profile_store
 from modules.tools import orders, skill_catalogue, time_budget
 from modules.tools.tool_registry import registry
+from modules.workers import store as jobs
 
 logger = logging.getLogger("Talk")
 MODEL_LEAST_S = 10.0
+NEWS_MOST = 3
 GOAL_KEPT = "The goal is kept."
 
 
@@ -37,42 +40,22 @@ def _safely(read, empty):
 
 
 def _taste(character_id: str, mind):
-    try:
-        from modules.mind import taste
-    except ImportError:
-        return lambda topic: 0.0
     return lambda topic: _safely(lambda: taste.of(character_id, topic, mind).like, 0.0) if topic else 0.0
 
 
-def _keeper():
-    """modules/mind/keep.py, where it exists: what she remembers is her own choice."""
-    try:
-        from modules.mind import keep
-    except ImportError:
-        return None
-    return keep
-
-
 def _remembers():
-    keep = _keeper()
-    if keep is None or not hasattr(keep, "remembers"):
-        return decide.World.remembers
     return lambda character, heard, text: _safely(lambda: list(keep.remembers(character, heard, text)), [])
 
 
 def _throwback(character: str, heard: list, text: str, hurting: bool):
     """One thing of an earlier talk to throw back at him, drawn only if she brings it up."""
-    keep = _keeper()
-    if keep is None or not hasattr(keep, "throwback"):
-        return lambda: None
     return lambda: _safely(lambda: keep.throwback(character, heard, text, hurting=hurting), None)
 
 
 def _keep_after(mind, text: str, reply: str, exchange: dict, local_only: bool) -> None:
     """Told once of each exchange, after it."""
-    if keep := _keeper():
-        _safely(lambda: keep.after({"said": text, "reply": reply, "feeling": feelings.words(mind),
-                                    "at": conversation.now(), "local_only": local_only, **exchange}), None)
+    _safely(lambda: keep.after({"said": text, "reply": reply, "feeling": feelings.words(mind),
+                                "at": conversation.now(), "local_only": local_only, **exchange}), None)
 
 
 def _lists(orchestrator, person_id: str, text: str) -> tuple:
@@ -97,6 +80,12 @@ def _records(character_id: str, person_id: str, mind, text: str, about: str) -> 
         return [g["title"] for g in get_goal_store(character_id).list_active(limit=None) if g.get("origin") == "self"]
 
     def opinions():
+        sides = [side.strip() for side in re.split(r"\s+or\s+", about)] if about else []
+        if len(sides) > 1:
+            best = taste.compare(character_id, sides, mind)
+            return [f"You prefer {best.topic}: {best.why}."]
+        if about and (hers := taste.of(character_id, about, mind)).known:
+            return [f"You {'like' if hers.like > 0 else 'cannot stand'} {about}: {hers.why}."]
         held = get_identity_state(character_id).to_dict()["opinions"]
         return [f"About {topic}: {row.get('opinion', '')}" for topic, row in held.items()
                 if about and (topic.casefold() in about.casefold() or about.casefold() in topic.casefold())
@@ -212,11 +201,14 @@ async def _talked(agent, orchestrator, client, text: str, person_id: str, said_b
     heard = await ears.hear(text, known, voice)
     turns, earlier = _today(character_id, person_id, local)
     records = _records(character_id, person_id, mind, text, next((h.about for h in heard if h.about), ""))
+    ended = _safely(jobs.untold, [])[:NEWS_MOST]
     cut_off = conversation.take_checkpoint(character_id, person_id, local_model=local)
     world = decide.World(
         text=text, day=datetime.fromtimestamp(conversation.now()).date().isoformat(), hurting=hurting,
         records=records, required=required, risk=risk, earlier=earlier,
         orders_today=sum(map(orders.given, earlier)),
+        news=tuple(decide.Tell(f"The {job['worker']} job you started has ended: {job['state']}.", "your own records")
+                   for job in ended),
         mentions=tuple(_mentions(character_id, person_id, mind, text, records, cut_off,
                                  _throwback(character_id, heard, text, hurting))),
         said_today=_said_today(character_id), taste=_taste(character_id, mind),
@@ -235,6 +227,8 @@ async def _talked(agent, orchestrator, client, text: str, person_id: str, said_b
         talk = sheet.Talk(text, character_id, tuple(turns), said_before)
         reply = await speak.say(sheet.of(answer, results, mind, talk), voice, answer, results, text, world.day)
     finally:
+        if reply and not answer.hurting:
+            _safely(lambda: jobs.told(ended), None)
         brought = [key for key, _ in answer.mentions] if reply else []
         if cut_off and not any(key.startswith("unfinished") for key in brought):
             orchestrator._offer_again(person_id, cut_off)

@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import requests
 
 from modules import hermes_sign_in, ollama_key, operator_stop, usage
+from modules.ollama_key import OLLAMA_CLOUD_URL, OLLAMA_KEY_REFUSED
 from modules.model_capabilities import capabilities_for
 
 logging.basicConfig(level=logging.INFO)
@@ -38,8 +39,6 @@ CODEX_SIGNED_OUT = ("Error: OpenAI refused the request: this machine's Codex sig
                     "missing or expired (run `codex login`).")
 HERMES_SIGNED_OUT = ("Error: OpenAI refused the request: Hermes on this machine has no working "
                      "OpenAI sign-in (run `hermes auth add openai-codex`).")
-OLLAMA_KEY_REFUSED = ("Error: Ollama Cloud refused the request: the saved key is missing or no longer "
-                      "valid (run `sarah_ctl.py ollama-key`).")
 USAGE_LIMIT = "Error: the model's usage limit was reached. Try again later."
 SPARE_GAME = "Error: a game has the graphics card, so the model on this computer is not used."
 SPARE_MEMORY = "Error: too little memory is free for the model on this computer."
@@ -54,7 +53,6 @@ OPENAI_APIS = ("openai-codex", "hermes")
 # endpoint is fixed: the sign-in only ever goes to OpenAI.
 CODEX_URL = "https://chatgpt.com/backend-api/codex"
 # Owner, 2026-12-30: Gemma 31B on Ollama Cloud with his key, which only ever goes here.
-OLLAMA_CLOUD_URL = "https://ollama.com"
 
 
 def _http_error(error, unauthorized=UNAUTHORIZED) -> str:

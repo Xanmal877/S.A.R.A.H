@@ -11,7 +11,10 @@
   "media_play_pause": "pause or resume the music", "media_next": "skip to the next track", "media_previous": "go back a track",
   "restart_container": "restart {name}", "stop_container": "stop {name}", "start_container": "start {name}",
   "git_status": "check the repository {repo_path}", "find_files": "look for files", "search_files": "search the files for {text}",
-  "send_notification": "send him a notification", "web_search": "look it up"
+  "send_notification": "send him a notification", "look_up": "look up {query}",
+  "write_new_file": "write {name}", "move_shared_file": "move {path}", "bin_shared_file": "put {path} in the bin",
+  "undo_file_change": "take back file change {number}", "start_worker": "put the {worker} worker on it",
+  "worker_status": "see which jobs run", "worker_report": "read the report of a job", "stop_worker": "stop that job"
  },
  "other_deed": "do that for him",
  "kinds": {

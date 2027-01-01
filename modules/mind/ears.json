@@ -41,7 +41,8 @@
   ["remember_said", "remember (?:that )?(?P<words>.+?)"],
   ["retract_semantic_fact", "forget (?:the )?(?:fact|memory) (?:number )?(?P<fact_id>\\d+)"]
  ],
- "never_picked": ["propose_action", "store_memory", "add_semantic_fact", "retract_semantic_fact", "record_episode", "consolidate_episode", "record_change", "form_opinion", "add_interest",
+ "said_before": ["", "this", "that", "it", "what i said"],
+ "never_picked": ["write_new_file", "start_worker", "look_up", "propose_action", "store_memory", "add_semantic_fact", "retract_semantic_fact", "record_episode", "consolidate_episode", "record_change", "form_opinion", "add_interest",
                   "add_dislike", "add_relationship_note", "upsert_person_profile", "set_person_preference",
                   "set_person_consent_boundary", "add_person_relationship_note", "complete_goal", "update_goal",
                   "mark_goal_active", "mark_goal_blocked", "request_goal_approval", "complete_goal_explicit", "abandon_goal"],

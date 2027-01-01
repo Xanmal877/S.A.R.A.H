@@ -22,7 +22,7 @@ _ABOUT_THE_FILE = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
     r"(?:\b(?:as|to|into|in|called|named)\s+)?[\"'“]?[^\s\"'“”/\\]+\.(?:txt|md|csv)\b[\"'”]?",
     r"\b(?:called|named)\s+[\"'“]?[\w.-]*\w[\"'”]?"))
 _ORDER = re.compile(r"^(?:make|create|start|write|save|jot|note|put)\b(?:\s+down\b)?(?:\s+me\b)?", re.IGNORECASE)
-_JOINT = re.compile(r"^(?:down\b|with\b|containing\b|of\b|for\b(?=\s+the\s+trip))\s*|\s+\bdown$", re.IGNORECASE)
+_JOINT = re.compile(r"^(?:down\b|with\b|containing\b|of\b|for\b(?=\s+the\s+trip))\s*|(?:\s+(?:down|in|into|to|as))+$", re.IGNORECASE)
 
 
 def _names(sentence: str) -> set:

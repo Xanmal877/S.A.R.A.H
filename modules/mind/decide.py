@@ -3,7 +3,7 @@ and what she brings up. Rules only: the same inputs give the same Answer."""
 import hashlib
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from modules.soul import bearing
@@ -38,6 +38,7 @@ class World:
     risk: dict = field(default_factory=dict)  # tool: risk category
     earlier: tuple = ()  # what he said earlier today
     orders_today: int = 0
+    news: tuple = ()  # Tells he has not heard yet: a job of hers that ended
     mentions: tuple = ()  # (key, text) she could bring up, the weightiest first
     said_today: object = staticmethod(lambda key: False)
     taste: object = staticmethod(_neutral)
@@ -121,6 +122,8 @@ def _deeds(answer: Answer, terms: dict, heard: list, world: World) -> None:
         tool = entry.deed
         if not tool:
             continue
+        if tool == "write_new_file" and "text" not in entry.args and world.earlier:
+            entry = replace(entry, args={**entry.args, "text": world.earlier[-1] + "\n"})  # "write that down"
         if missing := [name for name in world.required.get(tool, ()) if name not in entry.args]:
             answer.asks = f"Which {missing[0].replace('_', ' ')} he means."
             continue
@@ -139,6 +142,8 @@ def _tells(answer: Answer, heard: list, world: World) -> None:
             answer.tells += [tell for tell in world.records.get(key, ()) if tell not in answer.tells]
     kept = [Tell(str(fact), "what you remember") for fact in world.remembers(world.character, heard, world.text)]
     answer.tells = [*kept, *(tell for tell in answer.tells if tell not in kept)][:RULES["max_tells"]]
+    if not answer.hurting:
+        answer.tells += world.news
     for entry in heard:
         if entry.kind != "question about the world" or entry.deed or world.records.get("memory") or kept:
             continue
