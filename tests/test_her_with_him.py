@@ -44,6 +44,15 @@ class WithHim(Case):
         self.assertEqual(voice.style_prompt("saki", with_owner=True), "")
 
 
+class Fits(unittest.TestCase):
+    def test_every_form_of_her_style_is_within_its_limit(self):
+        """Over the limit it is left out with only a warning, and she talks like nobody."""
+        for form in ({"with_owner": True}, {"with_owner": True, "work": False},
+                     {"with_owner": True, "hurting": True}, {}):
+            with self.subTest(form=form):
+                self.assertGreater(len(voice.style_prompt("sarah", **form)), 400)
+
+
 class ShortClaims(Case):
     """Her short way of saying it is caught like the long one: nothing was filed here."""
 
