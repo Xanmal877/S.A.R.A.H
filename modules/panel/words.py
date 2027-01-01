@@ -66,6 +66,7 @@ SENTENCES = {  # one row for every tool that needs approval; {name} is that tool
     "move_shared_file": "Move {path} to {to}",
     "bin_shared_file": "Put {path} in the bin",
     "undo_file_change": "Take back file change {number}",
+    "start_worker": "Put the {worker} worker on a job",
 }
 
 

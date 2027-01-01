@@ -29,6 +29,7 @@ from modules.soul.identity_state import her_say
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.soul.person_profiles import relationship
 from modules.system import check_machine
+from modules.workers import store as worker_store, tools as worker_tools, view as worker_view
 from modules.tools.executor import ToolTimeout, executor
 from modules.tools import on_request, skill_catalogue, time_budget, tool_counts
 from modules.tools import orders
@@ -120,6 +121,7 @@ LOCAL_ONLY_TOOLS = {
     "get_recent_logs": "logs", "container_logs": "logs",
     "find_files": "files", "search_files": "files", "read_shared_file": "files",
     "list_projects": "files", "project_status": "files",
+    "worker_report": "a worker's output",
 }
 
 # A cloud model gets these only for folders the operator marked `cloud` (#99).
@@ -140,6 +142,8 @@ LOCAL_PAGE_REFUSAL = ("Refused: that page is on this machine or its network, whi
 
 def reads_local_data(tool_name, args) -> bool:
     """Whether what this call returns stays on this computer, so what is made from it does too."""
+    if tool_name == "worker_report":
+        return not worker_tools.cloud_may_read(args.get("job"))
     if tool_name == "read_shared_file":
         return not (isinstance(args.get("path"), str) and shared_search.cloud_may_read(args["path"]))
     if tool_name in SHARED_FILE_TOOLS:
@@ -214,10 +218,12 @@ _OBSERVE_ALLOWLIST = frozenset({
     "propose_action", "list_pending_actions",
     "find_files", "search_files", "read_shared_file",
     "list_projects", "project_status",
+    "worker_status", "worker_report",
 })
 
 # Unattended rounds keep every definition while all of them together stay this short.
 _UNATTENDED_WHOLE = 4000
+SHOWN_ENDED = 5
 
 
 class ToolOrchestrator:
@@ -293,6 +299,8 @@ class ToolOrchestrator:
 
     def _unfounded(self, reply):
         """(what she is told, what he reads if she says it again), or a pair of Nones."""
+        if claims.no_job(reply, self._asked, self.tools_run):
+            return claims.NOT_RUNNING, claims.NO_JOB
         if self._left_undone(reply):
             return claims.DO_IT, claims.NOT_DONE
         if not self.observe_only and claims.untrue(reply, self._filed, _proposal_active_store()):
@@ -321,6 +329,8 @@ class ToolOrchestrator:
             tools = {name: desc for name, desc in tools.items() if name in self._effective_allowlist}
         if not self.local_data_allowed:
             cloud_files = SHARED_FILE_TOOLS if shared_folders.any_cloud_folder() else frozenset()
+            if worker_tools.any_cloud_worker():
+                cloud_files = cloud_files | {"worker_report"}
             tools = {name: desc for name, desc in tools.items()
                      if name not in LOCAL_ONLY_TOOLS or name in cloud_files}
         if self.observe_only or not remember.offered():
@@ -383,6 +393,9 @@ class ToolOrchestrator:
             offered = None
             if person_id:
                 system_context, offered = self._with_where_we_were(system_context, person_id)
+            ended = worker_store.untold()[:SHOWN_ENDED] if self._with_him() else []
+            if ended:
+                system_context = f"{system_context}\n\n{worker_view.news(ended)}"
             view = self._her_view(user_request, person_id)
             if view:
                 system_context = f"{system_context}\n\n{view.line}"
@@ -411,6 +424,8 @@ class ToolOrchestrator:
                 self._keep_place(person_id, user_request)
             if view and not reply.startswith(("Error:", operator_stop.PREFIX)):
                 self._note_said(view)
+            if not reply.startswith(("Error:", operator_stop.PREFIX)):
+                worker_store.told(ended)
             if offered and reply.startswith("Error:"):
                 self._offer_again(person_id, offered)
             if person_id:
@@ -627,6 +642,8 @@ class ToolOrchestrator:
         audit_log.note("tool.refused", audit_log.known_tool(tool_name), reason)
 
     def _cloud_folder_allows(self, tool_name, args):
+        if tool_name == "worker_report":
+            return worker_tools.cloud_may_read(args.get("job"))
         if tool_name not in SHARED_FILE_TOOLS or not shared_folders.any_cloud_folder():
             return False
         if tool_name != "read_shared_file":
@@ -639,6 +656,8 @@ class ToolOrchestrator:
         if "silence" in decision:
             return ""
         reply = next(iter(decision.values()))
+        if claims.no_job(reply, self._asked, self.tools_run):
+            return f"{reply}\n{claims.NO_JOB}"
         if claims.untrue(reply, self._filed, _proposal_active_store()):
             return f"{reply}\n{claims.CORRECTION}"
         return reply

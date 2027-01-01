@@ -36,6 +36,7 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl dispute <entry-id> --note "what was wrong"   # withdraw an inaccurate entry (kept on disk)
     sarah_ctl screen grant [--hours N] | revoke | status   # consent for screen capture
     sarah_ctl routines add|list|show|on|off|remove|run   # what she does at set times or events
+    sarah_ctl workers list|start|status|stop|report      # jobs for the workers you configured
     sarah_ctl usage [--days N]         # model requests and tokens by day and purpose, limits, pauses
     sarah_ctl usage limit [--autonomous-requests N] [--autonomous-tokens N] [--all-requests N] | --clear
     sarah_ctl panel [--port N] [--no-open]   # her state and your decisions, in a local browser page
@@ -2356,6 +2357,7 @@ def _main() -> int:
     from modules.memory.local_records import add_local_only_commands
     from modules.memory.claude_archive import add_archive_commands
     from modules.routines.commands import add_routine_commands
+    from modules.workers.commands import add_worker_commands
 
     ap = argparse.ArgumentParser(
         prog="sarah_ctl",
@@ -2380,6 +2382,7 @@ def _main() -> int:
     add_skill_commands(sub)
     add_inbox_commands(sub)
     add_routine_commands(sub)
+    add_worker_commands(sub)
     add_local_only_commands(sub)
     _add_lesson_commands(sub)
     _add_mood_commands(sub)

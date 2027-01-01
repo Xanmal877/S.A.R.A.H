@@ -36,7 +36,8 @@ _EVENTS = {"service-failed": "the service {} has newly failed",
            "backup-failed": "{} has newly failed",
            "action-contradicted": "an approved action turned out to have no effect",
            "project-problem": "the project {} has something left broken or half done",
-           "deadline-near": "a deadline is near and {} still has open work"}
+           "deadline-near": "a deadline is near and {} still has open work",
+           "job-ended": "a job given to a worker has ended: {}"}
 
 
 class Reason(NamedTuple):

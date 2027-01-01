@@ -21,6 +21,7 @@ from modules.soul.goals import steps
 from modules.soul.goals.goals import GoalStore
 from modules.soul.identity_state.identity_state import of_someone_else
 from modules.soul.reflection_log import reflection_log
+from modules.workers import store as worker_store, view as worker_view
 
 MAX_LINES = 5
 MAX_DAYS = 366
@@ -298,6 +299,13 @@ def _routines(character, window):
             [f"{name}: {routine_view.run_line(run)}" for _, name, run in ran])
 
 
+def _jobs(character, window):
+    """Those that ended in the window, and those still going."""
+    found = [job for job in worker_store.jobs() if job["state"] in worker_store.LIVE
+             or datetime.fromtimestamp(job["ended"] or job["created"]).isoformat() in window]
+    return _tally(Counter(job["state"] for job in found)), [worker_view.line(job) for job in found]
+
+
 def _part(name, read, character, window) -> list:
     try:
         counts, lines = read(character, window)
@@ -316,6 +324,7 @@ def build(character: str, shift_history, day: date = None, days: int = 1) -> str
     window = _Window(day or date.today(), days)
     lines = [f"Digest for {character}, {window.title()}"]
     routines = (("routines", _routines),) if routine_store.exists(character) else ()
-    for name, read in (*_PARTS, *routines, ("personality", partial(_personality, shift_history))):
+    jobs = ((("jobs", _jobs),) if character == "sarah" and worker_store.root().is_dir() else ())
+    for name, read in (*_PARTS, *routines, *jobs, ("personality", partial(_personality, shift_history))):
         lines += _part(name, read, character, window)
     return "\n".join(lines)

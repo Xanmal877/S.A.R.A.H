@@ -20,6 +20,7 @@ from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, get_iden
 from modules.soul.person_profiles import changes as change_log
 from modules.soul.person_profiles import get_person_profile_store
 from modules.soul.person_profiles import waiting as profile_waiting
+from modules.workers import config as workers_config, store as worker_store, view as worker_view
 
 FOCUS_HOURS = (1, 2, 4)
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -283,6 +284,21 @@ def folders(ctl, character) -> dict:
     items += [item(f"change-{row['number']}", hands.line(row).strip(), look="compact", tag="File change")
               for row in reversed(changes.rows()[-10:])]
     return {"items": items, "note": "To share or unshare, or take a file change back: sarah_ctl.py files"}
+
+
+def _job(job) -> dict:
+    live = job["state"] in worker_store.LIVE
+    stop = [action("Stop", "worker.stop", danger=True, id=job["id"])] if live else []
+    return item(job["id"], f"{job['worker']}: {job['state']}", look="compact", actions=stop,
+                fields=[("", worker_view.line(job), False)],
+                details=[] if live else worker_view.report(job["id"]).splitlines())
+
+
+def workers(ctl, character) -> dict:
+    names = ", ".join(workers_config.workers())
+    note = f"Workers: {names}. Start with: sarah_ctl.py workers start" if names else \
+        "None is configured: \"workers\" in hive_config.json."
+    return {"items": [_job(job) for job in worker_store.jobs()[:10]], "note": note}
 
 
 def routines(ctl, character) -> dict:

@@ -69,6 +69,7 @@ NO_STORE = {
     "browser_screenshot", "browser_accessibility_tree", "browser_network_log",
     "browser_clear_network_log", "browser_start_trace", "browser_stop_trace",
     "write_new_file", "move_shared_file", "bin_shared_file", "undo_file_change",
+    "start_worker", "worker_status", "stop_worker",
 }
 
 

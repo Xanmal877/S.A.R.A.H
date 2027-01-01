@@ -67,6 +67,8 @@ GROUPS = {
     "peers": ("other machines", "peer remote ssh host rsync transfer hive",
               "run_remote_command push_file_to_peer pull_file_from_peer"),
     "web": ("look things up", "google", "look_up"),
+    "workers": ("work she can give out", "worker workers job jobs",
+                "start_worker worker_status worker_report stop_worker"),
 }
 PHRASES = {"web": re.compile(
     r"\b(?:look(?:ing|ed|s)?(?: \w+)? up|search the (?:web|internet)|newest version of|news about)\b", re.IGNORECASE)}

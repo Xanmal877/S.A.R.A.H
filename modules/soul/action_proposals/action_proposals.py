@@ -200,6 +200,7 @@ READONLY_TOOLS = {
     "describe_skill",
     # one fixed address; what may leave is checked in modules/web/leaves.py
     "look_up",
+    "worker_status", "worker_report",
 }
 
 # Tools that MUST carry an operator-approved proposal before execution. This is
@@ -240,6 +241,8 @@ APPROVAL_REQUIRED_TOOLS = {
     "request_goal_approval", "complete_goal_explicit", "abandon_goal",
     # her hands in the folders shared for writing (#187)
     "write_new_file", "move_shared_file", "bin_shared_file", "undo_file_change",
+    # runs a program he configured; his plain ask for an unchanging one is enough (#188)
+    "start_worker",
 }
 
 
@@ -253,6 +256,8 @@ ORDINARY_TOOLS = {
     "add_inbox_item", "complete_inbox_item",
     # The owner's own sentence, found and checked by the runtime (#125).
     "remember_said",
+    # stopping is always allowed
+    "stop_worker",
 }
 
 

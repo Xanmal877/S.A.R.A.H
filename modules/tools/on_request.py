@@ -13,6 +13,7 @@ from modules.soul.action_proposals.action_proposals import ORDINARY_TOOLS
 from modules.redaction import redact
 from modules.soul.goals import asked
 from modules.soul.identity_state.identity_state import active_person_id
+from modules.workers import config as workers_config
 
 _LEAD = (r"^\W*(?:(?:please|hey|ok|okay|sarah|and|also|now|then|just|quickly|i want you to|i need you to|"
          r"i(?:['’]d| would) like you to)\W+)*")
@@ -46,6 +47,10 @@ _WRITES = "write_new_file"
 def bare(sentence: str) -> str:
     """The sentence without greeting, politeness and end marks."""
     return re.sub(_END, "", re.sub(_LEAD, "", sentence, flags=re.IGNORECASE), flags=re.IGNORECASE)
+def _job(word: str, task: str) -> str:
+    """"worker" or "worker\ntask" for a configured worker; "put it on that" names no task."""
+    name = workers_config.named(word, task)
+    return "" if not name or _ELSEWHERE.fullmatch(task) else "\n".join(filter(None, (name, task)))
 
 
 def _ask(sentence: str):
@@ -55,6 +60,12 @@ def _ask(sentence: str):
             if tool == _WRITES:  # which file and where is checked against the call
                 return None if asking.refused(sentence) else (tool, sentence)
             what = match.groupdict().get("what", "")
+            found = match.groupdict()
+            what = found.get("what") or ""
+            if tool == "start_worker":
+                what = _job(what, found.get("task") or "")
+                if not what:
+                    continue
             if not _ELSEWHERE.match(what):
                 return tool, what
     return None
@@ -80,6 +91,8 @@ def asked_for(text: str) -> list:
 def _meaning(tool: str, args: dict):
     if tool.startswith("media_") and set(args) <= {"player"}:  # which of his players is hers to find out
         return tool, ""
+    if tool == "start_worker":
+        return tool, "\n".join(filter(None, (args.get("worker"), args.get("task"))))
     if not any(args.values()):
         return tool, ""
     return (tool, args["text"]) if set(args) == {"text"} else None
@@ -91,6 +104,11 @@ def _unused(tool: str, args: dict):
     if (tool not in TOOLS or request is None or audit_log.acting.get() == "autonomous"
             or active_person_id.get() != remember.OWNER):
         return None
+        return False
+    # Only a worker he marked as changing nothing runs on his word alone (#188).
+    if tool == "start_worker" and not workers_config.changes_nothing(str(args.get("worker"))):
+        return False
+    call = _meaning(tool, args)
     wanted = [found for text in provenance.caller_words.get() for found in asked_for(str(text))]
     if tool == _WRITES:  # never with text a page or a file could have put into her head
         calls = [] if request.outside else [found for found in wanted

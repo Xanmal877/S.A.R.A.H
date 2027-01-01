@@ -108,5 +108,9 @@
   "write_new_file": {"needs": [{"setting": "shared_folder"}], "example": {"folder_or_path": "notes", "name": "shopping.txt", "text": "milk\nbread\n"}, "ask": "Save a shopping list with milk and bread as shopping.txt in my notes folder.", "args": {"folder_or_path": "notes", "name": "shopping.txt", "text": "milk"}},
   "move_shared_file": {"needs": [{"setting": "shared_folder"}], "example": {"path": "notes/draft.md", "to": "done"}, "ask": "Move draft.md into the done folder.", "args": {"path": "draft.md", "to": "done"}},
   "bin_shared_file": {"needs": [{"setting": "shared_folder"}], "example": {"path": "notes/old.txt"}, "ask": "Put old.txt in the bin.", "args": {"path": "old.txt"}},
-  "undo_file_change": {"needs": [{"setting": "shared_folder"}], "example": {"number": 1}, "ask": "Undo file change 1.", "args": {"number": 1}}
+  "undo_file_change": {"needs": [{"setting": "shared_folder"}], "example": {"number": 1}, "ask": "Undo file change 1.", "args": {"number": 1}},
+  "start_worker": {"needs": [], "example": {"worker": "tests"}, "ask": "Start the tests worker.", "args": {"worker": "tests"}},
+  "worker_status": {"needs": [], "example": {}, "ask": "Is any job of mine running right now?"},
+  "worker_report": {"needs": [], "example": {"job": "job-1a2b3c"}, "ask": "How did job job-1a2b3c go?", "args": {"job": "job-1a2b3c"}},
+  "stop_worker": {"needs": [], "example": {"job": "job-1a2b3c"}, "ask": "Stop job job-1a2b3c.", "args": {"job": "job-1a2b3c"}}
 }
