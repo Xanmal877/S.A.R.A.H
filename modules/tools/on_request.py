@@ -28,15 +28,22 @@ _ASKS = {tool: tuple(re.compile(_LEAD + f"(?:{pattern})" + _END, re.IGNORECASE) 
 TOOLS = frozenset(_ASKS)
 
 
+def _job(word: str, task: str) -> str:
+    """"worker" or "worker\ntask" for a configured worker; "put it on that" names no task."""
+    name = workers_config.named(word, task)
+    return "" if not name or _ELSEWHERE.fullmatch(task) else "\n".join(filter(None, (name, task)))
+
+
 def _ask(sentence: str):
     """(tool, what to copy or "") when the sentence asks for exactly that."""
     for tool, patterns in _ASKS.items():
         for match in filter(None, (pattern.match(sentence) for pattern in patterns)):
             found = match.groupdict()
-            what = "\n".join(filter(None, (found.get("what"), found.get("task"))))
-            # Only a worker he marked as changing nothing runs on his word alone (#188).
-            if tool == "start_worker" and not workers_config.changes_nothing(found["what"]):
-                continue
+            what = found.get("what") or ""
+            if tool == "start_worker":
+                what = _job(what, found.get("task") or "")
+                if not what:
+                    continue
             if not _ELSEWHERE.match(what):
                 return tool, what
     return None
@@ -74,6 +81,9 @@ def fits(tool: str, args: dict) -> bool:
     request = remember.request.get()
     if (tool not in TOOLS or request is None or audit_log.acting.get() == "autonomous"
             or active_person_id.get() != remember.OWNER):
+        return False
+    # Only a worker he marked as changing nothing runs on his word alone (#188).
+    if tool == "start_worker" and not workers_config.changes_nothing(str(args.get("worker"))):
         return False
     call = _meaning(tool, args)
     wanted = [found for text in provenance.caller_words.get() for found in asked_for(str(text))]

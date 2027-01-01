@@ -1,5 +1,6 @@
 """A worker on a job, with real short processes (#188)."""
 import asyncio
+import io
 import json
 import os
 import signal
@@ -9,10 +10,11 @@ import tempfile
 import threading
 import time
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from modules import digest, operator_stop
+from modules import digest, operator_stop, workers
 from modules.hive import config as hive_config
 from modules.context import character_scope
 from modules.reflection import reasons
@@ -244,6 +246,41 @@ class Talk(Workers):
         _, prompts = self.say("And now?", {"final_answer": "Quiet."})
         self.assertNotIn(view.NEWS, prompts[0])
         self.assertEqual(events.ended_jobs(), {})
+
+    def test_the_command_line_and_the_panel(self):
+        import sarah_ctl
+        from modules.panel.actions import ACTIONS
+        from modules.panel.sections import workers
+
+        def ctl(*words):
+            out = io.StringIO()
+            with mock.patch("sys.argv", ["sarah_ctl", "workers", *words]), redirect_stdout(out):
+                return sarah_ctl.main(), out.getvalue()
+
+        self.assertIn("tests: a test", ctl("list")[1])
+        job_id = ctl("start", "slow")[1].split()[0]
+        [shown] = workers(sarah_ctl, "sarah")["items"]
+        self.assertEqual((shown["title"], len(shown["actions"])), ("slow: running", 1))
+        self.assertTrue(ACTIONS["worker.stop"](sarah_ctl, "sarah", {"id": job_id})[0])
+        self.assertIn("Receipt: command", ctl("report", job_id)[1])
+        self.assertIn(f"{job_id} slow: stopped", ctl("status")[1])
+
+    def test_her_own_code_needs_no_model(self):
+        self.settings["workers"]["reader"] = {**py("import sys; print(sys.stdin.read())"), "task": "stdin"}
+        self.assertEqual(workers.named_in("Start the tests."), ("tests", ""))
+        self.assertEqual(workers.named_in("Could you ask Reader to count the lines?"), ("reader", "count the lines"))
+        self.assertEqual(workers.named_in("Put reader on the failing build."), ("reader", "the failing build"))
+        for said in ("Did the tests pass?", "Start the nginx service.", "Start reader.", "Put reader on it.",
+                     "If it breaks, start the tests.", "Start the tests. Start the ok worker."):
+            self.assertIsNone(workers.named_in(said), said)
+        job = workers.start(*workers.named_in("Ask reader to count."), asked_by="her")
+        self.ended(job)
+        found = workers.receipt(job["id"])
+        self.assertEqual((found["who"], found["state"], found["output"]), ("her", "done", "count\n"))
+        self.assertEqual(found["command"], self.settings["workers"]["reader"]["run"])
+        self.assertEqual(workers.stop(job["id"]), workers.state(job["id"]))
+        with self.assertRaises(workers.Refused):
+            workers.state("job-none")
 
     def test_stop_needs_no_yes(self):
         job = store.start("slow")

@@ -21,6 +21,8 @@ from modules.soul.identity_state import owner as identity_owner
 from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, get_identity_state, of_someone_else
 from modules.soul.person_profiles import get_person_profile_store
 from modules.soul.person_profiles import owner as profile_owner
+from modules import workers
+from modules.workers import view as worker_view
 
 _CHANGED = "This changed or expired since you saw it. Nothing was done; look again."
 
@@ -247,6 +249,13 @@ def _routine(verb, ctl, character, body) -> tuple:
     return True, f"{row['name']} is {verb}."
 
 
+def _stop_worker(ctl, character, body) -> tuple:
+    try:
+        return True, worker_view.line(workers.stop(body.get("id", "")))
+    except (OSError, ValueError) as e:
+        return False, str(e)
+
+
 def _bind(function, *first):
     return lambda *rest: function(*first, *rest)
 
@@ -269,6 +278,7 @@ ACTIONS = {
     "memory.forget": _bind(_memory_forget, False),
     "memory.forget_everywhere": _bind(_memory_forget, True),
     **{f"routine.{verb}": _bind(_routine, verb) for verb in ("on", "off", "run")},
+    "worker.stop": _stop_worker,
     "focus.on": _focus_on,
     "focus.mode": _focus_mode,
     "focus.off": _focus_off,

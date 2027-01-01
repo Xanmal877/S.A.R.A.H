@@ -658,6 +658,37 @@ sarah_ctl.py routines add broken --on-event service-failed --briefing
 - `routines off` stops one, also mid-run; a started tool finishes on its own. The operator stop and
   quiet time hold all of them.
 
+## Workers
+
+A worker is a program you allow her to put on a job. There are none until you add them to
+`hive_config.json`, and only you write that file.
+
+```json
+"workers": {
+  "tests": {"run": ["python3", "scripts/run_tests.py"], "in": "~/Projects/lantern", "minutes": 20,
+            "what": "Runs lantern's own tests.", "changes": false},
+  "reader": {"run": ["hermes", "chat", "--query-file", "-", "-Q", "--toolsets", "file_ro"], "task": "stdin",
+             "in": "~/Projects/lantern", "minutes": 30, "what": "Reads the project and answers.", "cloud": true}
+}
+```
+
+Give `reader` a toolset that only reads; the name above is an example, use one your Hermes has.
+
+- `run` is the fixed command. At most one argument may be `{task}`, whole and after `--`; or
+  `"task": "stdin"`. A task is at most 2,000 characters.
+- `"changes": false` lets your own typed words start it without a yes (`start the tests`, or
+  `ask reader to ...` or `put reader on ...` with exactly that task). Every other start needs your
+  approval. Stopping never does.
+- `"cloud": true` lets a cloud model read the output. Without it the output stays on this computer.
+- `at_once` (1, at most 3) says how many jobs run together; the others wait, in no fixed order.
+- A job runs in its own process group at niceness 10, outside the daemon. At its deadline, your stop or
+  the operator stop the whole group gets TERM and after 10 s KILL. Where `systemd-run --user` is there,
+  the job has its own scope with 4 GB of memory and survives a restart of the unit; without it a unit
+  restart ends it and it reads as lost.
+- `sarah_ctl.py workers list|start|status|stop|report`; the panel has a Workers section with Stop.
+- The newest 50 finished jobs are kept in `workers/` under the state folder.
+- `sarah_ctl.py doctor` says which worker entry cannot be used, and why.
+
 ## Game-System Heritage
 
 Parts of `modules/soul/` descend from the NPC Soul/stat architecture in **Autumn's Dungeoneering**.

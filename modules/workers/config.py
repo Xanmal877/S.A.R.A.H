@@ -73,6 +73,12 @@ def at_once() -> int:
     return n if type(n) is int and 0 < n <= AT_ONCE_MOST else 1
 
 
+def named(word: str, task: str) -> str:
+    """The configured name he means by `word`, when that worker takes a task exactly if one is given."""
+    return next((name for name, spec in workers().items()
+                 if name.casefold() == word.casefold() and takes_task(spec) == bool(task)), "")
+
+
 def takes_task(spec) -> bool:
     return TASK in spec["run"] or spec.get("task") == "stdin"
 

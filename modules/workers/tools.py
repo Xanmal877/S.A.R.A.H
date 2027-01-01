@@ -1,5 +1,6 @@
 """Her four ways to a worker. Approval, limits and the stop switch are decided outside her."""
 from modules.soul.identity_state.identity_state import active_person_id
+from modules import workers
 from modules.workers import config, store, view
 
 
@@ -17,10 +18,9 @@ def any_cloud_worker() -> bool:
 
 def start_worker(worker: str, task: str = ""):
     try:
-        job = store.start(worker, task, who=active_person_id.get() or "unattended")
-    except store.Refused as e:
+        return view.line(workers.start(worker, task, asked_by=active_person_id.get() or "unattended"))
+    except workers.Refused as e:
         return f"Error: {e}"
-    return view.line(job)
 
 
 def worker_status():
@@ -29,13 +29,13 @@ def worker_status():
 
 def worker_report(job: str):
     try:
-        return view.report(store.find(job))
-    except store.Refused as e:
+        return view.report(job)
+    except workers.Refused as e:
         return f"Error: {e}"
 
 
 def stop_worker(job: str):
     try:
-        return view.line(store.stop(job))
-    except store.Refused as e:
+        return view.line(workers.stop(job))
+    except workers.Refused as e:
         return f"Error: {e}"

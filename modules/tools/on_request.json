@@ -18,6 +18,7 @@
   ],
   "start_worker": [
     "(?:run|start)\\s+(?:the\\s+|my\\s+)?(?P<what>[\\w-]+)(?:\\s+(?:worker|job))?",
-    "(?:ask|have)\\s+(?P<what>[\\w-]+)\\s+to\\s+(?P<task>.+?)"
+    "(?:ask|have|tell|get)\\s+(?P<what>[\\w-]+)\\s+to\\s+(?P<task>.+?)",
+    "put\\s+(?P<what>[\\w-]+)\\s+(?:on(?:to)?)\\s+(?P<task>.+?)"
   ]
 }
