@@ -1,5 +1,9 @@
 """In folders shared for writing: make a new file, move or bin one file, and take it back (#187).
-Nothing is ever overwritten. Directories are opened one part at a time without following links."""
+Nothing is ever overwritten. Directories are opened one part at a time without following links.
+
+write, move, to_bin and undo are the interface, for her own code as for the tools: each returns a
+dict, {"ok": False, "error", "free"} or {"ok": True, "did", "change", ...}. None of them asks for
+approval: whoever calls them holds his yes or his plain request."""
 import ctypes
 import errno
 import functools
@@ -28,19 +32,25 @@ _libc = ctypes.CDLL(None, use_errno=True)
 
 
 class Refused(Exception):
-    pass
+    def __init__(self, reason: str, free: str = None):
+        super().__init__(reason)
+        self.free = free  # an unused name, when the one asked for is taken
+
+
+def _no(error: str, free: str = None) -> dict:
+    return {"ok": False, "error": error, "free": free}
 
 
 def answered(act):
-    """A refusal or a disk error becomes one plain line that starts with Error."""
+    """A refusal or a disk error is a result too."""
     @functools.wraps(act)
     def run(*args):
         try:
             return act(*args)
         except Refused as e:
-            return f"Error: {e}."
+            return _no(str(e), e.free)
         except (OSError, ValueError) as e:
-            return f"Error: {getattr(e, 'strerror', None) or type(e).__name__}."
+            return _no(getattr(e, "strerror", None) or type(e).__name__)
     return run
 
 
@@ -154,7 +164,8 @@ def _rename_checked(source_fd: int, source: str, target_fd: int, target: str, in
     try:
         _rename_new(source_fd, source, target_fd, target)
     except FileExistsError:
-        raise Refused(f"something is already there; {_free_name(target_fd, target)} is free") from None
+        free = _free_name(target_fd, target)
+        raise Refused(f"something is already there; {free} is free", free) from None
     except OSError as e:
         if e.errno == errno.EXDEV:
             raise Refused("that is on another file system, so it stays where it is") from None
@@ -172,11 +183,13 @@ def holds(row: dict) -> bool:
     return digest_at(target) == digest and (not source or not os.path.lexists(source))
 
 
-def _done(row: dict, what: str) -> str:
+def _done(row: dict, source: str, target: str, path: str, **more) -> dict:
+    """`source` and `target` are labels fit to say; `path` is where the file is now."""
     audit_log.note("file.changed", "file", f"{row['what']} {row['number']}")
     if not holds(row):
-        return f"Error: change {row['number']} ran, but the disk does not show it. Look before you say it is done."
-    return f"{what}. Checked on disk. Change {row['number']}; it can be undone."
+        return _no(f"change {row['number']} ran, but the disk does not show it; look before you say it is done")
+    return {"ok": True, "did": row["what"], "change": row["number"], "from": source, "to": target, "path": path,
+            **more}
 
 
 def _words_may_go(cloud: bool) -> None:
@@ -237,7 +250,7 @@ def _bytes_of(name: str, text: str) -> bytes:
 
 
 @answered
-def write(folder_or_path: str, name: str, text: str) -> str:
+def write(folder_or_path: str, name: str, text: str) -> dict:
     data = _bytes_of(name, text)
     folder = folder_for(folder_or_path)
     folders = shared.load()
@@ -251,13 +264,13 @@ def write(folder_or_path: str, name: str, text: str) -> str:
             _create(fd, name, data)
         except FileExistsError:
             changes.drop(row["number"])
-            raise Refused(f"{label(target)} is already there and stays as it is; "
-                          f"{_free_name(fd, name)} is free") from None
+            free = _free_name(fd, name)
+            raise Refused(f"{label(target)} is already there and stays as it is; {free} is free", free) from None
         except OSError as e:
             changes.drop(row["number"])
             raise Refused(f"it could not be written ({e.strerror}); nothing was left behind") from None
         changes.note_seen(target, changes.stamp(_there(fd, name)))
-    return _done(row, f"Wrote {label(target)} ({len(data)} bytes)")
+    return _done(row, None, label(target), str(target), bytes=len(data))
 
 
 def _existing(text: str) -> Path:
@@ -285,7 +298,7 @@ def _destination(to: str, source: Path) -> Path:
 
 
 @answered
-def move(path: str, to: str) -> str:
+def move(path: str, to: str) -> dict:
     source = _existing(path)
     target = _destination(to, source)
     folders = shared.load()
@@ -303,7 +316,7 @@ def move(path: str, to: str) -> str:
             changes.drop(row["number"])
             raise
     _follow(source, target)
-    return _done(row, f"Moved {label(source)} to {label(target)}")
+    return _done(row, label(source), label(target), str(target))
 
 
 def _follow(source: Path, target: Path) -> None:
@@ -350,7 +363,7 @@ def _bin_slot(source: Path):
 
 
 @answered
-def to_bin(path: str) -> str:
+def to_bin(path: str) -> dict:
     source = _existing(path)
     with _directory(source.parent) as old:
         info, digest = _examine(old, source)
@@ -362,7 +375,7 @@ def to_bin(path: str) -> str:
                 changes.drop(row["number"])
                 raise
     changes.note_seen(source, None)
-    return _done(row, f"Put {label(source)} in the bin")
+    return _done(row, label(source), None, row["to"])
 
 
 def _unchanged(fd: int, path: Path, row: dict):
@@ -375,17 +388,18 @@ def _unchanged(fd: int, path: Path, row: dict):
     return info
 
 
-def _take_back_written(row: dict, current: Path) -> str:
+def _take_back_written(row: dict, current: Path) -> tuple:
+    """(label, where it is now: None for the bin)"""
     _allowed(current)
     with _directory(current.parent) as fd:
         info = _unchanged(fd, current, row)
         with _bin_slot(current) as (files, name):
             _rename_checked(fd, current.name, files, name, info)
     changes.note_seen(current, None)
-    return f"{label(current)} is in the bin"
+    return label(current), None
 
 
-def _put_back(row: dict, current: Path, back: Path) -> str:
+def _put_back(row: dict, current: Path, back: Path) -> tuple:
     _allowed(back)
     binned = row["what"] == "binned"
     if binned and current.parent != trash() / "files":
@@ -398,23 +412,24 @@ def _put_back(row: dict, current: Path, back: Path) -> str:
     if binned:
         (trash() / "info" / f"{current.name}.trashinfo").unlink(missing_ok=True)
     _follow(current, back)
-    return f"{label(back)} is back"
+    return label(back), str(back)
 
 
 @answered
-def undo(number: int) -> str:
+def undo(number: int) -> dict:
     row = changes.find(number)
     if row is None:
         raise Refused(f"there is no change {number}")
     if row.get("undone"):
         raise Refused(f"change {number} is already undone")
     current = Path(row["to"])
-    said = _take_back_written(row, current) if row["what"] == "wrote" else _put_back(row, current, Path(row["from"]))
+    name, path = (_take_back_written(row, current) if row["what"] == "wrote"
+                  else _put_back(row, current, Path(row["from"])))
     changes.mark_undone(number)
     audit_log.note("file.undone", "file", f"{row['what']} {number}")
     if not holds(dict(row, undone=True)):
-        return f"Error: change {number} was undone, but the disk does not show it."
-    return f"Undone, change {number}: {said}. Checked on disk."
+        return _no(f"change {number} was undone, but the disk does not show it")
+    return {"ok": True, "did": "undone", "change": number, "was": row["what"], "name": name, "path": path}
 
 
 def line(row: dict) -> str:

@@ -38,17 +38,30 @@ def read_shared_file(path: str, start_line: int = 1, lines: int = search.MAX_LIN
     return result
 
 
+_DID = {"wrote": "Wrote {to} ({bytes} bytes)", "moved": "Moved {from} to {to}", "binned": "Put {from} in the bin"}
+
+
+def _said(result: dict) -> str:
+    """What a model is told about one of hands' results."""
+    if not result["ok"]:
+        return f"Error: {result['error']}."
+    if result["did"] == "undone":
+        where = "is back" if result["path"] else "is in the bin"
+        return f"Undone, change {result['change']}: {result['name']} {where}. Checked on disk."
+    return f"{_DID[result['did']].format_map(result)}. Checked on disk. Change {result['change']}; it can be undone."
+
+
 def write_new_file(folder_or_path: str, name: str, text: str):
-    return hands.write(folder_or_path, name, text)
+    return _said(hands.write(folder_or_path, name, text))
 
 
 def move_shared_file(path: str, to: str):
-    return hands.move(path, to)
+    return _said(hands.move(path, to))
 
 
 def bin_shared_file(path: str):
-    return hands.to_bin(path)
+    return _said(hands.to_bin(path))
 
 
 def undo_file_change(number: int):
-    return hands.undo(number)
+    return _said(hands.undo(number))

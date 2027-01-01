@@ -43,6 +43,11 @@ def note_run(tool: str) -> None:
 _WRITES = "write_new_file"
 
 
+def bare(sentence: str) -> str:
+    """The sentence without greeting, politeness and end marks."""
+    return re.sub(_END, "", re.sub(_LEAD, "", sentence, flags=re.IGNORECASE), flags=re.IGNORECASE)
+
+
 def _ask(sentence: str):
     """(tool, what to copy or "") when the sentence asks for exactly that."""
     for tool, patterns in _ASKS.items():

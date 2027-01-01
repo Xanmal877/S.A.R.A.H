@@ -2,6 +2,7 @@
 import sys
 
 from modules.files import changes, hands, search, shared
+from modules.files.tools import undo_file_change
 
 CLOUD_WARNING = ("Text from this folder will now be sent to the cloud model in use, "
                  "whenever it searches or reads here.")
@@ -68,7 +69,7 @@ def _changes(args) -> int:
 
 
 def _undo(args) -> int:
-    return _answer(hands.undo(args.number))
+    return _answer(undo_file_change(args.number))
 
 
 def _add_changes(actions):
