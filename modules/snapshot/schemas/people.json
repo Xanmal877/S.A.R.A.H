@@ -115,6 +115,19 @@
      },
      "additionalProperties": false
     },
+    "habits": {
+     "type": "object",
+     "properties": {
+      "topics": {"type": "array"},
+      "days": {"type": "object"},
+      "firsts": {"type": "array"},
+      "run": {"type": "object"},
+      "asked": {"type": "array"},
+      "notes": {"type": "object"},
+      "thrown": {"type": "array"}
+     },
+     "additionalProperties": false
+    },
     "waiting": {
      "type": "array",
      "items": {

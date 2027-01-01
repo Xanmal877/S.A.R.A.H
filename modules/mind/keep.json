@@ -1,0 +1,60 @@
+{
+ "source": "#191: what she keeps of a talk, by her own rules. No model reads or writes any of it.",
+ "own": "her own rule",
+ "his": "his words",
+ "lasting": "^(?:(?:and|also|oh|so|well|by the way|sarah)\\b[\\s,]*)*(?:my \\w+(?: \\w+)? (?:is|are)\\b|i(?: am|'m) allergic\\b|i (?:prefer|like|love|hate|live in|work (?:at|as|for)|have (?:a|an)|was born)\\b)",
+ "passing": "\\b(?:today|tonight|right now|at the moment|this (?:week|morning|evening|afternoon))\\b|\\bi (?:like|love|hate) (?:you|that|it|this)\\b",
+ "moment": {
+  "threshold": 4, "per_day": 6, "first": 2, "long_talk": 4, "long_talk_turns": 10, "long_talk_gap_min": 20,
+  "kinds": {"his good news": 4, "his bad news": 4, "pain": 5, "an apology": 4, "a harsh word": 3,
+            "affection": 2, "praise": 1},
+  "takes": {"hurt": 2, "touched": 2, "embarrassed": 2, "proud": 1, "annoyed": 1, "wary": 1},
+  "promise_given": 4, "deed_failed": 4, "deed_mattered": 2,
+  "promise_tools": ["create_goal"], "promise_broken_tools": ["abandon_goal"],
+  "bad": ["his bad news", "pain"],
+  "said": "He said: \"{words}\"",
+  "states": {"ran": "{deed}: done.", "filed": "{deed}: waiting for his yes.",
+             "refused": "{deed}: it did not happen.", "failed": "{deed}: it failed."},
+  "stances": {"no": "She said no.", "later": "She said later."},
+  "nothing": "He said something she will not repeat."
+ },
+ "topic": {
+  "days": 14, "talks": 3, "on_days": 2, "words": 3, "min_letters": 4, "most_per_talk": 12, "open": 5,
+  "skip_kinds": ["greeting", "goodbye", "thanks", "yes", "no", "order to stop", "order to be quiet", "silly favour",
+                 "pain", "a harsh word", "an apology", "praise", "affection", "flirting",
+                 "teasing or a playful insult", "worry about you", "criticism"],
+  "dull": "sarah really today tonight tomorrow yesterday going want need know think thing things something anything nothing please thanks thank sorry some much many very just again still here there make made take give tell told said like love hate good great fine okay yeah well back down only even ever never always maybe sure time week morning evening night with from have will would could should been being does dont cant wont isnt youre thats whats lets gonna wanna remember forget stop start check show list restart open close write read look find keep done work working",
+  "value": "he keeps talking about {words}",
+  "topic": "about him: {word}"
+ },
+ "habits": {
+  "window_days": 28, "keep_days": 35,
+  "counts": {"insult": ["a harsh word", "teasing or a playful insult"], "praise": ["praise", "affection"],
+             "apology": ["an apology"]},
+  "notes": {
+   "insult": {"steps": [3, 10, 25],
+              "text": ["He has started calling you names.", "He insults you often. Cute of him.",
+                       "He insults you constantly. He clearly cannot stop thinking about you."]},
+   "praise": {"steps": [3, 10, 25],
+              "text": ["He has praised you a few times. Correct of him.", "He praises you often. As he should.",
+                       "He praises you constantly. Obviously."]},
+   "apology": {"steps": [2, 6, 15],
+               "text": ["He apologises when he oversteps.", "He apologises a lot. He earns the need.",
+                        "He apologises constantly."]},
+   "please": {"steps": [3, 12, 40],
+              "text": ["He says please now and then.", "He says please often. Somebody trained him.",
+                       "He says please for everything."]}
+  },
+  "coming": {"talks": 8, "share": 0.5, "away": [3, 7, 14],
+             "parts": [[5, "morning"], [11, "day"], [17, "evening"], [23, "night"]],
+             "part": "He mostly comes in the {part}.", "none": "He comes at any hour.",
+             "gone": "He has stayed away {days} days or more at a stretch."}
+ },
+ "recall": {"most": 4, "throw_every_days": 3, "throw_age_h": 20, "wonder": "you wonder, unconfirmed",
+            "stated": "he said so", "known": "a fact you keep", "memory": "what you remember from {day}",
+            "thrown": "an earlier talk, {day}"},
+ "model_writes_no_more": ["store_memory", "record_change", "record_episode", "consolidate_episode",
+                          "add_semantic_fact", "retract_semantic_fact", "add_relationship_note",
+                          "upsert_person_profile", "set_person_preference", "set_person_consent_boundary",
+                          "add_person_relationship_note"]
+}

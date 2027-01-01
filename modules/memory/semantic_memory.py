@@ -329,6 +329,25 @@ class SemanticMemoryStore:
             logger.warning("semantic write failed for %s: %s", self.storage_path, e)
             return None, False
 
+    def wonder(self, topic: str, value: str, *, person_id: str, source_note: str, metadata: dict,
+               created_at: str):
+        """A guess of her own rules, unconfirmed until he says it. None when the topic is taken."""
+        params = (self.character_id, person_id, topic, value, None, source_note, 0.5, 0.5, created_at,
+                  json.dumps(metadata), "inferred")
+        conn = self._connect()
+        try:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                if conn.execute("SELECT 1 FROM facts WHERE character_id=? AND person_id IS ? AND topic=? "
+                                "AND status IN ('active', 'hypothesis')",
+                                (self.character_id, person_id, topic)).fetchone():
+                    return None
+                fact_id = self._insert(conn, params, False, None)
+                conn.execute("UPDATE facts SET status='hypothesis' WHERE fact_id=?", (fact_id,))
+                return fact_id
+        finally:
+            conn.close()
+
     def retract_fact(self, fact_id: int, reason: str, by: str):
         """Mark an active fact as wrong, keeping the row and the reason. Returns
         the updated fact, or None when this character has no such active fact."""

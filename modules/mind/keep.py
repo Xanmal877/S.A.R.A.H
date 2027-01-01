@@ -1,0 +1,187 @@
+"""What she remembers is chosen here, by her own rules and never by a model (#191).
+
+`after` takes one attended exchange of the owner's and keeps what the rules find worth it."""
+import logging
+import re
+import time
+from dataclasses import dataclass
+from datetime import datetime
+
+from modules import operator_stop
+from modules.memory import local_mark, provenance, remember
+from modules.memory.episodic_memory import get_episodic_store
+from modules.mind import habits
+from modules.mind.rules import RULES
+from modules.redaction import redact
+from modules.soul import pain
+from modules.soul.action_proposals.action_proposals import get_risk_category
+from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, active_character_id, active_person_id
+
+logger = logging.getLogger("Keep")
+
+MOMENT = RULES["moment"]
+OURS = (RULES["own"], RULES["his"])
+# No model is offered these on the operator's path; his explicit orders stay deeds of hers.
+MODEL_WRITES_NO_MORE = frozenset(RULES["model_writes_no_more"])
+_LASTING = re.compile(RULES["lasting"], re.IGNORECASE)
+_PASSING = re.compile(RULES["passing"], re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Kept:
+    what: str  # fact, moment, question or note
+    id: object
+    text: str
+
+
+def field(entry, name: str) -> str:
+    """Of a Heard entry, given as ears' object or as a dict."""
+    found = entry.get(name) if isinstance(entry, dict) else getattr(entry, name, "")
+    return found or ""
+
+
+def _own_words(text: str) -> str:
+    """His message as it may be kept: '' for a paste, a long or multi-line text, or a secret."""
+    text = text.strip()
+    if (text in remember.pasted or len(text) > remember.MAX_MESSAGE or "\n" in text or redact(text) != text
+            or remember._SECRET.search(text)):
+        return ""
+    return text
+
+
+def _facts(character: str, text: str) -> list:
+    """What he states about himself, through remember.py's own rules."""
+    kept, saying = [], remember.Request([], True)
+    tokens = [(variable, variable.set(value)) for variable, value in (
+        (active_character_id, character), (active_person_id, OWNER_PERSON_ID),
+        (provenance.caller_words, (text,)), (remember.request, saying))]
+    try:
+        for start, end in remember._sentences(text):
+            sentence = text[start:end].strip()
+            if _LASTING.search(sentence) and not _PASSING.search(sentence) and not pain.said(sentence):
+                before = len(saying.saved)
+                remember.remember_said("", sentence.rstrip(".!"))
+                kept += [Kept("fact", number, sentence) for number in saying.saved[before:]]
+    finally:
+        for variable, token in tokens:
+            variable.reset(token)
+    return kept
+
+
+def _deed_name(tool: str, args: dict) -> str:
+    value = next((str(value) for value in (args or {}).values() if value), "")
+    return redact(" ".join([tool.replace("_", " "), value[:80]]).strip())
+
+
+def _signals(talk: dict, kinds: set) -> dict:
+    """{kind of moment: its weight} of this exchange."""
+    found = {kind: MOMENT["kinds"][kind] for kind in kinds if kind in MOMENT["kinds"]}
+    if take := MOMENT["takes"].get(talk["take"] or talk["feeling"]):
+        found["feeling"] = take
+    for tool, _, state, *_ in talk["deeds"]:
+        if state in ("failed", "refused"):
+            found[f"failed {tool}"] = MOMENT["deed_failed"]
+        elif tool in MOMENT["promise_tools"]:
+            found["a promise given"] = MOMENT["promise_given"]
+        elif tool in MOMENT["promise_broken_tools"]:
+            found["a promise broken"] = MOMENT["promise_given"]
+        elif get_risk_category(tool) != "readonly":
+            found[f"did {tool}"] = MOMENT["deed_mattered"]
+    if talk["stance"] == "later" and "request" in kinds:
+        found["a promise given"] = MOMENT["promise_given"]
+    return found
+
+
+def _score(rows: dict, moment: datetime, signals: dict) -> int:
+    run = rows["run"]
+    near = run and (moment - datetime.fromisoformat(run["at"])).total_seconds() <= MOMENT["long_talk_gap_min"] * 60
+    rows["run"] = {"at": moment.isoformat(timespec="seconds"), "n": run["n"] + 1 if near else 1}
+    score = sum(signals.values())
+    if rows["run"]["n"] == MOMENT["long_talk_turns"]:
+        score += MOMENT["long_talk"]
+    firsts = [kind for kind in signals if kind != "feeling" and kind not in rows["firsts"]]
+    rows["firsts"] += firsts
+    return score + (MOMENT["first"] if firsts else 0)
+
+
+def _content(talk: dict, words: str) -> str:
+    parts = [MOMENT["said"].format(words=words) if words else MOMENT["nothing"]]
+    parts += [MOMENT["states"].get(state, MOMENT["states"]["failed"]).format(deed=_deed_name(tool, args))
+              for tool, args, state, *_ in talk["deeds"]]
+    parts.append(MOMENT["stances"].get(talk["stance"], ""))
+    return " ".join(filter(None, parts))
+
+
+def moments(store, day: str = "") -> list:
+    """Her rules' own episodes, of one day or all, oldest first."""
+    rows = store.retrieve(person_id=OWNER_PERSON_ID, since=day or None, until=day or None,
+                          limit=1 << 30, max_limit=1 << 30, rank="recency")
+    return sorted((row for row in rows if row["source"] in OURS and row["person_id"] == OWNER_PERSON_ID),
+                  key=lambda row: (row["recorded_at"], row["id"]))
+
+
+def _make_room(store, day: str, words: str, score: int) -> bool:
+    """False when the day holds enough that is at least as strong; the weakest give way."""
+    held = moments(store, day)
+    same = [row for row in held if words and row["metadata"]["words"].casefold() == words.casefold()]
+    rivals = same or (held if len(held) >= MOMENT["per_day"] else [])
+    if not rivals:
+        return True
+    weakest = min(rivals, key=lambda row: (row["metadata"]["score"], row["id"]))
+    if weakest["metadata"]["score"] >= score:
+        return False
+    store.forget_episode(weakest["id"], "gave way to a stronger moment of that day")
+    return True
+
+
+def _moment(talk: dict, moment: datetime, words: str, kinds: set, score: int) -> list:
+    store = get_episodic_store(talk["character"])
+    if score < MOMENT["threshold"] or not _make_room(store, moment.date().isoformat(), words, score):
+        return []
+    content = _content(talk, words)
+    about = {"score": score, "words": words, "kinds": sorted(kinds), "pain": "pain" in kinds,
+             "bad": bool(kinds & set(MOMENT["bad"])), "tools": sorted({deed[0] for deed in talk["deeds"]})}
+    number = store.record("conversation", content, source=RULES["his"] if words else RULES["own"],
+                          person_id=OWNER_PERSON_ID, confidence=0.9, salience=min(1.0, score / 12),
+                          metadata=about, recorded_at=moment.isoformat(timespec="microseconds"),
+                          source_kind="user_stated" if words else "tool_evidence",
+                          local_only=local_mark.on())
+    return [] if number is None else [Kept("moment", number, content)]
+
+
+def _counted(talk: dict, moment: datetime, words: str, kinds: set, local_only: bool) -> list:
+    """The counts, and what follows from them: a moment, an open question, the notes about him."""
+    with local_mark.scope(True, False), habits.edit(talk["character"]) as profile:
+        rows = habits.of(profile)
+        habits.tally(rows, moment, kinds, words, local_only)
+        score = _score(rows, moment, _signals(talk, kinds))
+        with local_mark.scope(True, local_only):
+            kept = _moment(talk, moment, words, kinds, score)
+        if question := habits.wonder(talk["character"], rows, moment):
+            kept.append(Kept("question", *question))
+        kept += [Kept("note", *pair) for pair in habits.note(profile, rows, moment.date(), local_only)]
+    return kept
+
+
+def after(talk: dict) -> list:
+    """Once after each attended exchange. Keys: text (his words), heard (ears' entries), take, feeling,
+    stance, deeds [(tool, args, state, result)], reply, time (epoch seconds), local_only, and optionally
+    character and person. Anybody but the owner leaves nothing. Never raises."""
+    talk = {"character": "sarah", "person": OWNER_PERSON_ID, "heard": (), "take": "", "feeling": "",
+            "stance": "", "deeds": (), "local_only": False, **talk}
+    if talk["person"] != OWNER_PERSON_ID or operator_stop.refusal():
+        return []
+    moment = datetime.fromtimestamp(talk.get("time") or time.time())
+    words = _own_words(str(talk.get("text", "")))
+    kinds = {field(entry, "kind") for entry in talk["heard"]}
+    if pain.said(words):
+        kinds.add("pain")
+    local_only = bool(talk["local_only"]) or local_mark.on()
+    kept = []
+    for step in (lambda: _facts(talk["character"], words) if words else [],
+                 lambda: _counted(talk, moment, words, kinds, local_only)):
+        try:
+            kept += step()
+        except Exception as exc:  # noqa: BLE001 - memory must never change a talk
+            logger.warning("Could not keep something: %s", type(exc).__name__)
+    return kept
