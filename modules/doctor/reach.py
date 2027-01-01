@@ -56,7 +56,7 @@ def model_route(env):
     if client.route == "unsupported":
         return _failure(recovery.state(client))
     where = "on this machine" if client.route == "local" else "a cloud model"
-    found = [ok(f"The model is {plain_name(client.model.replace(':', '-'))} via {client.api_type}, {where}.")]
+    found = [ok(f"Her voice is the model {plain_name(client.model.replace(':', '-'))} via {client.api_type}, {where}.")]
     if gaps := client.capability_gaps("decide"):
         found.append(warning(f"This model cannot make structured decisions: missing {', '.join(gaps)}."))
     if signed := _sign_in(client):
@@ -69,7 +69,7 @@ def live_model(env):
         return []
     client = LLMClient.from_node_config()
     reply = asyncio.run(client.generate_response("Reply with the single word ok."))
-    asked = "Because of --live, the configured model was asked one request"
+    asked = "Because of --live, her voice (the configured model) was asked one request"
     if reply and not reply.startswith("Error"):
         return ok(f"{asked} and it answered.")
     return _failure(recovery.classify(reply or "Error:", client), f"{asked} and did not answer. ")

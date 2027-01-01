@@ -183,7 +183,7 @@ def decide(character_id: str, goal_dec: Optional[dict], local: bool, now: dateti
         weighed = wants.row(selected.get("kind", "hers"), moving.key, moving.text, parts, selected.get("must", False))
         found = [*_about(character_id, found, moving.key), (weighed, moving)]
     if pot_empty(character_id, now):  # the day's tool runs are spent: what needs none goes on
-        found = [(row, reason) for row, reason in found if row["must"] or reason.kind in ("said", "free")]
+        found = [(row, reason) for row, reason in found if row["must"] or reason.kind in ("due", "said", "free")]
     top = wants.best([row for row, _ in found])
     reason = next((reason for row, reason in found if row is top), None)
     return reason and reason._replace(seen=reason.seen or tuple(set(memory["seen"]) & present))

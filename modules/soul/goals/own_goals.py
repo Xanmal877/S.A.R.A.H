@@ -284,9 +284,9 @@ def _spent_out(store, question: dict, spent: int, rounds: int, now: datetime) ->
     if rounds >= MAX_ROUNDS:
         return f"No check succeeded in {MAX_ROUNDS} rounds."
     if spent >= question["requests"]:
-        return f"No check succeeded within {question['requests']} tool runs."
+        return f"No check succeeded within {question['requests']} requests."
     if pot_empty(store.character_id, now):
-        return f"No answer, and the day's {DAY_REQUESTS} tool runs for unattended rounds are used up."
+        return f"No answer, and the day's {DAY_REQUESTS} requests for unattended rounds are used up."
     return ""
 
 

@@ -5,6 +5,7 @@ import logging
 from typing import NamedTuple
 
 from modules.memory import conversation, local_mark
+from modules.redaction import redact
 from modules.mind import means, musing, notes
 from modules.soul.goals import answers, own_goals, step_rounds
 from modules.soul.goals.commitment import edit_state, need_mark, read_state
@@ -12,6 +13,7 @@ from modules.soul.goals.goals import get_goal_store
 
 logger = logging.getLogger("Alone")
 OPERATOR = "local:operator"
+ABOUT_CHARS = 120
 # The round reports what weighs most of what it looked at.
 _ORDER = ("trouble", "surprised", "could_not", "same", "expected", "nothing", "looked")
 
@@ -37,6 +39,7 @@ class _Round:
         self.mind = getattr(getattr(agent, "soul", None), "mental_state", None)
 
     def say(self, group: str, about: str, found: str = "", answer: str = "", **slots) -> Thought:
+        about = " ".join(redact(about).split())[:ABOUT_CHARS]
         if found.startswith("it is "):
             found = f"{about} is {found[6:]}"
         line = notes.line(self.character_id, group, self.mind, about, **{"what": about, "found": found, **slots})
