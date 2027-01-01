@@ -1,0 +1,73 @@
+# Disposable KDE Wayland seating probe (#174)
+
+Nothing in S.A.R.A.H. imports or starts this. It uses a private virtual Plasma 6 KWin, not a logged-in desktop. Do not point it at an existing display or bus. Run it only on the lead-approved isolated host.
+
+## Offline fixture
+
+Requires Python 3.10+ and Node.js 16+; no GI, display or bus is used. From the repository root:
+
+```sh
+/usr/bin/python3 -B prototypes/kde/test_offline.py -v
+# Deliberate fault: this invocation must exit nonzero on unrelated geometry access.
+KDE_PROBE_PLANT_CLASS=1 /usr/bin/python3 -B prototypes/kde/test_offline.py \
+    OfflineFixture.test_kwin_script_in_a_synthetic_workspace
+```
+
+The fixture drives the real JS with a synthetic KWin workspace: ignore unrelated windows, report move/minimize/restore/remove and class loss, cease at expiry. Python checks sender and schema rejection, top-edge math, explicit detachment and the shared paint/input mask. Neither invocation proves real KWin or Wayland behavior.
+
+## Private virtual KWin
+
+On the lead's test host, make Plasma 6 `kwin_wayland`, `dbus-daemon`, `gdbus`, GNU `timeout`, and `/usr/bin/python3` with GI, GTK3, Pycairo/`gi._gi_cairo`, and `GtkLayerShell-0.1` with keyboard-mode support available. The launcher does not install anything and preserves library/typelib/Python paths for local extraction. KWin must support `--virtual` and have a render path on this host. Use a short writable `TMPDIR` (Unix sockets have a path limit).
+
+```sh
+timeout --kill-after=4s 70s bash prototypes/kde/run-virtual.sh --exercise
+```
+
+This starts a fresh private session bus, runtime and HOME, no XWayland, one 1024×768 output, no desktop shell. Only a native GTK window with that run's exact dedicated fixture app ID can be acquired. It starts detached. The exercise asks GTK to attach, resize the fixture, detach, reattach, minimize, and destroy the fixture. A completed exercise should print `exercise: attach resize detach minimize loss (GTK state only)`, counts with `ready=1 frame>=2 hidden>=1 lost>=1` (numbers, not the comparison symbols), and `temporary script unload accepted`. A timeout, unavailable dependency, missing event, or rejected unload is not success. The launcher disposes of its exact child compositor/bus and temporary files even on probe failure; the script stops emitting after its deadline. If the whole launcher is forcibly killed before its exit trap can run, clean up only the disposable processes/runtime from that run.
+
+### Try an unauthenticated sender
+
+This command starts a separate detached run on the same isolated host. It finds the receiver only on the new private bus and submits an otherwise valid event from a different connection. Use Bash from the repository root:
+
+```bash
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/kde-lead.XXXXXXXX")
+TMPDIR="$scratch" timeout --kill-after=4s 70s bash prototypes/kde/run-virtual.sh &
+launcher=$!
+(
+    for ((i=0; i<100; i++)); do
+        for socket in "$scratch"/sarah-kde.*/run/bus; do
+            [[ -S $socket ]] || continue
+            address="unix:path=$socket"
+            names=$(gdbus call --timeout 1 --address "$address" --dest org.freedesktop.DBus \
+                --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.ListNames) || continue
+            for name in $(printf '%s\n' "$names" | grep -oE ':[0-9]+\.[0-9]+'); do
+                if timeout 1s gdbus introspect --address "$address" --dest "$name" \
+                    --object-path /org/sarah/KdeProbe 2>/dev/null | grep -F 'interface org.sarah.KdeProbe' >/dev/null; then
+                    reply=$(gdbus call --timeout 1 --address "$address" --dest "$name" \
+                        --object-path /org/sarah/KdeProbe --method org.sarah.KdeProbe.Event \
+                        '{"event":"frame","id":1,"rect":[20,80,321,200]}' 2>&1)
+                    code=$?
+                    printf '%s\n' "$reply"
+                    [[ $code != 0 && $reply == *org.sarah.KdeProbe.Rejected* ]]
+                    exit $?
+                fi
+            done
+        done
+        sleep 0.1
+    done
+    printf 'receiver not reached\n' >&2
+    exit 1
+)
+spoof_rc=$?
+wait "$launcher"; launcher_rc=$?
+rmdir -- "$scratch"
+printf 'sender check=%s launcher=%s\n' "$spoof_rc" "$launcher_rc"
+```
+
+Both codes should be zero. The rejected frame must not add to the accepted event counts. The receiver checks the bus-assigned unique sender, pinned to the owner of `org.kde.KWin` and to the compositor child PID from the launcher. That PID is never read from or sent about any window. The JS sends only `ready`, opaque per-run IDs and frame rectangles or hidden/lost events, via `callDBus` to the receiver's unique connection. There is no desktop journal, listing, title, process, resource class or content export, and no S.A.R.A.H. state/model access.
+
+## What the exercise does not prove
+
+The virtual launcher is headless. The exercise checks real geometry IPC and requested GTK visibility, not pixels, pointer delivery, keyboard focus, or a compositor-driven move. If the lead has an approved viewer/input harness for **this isolated output**, launch without `--exercise`. Use the fixture's Attach button, then drag from outside the marker, resize, minimize, restore, detach and close it. The marker's top row should stay centered on the fixture's top frame edge. Inside the diamond, a click should detach; a click in its transparent corners should reach the surface below. Compare keyboard focus before and after attachment; the layer surface requests `KeyboardMode.NONE`. Do not count those checks as exercised without a suitable harness.
+
+The prototype deliberately covers one unit-scale output and a synthetic window only. It does not solve actual application selection, occlusion, fullscreen, lock, virtual desktops, multiple/fractionally scaled outputs or compositor restart. It cannot authorize anything, read content, or express personality. No X11/XWayland fallback, installed KWin plugin, autostart or server remains after a normal run.
