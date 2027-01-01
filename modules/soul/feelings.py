@@ -74,7 +74,7 @@ def keep(mind, remark: str, take) -> None:
             with open(path, encoding="utf-8") as stream:
                 saved = json.load(stream)
         except FileNotFoundError:
-            saved = mind.to_dict()
+            saved = {}  # the life writes her needs and drives, never a talk
         if not isinstance(saved, dict) or mind.character_id in persistence._blocked:
             return
         before = saved.pop("feelings", [])

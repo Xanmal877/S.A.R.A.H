@@ -33,6 +33,24 @@ def load_mental_state(character_id: str = "sarah") -> dict:
     return {}
 
 
+def refresh_mental_state(mental_state, character_id: str = "sarah") -> bool:
+    """Takes the saved mind into this one when the file changed since it was last read here.
+    Only reads: an unreadable file is left for whoever saves to set aside."""
+    try:
+        with open(_state_path(character_id), encoding="utf-8") as stream:
+            text = stream.read()
+        if text == getattr(mental_state, "read_text", None):
+            return False
+        data = json.loads(text)
+    except (OSError, ValueError, RecursionError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    mental_state.from_dict(data)
+    mental_state.read_text = text
+    return True
+
+
 def _set_aside(path, character_id, error):
     """Keep an unreadable save for the operator instead of overwriting it with defaults."""
     aside = f"{path}.unreadable-{time.strftime('%Y%m%dT%H%M%S')}"
