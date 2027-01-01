@@ -1,11 +1,12 @@
 import {
-  CylinderGeometry, Group, Mesh, MeshBasicMaterial, OrthographicCamera,
+  ArrowHelper, CylinderGeometry, Group, Mesh, MeshBasicMaterial, OrthographicCamera,
   Scene, SphereGeometry, Vector3, WebGLRenderer,
 } from 'three';
 import { loadLocalVrm } from './local-vrm.js';
 import { seatRig } from './seat-rig.js';
 import { upperBodyRig } from './upper-body-rig.js';
 import { walkRig } from './walk-rig.js';
+import { attentionRig } from './attention-rig.js';
 
 const width = 192;
 const height = 256;
@@ -60,7 +61,9 @@ function diagnosticView(bone) {
   }));
   const origin = new Vector3();
   const direction = new Vector3();
-  return (contact, walking = false) => {
+  const ray = new ArrowHelper(up, origin, 0.32, 0x70ff97, 0.08, 0.06);
+  scene.add(ray);
+  return (contact, standing = false, gaze = null) => {
     // Translate the drawn bone samples, not the rig or its world-space receipt.
     origin.set(contact.x, contact.y, contact.z);
     for (const { node, marker } of joints.values()) node.getWorldPosition(marker.position).sub(origin);
@@ -71,11 +74,39 @@ function diagnosticView(bone) {
       marker.quaternion.setFromUnitVectors(up, direction.normalize());
     }
     if (context.isContextLost()) throw new Error('Diagnostic WebGL2 context lost');
-    renderer.render(scene, walking ? side : camera);
+    ray.visible = Boolean(gaze);
+    if (gaze) {
+      ray.position.copy(joints.get('head').marker.position);
+      ray.setDirection(direction.set(gaze.x, gaze.y, gaze.z));
+    }
+    renderer.render(scene, standing ? side : camera);
     const png = canvas.toDataURL('image/png');
     if (context.isContextLost() || !png.startsWith(pngPrefix)) throw new Error('Diagnostic PNG unavailable');
     return png.slice(pngPrefix.length);
   };
+}
+
+function attentionControl(rig, draw, humanoid) {
+  let target = null;
+  let gaze = null;
+  function reset() {
+    const pose = target && rig.reset();
+    target = gaze = null;
+    return pose ? { op: 'reset', status: 'completed', gaze: pose.gaze } : { op: 'reset', status: 'ignored' };
+  }
+  function sample(op, { yaw, pitch, t }, contact) {
+    if (!rig) return { op, status: 'unsupported' };
+    if (!target || target.op !== op || target.yaw !== yaw || target.pitch !== pitch) {
+      if (!rig.command(op, yaw, pitch)) return { op, status: 'ignored' };
+      target = { op, yaw, pitch };
+    }
+    const pose = rig.sample(t);
+    if (!pose) return { op, status: 'unsupported' };
+    humanoid.update();
+    gaze = pose.gaze;
+    return { op, status: 'completed', ...pose, frame: draw(contact ?? pose.origin, !contact, gaze) };
+  }
+  return { sample, reset, get gaze() { return gaze; } };
 }
 
 // Only the fixed fixture bytes go to the loader; requests cannot select assets or code.
@@ -91,7 +122,8 @@ globalThis.initDiagnosticFrame = async bytes => {
   const draw = diagnosticView(bone);
   const walk = walkRig(body, bone);
   let visit = null;
-  let seated = false;
+  const attention = attentionControl(attentionRig(body, bone), draw, vrm.humanoid);
+  let contact = null;
   globalThis.diagnosticFrameRequest = ({ op, ledge }) => {
     if (op === 'leave') {
       if (visit !== ledge.id) return { op, status: 'ignored' };
@@ -101,7 +133,7 @@ globalThis.initDiagnosticFrame = async bytes => {
     }
     if (op === 'walk') {
       const { id, step } = ledge;
-      if (seated || (visit === null ? step !== 0 : id !== visit)) return { op, status: 'ignored' };
+      if (contact || attention.gaze || (visit === null ? step !== 0 : id !== visit)) return { op, status: 'ignored' };
       const pose = walk?.sample(step / 48);
       if (!pose) return { op, status: 'unsupported' };
       visit = id;
@@ -110,13 +142,21 @@ globalThis.initDiagnosticFrame = async bytes => {
         frame: draw(pose.origin, true) };
     }
     if (visit !== null) return { op, status: 'ignored' };
+    if (op === 'reset') return attention.reset();
+    if (op === 'turn' || op === 'look') return attention.sample(op, ledge, contact);
+    if (attention.gaze && (!contact || op === 'sit')) return { op, status: 'ignored' };
     if (op === 'release') {
-      seated = false;
+      attention.reset();
+      contact = null;
       return seat.release();
     }
     const result = seat[op](ledge, ledge ? (typeof ledge.width === 'number' ? ledge.width / 2 : NaN) : undefined);
-    if (result.status === 'completed') seated = true;
-    if (result.status === 'lost-support') seated = false;
-    return result.status === 'completed' ? { ...result, frame: draw(result.contact) } : result;
+    if (result.status === 'lost-support') {
+      attention.reset();
+      contact = null;
+    }
+    if (result.status !== 'completed') return result;
+    contact = result.contact;
+    return { ...result, frame: draw(contact, false, attention.gaze) };
   };
 };
