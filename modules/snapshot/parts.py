@@ -31,6 +31,7 @@ OUT = {
     "opinion_tasks.json": "part of the program, not state",
     "focus_modes.json": "part of the program, not state",
     "on_request.json": "part of the program, not state",
+    "keep.json": "part of the program, not state",
     "wants.json": "part of the program, not state",
     "queries.json": "part of the program, not state",
     "leaves.json": "part of the program, not state",

@@ -1,6 +1,7 @@
 """Automatic retention (#87). Owner, 2026-12-30: finished proposals and outdated
 facts may go after 90 days. Active facts, goals, open or interrupted proposals,
-unconfirmed hypotheses, episodes and backups are never touched here;
+unconfirmed hypotheses, episodes and backups are never touched here (the
+daily run also joins her own moments of a finished day, modules/mind/keep.py);
 `sarah_ctl.py expire` is the operator's own, wider command."""
 import asyncio
 import logging
@@ -11,6 +12,7 @@ from datetime import datetime, timedelta
 from modules import audit_log, operator_stop, quiet_hours
 from modules.memory.json_file_store import state_root
 from modules.memory.semantic_memory import get_semantic_store
+from modules.mind import keep
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store
 
 logger = logging.getLogger("Retention")
@@ -68,5 +70,6 @@ class Retention:
         try:
             await asyncio.to_thread(remove_leftovers)
             await asyncio.to_thread(sweep, self.character_id)
+            await asyncio.to_thread(keep.consolidate, self.character_id)
         except Exception as e:  # noqa: BLE001 - housekeeping must never break the loop
             logger.warning("Retention sweep failed: %s", type(e).__name__)

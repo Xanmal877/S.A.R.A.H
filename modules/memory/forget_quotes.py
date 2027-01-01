@@ -14,6 +14,7 @@ from modules.memory.change_history import ChangeHistory
 from modules.memory.conversation import erase_turns_where
 from modules.memory.episodic_memory import get_episodic_store
 from modules.memory.persistent_memory import PersistentMemory
+from modules.mind import habits
 from modules.soul.action_proposals import get_action_proposal_store
 from modules.soul.goals import get_goal_store
 from modules.soul.identity_state.identity_state import get_identity_state
@@ -142,6 +143,7 @@ def erase_quotes(character_id, texts) -> dict:
     _close_hers(character_id, texts, quoted)
     erased["goals"] = get_goal_store(character_id).erase_checkpoints(quoted)
     get_person_profile_store(character_id).erase_where(quoted)
+    habits.forget_quoting(character_id, texts)
     _unlink_quoting(character_id, quoted, retells)
     PersistentMemory(character_id=character_id).erase_where(quoted)
     ChangeHistory(character_id=character_id).erase_where(quoted)
