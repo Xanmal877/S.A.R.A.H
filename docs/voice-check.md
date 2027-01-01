@@ -1,5 +1,7 @@
 # Does her voice survive a model swap? (SOUL-10, #158)
 
+> The owner rejected the voice these word lists were made for (December 31, #171). Until they are rewritten from `agents/sarah_style.json`, only "invents nothing" and "admits not knowing" are evidence. Whether it sounds like her is his to say.
+
 16 tasks in `modules/evals/voice_tasks.json`, each named for one trait of `agents/sarah_style.json`. The checks are fixed rules on the reply; no model judges another, and a bland answer fails every task.
 
 | trait | tasks | what passes |
