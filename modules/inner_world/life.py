@@ -44,12 +44,18 @@ class InnerLife:
             return 0.0
         return self._advance(min(remaining, wait))
 
-    def rank(self, mental_state) -> list[dict]:
-        state = self.state
+    def rank(self, mental_state, *, opportunity=None, offered_at=None) -> list[dict]:
+        state, home = self.state, self.home
+        recent = state["last_done"]
+        if opportunity:
+            here = dict(opportunity, cell=tuple(state["position"]))
+            home = dict(home, actions={**home["actions"], here["id"]: here})
+            if offered_at is not None:
+                recent = {**recent, here["id"]: offered_at}
         return rank_actions(
-            self.home, needs=mental_state.needs.to_dict(), drives=mental_state.drives.to_dict(),
+            home, needs=mental_state.needs.to_dict(), drives=mental_state.drives.to_dict(),
             traits=mental_state.mbti.to_dict(), position=tuple(state["position"]),
-            objects=state["objects"], facts=state["facts"], last_done=state["last_done"],
+            objects=state["objects"], facts=state["facts"], last_done=recent,
             now=state["world_seconds"], seed=state["seed"], tries=state["tries"],
             familiar=state["familiar"], doubt=state["doubt"])
 

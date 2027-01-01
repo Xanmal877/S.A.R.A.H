@@ -207,6 +207,12 @@ class SarahStateMachine:
         if self._held_by_usage():
             return None
         try:
+            if not forced and getattr(self.agent, "inner_world", None) is not None:
+                from modules.inner_world import initiative
+                intent = initiative.choose(self.agent)
+                if intent:
+                    self._count_round(intent)
+                    return await initiative.express(self.agent, intent, self.llm_client, self.orchestrator_timeout_s)
             goal_dec, goal_focus = self._goal_focus(forced) if forced else self._goal_focus()
             if forced and not (goal_dec or {}).get("selected"):
                 return False
