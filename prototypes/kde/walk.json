@@ -1,0 +1,9 @@
+{
+  "id": "desktop_walk", "short": "a desktop walk", "label": "take a walk across the desktop",
+  "object": "walkway", "when": {"walkway.available": true},
+  "drive": "rest", "eases": {"boredom": 0.65}, "suits": {"energy": 0.4}, "seconds": 4,
+  "outcomes": [
+    {"if": {"walkway.confirmed": true}, "succeeded": true, "notices": "She reached the other side."},
+    {"if": {}, "succeeded": false, "notices": "The walk was not confirmed."}
+  ]
+}
