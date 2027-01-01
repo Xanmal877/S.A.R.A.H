@@ -3,6 +3,7 @@ import json
 import math
 from pathlib import Path
 
+from modules.inner_world import diary
 from modules.robotics.navigation import FakeWorld
 
 HOME_PATH = Path(__file__).with_name("home.json")
@@ -29,7 +30,8 @@ def _number(value):
 def load_home(path=None) -> dict:
     """The checked home, with `world`, `actions` and `state` added. Raises HomeError."""
     try:
-        return _build(json.loads(Path(path or HOME_PATH).read_text(encoding="utf-8")))
+        home = _build(json.loads(Path(path or HOME_PATH).read_text(encoding="utf-8")))
+        return {**home, "diary": diary.load()}
     except HomeError:
         raise
     except (OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError,

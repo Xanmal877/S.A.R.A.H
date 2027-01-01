@@ -1,5 +1,5 @@
 """Her life in the simulated home: choose, walk, do, find out."""
-from modules.inner_world import asking, experience, plan, stories
+from modules.inner_world import asking, diary, experience, plan, stories
 from modules.inner_world.store import clean_asked
 from modules.inner_world.choice import THRESHOLD, WALK_SECONDS, chosen, learn_ways, rank_actions
 from modules.inner_world.world import apply_changes, fill, holds, renew, surroundings
@@ -152,6 +152,20 @@ class InnerLife:
             self._finish(activity, mental_state)
         return step
 
+    def authored(self, outcome) -> str:
+        """The outcome in the home's own words, before her diary words it."""
+        return fill(outcome["notices"], self.state["objects"], self._around())
+
+    def _noticed(self, action_id, outcome, expected, story):
+        state, around = self.state, self._around()
+        surprised = abs(outcome["succeeded"] - expected) > experience.SURPRISE
+        aside = f" That surprised her: she had given it {expected:.0%}." if surprised else ""
+        known = diary.facts(self.home, state, action_id, outcome["succeeded"], expected, around)
+        room = 0 if story else self.home["diary"]["limit"] - len(aside)
+        text = diary.line(self.home, state, action_id, outcome["notices"], known,
+                          lambda words: fill(words, state["objects"], around), room)
+        return f"{text}{aside} {story}" if story else text + aside
+
     def _finish(self, activity, mental_state):
         """The outcome is judged against the world as it is now, not as she expected it."""
         state, now = self.state, self.state["world_seconds"]
@@ -169,16 +183,14 @@ class InnerLife:
             state["plan"] = []  # what she had in mind after it no longer stands
         experience.note_surprise(state, {*learned, *action.get("futile_while", {})},
                                  surprise > experience.SURPRISE)
-        noticed = fill(outcome["notices"], state["objects"], self._around())
-        if surprise > experience.SURPRISE:
-            noticed += f" That surprised her: she had given it {expected:.0%}."
         story = ""
         if outcome["succeeded"]:
             story = stories.advance(self.home, state, action["id"], around, now)
+        noticed = self._noticed(action["id"], outcome, expected, story)
         state["history"] = [*state["history"], {
             "at": now, "action": action["id"], "label": action["label"],
             "succeeded": outcome["succeeded"],
-            "noticed": f"{noticed} {story}" if story else noticed, "story": story,
+            "noticed": noticed, "story": story,
             "expected": expected, "surprise": surprise,
             "learned": dict(learned), "reason": activity["reason"],
             "numbers": activity["numbers"]}][-HISTORY_LIMIT:]
