@@ -6,7 +6,7 @@ import json
 import re
 from datetime import datetime
 
-from modules import operator_stop
+from modules import operator_stop, spare_mind
 from modules.inner_world import store as inner_world_store
 from modules.inner_world.config import inner_world_enabled
 from modules.inner_world.home import load_home
@@ -133,7 +133,8 @@ def _doing(ctl, character, code) -> list:
 def _model() -> dict:
     client = LLMClient.from_node_config()
     raw = re.sub(r"(://)[^/\s@]+@", r"\1", client.describe_runtime())
-    return _item("model", "Model", look="plain", fields=[("", model_line(client, shared.any_cloud_folder()), False)],
+    lines = (model_line(client, shared.any_cloud_folder()), spare_mind.line())
+    return _item("model", "Model", look="plain", fields=[("", line, False) for line in lines if line],
                  details=[raw, "From the configuration. The model was not contacted."])
 
 

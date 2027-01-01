@@ -9,6 +9,7 @@ import re
 import shutil
 import sys
 
+from modules import spare_mind
 from modules.doctor.finding import note, ok, plain_name, problem, warning
 from modules.hive import config
 from modules.robotics.config import DEFAULT_ROBOTICS_CONFIG
@@ -77,6 +78,13 @@ SCHEMA = {
     "llama_port": (_port, "a port number"),
 }
 SECTIONS = {
+    "spare": {
+        "model": (_text, "a model name"), "api_type": (_one_of("ollama", "openai"), "ollama or openai"),
+        "base_url": (_text, "an address on this computer"), "when": (_one_of("offline"), "offline"),
+        "limits": (lambda value: isinstance(value, dict), "a group of numbers"),
+        "yield_to": (lambda value: isinstance(value, list), "a list of program names"),
+        "use": (_one_of("main", "spare", "auto"), "main, spare or auto"),
+    },
     "inner_world": {"enabled": (_flag, "true or false; her home is on unless false")},
     "robotics": dict(zip(DEFAULT_ROBOTICS_CONFIG, (
         (_flag, "true or false"), (_one_of("sim", "hardware"), "sim or hardware"),
@@ -228,4 +236,9 @@ def config_file(env):
     return found or ok("The config file is valid.")
 
 
-CHECKS = (python_version, required_packages, optional_features, locked_versions, config_file, tool_needs)
+def mind(env):
+    line = spare_mind.line()
+    return [note(f"Mind: {line}.")] if line else []
+
+
+CHECKS = (python_version, required_packages, optional_features, locked_versions, config_file, tool_needs, mind)

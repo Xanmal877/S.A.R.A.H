@@ -4,6 +4,7 @@ import atexit
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from datetime import datetime
 import logging
 import threading
 import time
@@ -248,6 +249,47 @@ class SpareMind(llmClient.LLMClient):
             reply = self._main(prompt, decision)
             return answer if recovery.unanswered(reply) else reply
         return answer
+
+
+def thinker(spare: dict) -> tuple[str, str]:
+    """("main" or "spare", why), from his word and the last switch any process wrote down."""
+    if llmClient.LLMClient.from_node_config().route != "cloud":
+        return "main", "the main model is already on this computer"
+    if use(spare) != "auto":
+        return use(spare), "your word"
+    rows = [row for row in audit_log.records() if row["event"] == "mind.switched"]
+    if not rows:
+        return "main", "it has not needed the spare"
+    at = datetime.fromisoformat(rows[-1]["time"])
+    if rows[-1]["subject"] != "spare":
+        return "main", f"{rows[-1]['result']}, {at:%H:%M}"
+    if (datetime.now().astimezone() - at).total_seconds() < STAY_S:
+        return "spare", rows[-1]["result"]
+    return "main", f"it is tried again with the next request; the spare took over at {at:%H:%M}"
+
+
+def _readings(spare: dict) -> list[str]:
+    known = lambda value: "unknown" if value is None else f"{value} MB"
+    game = {True: "yes", False: "no", None: "unknown"}[gpu.game_running(spare.get("yield_to") or ())]
+    return [f"card memory free: {known(gpu.free_mb())} (needs {limit(spare, 'gpu_free_mb')} MB)",
+            f"RAM free: {known(gpu.ram_free_mb())} (needs {limit(spare, 'ram_free_mb')} MB)",
+            f"game running: {game}"]
+
+
+def status_lines() -> list[str]:
+    """What `mind status` says; reads this computer only, contacts no model server."""
+    spare = settings()
+    if spare is None:
+        return ['thinking now: the main model', 'spare: none (there is no usable "spare" in hive_config.json)']
+    who, why = thinker(spare)
+    thinks = f"the spare, {spare['model']}" if who == "spare" else "the main model"
+    return [f"thinking now: {thinks}", f"why: {why}",
+            f"spare: {spare['model']} via {spare['api_type']}, use {use(spare)}", *_readings(spare)]
+
+
+def line() -> str | None:
+    """The same in one line for doctor and the panel; None without a spare."""
+    return None if settings() is None else "; ".join(status_lines())
 
 
 def joined(config: dict, given: dict) -> llmClient.LLMClient | None:

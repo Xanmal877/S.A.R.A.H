@@ -1,10 +1,13 @@
 """#189: a spare mind on this computer. Fake model servers on loopback only; nvidia-smi
 and /proc are stand-ins."""
 import asyncio
+from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import threading
 import time
@@ -12,6 +15,9 @@ import unittest
 from unittest.mock import patch
 
 from modules import audit_log, llmClient, recovery
+from modules.doctor import setup
+from modules.panel import views
+import sarah_ctl
 from modules.context import assemble_character_context, character_scope
 from modules.hive import config as hive_config
 from modules.llmClient import LLMClient
@@ -378,6 +384,39 @@ class Readings(unittest.TestCase):
         self.assertFalse(self.running("/usr/bin/godot", "--path", gpu.AVATAR))
         with patch.object(gpu, "PROC", "/nowhere"):
             self.assertIsNone(gpu.game_running())
+
+
+class HisWord(Home):
+    def ctl(self, *words):
+        out = io.StringIO()
+        with patch.object(sys, "argv", ["sarah_ctl.py", "mind", *words]), redirect_stdout(out), redirect_stderr(out):
+            return sarah_ctl.main(), out.getvalue()
+
+    def test_status_says_who_thinks_why_and_what_is_free_without_contacting_a_server(self):
+        code, said = self.ctl("status")
+        self.assertEqual(code, 0)
+        for part in ("thinking now: the main model", "card memory free: 12000 MB", "game running: no"):
+            self.assertIn(part, said)
+        self.assertEqual(self.spare.calls + self.cloud.calls, [])
+        self.cloud.mode = "down"
+        self.client()._sync_generate("hi")
+        said = self.ctl("status")[1]
+        self.assertIn("thinking now: the spare, small", said)
+        self.assertIn("why: the cloud model did not answer", said)
+
+    def test_use_is_kept_in_the_config_and_doctor_and_panel_say_the_same(self):
+        self.assertEqual(self.ctl("use", "spare")[0], 0)
+        self.assertEqual(json.loads(Path(self.config).read_text())["spare"]["use"], "spare")
+        self.assertIn("why: your word", self.ctl()[1])
+        self.assertIn("thinking now: the spare", setup.mind(None)[0].text)
+        self.assertIn("thinking now: the spare", json.dumps(views._model()))
+
+    def test_without_a_spare_nothing_is_changed_and_nothing_added(self):
+        Path(self.config).write_text(json.dumps({"model": "big:cloud", "base_url": self.cloud.url}))
+        self.assertEqual(self.ctl("use", "spare")[0], 1)
+        self.assertNotIn("spare", json.loads(Path(self.config).read_text()))
+        self.assertEqual(setup.mind(None), [])
+        self.assertIn("spare: none", self.ctl("status")[1])
 
 
 class LocalOnly(Home):
