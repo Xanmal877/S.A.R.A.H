@@ -1,5 +1,6 @@
-"""One unprompted decision in a disposable copy of the simulated home."""
+"""Disposable home activity with an optional desktop seat."""
 import json
+from math import isfinite
 from pathlib import Path
 
 from modules.inner_world.home import load_home
@@ -36,17 +37,28 @@ def confirmed(receipt, op, ledge):
         return False
     point = receipt['contact']
     expected = dict(x=ledge['x'] + ledge['width']/2, y=ledge['y'], z=0)
-    return (receipt.get('status') == 'completed' and receipt.get('op') == op
-            and type(receipt.get('ledgeId')) is int and receipt['ledgeId'] == ledge['id']
-            and all(type(point.get(k)) in (int, float) and abs(point[k] - v) <= .0001
+    return (matched(receipt, op, ledge['id'])
+            and all(type(point.get(k)) in (int, float) and abs(point[k]) <= 32768
+                    and abs(point[k] - v) <= .0001
                     for k, v in expected.items()))
+
+
+def matched(receipt, op, target):
+    return (isinstance(receipt, dict) and receipt.get('status') == 'completed'
+            and receipt.get('op') == op and type(receipt.get('ledgeId')) is int
+            and receipt['ledgeId'] == target)
+
+
+def seat_action(home):
+    data = json.loads(Path(__file__).with_name('seat.json').read_text(encoding='utf-8'))
+    return dict(data, cell=home['start'])
 
 
 class Trial:
     def __init__(self, thirst, send):
         home = load_home()
-        seat = json.loads(Path(__file__).with_name('seat.json').read_text(encoding='utf-8'))
-        home['actions'][seat['id']] = dict(seat, cell=home['start'])
+        seat = seat_action(home)
+        home['actions'][seat['id']] = seat
         self.state = initial_state(home)
         self.support = self.state['objects']['support'] = dict(available=False, contact=False)
         self.life = InnerLife(home, self.state)
@@ -100,3 +112,117 @@ class Trial:
         if (self.state['activity'] or {}).get('action') == 'window_seat':
             self.state['activity'] = None
         self.state['plan'] = [step for step in self.state['plan'] if step != 'window_seat']
+
+
+class ActivitySession:
+    """Serial adapter for a disposable InnerLife and synchronous send(op, ledge)."""
+
+    MAX_STEP = 1.0
+
+    def __init__(self, life, mind, send):
+        self.life, self.mind, self.state = life, mind, life.state
+        self._send = send
+        self._stopped = False
+        self._target = 0  # fixture IDs increase within one event stream
+        self._lost = False
+        self._ledge = self._pin = None
+        seat = seat_action(life.home)
+        self._seat = seat['id']
+        life.home['actions'][self._seat] = seat
+        self._support = self.state['objects'][seat['object']] = dict(available=False, contact=False)
+        self._cancel_seat()
+
+    @property
+    def contact(self):
+        return self._support['contact']
+
+    def tick(self, seconds):
+        if self._stopped:
+            return
+        if self.state['paused']:
+            self._withdraw_support()
+            return
+        if not isfinite(seconds) or seconds <= 0:
+            return
+        self.life.tick(min(seconds, self.MAX_STEP), self.mind)
+        activity = self.state['activity']
+        if not activity or activity['action'] != self._seat:
+            self._release()
+        elif activity['phase'] == 'doing' and self._pin is None:
+            if self._ledge is None:
+                self._cancel_seat()
+                return
+            # The tick that chose the seat may already have advanced it. Only
+            # time after measured contact counts toward the data's duration.
+            activity['progress'] = 0.0
+            self._pin = self._ledge['id']
+            self._confirm_contact('sit')
+
+    def update(self, event):
+        """Accept validated fixture events; never advance the home clock here."""
+        if (self._send is None or self._stopped or event.kind not in ('frame', 'hidden', 'lost')
+                or event.target < self._target):
+            return
+        if event.target > self._target:
+            self._target, self._lost = event.target, False
+            self._withdraw_support()
+        if event.kind == 'lost':
+            self._lost = True
+        ledge = None if self._lost or self.state['paused'] else ledge_for(event)
+        if ledge is None or self._send is None:
+            self._withdraw_support()
+        elif ledge != self._ledge:
+            self._ledge = ledge
+            self._support['available'] = True
+            if self._pin is not None:
+                self._confirm_contact('follow')
+
+    def pause(self):
+        self.state['paused'] = True
+        self._withdraw_support()
+
+    def resume(self):
+        self.state['paused'] = False
+
+    def stop(self):
+        self._stopped = True
+        self._withdraw_support()
+
+    def disconnect(self):
+        self._send = None
+        self._withdraw_support()
+
+    def _cancel_seat(self):
+        if (self.state['activity'] or {}).get('action') == self._seat:
+            self.state['activity'] = None
+        if self._seat in self.state['plan']:
+            self.state['plan'] = [step for step in self.state['plan'] if step != self._seat]
+            self.state['promised'] = self.state['promised'] and bool(self.state['plan'])
+
+    def _withdraw_support(self):
+        self._ledge = None
+        self._support['available'] = False
+        self._cancel_seat()
+        self._release()
+
+    def _exchange(self, op, ledge):
+        try:
+            return self._send(op, dict(ledge) if ledge is not None else None)
+        except (OSError, ValueError):
+            self._send = None
+            return None
+
+    def _confirm_contact(self, op):
+        self._support['contact'] = False
+        if confirmed(self._exchange(op, self._ledge), op, self._ledge):
+            self._support['contact'] = True
+        else:
+            self._withdraw_support()
+
+    def _release(self):
+        pin, self._pin = self._pin, None
+        self._support['contact'] = False
+        if pin is not None and self._send is not None:
+            receipt = self._exchange('release', None)
+            if not matched(receipt, 'release', pin) or receipt.get('contact') is not None:
+                self.disconnect()
