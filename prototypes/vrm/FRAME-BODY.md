@@ -1,0 +1,27 @@
+# Offline diagnostic frame peer (#173 / #174)
+
+This opt-in Node peer is for the isolated GTK trial only. It loads one generated VRM0 fixture through the existing local VRM loader, applies `seatRig` to the decoded normalized bones, and draws only joint and segment markers. It accepts no asset paths or appearance/behavior commands. It is not an avatar renderer, a permission door, or a desktop client.
+
+Use Node 20+, the already-installed locked dependencies under `prototypes/vrm/node_modules` (including the Linux x64 esbuild binary), and the lead's local `playwright-core` (1.58.2 for the lead's browser setup). No Playwright browser discovery, download, or runtime dependency install is performed. Set both paths explicitly:
+
+```sh
+cd prototypes/vrm
+export NODE_PATH=/absolute/path/to/node_modules_containing_playwright_core
+export SARAH_CHROMIUM=/absolute/path/to/chromium_or_chrome-headless-shell
+timeout 40s node frame-probe.mjs
+```
+
+The probe starts the real peer, sends ten pipe requests, checks the contact receipts, decodes three PNGs, and checks their dimensions, transparency, and the positions of both hips, knees and feet. It also checks invalid support, mismatch, release and support loss, with no frame on nonseated receipts. Expect one `FRAME PROBE OK` line on success. A useful fault check for lead review is to make the clear alpha opaque in a disposable copy and confirm that the probe fails on transparency.
+
+## Pipe contract
+
+```sh
+printf '%s\n' \
+  '{"op":"sit","ledge":{"id":19,"x":-0.75,"y":0.75,"z":0.125,"width":1.5}}' \
+  '{"op":"follow","ledge":{"id":19,"x":0.5,"y":1,"z":0.25,"width":1}}' \
+  '{"op":"release","ledge":null}' | node frame-body.mjs
+```
+
+One UTF-8 JSON receipt line per request, stdout only. Requests are `sit`, `follow`, and `release`; `release` always takes `null`, and `follow` with `null` reports loss of support if pinned. The ledge center is used for each successful sit/follow. The normal seat receipt fields remain in world units. A completed sit/follow adds only `frame`: raw base64-encoded PNG (not a data URL), 192×256, with transparent background. The measured contact is at pixel coordinates `(96,160)` at 100 px per world unit in the oblique orthographic view. Follow translates world contact but keeps it at the same pixel; the host owns placement on the test surface. Release, ignored or unsupported requests, and loss of support never carry a frame. Hide the diagnostic overlay on release or loss; there is no standing frame.
+
+Send one request at a time. Allow 25 seconds for the first receipt (build/launch/page/frame budgets); the running peer caps each request at 3 seconds, so let the host wait slightly longer. The old 1 KiB fixture reader is too small; the peer bounds input to 4 KiB per line and output to 272 KiB per receipt, including newline. Malformed requests, startup/render failures, and timeouts terminate the peer nonzero with a stderr diagnostic; no fallback frame is emitted. Close stdin to shut down. The bundle, fixture, and page are in memory; Chromium uses Playwright's disposable profile, offline context, and blocked page requests. This does not install an OS-level network sandbox or benchmark the renderer.
