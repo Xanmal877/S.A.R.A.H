@@ -62,6 +62,7 @@ ROOT_FILES = (
     ("tool_counts.json", "version", 1, dict),
     ("usage.json", None, None, dict),
     ("usage_limits.json", None, None, dict),
+    ("kept_models.json", "version", 1, dict),
 )
 # Columns that opening an older database adds.
 ADDED_COLUMNS = {"episodes.sqlite": ("episodes", ("source_kind", "project", "origin_kind",

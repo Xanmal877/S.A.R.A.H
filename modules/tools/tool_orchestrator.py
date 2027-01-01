@@ -5,7 +5,7 @@ import math
 import os
 import re
 
-from modules import audit_log, observation, operator_stop
+from modules import audit_log, observation, operator_stop, spare_voice
 from modules.inbox.store import OPERATOR
 from modules.soul import bearing, hearing, pain
 from modules.soul.action_proposals import claims
@@ -280,6 +280,17 @@ class ToolOrchestrator:
         # logs (#30) stay local. Anything not provably local never gets them.
         self.local_data_allowed = getattr(llm_client, "is_local", False) is True
 
+    @property
+    def local_data_allowed(self) -> bool:
+        """Read once for a request; with a spare voice it is read again for the next (#189)."""
+        if getattr(self, "_local", None) is None:
+            self._local = getattr(self.llm_client, "is_local", False) is True
+        return self._local
+
+    @local_data_allowed.setter
+    def local_data_allowed(self, value: bool) -> None:
+        self._local = value
+
     def _compute_effective_allowlist(self):
         """Effective tool allowlist after observing the observe-only policy.
 
@@ -374,13 +385,15 @@ class ToolOrchestrator:
         budget = time_budget.current.set(None if self.observe_only else time_budget.start(user_request))
         web = leaves.this_request.set(leaves.Request())
         try:
-            with episode_source.request() as said:
+            with episode_source.request() as said, spare_voice.pinned(self.local_data_allowed):
                 try:
                     return await self._process_in_scope(user_request, system_context, person_id)
                 finally:
                     episode_source.keep(self.character_id, said, getattr(self, "read_local_only", False))
         finally:
             leaves.this_request.reset(web)
+            if isinstance(getattr(self, "llm_client", None), spare_voice.SpareVoice):
+                self._local = None
             time_budget.current.reset(budget)
             remember.request.reset(attended)
             audit_log.acting.reset(acting)

@@ -9,6 +9,7 @@ import re
 import shutil
 import sys
 
+from modules import spare_voice
 from modules.doctor.finding import note, ok, plain_name, problem, warning
 from modules.hive import config
 from modules.robotics.config import DEFAULT_ROBOTICS_CONFIG
@@ -81,6 +82,13 @@ SCHEMA = {
                 f"a number of jobs, at most {workers_config.AT_ONCE_MOST}"),
 }
 SECTIONS = {
+    "spare_voice": {
+        "model": (_text, "a model name"), "api_type": (_one_of("ollama", "openai"), "ollama or openai"),
+        "base_url": (_text, "an address on this computer"), "when": (_one_of("offline"), "offline"),
+        "limits": (lambda value: isinstance(value, dict), "a group of numbers"),
+        "yield_to": (lambda value: isinstance(value, list), "a list of program names"),
+        "use": (_one_of("main", "spare", "auto"), "main, spare or auto"),
+    },
     "inner_world": {"enabled": (_flag, "true or false; her home is on unless false")},
     "web": {"alone": (_flag, "true or false; she may look things up alone unless false")},
     "robotics": dict(zip(DEFAULT_ROBOTICS_CONFIG, (
@@ -239,4 +247,9 @@ def config_file(env):
     return found or ok("The config file is valid.")
 
 
-CHECKS = (python_version, required_packages, optional_features, locked_versions, config_file, tool_needs)
+def voice_model(env):
+    line = spare_voice.line()
+    return [note(f"Voice model: {line}.")] if line else []
+
+
+CHECKS = (python_version, required_packages, optional_features, locked_versions, config_file, tool_needs, voice_model)

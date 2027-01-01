@@ -69,6 +69,7 @@ OUT = {
     "exit.json": "a job of this computer",
     "heartbeat.json": "the running daemon",
     "daemon.pid": "the running daemon",
+    "kept_models.json": "names model files on this computer's disks",
 }
 
 
