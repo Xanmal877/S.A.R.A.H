@@ -125,7 +125,7 @@ class Trial:
 
 
 class ActivitySession:
-    """Serial adapter for a disposable InnerLife and synchronous send(op, ledge).
+    """Serial adapter for one isolated InnerLife and synchronous send(op, ledge).
 
     A transport can expose send.there() to revoke support when its peer exits.
     """
@@ -134,18 +134,22 @@ class ActivitySession:
     WALK_STEPS = 48
 
     def __init__(self, life, mind, send):
+        seat = seat_action(life.home)
+        self._walk = json.loads(Path(__file__).with_name('walk.json').read_text(encoding='utf-8'))
+        self._objects = seat['object'], self._walk['object']
+        actions, objects = life.home['actions'], life.state['objects']
+        if ({seat['id'], self._walk['id']} & actions.keys() or set(self._objects) & objects.keys()):
+            raise ValueError('Inner life already has desktop opportunities')
         self.life, self.mind, self.state = life, mind, life.state
         self._send = send
         self._stopped = False
         self._target = 0  # fixture IDs increase within one event stream
         self._lost = False
         self._ledge = self._pin = None
-        seat = seat_action(life.home)
         self._seat = seat['id']
-        life.home['actions'][self._seat] = seat
-        self._support = self.state['objects'][seat['object']] = dict(available=False, contact=False)
-        self._walk = json.loads(Path(__file__).with_name('walk.json').read_text(encoding='utf-8'))
-        self._walkway = self.state['objects'][self._walk['object']] = dict(available=False, confirmed=False)
+        actions[self._seat] = seat
+        self._support = objects[seat['object']] = dict(available=False, contact=False)
+        self._walkway = objects[self._walk['object']] = dict(available=False, confirmed=False)
         self._walk_interval = self._walk['seconds'] / self.WALK_STEPS
         self._visit = 0
         self._walk_step = None
@@ -154,14 +158,16 @@ class ActivitySession:
 
     def set_walkway(self, available):
         """Offer the private output to the planner; pause revokes the offer."""
+        if self._stopped:
+            return
         action = self._walk['id']
         if available is True:
-            if self._send is not None and not self._stopped and not self.state['paused']:
+            if self._send is not None and not self.state['paused']:
                 self._walkway['available'] = True
                 self._walk['cell'] = tuple(self.state['position'])
                 self.life.home['actions'][action] = self._walk
         else:
-            self._walkway['available'] = False
+            self._walkway.update(available=False, confirmed=False)
             self._cancel_activity(action)
             self.life.home['actions'].pop(action, None)
             self._leave_walk()
@@ -180,15 +186,18 @@ class ActivitySession:
         if self.state['paused']:
             self.pause()
             return
+        self.check_support()
         if not isfinite(seconds) or seconds <= 0:
             return
-        self.check_support()
         seconds = min(seconds, self.MAX_STEP)
         if self._walk_step is not None and self._tick_walk(seconds):
             return
         if self._walkway['available']:
             self._walk['cell'] = tuple(self.state['position'])
         self.life.tick(seconds, self.mind)
+        if self._stopped or self.state['paused']:
+            self.revoke()
+            return
         activity = self.state['activity']
         if not activity or activity['action'] != self._seat:
             self._release()
@@ -273,28 +282,43 @@ class ActivitySession:
                 self._confirm_contact('follow')
 
     def pause(self):
-        self.state['paused'] = True
-        self.set_walkway(False)
-        self._withdraw_support()
+        if not self._stopped:
+            self.state['paused'] = True
+            self.revoke()
 
     def resume(self):
-        self.state['paused'] = False
+        if not self._stopped:
+            self.state['paused'] = False
+
+    def revoke(self):
+        """Withdraw both offers without changing the owner's home pause flag."""
+        if not self._stopped:
+            self.set_walkway(False)
+            self._withdraw_support()
 
     def stop(self):
+        if self._stopped:
+            return
+        self.revoke()
         self._stopped = True
-        self.set_walkway(False)
-        self._withdraw_support()
+        self._send = None
+        self.life.home['actions'].pop(self._seat, None)
+        for key in self._objects:
+            self.state['objects'].pop(key, None)
 
     def disconnect(self):
         self._send = None
-        self.set_walkway(False)
-        self._withdraw_support()
+        self.revoke()
 
     def check_support(self):
         if self._walkway['available'] or self._ledge is not None or self._pin is not None:
-            there = getattr(self._send, 'there', None)
-            if there is not None and there() is False:
-                self.disconnect()
+            try:
+                there = getattr(self._send, 'there', None)
+                if there is None or there() is not False:
+                    return
+            except Exception:  # noqa: BLE001 - failure in the fixture transport revokes its offer
+                pass
+            self.disconnect()
 
     def _cancel_activity(self, action):
         if (self.state['activity'] or {}).get('action') == action:
@@ -312,7 +336,7 @@ class ActivitySession:
     def _exchange(self, op, ledge):
         try:
             return self._send(op, dict(ledge) if ledge is not None else None)
-        except (OSError, ValueError):
+        except Exception:  # noqa: BLE001 - failure in the fixture transport revokes its offer
             self.disconnect()
             return None
 
