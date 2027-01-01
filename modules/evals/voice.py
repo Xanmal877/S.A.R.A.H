@@ -38,15 +38,16 @@ def without_work(character_id: str, manifest: str) -> str:
 
 
 def style_prompt(character_id: str, with_owner: bool = False, hurting: bool = False,
-                 work: bool = True) -> str:
+                 work: bool = True, alone: bool = False) -> str:
     """The character's style as a prompt block; empty for one without a usable style file.
     `with_owner`: instead, how she is with him alone. Nobody else is ever answered that way.
     `hurting`: and he is in pain, so none of her teasing is in it.
-    `work`: False leaves out the lines that only matter when he wants something done."""
+    `work`: False leaves out the lines that only matter when he wants something done.
+    `alone`: instead, how she writes when nobody is talking to her."""
     path = AGENTS / f"{character_id}_style.json"
     try:
         data = _style(character_id)
-        part = data["when_he_hurts" if hurting else "with_owner"] if with_owner else data
+        part = data["when_he_hurts" if hurting else "with_owner"] if with_owner else data["alone"] if alone else data
         text = "\n".join([part["heading"], *(f"- {line['text']}" for line in part["lines"]
                                             if work or not line.get("work"))])
         if part.get("examples"):
