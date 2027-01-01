@@ -38,6 +38,9 @@ from modules.soul.goals.commitment import carried, shown_decision, choose_goal, 
 from modules.soul.goals.rounds import cancel_round, finish_round, focus_lines, late_tool, watch_results
 from modules.soul.mental_state.mental_state import drive_event
 
+ROUND_ON = {"goal": "a goal", "event": "what the computer just noticed", "due": "something due on his list",
+            "said": "what he said or did", "free": "a free thought"}
+
 logger = logging.getLogger("SarahStateMachine")
 GOAL_FOCUS_CHARS = 3000
 
@@ -456,30 +459,27 @@ class SarahStateMachine:
                           + contained(bounded_text(focus, GOAL_FOCUS_CHARS)))
 
     def _autonomous_prompt(self, world_state: str, goal_focus: str, reason=None) -> str:
+        what = "the goal below" if goal_focus else ROUND_ON.get(reason.kind if reason else "free", ROUND_ON["free"])
+        why = f" Why you are thinking now: {reason.text}." if reason else ""
         return (
-            (f"Why you are thinking now: {reason.text}.\n" if reason else "") +
+            f"This is your own time, and you are giving this round to {what}.{why}\n"
             f"You are {self.agent.characterName} in your autonomous loop. "
             f"Current context:\n{world_state}\n"
             f"{goal_focus}\n\n"
-            f"You observe ONLY, in service of the selected goal above (if a "
-            f"goal is present). Look only for what might inform the next step "
-            f"for that goal and suggest concrete next steps for it. If no "
-            f"goal was selected, keep to why you are thinking now. If you spot "
-            f"something worth reporting to the operator, say so clearly. You "
-            f"do not take action on your own and you do not create, modify, "
-            f"or complete goals; you only notice and suggest.\n\n"
-            f"If the next step needs something done that you may not do "
-            f"yourself (running a command, changing a service or package, "
-            f"writing state, or creating/updating a goal), do not merely "
-            f"narrate it - file it with propose_action (the exact tool, its "
-            f"exact args, why, and what you inspected). Proposing is a "
-            f"request, not an action: it cannot execute anything, and filing "
-            f"one is how a suggestion actually reaches the operator instead "
-            f"of scrolling past in a journal. Check list_pending_actions "
+            f"You can look but change nothing: you do not take action on "
+            f"your own and you do not create, modify, or complete goals. "
+            f"Look only at what this round is for.\n\n"
+            f"When something real needs doing that you may not do yourself "
+            f"(running a command, changing a service or package, writing "
+            f"state, or creating/updating a goal), do not merely narrate it: "
+            f"file it with propose_action (the exact tool, its exact args, "
+            f"why, and what you inspected). Proposing is a request, not an "
+            f"action: it cannot execute anything. Check list_pending_actions "
             f"first so you do not file the same proposal twice.\n\n"
             f"A good answer says what you looked at, what you found and what "
             f"follows from it: two sentences at most, in your own plain words, "
-            f"as yourself. Do not say why you are thinking. Say how you feel in words, never as a number or a "
+            f"as yourself, or the one word nothing when there is nothing you "
+            f"want to say. Do not say why you are thinking. Say how you feel in words, never as a number or a "
             f"metric, and call nothing broken that no result shows as broken. "
             f"If your home comes into it, call it your simulated "
             f"home once and do not explain what it is."
@@ -487,7 +487,8 @@ class SarahStateMachine:
 
     def _report_reflection(self, response_text: str, goal_dec) -> None:
         scheduler = self.reflection_scheduler
-        if scheduler and not self._repeated(response_text, goal_dec):
+        said = response_text.strip().strip(".").lower() != "nothing"
+        if scheduler and said and not self._repeated(response_text, goal_dec):
             ran = ", ".join(sorted(set(getattr(self, "_tools_run", [])))) or "none"
             print(f"[S.A.R.A.H. Autonomous] (tools that ran: {ran}): {redact(response_text)}")
             scheduler.record_suggestion(response_text)
