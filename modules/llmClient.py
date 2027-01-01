@@ -41,8 +41,12 @@ HERMES_SIGNED_OUT = ("Error: OpenAI refused the request: Hermes on this machine 
 OLLAMA_KEY_REFUSED = ("Error: Ollama Cloud refused the request: the saved key is missing or no longer "
                       "valid (run `sarah_ctl.py ollama-key`).")
 USAGE_LIMIT = "Error: the model's usage limit was reached. Try again later."
+SPARE_GAME = "Error: a game has the graphics card, so the model on this computer is not used."
+SPARE_MEMORY = "Error: too little memory is free for the model on this computer."
+SPARE_UNKNOWN = "Error: free graphics memory cannot be read, so the model on this computer is not used."
+SPARE_DOWN = "Error: the model on this computer does not answer either."
 NAMED_ERRORS = (UNAUTHORIZED, CODEX_SIGNED_OUT, HERMES_SIGNED_OUT, OLLAMA_KEY_REFUSED, USAGE_LIMIT,
-                *usage.REFUSALS)
+                SPARE_GAME, SPARE_MEMORY, SPARE_UNKNOWN, SPARE_DOWN, *usage.REFUSALS)
 # Both reach OpenAI; they differ in whose sign-in is used.
 OPENAI_APIS = ("openai-codex", "hermes")
 
@@ -198,6 +202,10 @@ class LLMClient:
         }
         if cfg.get("base_url"):
             kwargs["base_url"] = cfg["base_url"]
+        if "spare" in cfg:
+            from modules import spare_mind
+            if client := spare_mind.joined(cfg, kwargs):
+                return client
         return cls(**kwargs)
 
     @property
@@ -548,8 +556,9 @@ class LLMClient:
         base = self._local_endpoint()
         if base is None:
             return "Error: local-only inference requires a local model and loopback endpoint."
-        return usage.metered(usage.Call(self, prompt, "vision"),
-                             lambda: self._send_vision(base, prompt, image_b64), _failure_kind)
+        from modules import spare_mind
+        return spare_mind.seeing(lambda: usage.metered(
+            usage.Call(self, prompt, "vision"), lambda: self._send_vision(base, prompt, image_b64), _failure_kind))
 
     def _send_vision(self, base: str, prompt: str, image_b64: str) -> str:
         try:
