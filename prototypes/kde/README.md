@@ -95,6 +95,14 @@ Run `--motion-walk`, `--motion-stretch` and `--motion-thirsty` separately with t
 
 `ActivitySession.set_stretch(True)` makes room to stretch available independently of `set_walkway(True)`. The same visit clock and [departure protocol](walking.md) serve both. On a stretch the host stays in place. It validates the measured lower wrist relative to the head at rest, overhead and back at rest, with both feet supported. Neither a missed frame nor an unacknowledged departure earns relief.
 
+### One life tick per second
+
+With the same isolated launcher use `--paced-walk`, `--paced-stretch`, `--paced-thirsty`, `--paced-revoke` and `--paced-stall`. The last two interrupt a visible visit by withdrawing access or withholding the ninth paint. Both must hide and earn nothing. Only the tea control accelerates time. The probe counts GTK draws and measures from first paint to hide, **excluding cold start and the final tick**. A frame is not proof of screen presentation.
+
+`PacedMotionSession` is an alternative for motion only, not a daemon default. Attach it to the same `LiveWorld` and mind and call only `world.tick(mind)` at 1 Hz. The async worker gets no mind or world. It requests one frame at a time; the host consumes and checks it, waits for GTK to draw, then returns measurements without image bytes. Allow 3 s for the first cold receipt, 0.5 s thereafter and 8 s for the whole visit. The host counts drawing toward each 1/12 s interval, with at least half an interval of dwell and no catch-up. The world reserves its final increment until all 49 frames, a hidden layer, a matching leave and at least four elapsed seconds. A slow renderer can therefore delay world progress without blocking the event loop. Never bank missed time.
+
+Cancellation hides synchronously. Discard the single-visit peer on interruption. In cleanup call `world.detach_session()` and `await session.aclose()` before closing the pipe. `python3 -B -m unittest -v prototypes.kde.test_cadence` checks blocked and late receipts, pause, stop, owner requests, restart and the original 49-tick serial control without a desktop.
+
 ## What the exercise does not prove
 
 The virtual launcher is headless. The exercise checks real geometry IPC and requested GTK visibility, not pixels, pointer delivery, keyboard focus, or a compositor-driven move. If the lead has an approved viewer/input harness for **this isolated output**, launch without `--exercise`. Use the fixture's Attach button, then drag from outside the marker, resize, minimize, restore, detach and close it. The marker's top row should stay centered on the fixture's top frame edge. Inside the diamond, a click should detach; a click in its transparent corners should reach the surface below. Compare keyboard focus before and after attachment; the layer surface requests `KeyboardMode.NONE`. Do not count those checks as exercised without a suitable harness.
