@@ -63,9 +63,20 @@ class WeighingTests(Case):
         self.assertEqual(self.choose(), promise)
 
     def test_the_day_has_one_pot_of_requests(self):
+        gid = self.add("Sort the receipts")
+        self.assertEqual(self.choose(), gid)
         commitment.spend("sarah", wants.RULES["pot"])
         self.assertTrue(commitment.pot_empty("sarah"))
         self.assertFalse(commitment.pot_empty("sarah", NOW + timedelta(days=1)))
+        self.assertEqual([self.choose() for _ in range(8)], [None] * 8)
+        self.assertEqual(commitment.read_state("sarah")["rounds"], 1, "a round that cannot run was counted")
+
+    def test_after_everything_rested_the_one_that_waited_gets_its_round(self):
+        first, second = self.add("Sort the receipts", priority=5), self.add("Plan the shed", priority=4)
+        seen = [self.choose(NOW + timedelta(minutes=n)) for n in range(40)]
+        self.assertEqual(set(seen), {first, second})
+        woke = self.choose(NOW + timedelta(hours=7))
+        self.assertNotIn(woke, commitment.read_state("sarah")["resting"])
 
     def test_a_pull_opens_no_gate(self):
         """A stopped or paused goal gets no round however hard it pulls."""

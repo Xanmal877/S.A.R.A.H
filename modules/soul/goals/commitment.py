@@ -101,8 +101,11 @@ def _commit(state: dict, decision: dict, goals: dict, now: datetime) -> dict:
                    else (focused, "the operator asked me to focus on this") if focused
                    else _pick(state, candidates, now))
     goal_id = chosen["goal_id"]
-    state["rounds"] = state["rounds"] + 1 if goal_id == state["current"] else 1
-    state["current"] = goal_id
+    if goal_id in state["resting"]:  # everything rests: nothing is counted, so it wakes with its rounds whole
+        state["current"], state["rounds"] = "", 0
+    else:
+        state["rounds"] = state["rounds"] + 1 if goal_id == state["current"] else 1
+        state["current"] = goal_id
     if is_overdue(goals[goal_id], now):
         why += "; its deadline is overdue"
     elif due_soon(goals[goal_id], now):
@@ -121,6 +124,8 @@ def choose_goal(character_id: str, *, drives=None, now: datetime = None, mind=No
                                           now=now, worked=read_state(character_id).get("done"))
     if not decision or operator_stop.is_stopped():
         return decision
+    if pot_empty(character_id, now) and not any(c["must"] for c in decision["candidates"]):
+        return {**decision, "selected": None}  # no round will run, so none is counted against a goal
     live = get_goal_store(character_id).list_active(person_id=UNATTENDED, limit=None)
     goals = {g["goal_id"]: g for g in live if g["status"] in NON_TERMINAL_STATUSES}
     with edit_state(character_id) as state:
