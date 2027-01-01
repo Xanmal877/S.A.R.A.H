@@ -120,6 +120,7 @@ from modules import (  # noqa: E402
 from modules import me  # noqa: E402
 from modules.hive import config as hive_config  # noqa: E402
 from modules import spare_mind  # noqa: E402
+from modules.kept_models import add_kept_model_commands  # noqa: E402
 from modules import snapshot  # noqa: E402
 from modules.bodies import view as body_view  # noqa: E402
 from modules.snapshot import actions as snapshot_actions  # noqa: E402
@@ -2377,7 +2378,7 @@ def _main() -> int:
 
     for add in (_add_proposal_commands, _add_goal_commands, _add_stop_commands, _add_memory_commands,
                 _add_backup_commands, _add_panel_command, add_archive_commands, _add_model_commands,
-                _add_mind_command):
+                _add_mind_command, add_kept_model_commands):
         add(sub)
     add_files_commands(sub)
     add_project_commands(sub)

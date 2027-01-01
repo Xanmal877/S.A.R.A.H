@@ -62,6 +62,7 @@ OUT = {
     "backups": "backups",
     "heartbeat.json": "the running daemon",
     "daemon.pid": "the running daemon",
+    "kept_models.json": "names model files on this computer's disks",
 }
 
 
