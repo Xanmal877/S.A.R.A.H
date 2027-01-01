@@ -55,6 +55,8 @@ def asked_for(text: str) -> list:
 
 
 def _meaning(tool: str, args: dict):
+    if tool.startswith("media_") and set(args) <= {"player"}:  # which of his players is hers to find out
+        return tool, ""
     if not any(args.values()):
         return tool, ""
     return (tool, args["text"]) if set(args) == {"text"} else None

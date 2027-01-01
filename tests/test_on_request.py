@@ -214,8 +214,8 @@ class Asked(Chat):
         self.assertEqual(self.ran, [])
 
     async def test_a_player_he_did_not_name(self):
-        await self.say(PAUSE, propose(PLAY, {"player": "phone"}))
-        self.assertEqual((self.ran, self.pending()), ([], [(PLAY, {"player": "phone"})]))
+        await self.say(PAUSE, propose(PLAY, {"player": "spotify"}), call(PLAY, player="firefox"))
+        self.assertEqual((self.ran, self.pending()), ([(PLAY, {"player": "spotify"})], []))
 
     async def test_operator_stop_refuses(self):
         operator_stop.stop("test")
