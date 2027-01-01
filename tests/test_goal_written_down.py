@@ -1,8 +1,10 @@
 """A goal he asks for is kept whatever she answers; her mind settles the answer before the model speaks (#184)."""
 import asyncio
+from types import SimpleNamespace
 
 from modules import operator_stop
 from modules.context import character_scope
+from modules.mind import talk
 from modules.soul.goals.goals import get_goal_store
 from modules.soul.identity_state.identity_state import get_identity_state
 from modules.tools.tool_orchestrator import ToolOrchestrator
@@ -24,10 +26,16 @@ class WrittenDown(Case):
 
     def test_a_refused_goal_is_kept_with_her_no(self):
         get_identity_state("sarah").add_dislike("spreadsheets")
-        reply, prompts = self.say("Add a goal: sort my spreadsheets.", {"decline": "do it yourself."})
+
+        async def voice(prompt):
+            return "do it yourself."
+
+        model = SimpleNamespace(generate_response=voice, is_local=True)
+        with character_scope("sarah", OWNER):
+            hands = ToolOrchestrator(model, character_id="sarah")
+            reply = asyncio.run(talk.answer(None, hands, model, "Add a goal: sort my spreadsheets."))
         self.assertEqual(reply, "do it yourself.")
         self.assertEqual(self.goals(), [("sort my spreadsheets", "no")])
-        self.assertIn("no (she cannot stand spreadsheets)", prompts[0])
 
     def test_she_knows_her_answer_before_she_speaks_and_it_is_added_once(self):
         _, prompts = self.say("Add a goal: sort my photos.", {"tool": "create_goal", "args": {"title": "photos"}},

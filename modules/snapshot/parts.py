@@ -73,6 +73,7 @@ OUT = {
     "heartbeat.json": "the running daemon",
     "daemon.pid": "the running daemon",
     "kept_models.json": "names model files on this computer's disks",
+    "lines.json": "her own plain lines, part of the program",
 }
 
 

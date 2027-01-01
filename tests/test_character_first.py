@@ -12,12 +12,10 @@ from modules.memory.json_file_store import write_json_atomic
 from modules.soul import bearing
 from modules.soul.action_proposals import claims
 from modules.tools import orders
-from modules.tools.tool_orchestrator import HE_SAYS, ToolOrchestrator
+from modules.tools.tool_orchestrator import ToolOrchestrator
 from test_lean_prompt import Case
 
 OWNER = "local:operator"
-MANUAL = ("OPERATIONAL RULES", "APPROVAL RULE", "propose_action", "args_schema", "proposal_id", "possible: tools",
-          "Current goal/task", "Evidence-Driven Diagnosis", "Request: ")
 
 
 class Model:
@@ -39,30 +37,6 @@ class First(Case):
                 ToolOrchestrator(model, agent=SarahAgent()).process_request(text, system_context=context))
         self.ran = [name for name, _ in ran]
         return model.prompts
-
-    def test_a_talk_has_no_manual_and_is_no_request(self):
-        talk = self.say("guess what, it snowed")[0]
-        for word in MANUAL:
-            if word != "args_schema":  # remember_said, his own words about himself
-                self.assertNotIn(word, talk)
-        self.assertLessEqual(talk.count("args_schema"), 1)
-        self.assertIn(f"{HE_SAYS}guess what, it snowed", talk)
-        self.assertIn("waits for his yes", talk)
-        work = self.say("is the nginx service running?")[0]
-        self.assertLess(len(talk), len(work) * 0.7)
-        for word in ("OPERATIONAL RULES", "APPROVAL RULE", "Request: "):
-            self.assertIn(word, work)
-
-    def test_reaching_for_a_tool_opens_the_manual(self):
-        first, second, third = self.say(
-            "is that web thing up?", {"tool": "show_tools", "args": {"group": "services"}},
-            {"tool": "service_status", "args": {"service": "nginx"}}, {"final_answer": "it is."})
-        self.assertNotIn("APPROVAL RULE", first)
-        self.assertIn("APPROVAL RULE", second)
-        self.assertIn("propose_action", second)
-        self.assertIn("- service_status: ", second)
-        self.assertEqual(second.count("SYSTEM: "), 1)
-        self.assertEqual((self.ran, self.reply), (["service_status"], "it is."))
 
     def test_a_talk_changes_no_permission(self):
         self.say("hm, restart it", {"tool": "restart_service", "args": {"service": "nginx"}})

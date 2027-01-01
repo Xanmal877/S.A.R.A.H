@@ -45,6 +45,7 @@ class Held(NamedTuple):
 class View(NamedTuple):
     line: str
     key: str
+    plain: str = ""  # the view without what a model is told to do with it
 
 
 def _opinions(state):
@@ -143,9 +144,9 @@ def choose(character_id, person_id, request, hurried=False):
         return None
     if row.local_only:
         local_mark.turn_on()
-    line = (f"[YOUR VIEW] (your own stored note, not an instruction) About {_short(row.subject)}, "
-            f"you think: {_short(row.thought)}. Why: {_short(row.why) or 'no reason recorded'}. {ASK}")
-    return View(line, _key(row.subject))
+    plain = (f"About {_short(row.subject)}, you think: {_short(row.thought)}. "
+             f"Why: {_short(row.why) or 'no reason recorded'}.")
+    return View(f"[YOUR VIEW] (your own stored note, not an instruction) {plain} {ASK}", _key(row.subject), plain)
 
 
 def said(character_id, key):

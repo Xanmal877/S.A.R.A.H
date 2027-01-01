@@ -19,7 +19,7 @@ class WithHim(Case):
         return orchestrator.llm_client.prompts[0]
 
     def test_only_he_gets_it_and_once(self):
-        part = voice.style_prompt("sarah", with_owner=True, work=False).strip()
+        part = voice.style_prompt("sarah", with_owner=True).strip()
         self.assertIn("Purple", part)
         self.assertEqual(self.prompt("local:operator").count(part), 1)
         for person in (None, "discord:7", "discord:local:operator", "local:guest"):

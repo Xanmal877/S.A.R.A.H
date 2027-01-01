@@ -55,14 +55,6 @@ class Hurting(Case):
         self.assertIn("insult him", self.prompts("hey")[0])
         self.assertNotIn("WITH PURPLE", self.prompts(HURT[1], person="discord:7")[0])
 
-    def test_the_manual_is_there_when_there_is_work(self):
-        talk, work = self.prompts("my sister got a cat", "is the nginx service running?")
-        self.assertNotIn("Evidence-Driven Diagnosis", talk)
-        self.assertIn("Core Identity", talk)
-        self.assertIn("Core Principle", talk)
-        self.assertIn("Evidence-Driven Diagnosis", work)
-        self.assertIn("Evidence-Driven Diagnosis", self.prompts("my sister got a cat", person="discord:7")[0])
-
     def test_every_work_section_is_in_her_manifest(self):
         manifest = (voice.AGENTS / "sarah_identity.md").read_text(encoding="utf-8")
         for title in voice._style("sarah")["work_sections"]:

@@ -4,6 +4,7 @@ import logging
 import math
 import os
 import re
+from contextlib import contextmanager
 
 from modules import audit_log, observation, operator_stop, spare_voice
 from modules.inbox.store import OPERATOR
@@ -16,7 +17,7 @@ from modules.context import UNSEEN, bounded_text, character_scope, contained
 from modules.files import search as shared_search
 from modules.files import shared as shared_folders
 from modules.files.tools import local_caller as local_file_caller
-from modules.evals.voice import style_prompt, without_work
+from modules.evals.voice import style_prompt
 from modules.llmClient import NAMED_ERRORS
 from modules.memory import episode_source, local_mark, provenance, remember
 from modules.memory.conversation import (
@@ -161,7 +162,6 @@ def opens_local_page(tool_name, args) -> bool:
 
 _BLANK = rf"(?:[ \t]|[{UNSEEN}])*"
 _ROLE_LINE = re.compile(rf"^(?={_BLANK}(?:system|user|assistant|tool){_BLANK}:)", re.IGNORECASE | re.MULTILINE)
-HE_SAYS = "He says to you: "
 # Above the longest answer a tool gives on purpose (a shared file page is 12,000 characters).
 RESULT_CHARS = 16_000
 # A tool called in the last step could only end in an error: nobody is left to read its result.
@@ -270,7 +270,7 @@ class ToolOrchestrator:
         self._filed = []  # the propose_action calls of this request that filed something
         self.tools_refused = []  # registered tools it asked for that did not run
         self.saved = []  # facts the last request saved without asking (#125)
-        self._asked, self._reached = "", False
+        self._asked = ""
         self._view = ToolView()  # what the current request has been shown (#114)
         self.read_local_only = False  # the last request saw local-only data (#115)
         self._OBSERVE_ALLOWLIST = set(_OBSERVE_ALLOWLIST)
@@ -323,13 +323,7 @@ class ToolOrchestrator:
                 and all(get_risk_category(name) == "readonly" for name in self.tools_run)
                 and claims.sounds_done(reply))
 
-    def _talking(self):
-        """He is talking, not asking for work, and she has reached for nothing yet."""
-        return self._with_him() and not self._view.work and not self._reached
-
     def _get_tool_definitions(self):
-        if self._talking():
-            return self._view.at_hand(self._permitted_tools(), self._definition, (remember.TOOL,))
         return self._view.render(self._permitted_tools(), self._definition,
                                  _UNATTENDED_WHOLE if self.observe_only else 0)
 
@@ -362,20 +356,20 @@ class ToolOrchestrator:
         return self._definition(name, desc + note)
 
     def _refresh_definitions(self, messages, shown):
-        """A tool she used brings its group's definitions into the prompt; the first in a talk, the manual."""
-        if self._talking():
-            self._reached = True
-            messages[0] = self._request_messages(self._asked, "")[0]
-            return self._get_tool_definitions()
+        """A tool she used brings its group's definitions into the prompt."""
         current = self._get_tool_definitions()
         if current != shown:
             messages[0]["content"] = messages[0]["content"].replace(shown, current, 1)
         return current
 
-    async def process_request(self, user_request, system_context=""):
+    @contextmanager
+    def attended(self, user_request):
+        """One request: what it may do and what it keeps track of. `do` runs inside it."""
         self.tools_run, self.tools_refused, self.saved, self._filed = [], [], [], []
-        self._asked, self._reached = str(user_request), False
+        self._asked = str(user_request)
         self._view = ToolView(user_request, getattr(self.agent, "currentTask", "") or "")
+        self._model_calls, self._next_step = 0, "answer it"
+        self._reserve, self._closing, self._have, self._named = ANSWER_S, False, "", {}
         person_id = None if self.observe_only else active_person_id.get()
         # An autonomous round has no caller, so nothing she files there can count as said by one.
         words = provenance.caller_words.set(() if self.observe_only else (str(user_request),))
@@ -387,7 +381,7 @@ class ToolOrchestrator:
         try:
             with episode_source.request() as said, spare_voice.pinned(self.local_data_allowed):
                 try:
-                    return await self._process_in_scope(user_request, system_context, person_id)
+                    yield person_id
                 finally:
                     episode_source.keep(self.character_id, said, getattr(self, "read_local_only", False))
         finally:
@@ -398,6 +392,55 @@ class ToolOrchestrator:
             remember.request.reset(attended)
             audit_log.acting.reset(acting)
             provenance.caller_words.reset(words)
+
+    async def process_request(self, user_request, system_context=""):
+        with self.attended(user_request) as person_id:
+            return await self._process_in_scope(user_request, system_context, person_id)
+
+    async def do(self, tool_name, args):
+        """One call her mind chose, through the same gate as any other:
+        (ran, filed, refused or failed; the result)."""
+        if self.guard:
+            self.guard.check()
+        args = dict(args)
+        if refused := operator_stop.refusal() or self._refusal(tool_name, args):
+            return "refused", refused
+        if not (info := registry.get_tool(tool_name)):
+            self._audit_refusal(tool_name, "unregistered")
+            return "refused", "Error: Unregistered tool."
+        try:
+            validate_arguments(info, args)
+        except (TypeError, ValueError) as exc:
+            self._audit_refusal(tool_name, "invalid arguments")
+            return "failed", f"Error: Invalid tool arguments; nothing ran: {exc}"
+        if (left := time_budget.left()) is not None and left <= 0:
+            return "refused", self._out_of_time(tool_name)
+        self._does_not_fit(tool_name, None)  # named once; what he asked for still starts
+        try:
+            if self._wants_approval(tool_name, args):
+                return await self._file(tool_name, args)
+            ran = len(self.tools_run)
+            result = await self._run_tool(tool_name, args, None)
+        except Exception as exc:
+            logger.error("Tool dispatch failed: %s", type(exc).__name__)
+            return "failed", "Error: Tool outcome unknown. Check the action record before retrying."
+        if len(self.tools_run) == ran:
+            self.tools_refused.append(tool_name)
+            return "refused", result
+        return ("failed" if str(result).startswith(("Error", "Refused")) else "ran"), result
+
+    def _wants_approval(self, tool_name, args):
+        return (get_risk_category(tool_name) == "approval_required" and not on_request.fits(tool_name, args)
+                and not (tool_name in asked.TOOLS and self._with_him() and asked.asked_for(self._asked)))
+
+    async def _file(self, tool_name, args):
+        proposal = {"tool": tool_name, "args": args, "rationale": "He asked for it in chat."}
+        if refused := self._refusal("propose_action", proposal):
+            return "refused", refused
+        filed = len(self._filed)
+        result = await self._run_tool("propose_action", proposal, None)
+        self.tools_refused.append(tool_name)
+        return ("filed" if len(self._filed) > filed else "refused"), result
 
     async def _process_in_scope(self, user_request, system_context, person_id):
         seen = getattr(system_context, local_mark.FIELD, False) is True
@@ -417,8 +460,6 @@ class ToolOrchestrator:
                 self.tools_run.append("create_goal")
                 messages.append({"role": "system", "content": f"{kept} Do not call create_goal for it again."})
             hearing.hear(self.agent, person_id, user_request)
-            self._model_calls, self._next_step = 0, "answer it"
-            self._reserve, self._closing, self._have, self._named = ANSWER_S, False, "", {}
             try:
                 reply = await self._run_decisions(messages)
             except asyncio.CancelledError:
@@ -499,26 +540,21 @@ class ToolOrchestrator:
             logger.warning("Could not record the contact: %s", type(exc).__name__)
 
     def _request_messages(self, user_request, system_context):
-        tool_defs = self._get_tool_definitions()
-        identity = self._identity_manifest()
-        talking = self._talking()
-        if talking:
-            identity = without_work(self.character_id, identity)
-        system = (self._talk_prompt(identity, tool_defs) if talking
-                  else self._system_prompt(identity, tool_defs, self._approval_instruction()))
+        system = self._system_prompt(self._identity_manifest(), self._get_tool_definitions(),
+                                     self._approval_instruction())
         # An unattended round's request is built by the runtime and holds real section headings.
         if not self.observe_only:
             user_request = _caller_request(user_request)
         return [
             {"role": "system", "content": system},
-            {"role": "user", "content": f"Context: {system_context}\n\n{self._observed(talking)}"
-                                        f"\n\n{HE_SAYS if talking else 'Request: '}{user_request}"}
+            {"role": "user", "content": f"Context: {system_context}\n\n{self._observed()}"
+                                        f"\n\nRequest: {user_request}"}
         ]
 
-    def _observed(self, talking=False):
+    def _observed(self):
         task = getattr(self.agent, "currentTask", None)
         seen = observation.observe(self.character_id, task, self.observe_only)
-        return observation.here(seen) if talking else observation.lines(seen)
+        return observation.lines(seen)
 
     def _identity_manifest(self):
         agents_dir = os.path.join(
@@ -557,29 +593,13 @@ class ToolOrchestrator:
         return approval
 
     def _choice_instruction(self):
-        if self.observe_only or self.character_id != "sarah":
+        if self.observe_only or self.character_id != "sarah" or self._with_him():
             return ""
         return (
             'A request is not a commitment. Decide in light of your own goals, views and experience. '
             'Permission does not require action. Before using tools you can instead choose '
             '{"decline":"your words"}, {"defer":"your words"} or {"silence":true}. '
             'None of these runs or schedules anything.\n'
-        )
-
-    def _talk_prompt(self, identity, at_hand):
-        """Who she is, and then what she could do: a talk is not a job (#182)."""
-        return (
-            f"{identity}\n\n"
-            f"{style_prompt(self.character_id)}{self._with_owner()}"
-            f"WHAT YOU COULD DO (you are not on duty; this is talk, answer it as yourself):\n"
-            f"{at_hand}\n"
-            f'To look something up or do something, open one: {{"tool": "{SHOW_TOOLS}", "args": {{"group": "name"}}}}. '
-            f"What you have not looked up you do not know, and what you have not done is not done. "
-            f"Anything that changes his things waits for his yes."
-            f"{remember.INSTRUCTION if remember.offered() else ''}\n\n"
-            f"Reply with one JSON object on one line and nothing else, a newline inside a string as \\n: "
-            f'{{"final_answer": "what you say to him"}}, or {{"silence": true}} to say nothing, '
-            f'or {{"tool": "name", "args": {{...}}}}.'
         )
 
     def _system_prompt(self, identity, tool_defs, approval):
@@ -623,7 +643,7 @@ class ToolOrchestrator:
         if pain.said(self._asked) or pain.still(self.character_id, OPERATOR, local_model=self.local_data_allowed):
             return style_prompt(self.character_id, with_owner=True, hurting=True)
         mind = getattr(getattr(self.agent, "soul", None), "mental_state", None)
-        return (style_prompt(self.character_id, with_owner=True, work=not self._talking())
+        return (style_prompt(self.character_id, with_owner=True)
                 + (bearing.toward_him(mind) if mind else ""))
 
     def _refusal(self, tool_name, args):
@@ -663,7 +683,7 @@ class ToolOrchestrator:
         return isinstance(args.get("path"), str) and shared_search.cloud_may_read(args["path"])
 
     def _non_action(self, decision, iteration):
-        if iteration or self.observe_only or self.character_id != "sarah":
+        if iteration or self.observe_only or self.character_id != "sarah" or self._with_him():
             return "Error: Invalid structured model response."
         if "silence" in decision:
             return ""
