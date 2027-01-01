@@ -1,0 +1,9 @@
+{
+  "id": "desktop_stretch", "short": "a desktop stretch", "label": "stretch on the desktop",
+  "object": "stretch_space", "when": {"stretch_space.available": true},
+  "drive": "rest", "eases": {"fatigue": 0.42, "boredom": 0.15}, "suits": {"energy": 0.25}, "seconds": 4,
+  "outcomes": [
+    {"if": {"stretch_space.confirmed": true}, "succeeded": true, "notices": "She finished stretching and lowered her arms."},
+    {"if": {}, "succeeded": false, "notices": "The stretch was not confirmed."}
+  ]
+}
