@@ -1,0 +1,80 @@
+"""What the voice gets, and only that (#191): who she is, how she is, her settled answer, the facts,
+what she brings up, the last turns and his words."""
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from modules.context import bounded_text, contained
+from modules.evals.voice import style_prompt
+from modules.soul import bearing
+
+RULES = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
+
+
+@dataclass(frozen=True)
+class Talk:
+    text: str
+    character_id: str = "sarah"
+    turns: tuple = ()  # (his words, her reply)
+    said_before: str = ""  # what she said unprompted, before he wrote
+
+
+def deed(tool: str, args: dict) -> str:
+    """The deed in plain words."""
+    try:
+        return RULES["deeds"][tool].format(**args)
+    except LookupError:
+        return RULES["other_deed"]
+
+
+def _rows(answer, results) -> list:
+    rows = [RULES["kinds"].get(answer.kind, RULES["kinds"]["other"])]
+    settled = False
+    for tool, args, state, _ in results:
+        if tool == answer.wanted and not settled:
+            settled = True
+            rows.append(f"He asked you to {deed(tool, args)}. {RULES['stances'][answer.stance]} {RULES['states'][state]}")
+        else:
+            rows.append(RULES["looked"][state].format(deed=deed(tool, args)))
+    if not settled and (answer.wanted or answer.kind in ("request", "silly favour")):
+        rows.append(f"{RULES['stances'].get(answer.stance, '')} Nothing was done.")
+    if answer.why:
+        rows.append(f"Why: {answer.why}.")
+    if answer.take:
+        rows.append(RULES["takes"][answer.take])
+    if answer.asks:
+        rows.append(f"Ask him: {answer.asks}")
+    return rows
+
+
+def _facts(answer, results) -> list:
+    rows = [f"- ({tell.source}{', ' + RULES['untrusted'] if tell.foreign else ''}) "
+            + (json.dumps(tell.text, ensure_ascii=False) if tell.foreign else contained(tell.text))
+            for tell in answer.tells]
+    rows += [f"- (what it found, {RULES['untrusted']}) "
+             f"{json.dumps(bounded_text(result, RULES['fact_chars']), ensure_ascii=False)}"
+             for _, _, state, result in results if state in ("ran", "failed")]
+    return rows
+
+
+def of(answer, results, mind, talk: Talk) -> str:
+    """`results`: (tool, args, state, result) of what ran."""
+    work = bool(results) or answer.kind.startswith(("request", "question"))
+    who = style_prompt(talk.character_id, with_owner=True, hurting=answer.hurting, work=work).strip()
+    parts = [f"{RULES['who']}\n{bearing.person(mind) if mind.personality() else ''}\n{who}",
+             f"{RULES['mood']}\n{bearing.mood(mind)}",
+             "\n".join([RULES["answer"], *_rows(answer, results)])]
+    if facts := _facts(answer, results):
+        parts.append("\n".join([RULES["facts"], *facts]))
+    if answer.mentions:
+        parts.append("\n".join([RULES["mentions"], *(f"- {contained(text)}" for _, text in answer.mentions)]))
+    turns = [f"He: {contained(bounded_text(his, RULES['turn_chars']))}\n"
+             f"You: {contained(bounded_text(hers, RULES['turn_chars']))}"
+             for his, hers in talk.turns[-RULES["turns_sent"]:]]
+    if talk.said_before:
+        turns.append(f"You, unprompted: {json.dumps(talk.said_before, ensure_ascii=False)}")
+    if turns:
+        parts.append("\n".join([RULES["turns"], *turns]))
+    parts.append(f"{RULES['said']}\n{json.dumps(talk.text, ensure_ascii=False)}")
+    parts.append(RULES["write"])
+    return "\n\n".join(parts)

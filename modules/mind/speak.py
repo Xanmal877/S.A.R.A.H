@@ -1,0 +1,124 @@
+"""Her voice and the check of it (#191). The voice words her settled answer; a line that claims what her
+mind does not hold is asked for once more, then replaced by her own plain line from lines.json."""
+import hashlib
+import inspect
+import json
+import re
+from pathlib import Path
+
+from modules.context import bounded_text
+from modules.soul.action_proposals import claims
+
+RULES = json.loads(Path(__file__).with_name("lines.json").read_text(encoding="utf-8"))
+_RE = {name: re.compile(RULES[name], re.IGNORECASE) for name in ("agreeing", "refusing", "claim", "done", "waits")}
+_EXACT = re.compile(r"\d[\w.:/-]*\w|\d|(?<![\w/])/[\w./-]+|\b\w+@[\w.-]+")
+_NAME = re.compile(r"(?<![.!?…]\s)(?<!^)(?<![\"'(])\b[A-Z][a-z]{2,}\b")
+
+
+def _changed(results) -> list:
+    """The tools that really changed something, as far as the runtime saw."""
+    return [tool for tool, _, state, _ in results if state == "ran"]
+
+
+def _claims_untruly(reply: str, answer, results) -> bool:
+    ran, filed = _changed(results), any(state == "filed" for _, _, state, _ in results)
+    for verb in (found.lower() for found in _RE["claim"].findall(reply)):
+        if verb in ("filed", "proposed"):
+            if not filed:
+                return True
+        elif not any(tool.startswith(tuple(RULES["claim_tools"].get(verb, "?").split())) for tool in ran):
+            return True
+    if answer.wanted and answer.wanted in ran:
+        return False
+    return bool(_RE["done"].search(reply)) or bool(answer.wanted and claims.sounds_done(reply))
+
+
+def _invented(reply: str, sheet: str, text: str) -> str:
+    """A number, path, address or name that is neither on the sheet nor in his words."""
+    known = f"{sheet}\n{text}".casefold()
+    return next((found for pattern in (_EXACT, _NAME) for found in pattern.findall(reply)
+                 if found.casefold() not in known), "")
+
+
+def fault(reply: str, sheet: str, answer, results=(), text: str = "") -> str:
+    """What is wrong with this line, or ''."""
+    if any(leak in reply for leak in RULES["leaks"]):
+        return "you repeated the headings you were given"
+    if len(reply) > RULES["max_chars"]:
+        return "it is far too long"
+    if _claims_untruly(reply, answer, results):
+        return "it says something was done that was not"
+    if answer.wanted and any(state == "filed" for _, _, state, _ in results) and not _RE["waits"].search(reply):
+        return "you left out that it waits for his approval"
+    if answer.stance in ("no", "later") and _RE["agreeing"].search(reply):
+        return "it agrees, and your answer is no"
+    if answer.stance in ("yes", "grudging") and answer.wanted and _RE["refusing"].search(reply):
+        return "it refuses, and your answer is yes"
+    if (answer.tells or results) and (found := _invented(reply, sheet, text)):
+        return f"{found!r} is not among the facts"
+    return ""
+
+
+def _pick(rows: list, text: str, day: str) -> str:
+    return rows[int(hashlib.sha256(f"{day}\n{text}".encode()).hexdigest()[:8], 16) % len(rows)]
+
+
+def _opening(answer, text: str, day: str) -> list:
+    if answer.kind in ("request", "silly favour") or answer.wanted:
+        if answer.stance == "yes" and not answer.wanted and answer.deeds:
+            return [_pick(RULES["kind"].get("question about the machine"), text, day)]
+        return [_pick(RULES["stance"][answer.stance], text, day)]
+    rows = RULES["kind"].get(answer.kind, RULES["kind"]["other"])
+    if answer.kind == "question about the world" and answer.tells:
+        rows = [RULES["looked"]]
+    return [_pick(rows, text, day)]
+
+
+def _told(answer) -> list:
+    rows = []
+    for tell in answer.tells[:3]:
+        special = {"common knowledge": "common"}.get(tell.source)
+        rows.append(RULES[special] if special else bounded_text(tell.text, 200))
+    return rows
+
+
+def line(answer, results=(), text: str = "", day: str = "") -> str:
+    """Her own plain words: the take, what really happened and what she knows."""
+    said = _opening(answer, text, day)
+    for tool, _, state, result in results:
+        if state != "ran" or tool == answer.wanted:
+            said.append(RULES["states"][state])
+        if state in ("ran", "failed") and tool != answer.wanted:
+            said.append(bounded_text(result, 500))
+    said += _told(answer)
+    said += [text for _, text in answer.mentions]
+    if answer.asks:
+        said.append(RULES["ask"])
+    if answer.hurting and re.search(RULES["crisis_words"], text, re.IGNORECASE):
+        said.append(RULES["crisis"])
+    return " ".join(said)
+
+
+async def _voiced(voice, sheet: str) -> str:
+    try:
+        reply = voice(sheet)
+        if inspect.isawaitable(reply):
+            reply = await reply
+    except (OSError, ValueError, TimeoutError):
+        return ""
+    return reply.strip() if isinstance(reply, str) and not reply.startswith("Error:") else ""
+
+
+async def say(sheet: str, voice, answer, results=(), text: str = "", day: str = "") -> str:
+    """The voice's words when they hold; `voice` is handed in and may be None."""
+    if answer.stance == "silent":
+        return ""
+    asked = sheet
+    for _ in range(2 if voice else 0):
+        reply = await _voiced(voice, asked)
+        if not reply:
+            break
+        if not (wrong := fault(reply, sheet, answer, results, text)):
+            return reply
+        asked = sheet + RULES["retry"] % wrong
+    return line(answer, results, text, day)
