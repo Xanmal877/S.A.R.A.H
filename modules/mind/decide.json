@@ -1,0 +1,41 @@
+{
+ "source": "#191: how her mind settles a talk, by rule.",
+ "asked": "asking you to do something",
+ "remarks": {"joke": "teasing or a playful insult", "his good news": "his small news and mishaps",
+             "his bad news": "his small news and mishaps", "his small news": "his small news and mishaps"},
+ "always": ["remember_said", "create_goal", "add_inbox_item", "list_pending_actions", "propose_action"],
+ "safety": "\\b(?:safe(?:ty)?|security|fire|smoke|leak(?:ing)?|overheat\\w*|data loss|backup|stolen|hacked|breach)\\b",
+ "urgent": "\\b(?:now|urgent(?:ly)?|emergency|asap|immediately|right away|down|broke|broken|crashed|failing|quick(?:ly)?)\\b",
+ "please": "\\b(?:please|pretty please|i beg|i'm begging)\\b",
+ "firm": "\\b(?:i said|do it|just do it|that's an order|that is an order|now!|i'm not asking|i am not asking)\\b",
+ "current": "\\b(?:today|tonight|now|latest|current(?:ly)?|news|price|weather|score|this (?:week|month|year)|released?)\\b",
+ "look_up": {"tool": "web_search", "arg": "query"},
+ "tired_of_giving": 5,
+ "dislikes_below": -0.5,
+ "likes_above": 0.5,
+ "favour_one_in": 4,
+ "max_deeds": 4,
+ "max_tells": 6,
+ "tells": {
+  "question about her": ["mood", "doing", "goals"],
+  "question about him": ["him", "memory"],
+  "question about the machine": ["memory"],
+  "question about the world": ["memory"],
+  "opinion asked": ["opinion", "memory"],
+  "his good news": ["him"],
+  "his bad news": ["him"],
+  "greeting": ["doing"],
+  "pain": ["him"],
+  "request": []
+ },
+ "mention_on": ["greeting", "goodbye", "thanks", "joke", "his small news", "his good news", "other", "yes", "a harsh word", "teasing or a playful insult"],
+ "follow": [
+  {"after": "service_status", "when": "(?:Active: failed|\\bfailed\\b|inactive \\(dead\\))", "then": "get_recent_logs", "args": {"unit": "service"}},
+  {"after": "restart_service", "when": "^(?:Error|Failed)", "then": "service_status", "args": {"service": "service"}},
+  {"after": "start_service", "when": "^(?:Error|Failed)", "then": "service_status", "args": {"service": "service"}},
+  {"after": "list_failed_services", "when": "(?P<unit>[\\w@.-]+)\\.service", "then": "service_status", "args": {"service": "unit"}}
+ ],
+ "common": "This is common knowledge: answer it from what everybody knows, and only that.",
+ "no_look_up": "It asks for something current and you have no way to look it up: you do not know.",
+ "no_hands": "You have nothing that does that."
+}
