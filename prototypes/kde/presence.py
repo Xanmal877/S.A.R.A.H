@@ -136,6 +136,10 @@ class ActivitySession:
     def contact(self):
         return self._support['contact']
 
+    @property
+    def target(self):
+        return self._pin
+
     def tick(self, seconds):
         if self._stopped:
             return
