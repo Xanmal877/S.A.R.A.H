@@ -74,7 +74,7 @@ function readRequest(line) {
         || Math.abs(yaw) > 60 || Math.abs(pitch) > 30) throw new Error('Invalid attention command');
     return { op, ledge: { t, yaw, pitch } };
   }
-  if (op === 'walk' || op === 'stretch' || op === 'leave') {
+  if (['walk', 'stretch', 'rest', 'leave'].includes(op)) {
     const { id, step } = ledge ?? {};
     if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid visit id');
     if (op !== 'leave' && (!Number.isInteger(step) || step < 0 || step > 48)) throw new Error('Invalid step');

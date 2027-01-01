@@ -113,6 +113,8 @@ function attentionControl(rig, draw, humanoid) {
 function motionControl(body, bone, arms, draw, humanoid) {
   const walk = walkRig(body, bone);
   const recline = reclineRig(body, bone);
+  // Center the entire supine span without moving the floor during the descent.
+  const centered = origin => ({ ...origin, z: origin.z - .315 });
   const y = name => bone(name).getWorldPosition(new Vector3()).y;
   let active = null;
   function stretch(step) {
@@ -122,11 +124,23 @@ function motionControl(body, bone, arms, draw, humanoid) {
     const grounded = ['leftFoot', 'rightFoot'].every(name => Math.abs(y(name) - .03) < 1e-6);
     return grounded && Number.isFinite(handHeight) ? { handHeight, origin: body.position } : null;
   }
+  function visit(op, step) {
+    if (op === 'walk') {
+      const pose = walk?.sample(step / 48);
+      return pose && { origin: pose.origin, distance: pose.distance };
+    }
+    if (op === 'stretch') return stretch(step);
+    const pose = recline?.sample(1 - Math.abs(step - 24) / 24);
+    if (!pose?.support.length) return null;
+    return { origin: centered(pose.origin), headHeight: pose.head.y - pose.origin.y,
+      hipHeight: pose.hips.y - pose.origin.y };
+  }
   function request(op, data) {
     const ignored = { op, status: 'ignored' };
     const unsupported = { op, status: 'unsupported' };
     if (op === 'leave' && active?.id === data.id && active.op !== 'recline') {
       if (active.op === 'walk') walk.reset();
+      else if (active.op === 'rest') recline.reset();
       else if (!arms.command('relaxed') || !arms.sample(1)) return unsupported;
       active = null;
       return { op, status: 'completed', id: data.id };
@@ -142,18 +156,17 @@ function motionControl(body, bone, arms, draw, humanoid) {
       if (!pose) return unsupported;
       active = { op };
       humanoid.update();
-      // Center the entire supine span without moving the floor as she lowers herself.
-      return { op, status: 'completed', ...pose, frame: draw({ ...pose.origin, z: pose.origin.z - .315 }, true) };
+      return { op, status: 'completed', ...pose, frame: draw(centered(pose.origin), true) };
     }
-    if (op !== 'walk' && op !== 'stretch') return ignored;
+    if (!['walk', 'stretch', 'rest'].includes(op)) return ignored;
     const { id, step } = data;
     if (active ? active.id !== id : step !== 0) return ignored;
-    const pose = op === 'walk' ? walk?.sample(step / 48) : stretch(step);
+    const pose = visit(op, step);
     if (!pose) return unsupported;
     active = { op, id };
     humanoid.update();
-    const measured = op === 'walk' ? { distance: pose.distance } : { handHeight: pose.handHeight };
-    return { op, id, step, status: 'completed', ...measured, grounded: true, frame: draw(pose.origin, true) };
+    const { origin, ...measured } = pose;
+    return { op, id, step, status: 'completed', ...measured, grounded: true, frame: draw(origin, true) };
   }
   return { request, get active() { return active !== null; } };
 }
@@ -174,7 +187,7 @@ globalThis.initDiagnosticFrame = async bytes => {
   const attention = attentionControl(attentionRig(body, bone), draw, vrm.humanoid);
   let contact = null;
   globalThis.diagnosticFrameRequest = ({ op, ledge }) => {
-    if (motion.active || ['walk', 'stretch', 'leave', 'recline'].includes(op)) {
+    if (motion.active || ['walk', 'stretch', 'rest', 'leave', 'recline'].includes(op)) {
       return contact || attention.gaze ? { op, status: 'ignored' } : motion.request(op, ledge);
     }
     if (op === 'reset') return attention.reset();
