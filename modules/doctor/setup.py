@@ -78,6 +78,7 @@ SCHEMA = {
 }
 SECTIONS = {
     "inner_world": {"enabled": (_flag, "true or false; her home is on unless false")},
+    "web": {"alone": (_flag, "true or false; she may look things up alone unless false")},
     "robotics": dict(zip(DEFAULT_ROBOTICS_CONFIG, (
         (_flag, "true or false"), (_one_of("sim", "hardware"), "sim or hardware"),
         (_text, "a device path"), (_count, "a number")))),

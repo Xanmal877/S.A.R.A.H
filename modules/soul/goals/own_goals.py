@@ -84,6 +84,13 @@ RECORD_TEMPLATE = {
     "rationale": "I want to do things well, so I look at where I fail.",
     "desired_outcome": "I know which of my tools fails most.", "next_action": "Count my own records.",
     "tools": (), "cooldown_days": 2, "answers": ("none", "the same as before", "another one")}
+# Something she likes that she could read up on (#186); the subject is one of her own interests.
+WEB_TEMPLATE = {
+    "id": "read-up", "drive": "explore", "minimum": 0.4, "title": "Read up on {subject}, which I like",
+    "rationale": "Something I like that I could read up on.",
+    "desired_outcome": "I know what a page says about it, and where that is.",
+    "next_action": "Look it up on the web.", "tools": ("look_up",), "cooldown_days": 1,
+    "answers": ("nothing new", "new ones")}
 STARTING = {**EVENT_TEMPLATES, **PROJECT_TEMPLATES}
 # The closed list of answers to each question (#159); modules/soul/goals/answers.py reads them.
 ANSWERS = {
@@ -114,6 +121,7 @@ _BY_ID = {**{t["id"]: t for t in TEMPLATES}, **STARTING}
 for _id, _template in _BY_ID.items():
     _template["answers"] = ANSWERS[_id]
 _BY_ID[RECORD_TEMPLATE["id"]] = RECORD_TEMPLATE
+_BY_ID[WEB_TEMPLATE["id"]] = WEB_TEMPLATE
 # The one goal that lives in her simulated home: no real tool can satisfy or serve it.
 HOME_TEMPLATE = {"id": "home-novelty", "title": "(Simulated) Try to {subject} in my home",
                  "rationale": "Something in my simulated home is new or has changed.",
@@ -136,23 +144,30 @@ def _is_open(goal: dict) -> bool:
     return goal["status"] in NON_TERMINAL_STATUSES
 
 
-def _qualifying(goals: dict, mine: list, drives, items: list, now: datetime, *, unsure: bool = False):
+def _qualifying(goals: dict, mine: list, drives, items: list, now: datetime, *, unsure: bool = False,
+                interest: str = ""):
     """(worth, template) of the question worth most among those a drive asks for and off cooldown;
     ties go to the stronger drive, then by id."""
     found = []
     competence = _drive_value(drives, "competence")
-    for template in (*TEMPLATES, RECORD_TEMPLATE):
+    for template in (*TEMPLATES, RECORD_TEMPLATE, *([WEB_TEMPLATE] if interest else [])):
         value = _drive_value(drives, template["drive"])
         since = (now - timedelta(days=template["cooldown_days"])).isoformat()
         cooling = any(g.get("template") == template["id"] and g["created_at"] > since for g in mine)
         if value < template["minimum"] or cooling:
             continue
-        cause = {"kind": "drive", "subject": template["drive"]}
+        cause = _cause(template, interest)
         numbers = worth.lean(worth.estimate(goals, items, template, cause, now), template["id"], competence,
                              unsure and worth.second_look(goals, template["id"], cause))
         if numbers["value"] >= worth.MIN_WORTH:
             found.append((-numbers["value"], -value, template["id"], numbers, template))
     return min(found)[3:] if found else None
+
+
+def _cause(template: dict, interest: str) -> dict:
+    if template["id"] == WEB_TEMPLATE["id"]:
+        return {"kind": "interest", "subject": interest}
+    return {"kind": "drive", "subject": template["drive"]}
 
 
 def new_fields(template: dict, now: datetime, cause: dict) -> dict:
@@ -182,11 +197,13 @@ def may_start(mine: list, now: datetime) -> bool:
     return today < MAX_PER_DAY and sum(map(_is_open, mine)) < MAX_OPEN
 
 
-def consider(character_id: str, drives, now: datetime = None, mental_state=None):
+def consider(character_id: str, drives, now: datetime = None, mental_state=None, local_model: bool = True):
     """Create at most one goal of her own; returns its id or None."""
     if operator_stop.is_stopped():
         return None
     now = now or datetime.now()
+    from modules.web import wonder  # it reads stores that import this module's package
+
     items = worth.his_items(character_id)
     doubt = {"unsure": True} if lessons.confidence(character_id) < sureness.LOW else {}
 
@@ -194,11 +211,12 @@ def consider(character_id: str, drives, now: datetime = None, mental_state=None)
         mine = [g for g in goals.values() if g.get("origin") == SELF]
         if not may_ask(character_id, mine, now):
             return None
-        best = _qualifying(goals, mine, drives, items, now, **doubt)
+        found = wonder.interest(character_id, mine, NON_TERMINAL_STATUSES, local_model)
+        best = _qualifying(goals, mine, drives, items, now, **doubt, **({"interest": found} if found else {}))
         if best is None:
             return None
         numbers, template = best
-        return {**new_fields(template, now, {"kind": "drive", "subject": template["drive"]}), "worth": numbers}
+        return {**new_fields(template, now, _cause(template, found)), "worth": numbers}
 
     store = get_goal_store(character_id)
     started = store.create_chosen(choose)
@@ -256,6 +274,10 @@ def _answers(goal: dict, succeeded) -> list:
 
 def _about(cause: dict, tool: str, args: dict) -> bool:
     """Whether this call looked at what the question is about; the model chose its arguments."""
+    if tool == "look_up" and cause.get("kind") == "interest":
+        from modules.web import wonder
+
+        return wonder.about(cause["subject"], args)
     if tool == "list_containers":
         return args.get("all", True) is True
     if tool == "project_status":
@@ -342,6 +364,10 @@ def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_s
         if found:
             question.update(found, end=f"answered: {found['answer']}; that gave her {found['bits']:.1f} bits")
         store.set_fields(goal["goal_id"], question=question)
+    if found and goal.get("template") == WEB_TEMPLATE["id"]:
+        from modules.web import wonder
+
+        wonder.keep(character_id, goal["cause"]["subject"], succeeded)
     if used:
         _complete(store, goal, used, mental_state)
         if found:

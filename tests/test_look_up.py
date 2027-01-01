@@ -1,5 +1,6 @@
 """She looks things up on the web (#186), against a fake HTTP layer only."""
 import asyncio
+from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
@@ -15,12 +16,16 @@ from modules.context import character_scope
 from modules.files import shared
 from modules.hive import config as hive_config
 from modules.memory import local_mark, provenance
+from modules.memory.semantic_memory import get_semantic_store
+from modules.soul.goals import answers, get_goal_store, own_goals, rounds
+from modules.soul.identity_state.identity_state import get_identity_state
 from modules.soul.person_profiles import get_person_profile_store
 from modules.tools.init_tools import registry  # noqa: F401 - registers the tools
 from modules.tools.tool_groups import matched_groups
 from modules.tools.tool_orchestrator import ToolOrchestrator
 from modules.web import leaves, search
 from modules.web import tools as web_tools
+from modules.web import wonder
 
 KEY = "fake-ollama-key-0123456789"
 PAGE = {"title": "Blender 5.0", "url": "https://www.blender.org/download/",
@@ -278,6 +283,71 @@ class Tool(Web):
             Path(hive_config.CONFIG_PATH).write_text(text)
             self.alone()
         self.assertEqual(self.sent, [])
+
+
+NOW = datetime(2027, 1, 4, 9, 0)
+EXPLORING = {"explore": 0.9, "competence": 0.0}
+
+
+class Alone(Tool):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.object(own_goals, "TEMPLATES", ()))  # only this question and her own records
+        get_identity_state("sarah").add_interest("astronomy")
+        get_semantic_store("sarah").add_fact("his hobby", "fishing", source_kind="user_stated")
+
+    def consider(self, local=False, now=NOW):
+        started = own_goals.consider("sarah", EXPLORING, now, local_model=local)
+        return started and get_goal_store("sarah").get_goal(started)
+
+    def test_her_question_is_about_her_own_interest(self):
+        goal = self.consider()
+        self.assertEqual((goal["template"], goal["cause"]), ("read-up", {"kind": "interest", "subject": "astronomy"}))
+        self.assertIn("astronomy", goal["title"])
+        self.assertTrue(goal["question"] and goal["worth"])
+
+    def test_at_most_one_is_open(self):
+        self.consider()
+        self.assertIsNone(self.consider(now=NOW + timedelta(hours=1)))
+
+    def test_none_with_a_local_model_when_off_or_without_a_key(self):
+        self.assertIsNone(self.consider(local=True))
+        Path(hive_config.CONFIG_PATH).write_text('{"web": {"alone": false}}')
+        self.assertIsNone(self.consider())
+        Path(hive_config.CONFIG_PATH).write_text("{}")
+        ollama_key.forget()
+        self.assertIsNone(self.consider())
+
+    def test_an_interest_that_names_him_is_left_out(self):
+        identity = get_identity_state("sarah")
+        identity.add_interest("Xan")
+        self.assertEqual(wonder._interests("sarah"), ["astronomy"])
+
+    def test_an_unattended_round_keeps_the_answer_with_its_address(self):
+        goal = self.consider()
+        model = Model(ask("astronomy newest version"))
+        orchestrator = ToolOrchestrator(model, character_id="sarah", observe_only=True)
+        succeeded = rounds.watch_results(orchestrator)
+        asyncio.run(orchestrator.process_request(f"Work on: {goal['title']}. {goal['next_action']}"))
+        own_goals.settle("sarah", goal, succeeded, 1, now=NOW)
+        done = get_goal_store("sarah").get_goal(goal["goal_id"])
+        if os.environ.get("SHOW_EXCHANGE"):
+            print(succeeded, succeeded.results, done["question"])
+        self.assertEqual((done["status"], done["question"]["answer"]), ("completed", "new ones"))
+        fact, = get_semantic_store("sarah").retrieve(topic="read up on astronomy")
+        self.assertIn(PAGE["url"], fact["value"])
+        self.assertIn("newest version", fact["value"])
+        self.assertEqual((fact["source_kind"], fact["source_note"]), ("inferred", "web"))
+
+    def test_a_look_up_about_something_else_answers_nothing(self):
+        goal = self.consider()
+        model = Model(ask("linux news"))
+        orchestrator = ToolOrchestrator(model, character_id="sarah", observe_only=True)
+        succeeded = rounds.watch_results(orchestrator)
+        asyncio.run(orchestrator.process_request(goal["title"]))
+        own_goals.settle("sarah", goal, succeeded, 1, now=NOW)
+        self.assertNotEqual(get_goal_store("sarah").get_goal(goal["goal_id"])["status"], "completed")
+        self.assertIsNone(answers.read_up("Error: no", [], {}))
 
 
 if __name__ == "__main__":
