@@ -266,11 +266,24 @@ class LLMClient:
         return hermes_sign_in.token(CODEX_URL, _expiry) if self.api_type == "hermes" else _codex_token()
 
     def _request_codex(self, method, path, timeout, payload=None):
-        """Lines of a streamed response, or JSON for a GET; only ever to CODEX_URL.
-        `timeout` bounds each wait and the whole streamed reply."""
+        """`_codex_lines`, once more with a renewed sign-in when OpenAI refused the one Hermes held."""
         token = self._openai_token()
         if token is None:
             raise PermissionError("no OpenAI sign-in")
+        try:
+            return self._codex_lines(token, method, path, timeout, payload)
+        except requests.exceptions.HTTPError as error:
+            if self.api_type != "hermes" or getattr(error.response, "status_code", None) != 401:
+                raise
+            fresh = self._openai_token()
+            if fresh is None or fresh == token:
+                raise
+        return self._codex_lines(fresh, method, path, timeout, payload)
+
+    @staticmethod
+    def _codex_lines(token, method, path, timeout, payload):
+        """Lines of a streamed response, or JSON for a GET; only ever to CODEX_URL.
+        `timeout` bounds each wait and the whole streamed reply."""
         with requests.Session() as session:
             session.trust_env = False
             response = session.request(method, CODEX_URL + path, json=payload, headers=_codex_headers(token),

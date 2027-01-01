@@ -24,10 +24,11 @@ RESOLVER = '''
 import json, pathlib
 HERE = pathlib.Path(__file__).resolve().parents[1]
 print("a notice Hermes prints on import")
-def resolve_codex_runtime_credentials(read_only=False):
+def resolve_codex_runtime_credentials(read_only=False, force_refresh=False):
     with open(HERE / "asked", "a") as log:
-        log.write("look\\n" if read_only else "use\\n")
-    return json.loads((HERE / "answer.json").read_text())
+        log.write("look\\n" if read_only else "renew\\n" if force_refresh else "use\\n")
+    fresh = HERE / "renewed.json"
+    return json.loads((fresh if force_refresh and fresh.exists() else HERE / "answer.json").read_text())
 '''
 
 
@@ -58,7 +59,8 @@ class Case(unittest.TestCase):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.dict(os.environ, HOME=str(self.home), HERMES_HOME=str(self.home / "hermes"),
                                      CODEX_HOME=str(self.home / "none"), SARAH_STATE_DIR=str(self.home / "s")))
-        self.enterContext(patch.object(hermes_sign_in, "_held", None))
+        for name in ("_held", "_refused", "_renewed_at"):
+            self.enterContext(patch.object(hermes_sign_in, name, None))
         self.root = self.home / "hermes" / "hermes-agent"
         self.install(self.root)
         self.calls, self.reply = [], Reply()
@@ -118,9 +120,27 @@ class Luna(Case):
         self.answer(jwt())
         self.reply = Reply(status=401)
         self.assertEqual(self.luna._sync_generate("x"), HERMES_SIGNED_OUT)
+        self.assertEqual(self.asked(), ["use", "use", "renew"])
+        self.assertEqual(self.luna._sync_generate("x"), HERMES_SIGNED_OUT)
+        self.assertEqual((self.asked().count("renew"), len(self.calls)), (1, 1))  # not again for ten minutes
         self.reply = Reply()
+        self.answer(jwt(lasts=7200))
         self.assertEqual(self.luna._sync_generate("x"), "ready")
-        self.assertEqual(self.asked(), ["use", "use"])
+
+    def test_a_sign_in_ended_early_is_renewed_and_the_request_goes_through(self):
+        """OpenAI answered token_expired eight days before the token's own date (January 1)."""
+        dead, fresh = jwt(), jwt(lasts=7200)
+        self.answer(dead)
+        (self.root / "renewed.json").write_text(json.dumps({"api_key": fresh, "base_url": CODEX_URL}))
+        real = self.luna._codex_lines
+
+        def lines(token, *args):
+            self.reply = Reply(status=401) if token == dead else Reply()
+            return real(token, *args)
+        with patch.object(self.luna, "_codex_lines", lines):
+            self.assertEqual(self.luna._sync_generate("x"), "ready")
+        self.assertEqual([call[1] for call in self.calls], [f"Bearer {dead}", f"Bearer {fresh}"])
+        self.assertEqual(self.asked(), ["use", "use", "renew"])
 
     def test_nothing_is_sent_without_a_usable_sign_in(self):
         for token, url in ((None, CODEX_URL), ("not-a-jwt", CODEX_URL), (jwt(), "https://example.invalid")):
