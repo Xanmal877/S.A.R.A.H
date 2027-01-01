@@ -30,8 +30,7 @@ def _number(value):
 def load_home(path=None) -> dict:
     """The checked home, with `world`, `actions` and `state` added. Raises HomeError."""
     try:
-        home = _build(json.loads(Path(path or HOME_PATH).read_text(encoding="utf-8")))
-        return {**home, "diary": diary.load()}
+        return _build(json.loads(Path(path or HOME_PATH).read_text(encoding="utf-8")))
     except HomeError:
         raise
     except (OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError,
@@ -75,7 +74,8 @@ def _build(data):
     _require(actions, "the home has no actions")
     _check_stories(data.get("stories", []), actions, state, names)
     return {**data, "world": world, "start": start, "actions": actions, "state": state,
-            "renewals": renewals}
+            "renewals": renewals,
+            "diary": diary.check(data.get("diary", diary.PLAIN))}
 
 
 def _check_stories(stories, actions, state, names):

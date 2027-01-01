@@ -1,16 +1,14 @@
-"""Her history lines: what happened, then what the stored state says about it. Wording is diary.json."""
+"""Her history lines: what happened, then what the stored state says about it. Wording is `diary` in home.json."""
 import hashlib
-import json
-from pathlib import Path
 
 from modules.inner_world import experience
 
-DIARY_PATH = Path(__file__).with_name("diary.json")
+PLAIN = {"limit": 109, "hours": [[24, "day"]], "leave_out": {}, "say": {}, "tails": {}}
 SOON, LONG = 3 * 3600, 86400
 
 
-def load(path=None) -> dict:
-    words = json.loads(Path(path or DIARY_PATH).read_text(encoding="utf-8"))
+def check(words) -> dict:
+    """A home without a diary words nothing."""
     lists = [*words["say"].values(), *(texts for tail in words["tails"].values() for texts in tail.values())]
     if not all(isinstance(texts, list) and texts and all(isinstance(t, str) for t in texts) for texts in lists):
         raise ValueError("diary: every entry needs texts")
@@ -24,11 +22,12 @@ def facts(home, state, action_id, succeeded, expected, around) -> dict:
     hour = (start + now) % 86400 / 3600
     today = sum(row["action"] == action_id and int((start + row["at"]) // 86400) == around["day"]
                 for row in history)
+    gap = _gap(done_at, now)
     return {"after": history[-1]["action"] if history else None,
             "hour": next(name for until, name in home["diary"]["hours"] if hour < until),
             "weather": around["weather"], "season": around.get("season"),
-            "today": "0" if not today else "1" if today < 3 else "3",
-            "gap": _gap(done_at, now), "last": _last(state["tries"].get(action_id, []), succeeded),
+            "today": None if gap else "0" if not today else "1" if today < 3 else "3",
+            "gap": gap, "last": _last(state["tries"].get(action_id, []), succeeded),
             "hope": _hope(state["tries"].get(action_id, []), succeeded, expected)}
 
 
