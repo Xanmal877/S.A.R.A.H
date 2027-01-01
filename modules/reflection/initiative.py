@@ -2,12 +2,14 @@
 import asyncio
 import logging
 import re
+from uuid import uuid4
 
 from modules import operator_stop, quiet_hours, usage
 from modules.evals.voice import style_prompt
 from modules.hive.config import load_config
 from modules.inner_world import choice
 from modules.inner_world.life import HISTORY_LIMIT
+from modules.memory import conversation
 from modules.reflection import initiative_story
 from modules.soul import bearing
 from modules.soul.goals import commitment
@@ -24,11 +26,13 @@ STORY = {
 }
 
 
-def _allowed(agent):
+def _allowed(agent, *, reply=False):
     world = getattr(agent, 'inner_world', None)
     if getattr(agent, 'character_id', None) != 'sarah' or world is None:
         return False
     section = load_config().get('inner_world')
+    if reply and not conversation.owner_opening_granted(section):
+        return False
     return (isinstance(section, dict) and section.get('enabled') is True
             and section.get('initiate_speech') is True and not world.broken
             and not world.life.state['paused'] and not getattr(agent, 'isProcessingState', False)
@@ -77,14 +81,35 @@ def _line(response):
     if not isinstance(response, str):
         return None
     text = response.strip()
-    if not 0 < len(text) <= 280 or not text.isprintable() or not any(c.isalpha() for c in text):
+    if not 0 < len(text) <= conversation.OPENING_MAX_CHARS or not text.isprintable() or not any(c.isalpha() for c in text):
         return None
     if re.search(r'[{}\[\]<>`]|^(?:error|stopped by operator|system|user|assistant|sarah|tool)\s*:', text, re.I):
         return None
     return text
 
 
-async def _say(agent, words):
+def _reserve_opening(agent):
+    if not _allowed(agent, reply=True):
+        return None
+    try:
+        attempt = uuid4().hex
+        conversation.begin_opening(agent.character_id, attempt)
+        return attempt
+    except (OSError, ValueError, RuntimeError) as exc:
+        logging.getLogger('inner_world').warning('Could not reserve opening: %s', type(exc).__name__)
+        return None
+
+
+def _keep_played(agent, client, route, attempt, words):
+    if client.route != route or not _allowed(agent, reply=True):
+        return
+    try:
+        conversation.record_opening(agent.character_id, attempt, words, local=route == 'local')
+    except (OSError, ValueError, RuntimeError) as exc:
+        logging.getLogger('inner_world').warning('Could not keep opening: %s', type(exc).__name__)
+
+
+async def _say(agent, words, *, on_played=None):
     from modules.audio.tts import tts
     task = asyncio.create_task(tts.speak(words))
     try:
@@ -92,7 +117,8 @@ async def _say(agent, words):
             if not _allowed(agent):
                 return None
             await asyncio.wait([task], timeout=.2)
-        await task
+        if await task is True and on_played is not None:
+            on_played()
         return True  # A usable line went to TTS. No claim that anyone heard it.
     finally:
         if not task.done():
@@ -101,7 +127,8 @@ async def _say(agent, words):
 
 
 async def express(agent, intent, client, timeout):
-    if intent not in (COMPANY['id'], STORY['id']) or not _allowed(agent) or client.route not in ('local', 'cloud'):
+    route = client.route
+    if intent not in (COMPANY['id'], STORY['id']) or not _allowed(agent) or route not in ('local', 'cloud'):
         return None
     decision = commitment.read_state('sarah').get('initiative', {})
     if decision.get('intent') != intent:
@@ -126,6 +153,7 @@ async def express(agent, intent, client, timeout):
         prompt += (' Use only this detail from your experience at home. Do not add details or ask for actions.\n'
                    + story.text)
     try:
+        attempt = _reserve_opening(agent)
         with usage.purpose('autonomous'):
             response = await asyncio.wait_for(client.generate_response(prompt, system_prompt=system), timeout)
         words = _line(response)
@@ -137,6 +165,9 @@ async def express(agent, intent, client, timeout):
                    else initiative_story.recent(life, attempted))
         if (story and current != story) or _opening(agent, current) != intent:
             return None
+        if attempt is not None and client.route == route:
+            return await asyncio.wait_for(_say(agent, words, on_played=lambda: _keep_played(
+                agent, client, route, attempt, words)), timeout)
         return await asyncio.wait_for(_say(agent, words), timeout)
     except Exception as exc:
         logging.getLogger('inner_world').warning('Opening interrupted: %s', type(exc).__name__)

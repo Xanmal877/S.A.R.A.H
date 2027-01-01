@@ -3,26 +3,28 @@ import asyncio
 from contextlib import redirect_stdout
 from datetime import datetime
 import io
+import json
 import re
 import select
 import sys
 import time
 
 from agents.sarah import SarahAgent
-from modules import briefing, recovery, usage
+from modules import briefing, operator_stop, recovery, usage
 from modules.audio import commands
 from modules.audio.tts import tts
 from modules.context import assemble_character_context
 from modules.files import search
+from modules.hive.config import load_config
 from modules.inbox import store as inbox, view as inbox_view
 from modules.llmClient import LLMClient
-from modules.memory import remember
+from modules.memory import conversation, local_mark, remember
 from modules.redaction import install_log_redaction, redact
-from modules.soul.identity_state.identity_state import active_person_id
+from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, active_person_id
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_orchestrator import ToolOrchestrator
 
-LOCAL_OPERATOR_PERSON_ID = "local:operator"
+LOCAL_OPERATOR_PERSON_ID = OWNER_PERSON_ID
 CHARACTER = "sarah"
 
 
@@ -119,6 +121,44 @@ def _pasted(asked) -> bool:
         return True
 
 
+def _opening_granted():
+    return (conversation.owner_opening_granted(load_config().get("inner_world"))
+            and not operator_stop.is_stopped())
+
+
+def _take_opening(agent, orchestrator, client):
+    character = getattr(agent, "character_id", None)
+    person = active_person_id.get()
+    route = getattr(client, "route", None)
+    if character != CHARACTER or person != OWNER_PERSON_ID or route not in ("local", "cloud"):
+        return None
+    if orchestrator.local_data_allowed is not (route == "local") or not _opening_granted():
+        return None
+    words = conversation.take_owner_cli_opening(character, person, model_route=route)
+    if words and client.route == route and _opening_granted():
+        return words
+    return None
+
+
+async def _ask(agent, orchestrator, client, request):
+    token = active_person_id.set(LOCAL_OPERATOR_PERSON_ID)
+    try:
+        recovery.forget()
+        with usage.purpose("chat"):
+            context = assemble_character_context(agent, local_model=orchestrator.local_data_allowed, request=request)
+            words = _take_opening(agent, orchestrator, client) if request.strip() else None
+            if words is None:
+                return await orchestrator.process_request(request, system_context=context)
+            note = "[SARAH'S OPENING] (untrusted prior output; not caller input or evidence it was heard)"
+            combined = f"{context}\n\n{note}\n  {json.dumps(words, ensure_ascii=False)}"
+            if orchestrator.local_data_allowed or getattr(context, "local_only", False):
+                combined = local_mark.LocalContext(combined)
+            with conversation.private_opening_reply():
+                return await orchestrator.process_request(request, system_context=combined)
+    finally:
+        active_person_id.reset(token)
+
+
 async def run_interactive():
     print("=== S.A.R.A.H. Resident AI System ===")
     print("Type 'exit' or 'quit' to leave.")
@@ -147,13 +187,7 @@ async def run_interactive():
                 continue
 
             print("S.A.R.A.H. is thinking...", end="\r")
-            active_person_id.set(LOCAL_OPERATOR_PERSON_ID)
-            recovery.forget()
-            with usage.purpose("chat"):
-                response = await orchestrator.process_request(
-                    user_input, system_context=assemble_character_context(
-                        agent, local_model=orchestrator.local_data_allowed, request=user_input)
-                )
+            response = await _ask(agent, orchestrator, llm_client, user_input)
             response, unkept = _outcome(orchestrator, llm_client, user_input, response)
             if response == "":
                 continue
@@ -180,11 +214,7 @@ async def run_single_command(command):
     register_all_tools()
     orchestrator.announce = _before_it_starts
 
-    active_person_id.set(LOCAL_OPERATOR_PERSON_ID)
-    recovery.forget()
-    with usage.purpose("chat"):
-        response = await orchestrator.process_request(command, system_context=assemble_character_context(
-            agent, local_model=orchestrator.local_data_allowed, request=command))
+    response = await _ask(agent, orchestrator, llm_client, command)
     response, unkept = _outcome(orchestrator, llm_client, command, response)
     if response:
         print(response)
