@@ -1,6 +1,7 @@
 """What she remembers is chosen here, by her own rules and never by a model (#191).
 
-`after` takes one attended exchange of the owner's and keeps what the rules find worth it."""
+`after` takes one attended exchange of the owner's and keeps what the rules find worth it; `consolidate`
+joins a finished day's moments about the same thing."""
 import logging
 import re
 import time
@@ -161,6 +162,28 @@ def _counted(talk: dict, moment: datetime, words: str, kinds: set, local_only: b
             kept.append(Kept("question", *question))
         kept += [Kept("note", *pair) for pair in habits.note(profile, rows, moment.date(), local_only)]
     return kept
+
+
+def _same_thing(one: dict, other: dict) -> bool:
+    shared = set(habits.content_words(one["metadata"]["words"])) & set(
+        habits.content_words(other["metadata"]["words"]))
+    return len(shared) >= (1 if set(one["metadata"]["tools"]) & set(other["metadata"]["tools"]) else 2)
+
+
+def consolidate(character: str, now: datetime = None) -> int:
+    """By night, for every finished day: of her moments about one thing only the strongest stays,
+    the earliest of equals. Returns how many gave way."""
+    store, today = get_episodic_store(character), (now or datetime.now()).date().isoformat()
+    kept, gone = [], 0
+    held = [row for row in moments(store) if row["recorded_at"][:10] < today]
+    for row in sorted(held, key=lambda row: (-row["metadata"]["score"], row["recorded_at"])):
+        keeper = next((other for other in kept if other["recorded_at"][:10] == row["recorded_at"][:10]
+                       and _same_thing(other, row)), None)
+        if keeper is None:
+            kept.append(row)
+        else:
+            gone += store.forget_episode(row["id"], f"joined into episode {keeper['id']}")
+    return gone
 
 
 def after(talk: dict) -> list:
