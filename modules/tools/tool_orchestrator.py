@@ -564,6 +564,16 @@ class ToolOrchestrator:
             return True
         return isinstance(args.get("path"), str) and shared_search.cloud_may_read(args["path"])
 
+    def _non_action(self, decision, iteration):
+        if iteration or self.observe_only or self.character_id != "sarah":
+            return "Error: Invalid structured model response."
+        if "silence" in decision:
+            return ""
+        reply = next(iter(decision.values()))
+        if claims.untrue(reply, self._filed, _proposal_active_store()):
+            return f"{reply}\n{claims.CORRECTION}"
+        return reply
+
     async def _run_decisions(self, messages):
         shown = self._get_tool_definitions()
         told = False  # that nothing was filed, once
@@ -602,14 +612,7 @@ class ToolOrchestrator:
                     continue
                 return "Error: Invalid structured model response."
             if decision.keys() & {"decline", "defer", "silence"}:
-                if i or self.observe_only or self.character_id != "sarah":
-                    return "Error: Invalid structured model response."
-                if "silence" in decision:
-                    return ""
-                reply = next(iter(decision.values()))
-                if claims.untrue(reply, self._filed, _proposal_active_store()):
-                    return f"{reply}\n{claims.CORRECTION}"
-                return reply
+                return self._non_action(decision, i)
             if "final_answer" in decision:
                 reply = decision["final_answer"]
                 if self.observe_only or not claims.untrue(reply, self._filed, _proposal_active_store()):

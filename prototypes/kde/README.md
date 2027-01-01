@@ -7,9 +7,9 @@ Nothing in S.A.R.A.H. imports or starts this. It uses a private virtual Plasma 6
 Requires Python 3.10+ and Node.js 16+; no GI, display or bus is used. From the repository root:
 
 ```sh
-/usr/bin/python3 -B prototypes/kde/test_offline.py -v
+PYTHONPATH=prototypes/kde /usr/bin/python3 -B prototypes/kde/tests/test_offline.py -v
 # Deliberate fault: this invocation must exit nonzero on unrelated geometry access.
-KDE_PROBE_PLANT_CLASS=1 /usr/bin/python3 -B prototypes/kde/test_offline.py \
+PYTHONPATH=prototypes/kde KDE_PROBE_PLANT_CLASS=1 /usr/bin/python3 -B prototypes/kde/tests/test_offline.py \
     OfflineFixture.test_kwin_script_in_a_synthetic_workspace
 ```
 

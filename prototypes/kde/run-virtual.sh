@@ -66,5 +66,5 @@ kwin_pid=$!
 wait_socket "$XDG_RUNTIME_DIR/sarah-kde-probe" "$kwin_pid"
 gdbus wait --session --timeout 5 org.kde.KWin
 export WAYLAND_DISPLAY=sarah-kde-probe
-export SARAH_STATE_DIR="$root/state" PYTHONPATH="$source_dir/../..${PYTHONPATH:+:$PYTHONPATH}"
-timeout --foreground --kill-after=3s 40s /usr/bin/python3 -B "$source_dir/probe.py" --kwin-pid "$kwin_pid" "$@"
+export SARAH_STATE_DIR="$root/state" PYTHONPATH="$source_dir/../..:$source_dir${PYTHONPATH:+:$PYTHONPATH}"
+timeout --foreground --kill-after=3s 40s /usr/bin/python3 -B "$source_dir/tests/probe.py" --kwin-pid "$kwin_pid" "$@"

@@ -1,5 +1,9 @@
 # Dependencies (#124)
 
+## Isolated desktop experiments (#173–175)
+
+Neither test host is a Sarah service dependency. The [virtual KWin test harness](../prototypes/kde/README.md) uses the distribution's `/usr/bin/python3` with PyGObject (`gi`), Pycairo (`cairo`), GI Cairo support, GTK 3 and GtkLayerShell typelibs, Plasma 6 KWin, D-Bus, `gdbus` and GNU `timeout`. `protocol` is a sibling Python module, not a PyPI package. Keep these system bindings out of the service venv and off the travel profile. The [VRM experiment](../prototypes/vrm/README.md) has its own npm lock for Three, Pixiv and build tools; the synthetic body check needs Node. No renderer or compositor dependency is started by the daemon.
+
 ## Lock files
 
 The `requirements*.txt` files stay the short lists of what is wanted. Beside each is a `.lock`: every package, direct or not, as an exact version with sha256 hashes, for Linux x86-64 and CPython 3.12 to 3.14. `service install` and `service update` install from the locks with `--require-hashes --only-binary :all:`, and `sarah_ctl.py doctor` compares `.venv` with them.
