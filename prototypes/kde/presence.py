@@ -1,14 +1,19 @@
 """Disposable home activity with optional desktop attendance."""
+import asyncio
 import json
+import logging
 from itertools import count
 from math import isfinite
 from pathlib import Path
+from time import monotonic
 
 from modules.inner_world.home import load_home
 from modules.inner_world.life import InnerLife, pending
 from modules.inner_world.store import initial_state
 from modules.soul import bearing
 from modules.soul.mental_state.mental_state import MentalState
+
+logger = logging.getLogger(__name__)
 
 
 def fixture_mind(thirst):
@@ -48,6 +53,10 @@ def matched(receipt, op, target, *, key='ledgeId'):
     return (isinstance(receipt, dict) and receipt.get('status') == 'completed'
             and receipt.get('op') == op and type(receipt.get(key)) is int
             and receipt[key] == target)
+
+
+def _confirmed_leave(receipt, visit):
+    return matched(receipt, 'leave', visit, key='id') and 'frame' not in receipt
 
 
 def _grounded_sample(receipt, op, visit, step):
@@ -150,15 +159,18 @@ class ActivitySession:
     VISIT_STEPS = WALK_STEPS = 48
     _visit_ids = count(1)  # Do not reuse a visit ID when reattaching in this process.
 
-    def __init__(self, life, mind, send):
-        seat = seat_action(life.home)
+    def __init__(self, life, mind, send, *, _with_seat=True):
+        seat = seat_action(life.home) if _with_seat else None
         self._motions = {}
         for op, verify in (('walk', confirmed_walk), ('stretch', confirmed_stretch)):
             action = json.loads(Path(__file__).with_name(f'{op}.json').read_text(encoding='utf-8'))
             self._motions[action['id']] = (op, action, verify)
-        self._objects = (seat['object'], *(action['object'] for _, action, _ in self._motions.values()))
+        self._seat = seat['id'] if seat is not None else None
+        self._motion_objects = tuple(action['object'] for _, action, _ in self._motions.values())
+        self._objects = self._motion_objects + ((seat['object'],) if seat is not None else ())
         actions, objects = life.home['actions'], life.state['objects']
-        if ({seat['id'], *self._motions} & actions.keys() or set(self._objects) & objects.keys()):
+        if (self._seat in actions or self._motions.keys() & actions.keys()
+                or set(self._objects) & objects.keys()):
             raise ValueError('Inner life already has desktop opportunities')
         self.life, self.mind, self.state = life, mind, life.state
         self._send = send
@@ -166,14 +178,15 @@ class ActivitySession:
         self._target = 0  # fixture IDs increase within one event stream
         self._lost = False
         self._ledge = self._pin = None
-        self._seat = seat['id']
-        actions[self._seat] = seat
-        self._support = objects[seat['object']] = dict(available=False, contact=False)
-        for key in self._objects[1:]:
+        self._support = None
+        for key in self._motion_objects:
             objects[key] = dict(available=False, confirmed=False)
-        self._visit = None  # (activity record, visit ID, last requested frame)
+        self._visit = None  # The first field is the selected activity record.
         self._elapsed = 0.0
-        self._cancel_activity(self._seat)
+        if seat is not None:
+            actions[self._seat] = seat
+            self._support = objects[seat['object']] = dict(available=False, contact=False)
+            self._cancel_activity(self._seat)
 
     def set_walkway(self, available):
         """Offer the private output to the planner; pause revokes the offer."""
@@ -202,7 +215,7 @@ class ActivitySession:
 
     @property
     def contact(self):
-        return self._support['contact']
+        return self._support is not None and self._support['contact']
 
     @property
     def target(self):
@@ -232,12 +245,11 @@ class ActivitySession:
             return
         activity = self.state['activity']
         if not activity or activity['action'] != self._seat:
-            self._release()
+            if self._support is not None:
+                self._release()
             if (activity is not None and self.state['activity'] is activity
                     and activity['action'] in self._motions and activity['phase'] == 'doing'):
-                self._elapsed = activity['progress'] = 0.0
-                if not self._sample_visit(activity, next(self._visit_ids), 0):
-                    self._offer(activity['action'], False)
+                self._begin_visit(activity)
         elif activity['phase'] == 'doing' and self._pin is None:
             if self._ledge is None:
                 self._cancel_activity(self._seat)
@@ -247,6 +259,11 @@ class ActivitySession:
             activity['progress'] = 0.0
             self._pin = self._ledge['id']
             self._confirm_contact('sit')
+
+    def _begin_visit(self, activity):
+        self._elapsed = activity['progress'] = 0.0
+        if not self._sample_visit(activity, next(self._visit_ids), 0):
+            self._offer(activity['action'], False)
 
     def _tick_visit(self, seconds):
         activity, visit, step = self._visit
@@ -298,14 +315,15 @@ class ActivitySession:
             return False
         _, visit, _ = active
         receipt = self._exchange('leave', {'id': visit})
-        if matched(receipt, 'leave', visit, key='id') and 'frame' not in receipt:
+        if _confirmed_leave(receipt, visit):
             return True
         self.disconnect()
         return False
 
     def update(self, event):
         """Accept validated fixture events; never advance the home clock here."""
-        if (self._send is None or self._stopped or event.kind not in ('frame', 'hidden', 'lost')
+        if (self._support is None or self._send is None or self._stopped
+                or event.kind not in ('frame', 'hidden', 'lost')
                 or event.target < self._target):
             return
         if event.target > self._target:
@@ -344,7 +362,8 @@ class ActivitySession:
         self.revoke()
         self._stopped = True
         self._send = None
-        self.life.home['actions'].pop(self._seat, None)
+        if self._seat is not None:
+            self.life.home['actions'].pop(self._seat, None)
         for key in self._objects:
             self.state['objects'].pop(key, None)
 
@@ -354,7 +373,7 @@ class ActivitySession:
 
     def check_support(self):
         if (self._ledge is not None or self._pin is not None
-                or any(self.state['objects'].get(key, {}).get('available') for key in self._objects[1:])):
+                or any(self.state['objects'].get(key, {}).get('available') for key in self._motion_objects)):
             try:
                 there = getattr(self._send, 'there', None)
                 if there is None or there() is not False:
@@ -371,6 +390,8 @@ class ActivitySession:
             self.state['promised'] = self.state['promised'] and bool(self.state['plan'])
 
     def _withdraw_support(self):
+        if self._support is None:
+            return
         self._ledge = None
         self._support['available'] = False
         self._cancel_activity(self._seat)
@@ -397,3 +418,122 @@ class ActivitySession:
             receipt = self._exchange('release', None)
             if not matched(receipt, 'release', pin) or receipt.get('contact') is not None:
                 self.disconnect()
+
+
+class _MotionPlayback:
+    """A task's transport scope. It has no reference to the life, mind, or activity."""
+
+    INTERVAL = 1 / 12
+    DEADLINE = 8.0
+
+    def __init__(self, visit, cancel):
+        self.visit, self._cancel = visit, cancel
+
+    def hide(self):
+        cancel, self._cancel = self._cancel, None
+        if cancel is not None:
+            try:
+                cancel(self.visit)
+            except Exception as exc:  # An already-dead host must not break the life clock.
+                logger.warning('Private motion cancellation failed: %s', type(exc).__name__)
+
+    async def run(self, op, verify, steps, send, sleep, receipt_timeout):
+        completed = False
+        try:
+            async with asyncio.timeout(self.DEADLINE) as deadline:
+                for step in range(steps + 2):
+                    if self._cancel is None or deadline.expired():
+                        return False
+                    leaving = step > steps
+                    request = {'id': self.visit}
+                    if not leaving:
+                        request['step'] = step
+                    async with asyncio.timeout(receipt_timeout) as response:
+                        receipt = await send('leave' if leaving else op, request)
+                    if self._cancel is None or response.expired() or deadline.expired():
+                        return False
+                    if leaving:
+                        completed = _confirmed_leave(receipt, self.visit)
+                        return completed
+                    if not verify(receipt, self.visit, step) or 'frame' in receipt:
+                        return False
+                    await sleep(self.INTERVAL)  # No catch-up bursts after a slow frame.
+        except Exception:  # Timeout or transport loss is not a life outcome.
+            return False
+        finally:
+            if not completed:
+                self.hide()
+
+
+class PacedMotionSession(ActivitySession):
+    """Opt-in motion-only session for LiveWorld on a running asyncio loop.
+
+    Async send(op, payload) returns only after the host consumes and paints
+    the frame (no frame bytes in the receipt) or hides the layer for leave.
+    Synchronous cancel(visit_id) must hide and invalidate that ID immediately,
+    including any late host work. Both hooks must be nonblocking; send and
+    injected sleep must propagate cancellation. On peer loss call disconnect()
+    on the same loop. After world.detach_session(), await session.aclose().
+    """
+
+    def __init__(self, life, mind, send, *, cancel, sleep=asyncio.sleep,
+                 clock=monotonic, receipt_timeout=.5):
+        if not all(map(callable, (send, cancel, sleep, clock))):
+            raise TypeError('Private motion requires host hooks and timing callables')
+        if not 0 < receipt_timeout <= _MotionPlayback.DEADLINE:
+            raise ValueError('Invalid private motion receipt timeout')
+        super().__init__(life, mind, send, _with_seat=False)
+        self._cancel_host, self._sleep, self._clock = cancel, sleep, clock
+        self._receipt_timeout = receipt_timeout
+        self._task = None
+
+    def _begin_visit(self, activity):
+        action_id = activity['action']
+        if pending(self.state) or (self._task is not None and not self._task.done()):
+            self._offer(action_id, False)
+            return
+        loop = asyncio.get_running_loop()
+        op, _, verify = self._motions[action_id]
+        playback = _MotionPlayback(next(self._visit_ids), self._cancel_host)
+        self._visit = (activity, playback, self._clock())
+        activity['progress'] = 0.0  # The choosing tick predates the visit.
+        self._task = loop.create_task(playback.run(op, verify, self.VISIT_STEPS,
+                                                  self._send, self._sleep, self._receipt_timeout))
+
+    def _tick_visit(self, seconds):
+        active = self._visit
+        activity, _, started = active
+        action_id = activity['action']
+        if self.state['activity'] is not activity or pending(self.state):
+            self._offer(action_id, False)
+            return False
+        done = self._task.done()
+        if done and (self._task.cancelled() or not self._task.result()):
+            self.disconnect()
+            return False
+        _, action, _ = self._motions[action_id]
+        confirmed = done and self._clock() - started >= action['seconds']
+        # Reserve the last life tick for a confirmed visit; do not bank time.
+        step = seconds if confirmed else min(seconds, action['seconds'] - self.MAX_STEP - activity['progress'])
+        if step > 0:
+            support = self.state['objects'][action['object']]
+            support['confirmed'] = confirmed
+            try:
+                self.life.tick(step, self.mind)
+            finally:
+                support['confirmed'] = False
+            if self._visit is active and self.state['activity'] is not activity:
+                self._visit = None
+        return True
+
+    def _leave_visit(self):
+        active, self._visit = self._visit, None
+        if active is not None:
+            self._task.cancel()
+            active[1].hide()
+
+    async def aclose(self):
+        self.stop()
+        if self._task is not None:
+            await asyncio.gather(self._task, return_exceptions=True)
+            self._task = None
