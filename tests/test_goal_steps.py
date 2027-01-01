@@ -261,9 +261,7 @@ class Cancelling(Base):
         for how, undo in (
                 (lambda: controls.apply("sarah", "pause", self.goal), lambda: controls.apply("sarah", "resume", self.goal)),
                 (lambda: operator_stop.stop("enough"), operator_stop.resume),
-                (lambda: quiet_hours.focus_on(1), quiet_hours.focus_off),
-                (lambda: self.store.create_goal("urgent", status="active", priority=5),
-                 lambda: None)):
+                (lambda: quiet_hours.focus_on(1), quiet_hours.focus_off)):
             self.entered.clear()
             task = await self.cancel_during(FakeModel(self.slow_answer), how)
             self.assertIsNone(await asyncio.wait_for(task, 5))

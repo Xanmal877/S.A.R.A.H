@@ -51,8 +51,8 @@ def _opening(agent, story, offered_at=None):
     return winner and winner['id']
 
 
-def choose(agent):
-    """Commit an attempt, never a receipt of being heard."""
+def choose(agent, outpulls=None):
+    """Commit an attempt, never a receipt of being heard. `outpulls(intent)` weighs it against the rest."""
     if not _allowed(agent):
         return None
     life = agent.inner_world.life
@@ -68,6 +68,8 @@ def choose(agent):
             return None
         offered_at = last.get('at')
         if offered_at is not None and _opening(agent, story, offered_at) != intent:
+            return None
+        if outpulls is not None and not outpulls(intent):
             return None
         decision = dict(intent=intent, active=intent == COMPANY['id'], at=now, attempted=attempted)
         if intent == STORY['id']:

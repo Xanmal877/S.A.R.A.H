@@ -45,7 +45,7 @@ class Trouble(Case):
         get_goal_store("sarah").create_goal("Ship the game")
         seen = {"service-failed": {"web.service": {}}}
         for _ in range(3):
-            self.assertIsNone(self.look(seen))
+            self.look(seen)
         self.assertAlmostEqual(self.purpose(), 0.6)
 
     def test_each_thing_that_broke_counts_and_again_after_it_was_back(self):

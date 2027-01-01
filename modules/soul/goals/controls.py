@@ -6,7 +6,7 @@ import sys
 from modules import audit_log, edits
 from modules.memory import local_mark
 from modules.soul.action_proposals import get_action_proposal_store
-from modules.soul.goals import family, outlook, own_goals, seen, step_edits, worth
+from modules.soul.goals import family, outlook, own_goals, seen, step_edits, word, worth
 from modules.soul.goals.commitment import edit_state, is_overdue, read_state
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
 from modules.soul.goals.steps import all_finished
@@ -21,7 +21,7 @@ def _question_lines(question: dict, rounds: int) -> list:
             f"{question.get('used', 0)} of {question['requests']} requests"]
 
 
-def _describe(goal: dict, focus: str, held: str = "", rather: str = "") -> list:
+def _describe(goal: dict, focus: str, held: str = "", place: str = "") -> list:
     flags = [f"[{goal['status']}]", f"origin {goal.get('origin', 'user')}",
              f"priority {goal.get('priority', 3)}"]
     if goal.get("paused"):
@@ -33,6 +33,8 @@ def _describe(goal: dict, focus: str, held: str = "", rather: str = "") -> list:
     if goal.get("deadline"):
         flags.append(f"deadline {goal['deadline']}" + (" OVERDUE" if is_overdue(goal) else ""))
     lines = [f"{goal['goal_id']}  {' '.join(flags)}{local_mark.label(goal)}", f"  {goal['title']}"]
+    if said := word.label(goal):
+        lines.append(f"  her answer: {said}")
     if goal.get("parent"):
         lines.append(f"  under: {goal['parent']}")
     if goal.get("parts"):
@@ -43,8 +45,8 @@ def _describe(goal: dict, focus: str, held: str = "", rather: str = "") -> list:
         lines.append(f"  cause: {cause['kind']} {cause['subject']}{why}")
     if held:
         lines.append(f"  ranked lower: {held}")
-    if rather:
-        lines.append(f"  she would rather {' '.join(rather.split())}")
+    if place:
+        lines.append(f"  her order: {place}")
     if goal.get("question"):
         lines += _question_lines(goal["question"], (goal.get("checkpoint") or {}).get("rounds", 0))
     if goal.get("worth"):
@@ -65,10 +67,10 @@ def listing(character_id: str) -> list:
     goals = get_goal_store(character_id).list_active(limit=None)
     focus = read_state(character_id)["focus"]
     held = outlook.held_back(character_id)
-    rather = outlook.would_rather(character_id)
+    places = outlook.order(character_id)
     lines = [line for goal in goals
              for line in _describe(goal, focus, held.get(goal["goal_id"], ""),
-                                   rather.get(goal["goal_id"], ""))]
+                                   places.get(goal["goal_id"], ""))]
     return (lines or ["No open goals."]) + _ended_questions(character_id)
 
 
@@ -111,6 +113,8 @@ def _focus(store, state: dict, goal: dict, reason: str) -> str:
     if goal.get("parts"):
         raise ValueError("That goal is worked on through the goals under it; focus one of those.")
     state["focus"] = goal["goal_id"]
+    if goal.get("origin") != "self":  # his firm order is her yes, at once
+        store.set_fields(goal["goal_id"], word=word.given("yes", "he made it an order"))
     state["resting"].pop(goal["goal_id"], None)
     waits = " It is paused or blocked, so it goes first once it is not." if (
         goal.get("paused") or goal["status"] not in ("active", "proposed")) else ""

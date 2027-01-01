@@ -32,11 +32,14 @@ from modules.personaMapper import PersonaMapper
 from modules.redaction import redact
 from modules.reflection import ReflectionScheduler, reasons
 from modules.routines.tasks import Busy, Failed
-from modules.soul.goals import cancel, events, roots, step_edits, step_rounds
+from modules.soul.goals import cancel, events, roots, step_edits, step_rounds, wants
 from modules.memory import local_mark
-from modules.soul.goals.commitment import carried, shown_decision, choose_goal, forced_goal
+from modules.soul.goals.commitment import carried, shown_decision, choose_goal, forced_goal, let_go, spend
 from modules.soul.goals.rounds import cancel_round, finish_round, focus_lines, late_tool, watch_results
 from modules.soul.mental_state.mental_state import drive_event
+
+ROUND_ON = {"goal": "a goal", "event": "what the computer just noticed", "due": "something due on his list",
+            "said": "what he said or did", "free": "a free thought"}
 
 logger = logging.getLogger("SarahStateMachine")
 GOAL_FOCUS_CHARS = 3000
@@ -209,7 +212,7 @@ class SarahStateMachine:
         try:
             if not forced and getattr(self.agent, "inner_world", None) is not None:
                 from modules.reflection import initiative
-                intent = initiative.choose(self.agent)
+                intent = initiative.choose(self.agent, self._company_outpulls)
                 if intent:
                     self._count_round(intent)
                     return await initiative.express(self.agent, intent, self.llm_client, self.orchestrator_timeout_s)
@@ -223,9 +226,11 @@ class SarahStateMachine:
                 self._count_round(reason.kind if reason else reasons.SAVED)
                 if reason is None:
                     return self._nothing_to_think_about()
-            if reason and reason.kind != "goal" and not self._can_move(goal_dec):
-                goal_dec, goal_focus = None, ""
-            selected = goal_dec.get("selected") if goal_dec else None
+            selected = (goal_dec or {}).get("selected")
+            if selected and reason and reason.kind != "goal" and reason.about != selected["goal_id"]:
+                let_go(character_id)
+            if reason and reason.kind != "goal" and (not selected or reason.about != selected["goal_id"]):
+                goal_dec, goal_focus, selected = None, "", None
             if selected:
                 goal_dec["step"] = self._begin_step(selected.get("goal_id", ""))
             world_state = self._autonomous_world_state(selected["title"] if selected else None)
@@ -240,6 +245,8 @@ class SarahStateMachine:
             )
             succeeded = watch_results(orchestrator)
             response_text = await self._guarded_round(orchestrator, goal_dec, world_state, goal_focus, reason)
+            if not forced:
+                self._spend(succeeded.requests)
             if response_text is None:
                 return None
 
@@ -271,8 +278,17 @@ class SarahStateMachine:
         if self.reflection_scheduler is not None:
             self.reflection_scheduler._reflection_status = reasons.NOTHING
 
-    def _can_move(self, goal_dec) -> bool:
-        return reasons.goal_can_move(getattr(self.agent, "character_id", "sarah"), goal_dec)
+    def _company_outpulls(self, intent: str) -> bool:
+        mind = self.agent.soul.mental_state
+        kind = "story" if intent == "share_story" else "company"
+        return reasons.outpulls(self.agent.character_id, wants.thing(kind, intent, intent, mind),
+                                mind.drives, mind, self.screen_allowed)
+
+    def _spend(self, requests: int) -> None:
+        try:
+            spend(getattr(self.agent, "character_id", "sarah"), requests)
+        except (OSError, ValueError) as e:
+            logger.warning("Could not count the round: %s", e)
 
     def _count_round(self, name: str) -> None:
         try:
@@ -328,7 +344,7 @@ class SarahStateMachine:
     async def _guarded_round(self, orchestrator, goal_dec, world_state, goal_focus, reason=None):
         """The model's answer and the step's check; None when the round was cancelled."""
         character_id = getattr(self.agent, "character_id", "sarah")
-        guard = orchestrator.guard = cancel.Guard(character_id, goal_dec)
+        guard = orchestrator.guard = cancel.Guard(character_id, goal_dec, getattr(self, "observe_events", None))
         try:
             with usage.purpose("autonomous"):
                 response = await asyncio.wait_for(
@@ -420,6 +436,7 @@ class SarahStateMachine:
             goal_dec = choose(
                 getattr(self.agent, "character_id", "sarah"),
                 drives=self.agent.soul.mental_state.drives,
+                **({} if forced else {"mind": self.agent.soul.mental_state}),
             )
             goal_dec = shown_decision(getattr(self.agent, "character_id", "sarah"), goal_dec,
                                       self.screen_allowed)
@@ -442,30 +459,27 @@ class SarahStateMachine:
                           + contained(bounded_text(focus, GOAL_FOCUS_CHARS)))
 
     def _autonomous_prompt(self, world_state: str, goal_focus: str, reason=None) -> str:
+        what = "the goal below" if goal_focus else ROUND_ON.get(reason.kind if reason else "free", ROUND_ON["free"])
+        why = f" Why you are thinking now: {reason.text}." if reason else ""
         return (
-            (f"Why you are thinking now: {reason.text}.\n" if reason else "") +
+            f"This is your own time, and you are giving this round to {what}.{why}\n"
             f"You are {self.agent.characterName} in your autonomous loop. "
             f"Current context:\n{world_state}\n"
             f"{goal_focus}\n\n"
-            f"You observe ONLY, in service of the selected goal above (if a "
-            f"goal is present). Look only for what might inform the next step "
-            f"for that goal and suggest concrete next steps for it. If no "
-            f"goal was selected, keep to why you are thinking now. If you spot "
-            f"something worth reporting to the operator, say so clearly. You "
-            f"do not take action on your own and you do not create, modify, "
-            f"or complete goals; you only notice and suggest.\n\n"
-            f"If the next step needs something done that you may not do "
-            f"yourself (running a command, changing a service or package, "
-            f"writing state, or creating/updating a goal), do not merely "
-            f"narrate it - file it with propose_action (the exact tool, its "
-            f"exact args, why, and what you inspected). Proposing is a "
-            f"request, not an action: it cannot execute anything, and filing "
-            f"one is how a suggestion actually reaches the operator instead "
-            f"of scrolling past in a journal. Check list_pending_actions "
+            f"You can look but change nothing: you do not take action on "
+            f"your own and you do not create, modify, or complete goals. "
+            f"Look only at what this round is for.\n\n"
+            f"When something real needs doing that you may not do yourself "
+            f"(running a command, changing a service or package, writing "
+            f"state, or creating/updating a goal), do not merely narrate it: "
+            f"file it with propose_action (the exact tool, its exact args, "
+            f"why, and what you inspected). Proposing is a request, not an "
+            f"action: it cannot execute anything. Check list_pending_actions "
             f"first so you do not file the same proposal twice.\n\n"
             f"A good answer says what you looked at, what you found and what "
             f"follows from it: two sentences at most, in your own plain words, "
-            f"as yourself. Do not say why you are thinking. Say how you feel in words, never as a number or a "
+            f"as yourself, or the one word nothing when there is nothing you "
+            f"want to say. Do not say why you are thinking. Say how you feel in words, never as a number or a "
             f"metric, and call nothing broken that no result shows as broken. "
             f"If your home comes into it, call it your simulated "
             f"home once and do not explain what it is."
@@ -473,7 +487,8 @@ class SarahStateMachine:
 
     def _report_reflection(self, response_text: str, goal_dec) -> None:
         scheduler = self.reflection_scheduler
-        if scheduler and not self._repeated(response_text, goal_dec):
+        said = response_text.strip().strip(".").lower() != "nothing"
+        if scheduler and said and not self._repeated(response_text, goal_dec):
             ran = ", ".join(sorted(set(getattr(self, "_tools_run", [])))) or "none"
             print(f"[S.A.R.A.H. Autonomous] (tools that ran: {ran}): {redact(response_text)}")
             scheduler.record_suggestion(response_text)

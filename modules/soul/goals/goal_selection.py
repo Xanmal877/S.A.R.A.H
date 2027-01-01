@@ -10,11 +10,11 @@ an autonomous observe-and-suggest turn should focus on.
                excluded from *actionable* selection (blocked & awaiting_approval
                are non-terminal but not actionable; completed/abandoned are
                terminal and dropped by list_active too).
-  rank       = status        (active before proposed)
-             > priority      (desc)
-             > drive-fit     (desc)
-             > recency       (most recently touched first)
-             > goal_id       (final deterministic total-order tie-break)
+  rank       = pull        (modules.soul.goals.wants: the same parts for every goal)
+             > recency     (most recently touched first)
+             > goal_id     (final deterministic total-order tie-break)
+
+Nobody's goal ranks first for being theirs.
 
 The drive-fit score is TRANSPARENT: it is computed ONLY from the character's
 available behavioral drives (modules.soul.mental_state.DrivesModule) and the
@@ -40,10 +40,12 @@ scoped to the given character and optional person_id, mirroring how the tools
 keep person isolation at the boundary.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from modules.soul.goals import get_goal_store, outlook
+from modules.soul.goals import get_goal_store, outlook, wants, word
 from modules.soul.goals.goals import PRIORITY_DEFAULT
+
+DUE_SOON = timedelta(hours=24)
 
 # The only statuses a goal may have to be *actionable* (i.e. something we would
 # steer an autonomous turn toward). The goal store allows a full lifecycle
@@ -51,10 +53,6 @@ from modules.soul.goals.goals import PRIORITY_DEFAULT
 # ever consider the two that represent unattended work the agent can drive.
 ACTIONABLE_STATUSES = ("active", "proposed")
 NON_ACTIONABLE_NON_TERMINAL = ("blocked", "awaiting_approval")
-
-# Status ordering for ranking: smaller sorts first, so active always beats
-# proposed.
-STATUS_RANK = {"active": 0, "proposed": 1}
 
 # Keyword categories -> drive name. Matching is simple lowercase substring
 # matching over "title rationale next_action"; deliberately not stemming or
@@ -166,23 +164,31 @@ def drive_fit_for_goal(goal: dict, drives) -> dict:
 
 
 def _rank_key(item: dict) -> tuple:
-    """Stable, fully deterministic ordering key for an actionable candidate.
+    """A configured responsibility, then the highest pull; equals by recency, then id."""
+    return (not item["must"], -item["pull"], -_time_ordinal(item["_updated_at"]),
+            -_time_ordinal(item["_created_at"]), item["goal_id"])
 
-    order: a user's before her own -> status (active first) -> priority desc ->
-    usual action not failing -> drive-fit desc ->
-    recency desc (updated_at, then created_at) -> goal_id asc.
-    All components are primitives so the tuple ordering is total and reproducible.
-    """
-    return (
-        item["own"],
-        STATUS_RANK.get(item["status"], 99),
-        -item["priority"],
-        item["held_back"],
-        -item["drive_fit"],
-        -_time_ordinal(item["_updated_at"]),
-        -_time_ordinal(item["_created_at"]),
-        item["goal_id"],
-    )
+
+def _deadline(goal: dict):
+    try:
+        due = datetime.fromisoformat(goal["deadline"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return due.astimezone().replace(tzinfo=None) if due.tzinfo else due
+
+
+def due_soon(goal: dict, now: datetime) -> bool:
+    due = _deadline(goal)
+    return due is not None and due - now <= DUE_SOON
+
+
+def is_overdue(goal: dict, now: datetime = None) -> bool:
+    due = _deadline(goal)
+    return due is not None and due < (now or datetime.now())
+
+
+def _due(goal: dict, now: datetime) -> str:
+    return "overdue" if is_overdue(goal, now) else "due_soon" if due_soon(goal, now) else ""
 
 
 def _no_goal_reason(candidates: list) -> str:
@@ -201,10 +207,22 @@ def _no_goal_reason(candidates: list) -> str:
     )
 
 
-def _scored_goal(g: dict, drives, held: dict) -> dict:
+def _must(goal: dict) -> bool:
+    cause = goal.get("cause") or {}
+    return wants.responsibility(cause.get("kind"), cause.get("subject"))
+
+
+def _scored_goal(g: dict, drives, held: dict, around: dict) -> dict:
     gid = g.get("goal_id", "")
     fit = drive_fit_for_goal(g, drives)
+    now = around["now"]
+    weighed = wants.goal(g, fit=fit["fit"], drives=drives, mind=around["mind"], now=now,
+                         worked=around["worked"].get(gid, ""), held=gid in held, due=_due(g, now),
+                         liked=bool(word.about(g, around["likes"])),
+                         disliked=bool(word.about(g, around["dislikes"])), must=_must(g))
     return {
+        "pull": weighed["pull"], "parts": weighed["parts"], "why": weighed["why"], "kind": weighed["kind"],
+        "must": weighed["must"],
         "goal_id": gid,
         "title": g.get("title", ""),
         "rationale": g.get("rationale", ""),
@@ -228,7 +246,8 @@ def _waits_for_him(goal: dict) -> bool:
     return workable(goal["steps"]) is None
 
 
-def select_goal(character_id: str = "sarah", *, drives=None, person_id=None) -> dict:
+def select_goal(character_id: str = "sarah", *, drives=None, person_id=None, mind=None,
+                now: datetime = None, worked: dict = None) -> dict:
     """Deterministically select the single goal an autonomous turn should focus
     on, for a given character (optionally scoped to one person).
 
@@ -253,6 +272,7 @@ def select_goal(character_id: str = "sarah", *, drives=None, person_id=None) -> 
     actionable = [g for g in non_terminal
                   if g.get("status") in ACTIONABLE_STATUSES and not g.get("paused")
                   and not _waits_for_him(g)
+                  and (g.get("word") or {}).get("said") not in ("later", "no")  # her answer (#184)
                   and not g.get("parts")  # worked on through the goals under it
                   and g.get("template") not in ("home-novelty", "own-record")]  # no model rounds
 
@@ -265,7 +285,10 @@ def select_goal(character_id: str = "sarah", *, drives=None, person_id=None) -> 
         }
 
     held = outlook.held_back(character_id)
-    scored = [_scored_goal(g, drives, held) for g in actionable]
+    likes, dislikes = word.views(character_id)
+    around = {"mind": mind, "now": now or datetime.now(), "worked": worked or {},
+              "likes": likes, "dislikes": dislikes}
+    scored = [_scored_goal(g, drives, held, around) for g in actionable]
     scored.sort(key=_rank_key)
     top = scored[0]
     decision = {
@@ -289,6 +312,6 @@ def _explain(item: dict) -> str:
     lower = "; ranked lower because its usual action keeps failing" if item.get("held_back") else ""
     return (
         f"selected '{item['title']}' ({item['goal_id']}, {item['status']}, "
-        f"priority {item['priority']}, drive-fit {item['drive_fit']:.3f}); "
+        f"priority {item['priority']}, drive-fit {item['drive_fit']:.3f}, pull {item['pull']:.2f}); "
         f"matched drives: {drive_matches}{lower}."
     )

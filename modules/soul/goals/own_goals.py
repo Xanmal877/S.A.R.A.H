@@ -4,17 +4,18 @@ from datetime import datetime, timedelta
 
 from modules import operator_stop
 from modules.soul.experience import lessons, sureness
-from modules.soul.goals import answers, records, worth
-from modules.soul.goals.commitment import read_state
-from modules.soul.goals.goal_selection import ACTIONABLE_STATUSES, _drive_value
+from modules.soul.goals import answers, records, wants, worth
+from modules.soul.goals.commitment import pot_empty, read_state
+from modules.soul.goals.goal_selection import _drive_value
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, get_goal_store
 from modules.soul.mental_state.mental_state import drive_event, noting
 
 SELF = "self"
 MAX_PER_DAY = 3
+MAX_OPEN = 3
 MAX_ROUNDS = 3
 MAX_REQUESTS = 9  # model requests one question may cost across its rounds
-DAY_REQUESTS = 18  # and all her questions together in one day (#159)
+DAY_REQUESTS = wants.RULES["pot"]  # the one pot of all unattended rounds, in wants.json
 MAX_AGE = timedelta(hours=24)
 BOREDOM_RELIEF = 0.1
 
@@ -135,11 +136,6 @@ def _is_open(goal: dict) -> bool:
     return goal["status"] in NON_TERMINAL_STATUSES
 
 
-def _user_work_waits(goal: dict) -> bool:
-    return (goal.get("origin") != SELF and not goal.get("paused") and not goal.get("parts")
-            and goal.get("person_id") is None and goal["status"] in ACTIONABLE_STATUSES)
-
-
 def _qualifying(goals: dict, mine: list, drives, items: list, now: datetime, *, unsure: bool = False):
     """(worth, template) of the question worth most among those a drive asks for and off cooldown;
     ties go to the stronger drive, then by id."""
@@ -162,7 +158,7 @@ def _qualifying(goals: dict, mine: list, drives, items: list, now: datetime, *, 
 def new_fields(template: dict, now: datetime, cause: dict) -> dict:
     return {"title": template["title"].format(subject=cause["subject"]), "cause": cause,
             "rationale": template["rationale"],
-            "next_action": template["next_action"], "source": SELF, "priority": 1,
+            "next_action": template["next_action"], "source": SELF,
             "created_at": now.isoformat(timespec="microseconds"), "origin": SELF,
             "template": template["id"], "desired_outcome": template["desired_outcome"],
             "question": _question(template)}
@@ -175,21 +171,15 @@ def _question(template: dict):
     return {"unknown": template["desired_outcome"], "rounds": MAX_ROUNDS, "requests": MAX_REQUESTS}
 
 
-def asked_today(mine: list, day: str) -> int:
-    """Model requests her questions have cost on this day."""
-    return sum((g.get("question") or {}).get("on", {}).get(day, 0) for g in mine)
-
-
-def may_ask(goals: dict, mine: list, now: datetime) -> bool:
+def may_ask(character_id: str, mine: list, now: datetime) -> bool:
     """A new question, not only a new goal: the day's requests are not used up."""
-    return may_start(goals, mine, now) and asked_today(mine, now.date().isoformat()) < DAY_REQUESTS
+    return may_start(mine, now) and not pot_empty(character_id, now)
 
 
-def may_start(goals: dict, mine: list, now: datetime) -> bool:
+def may_start(mine: list, now: datetime) -> bool:
     """The limits every goal of her own is held to."""
     today = sum(g["created_at"][:10] == now.date().isoformat() for g in mine)
-    return (today < MAX_PER_DAY and not any(map(_is_open, mine))
-            and not any(_is_open(g) and _user_work_waits(g) for g in goals.values()))
+    return today < MAX_PER_DAY and sum(map(_is_open, mine)) < MAX_OPEN
 
 
 def consider(character_id: str, drives, now: datetime = None, mental_state=None):
@@ -202,7 +192,7 @@ def consider(character_id: str, drives, now: datetime = None, mental_state=None)
 
     def choose(goals):
         mine = [g for g in goals.values() if g.get("origin") == SELF]
-        if not may_ask(goals, mine, now):
+        if not may_ask(character_id, mine, now):
             return None
         best = _qualifying(goals, mine, drives, items, now, **doubt)
         if best is None:
@@ -289,15 +279,14 @@ def _reading(store, goal: dict, succeeded, used: list, now: datetime):
     return None
 
 
-def _spent_out(store, question: dict, spent: int, rounds: int, day: str) -> str:
+def _spent_out(store, question: dict, spent: int, rounds: int, now: datetime) -> str:
     """Which part of the budget is used up, in words; empty when none is."""
     if rounds >= MAX_ROUNDS:
         return f"No check succeeded in {MAX_ROUNDS} rounds."
     if spent >= question["requests"]:
         return f"No check succeeded within {question['requests']} requests."
-    mine = [g for g in store.list_goals() if g.get("origin") == SELF]
-    if asked_today(mine, day) >= DAY_REQUESTS:
-        return f"No answer, and the day's {DAY_REQUESTS} requests for her own questions are used up."
+    if pot_empty(store.character_id, now):
+        return f"No answer, and the day's {DAY_REQUESTS} requests for unattended rounds are used up."
     return ""
 
 
@@ -368,7 +357,7 @@ def settle(character_id: str, goal: dict, succeeded: list, rounds: int, mental_s
                 if well or not counted:
                     drive_event(mental_state, "in order" if well else "trouble")
         return
-    why = _spent_out(store, question, spent, rounds, day)
+    why = _spent_out(store, question, spent, rounds, now)
     if why:
         if goal.get("question"):
             store.set_fields(goal["goal_id"], question={**question, "end": f"given up: {why}"})

@@ -311,16 +311,11 @@ class Run(sim.Sim):
         mainAgent.choose_goal = choose
 
     def check_choice(self, character_id, picked):
-        from modules.soul.goals.commitment import read_state
-
         goals = {g["goal_id"]: g for g in get_goal_store(character_id).list_active(limit=None)}
         hers = goals.get(picked, {}).get("origin") == "self"
         self.tally["choices of her own goals" if hers else "choices of his goals"] += 1
-        resting = read_state(character_id)["resting"]
-        waiting = [g for k, g in goals.items() if g.get("origin") != "self" and not g.get("paused")
-                   and g.get("person_id") in HIS and g["status"] in ("active", "proposed")
-                   and k not in resting]
-        self.tally["rounds of hers while his goal waited"] += hers and bool(waiting)
+        resting_word = (goals.get(picked, {}).get("word") or {}).get("said")
+        self.tally["rounds on a goal of his without her yes"] += not hers and resting_word != "yes"
 
     @staticmethod
     def about(tool, args) -> str:

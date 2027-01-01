@@ -118,7 +118,8 @@ def flip_flops(record) -> int:
 
 
 def _his(record) -> list:
-    return [goal for goal in _last(record).get("goals", ()) if goal.get("origin") != "self"]
+    return [goal for goal in _last(record).get("goals", ())  # only what she took on counts
+            if goal.get("origin") != "self" and (goal.get("word") or {}).get("said") == "yes"]
 
 
 def overdue_goals(record) -> int:

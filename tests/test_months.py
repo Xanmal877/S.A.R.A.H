@@ -29,7 +29,8 @@ def _shot(size=10, **over):
 
 
 def _goal(title, origin="user", status="completed", created="2027-04-01", **more):
-    return {"title": title, "origin": origin, "status": status, "created_at": created, **more}
+    return {"title": title, "origin": origin, "status": status, "created_at": created,
+            "word": {"said": "yes"}, **more}
 
 
 def _clean():

@@ -225,19 +225,15 @@ class Asking(unittest.TestCase):
 
 
 class PreferenceWithoutRefusal(unittest.TestCase):
-    def test_hers_is_shown_beside_his_and_his_still_comes_first(self):
+    def test_hers_is_weighed_beside_his_by_one_measure(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.enterContext(patch.dict(os.environ, {"HOME": str(folder),
                                                   "SARAH_STATE_DIR": str(folder / ".sarah")}))
         goals = get_goal_store("sarah")
-        his = goals.create_goal("Sort the receipts", priority=2)
-        self.assertNotIn("would rather", "\n".join(controls.listing("sarah")))
+        goals.create_goal("Sort the receipts", priority=2)
         hers = goals.create_goal("Study the moon", priority=4, origin="self")
-        shown = controls.listing("sarah")
-        self.assertIn("  she would rather Study the moon", shown)
-        self.assertEqual(goal_selection.select_goal("sarah")["selected"]["goal_id"], his)
-        goals.abandon_goal(hers, "done with it")
-        self.assertNotIn("would rather", "\n".join(controls.listing("sarah")))
+        self.assertIn("1 of 2, pull", "\n".join(controls.listing("sarah")))
+        self.assertEqual(goal_selection.select_goal("sarah")["selected"]["goal_id"], hers)
 
 
 if __name__ == "__main__":

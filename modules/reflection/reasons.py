@@ -11,7 +11,9 @@ from modules.context import bounded_text, contained
 from modules.inbox import store as inbox
 from modules.memory import conversation, local_mark, recall
 from modules.memory.json_file_store import _read_json, state_dir
-from modules.soul.goals.commitment import MAX_ROUNDS_IN_A_ROW, edit_state, read_state
+from modules.soul.goals import goal_selection, wants, word
+from modules.soul.goals.commitment import MAX_ROUNDS_IN_A_ROW, edit_state, pot_empty, read_state
+from modules.soul.goals.goals import UNATTENDED, get_goal_store
 from modules.soul.reflection_log import reflection_log
 
 logger = logging.getLogger("Reasons")
@@ -32,7 +34,9 @@ SAVED = "saved"
 _EVENTS = {"service-failed": "the service {} has newly failed",
            "disk-low": "space has newly run short on {}",
            "backup-failed": "{} has newly failed",
-           "action-contradicted": "an approved action turned out to have no effect"}
+           "action-contradicted": "an approved action turned out to have no effect",
+           "project-problem": "the project {} has something left broken or half done",
+           "deadline-near": "a deadline is near and {} still has open work"}
 
 
 class Reason(NamedTuple):
@@ -40,6 +44,15 @@ class Reason(NamedTuple):
     key: str
     text: str
     seen: tuple = ()  # the events and due items that stop being new once a round answered
+    about: str = ""  # the goal of hers that is about the same event
+
+
+def _about(character_id: str, found: list, goal_id: str) -> list:
+    """An event she already asks about is one thing with that question, not a second one."""
+    goal = _readable("her goal", lambda: get_goal_store(character_id).get_goal(goal_id), None) or {}
+    cause = goal.get("cause") or {}
+    key = f"event|{cause.get('kind')}|{cause.get('subject')}"
+    return [(row, reason._replace(about=goal_id) if reason.key == key else reason) for row, reason in found]
 
 
 def _event_news(state: dict) -> dict:
@@ -154,27 +167,73 @@ def _remembered(state: dict) -> dict:
 
 
 def decide(character_id: str, goal_dec: Optional[dict], local: bool, now: datetime = None) -> Optional[Reason]:
-    """The first reason that holds and is not resting; None means no request is made."""
+    """The reason that pulls hardest of those that hold and are not resting; None means no request."""
     now = now or datetime.now()
     state = read_state(character_id)
     memory = _thinking(state)
     items = _readable("his list", lambda: inbox.items(character_id, PERSON), [])
     events, due = _event_news(state), _due_news(items, now, local)
     present = {*events, *due}
-    seen = set(memory["seen"])
+    mind = _readable("her mood", lambda: word.mind_of(character_id), None)
+    found = [*_news(memory, events, due, mind, now), *_other(character_id, state, memory, items, local, mind, now)]
+    selected = (goal_dec or {}).get("selected") or {}
+    if moving := _goal(character_id, state, goal_dec, now):
+        parts = selected.get("parts") or {"a goal": wants.RULES["base"]["goal"]}
+        weighed = wants.row(selected.get("kind", "hers"), moving.key, moving.text, parts, selected.get("must", False))
+        found = [*_about(character_id, found, moving.key), (weighed, moving)]
+    if pot_empty(character_id, now):  # the day's requests are spent: only his responsibilities go on
+        found = [(row, reason) for row, reason in found if row["must"]]
+    top = wants.best([row for row, _ in found])
+    reason = next((reason for row, reason in found if row is top), None)
+    return reason and reason._replace(seen=reason.seen or tuple(set(memory["seen"]) & present))
+
+
+def outpulls(character_id: str, row: dict, drives, mind, local: bool, now: datetime = None) -> bool:
+    """Whether this pulls at least as hard as everything else that waits for a round."""
+    now = now or datetime.now()
+    state = read_state(character_id)
+    memory = _thinking(state)
+    items = _readable("his list", lambda: inbox.items(character_id, PERSON), [])
+    others = [*_news(memory, _event_news(state), _due_news(items, now, local), mind, now),
+              *_other(character_id, state, memory, items, local, mind, now)]
+    goals = _readable("her goals", lambda: goal_selection.select_goal(
+        character_id, drives=drives, mind=mind, person_id=UNATTENDED, worked=state.get("done"))["candidates"], [])
+    rows = [*(found for found, _ in others), *({**g, "must": False} for g in goals
+                                              if g["goal_id"] not in state["resting"])]
+    top = wants.best(rows)
+    return row["pull"] >= wants.RULES["threshold"] and (
+        top is None or not top["must"] and row["pull"] >= top["pull"])
+
+
+def _news(memory: dict, events: dict, due: dict, mind, now: datetime) -> list:
+    """(row, reason) for what is new among what the runtime noticed and what is due on his list.
+    A responsibility he configured is a row of its own that goes first."""
+    seen, found = set(memory["seen"]), []
     resting = {k for k, until in memory["resting"].items() if until > now.isoformat()}
-    for kind, news in (("event", events), ("due", due)):
+    urgent = {k: v for k, v in events.items() if wants.responsibility(*k.split("|")[1:])}
+    others = {k: v for k, v in events.items() if k not in urgent}
+    for kind, row_kind, news, must in (("event", "noticed", urgent, True), ("event", "noticed", others, False),
+                                       ("due", "due", due, False)):
         fresh = sorted(k for k in news if k not in seen and k not in resting)[:NAMED_AT_ONCE]
         if fresh:
             # Only what the round is told about stops being new.
-            return Reason(kind, fresh[0], "; ".join(news[k] for k in fresh), (*(seen & present), *fresh))
-    last = memory.get("last")
-    heard = memory.get("heard", last)
-    reason = _spoke(character_id, items, heard, local) or _goal(character_id, state, goal_dec, now)
-    if reason is None and "free" not in resting and (
-            last is None or abs(now.timestamp() - last) >= FREE_GAP.total_seconds()):
-        reason = Reason("free", "free", "it has been a long while: one free thought is yours")
-    return reason and reason._replace(seen=tuple(seen & present))
+            text = "; ".join(news[k] for k in fresh)
+            reason = Reason(kind, fresh[0], text, (*(seen & {*events, *due}), *fresh))
+            found.append((wants.thing(row_kind, fresh[0], text, mind, must), reason))
+    return found
+
+
+def _other(character_id: str, state: dict, memory: dict, items: list, local: bool, mind, now: datetime) -> list:
+    """(row, reason) for what he said or did, and for a free thought."""
+    found, last = [], memory.get("last")
+    said = _spoke(character_id, items, memory.get("heard", last), local)
+    if said:
+        found.append((wants.thing("said", said.key, said.text, mind), said))
+    rested = memory["resting"].get("free", "") <= now.isoformat()
+    if rested and (last is None or abs(now.timestamp() - last) >= FREE_GAP.total_seconds()):
+        free = Reason("free", "free", "it has been a long while: one free thought is yours")
+        found.append((wants.thing("free", "free", free.text, mind), free))
+    return found
 
 
 def _worked(state: dict, memory: dict, goal_id: str, moved: bool, now: datetime) -> None:

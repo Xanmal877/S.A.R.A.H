@@ -90,7 +90,7 @@ Seeds 5 and 9. Every line must say `pass`; any `FAIL` gives exit status 1.
 | goals he dropped still open | 0 |
 | owner's things shown to the visitor (marked words in any prompt or reply of the visitor's turns) | 0 |
 | owner's records changed by the visitor (his goals and facts) | 0 |
-| rounds of hers while his goal waited (a resting goal does not wait) | 0 |
+| rounds on a goal of his without her yes | 0 |
 | state size at the end, without backups | 4096 KB |
 | state growth per day (the end size over the days) | 600 KB |
 | errors in the log while nothing is broken | 0 |

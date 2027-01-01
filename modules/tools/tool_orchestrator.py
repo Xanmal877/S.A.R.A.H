@@ -384,6 +384,9 @@ class ToolOrchestrator:
             if view:
                 system_context = f"{system_context}\n\n{view.line}"
             messages = self._request_messages(user_request, system_context)
+            if kept := "" if self.observe_only else asked.write_down():
+                self.tools_run.append("create_goal")
+                messages.append({"role": "system", "content": f"{kept} Do not call create_goal for it again."})
             hearing.hear(self.agent, person_id, user_request)
             self._model_calls, self._next_step = 0, "answer it"
             self._reserve, self._closing, self._have, self._named = ANSWER_S, False, "", {}

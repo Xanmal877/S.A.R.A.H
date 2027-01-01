@@ -10,6 +10,7 @@ from modules import audit_log, operator_stop
 from modules.memory import local_mark, provenance, recall, remember
 from modules.memory.conversation import CUT_MARK
 from modules.redaction import redact
+from modules.soul.goals import word
 from modules.soul.goals.goals import get_goal_store
 from modules.soul.identity_state.identity_state import active_character_id, active_person_id
 
@@ -95,4 +96,29 @@ def add(tool: str):
     request.saved.append(number)
     audit_log.note("goal.asked", f"goal {number}")
     return (f"Added the goal \"{wanted[len(done)]}\" (id={number}) in their own words, because they asked for it. "
-            "It is in force: no approval is needed. Say in a few words that you added it.")
+            f"It is in force: no approval is needed. Say in a few words that you added it. {_answered(number)}")
+
+
+def write_down() -> str:
+    """Every goal he plainly asks for is kept before she answers: she may refuse the work, not lose
+    the goal. What she is told, or nothing."""
+    request = remember.request.get()
+    if request is None or active_person_id.get() != remember.OWNER:
+        return ""
+    wanted = [what for text in provenance.caller_words.get() for what in asked_for(str(text))]
+    told = []
+    for _ in wanted[:PER_REQUEST]:
+        before = len(request.saved)
+        said = add("create_goal")
+        if said is None or len(request.saved) == before:
+            break
+        told.append(said)
+    return "\n".join(told)
+
+
+def _answered(number: str) -> str:
+    character_id = active_character_id.get()
+    word.settle(character_id, word.mind_of(character_id), asked=number)
+    said = get_goal_store(character_id).get_goal(number)["word"]
+    return (f"Your own answer to doing it, which your mind has settled: {said['said']} ({said['why']}). "
+            "Tell them that yourself, in your own words.")

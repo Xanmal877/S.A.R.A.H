@@ -104,7 +104,8 @@ class Chat(unittest.IsolatedAsyncioTestCase):
     async def test_nothing_else_is_let_through(self):
         await self.say(ASK, call("run_command", command="date"),
                        call("propose_action", tool="run_command", args={"command": "date"}))
-        self.assertEqual((self.goals(), self.waiting()), ([], ["run_command"]))
+        self.assertEqual(len(self.goals()), 1)  # his goal is written down whatever she tries (#184)
+        self.assertEqual(self.waiting(), ["run_command"])
 
     async def test_a_tool_that_does_not_exist_is_not_filed(self):
         told = await self.say("Restart the web server", call("propose_action", tool="manage_everything", args={}))

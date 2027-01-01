@@ -139,6 +139,7 @@ class ReasonTests(Rounds):
 
     async def test_his_goal_is_a_reason_while_it_can_move(self):
         goal = self.store.create_goal("Sort the photos", status="active")
+        step_edits.apply("sarah", "add", goal, text="look at it")  # without one a second look waits (#184)
         machine = self.machine("Looked at the holiday album.", "The scans are dated wrongly.",
                                "Three folders are duplicates.")
         self.assertEqual(await self.ticks(machine, 2), 2)
@@ -156,7 +157,7 @@ class RepeatTests(Rounds):
         return [e["content"] for e in get_reflection_log_store("sarah").list()]
 
     async def test_a_thought_said_before_is_counted_and_its_reason_rests(self):
-        self.store.create_goal("Watch the sky", status="active")
+        step_edits.apply("sarah", "add", self.store.create_goal("Watch the sky", status="active"), text="look up")
         machine = self.machine(*STARGAZING, "The invoices folder has two copies of March.")
         self.assertEqual(await self.ticks(machine, 2), 2)
         self.assertEqual(self.journal(), [STARGAZING[0]])
@@ -173,7 +174,7 @@ class RepeatTests(Rounds):
         self.assertEqual(reasons.decide("sarah", decision, True, later).kind, "goal")
 
     async def test_different_findings_are_both_journaled(self):
-        self.store.create_goal("Check services", status="active")
+        step_edits.apply("sarah", "add", self.store.create_goal("Check services", status="active"), text="look")
         machine = self.machine("The web service failed; restart it.", "The db service failed; restart it.")
         await self.ticks(machine, 2)
         self.assertEqual(len(self.journal()), 2)
@@ -208,11 +209,11 @@ class HisGoalTests(Rounds):
         self.assertEqual(choose_goal("sarah")["selected"]["title"], "Check the clock")
 
     async def test_he_can_focus_it_and_it_comes_before_hers(self):
-        self.store.create_goal("Study the moon", status="active", priority=5, origin="self")
+        hers = self.store.create_goal("Study the moon", status="active", priority=5, origin="self")
         gid = await self.given("local:operator")
-        self.assertEqual(choose_goal("sarah")["selected"]["goal_id"], gid)
+        self.assertEqual(choose_goal("sarah")["selected"]["goal_id"], hers)
         controls.apply("sarah", "focus", gid)
-        self.assertEqual(read_state("sarah")["focus"], gid)
+        self.assertEqual(choose_goal("sarah")["selected"]["goal_id"], gid)
 
     async def test_one_goal_alone_rests_after_six_rounds_unless_it_moves(self):
         words = "amber birch cobalt dune ember fjord grove heron iris jade kelp lotus maple nectar onyx pine".split()

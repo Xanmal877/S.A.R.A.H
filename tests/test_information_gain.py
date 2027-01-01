@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import sarah_ctl
 from modules.memory import provenance
-from modules.soul.goals import controls, get_goal_store, own_goals, roots, rounds, worth
+from modules.soul.goals import commitment, controls, get_goal_store, own_goals, roots, rounds, worth
 
 try:
     from modules.soul.goals import answers
@@ -195,13 +195,15 @@ class GainTests(Case):
             self.assertIn(part, out.getvalue())
 
     def test_the_days_requests_end_her_questions(self):
-        half = own_goals.DAY_REQUESTS // 2
+        half = own_goals.MAX_REQUESTS
         for n, (answer, requests) in enumerate(((False, half), (True, 5), (False, half - 5))):
             when = NOW + timedelta(hours=n)
             goal = self.ask(when=when)
             said = WORLD[own_goals.satisfying_tools(goal)[0]][0][0] if answer else None
+            if n == 2:
+                commitment.spend("sarah", own_goals.DAY_REQUESTS, when)
             goal = self.round(goal, said, when, requests)
-        self.assertIn("day's 18 requests", goal["blockers"][-1])
+        self.assertIn("day's 60 requests", goal["blockers"][-1])
         self.assertIsNone(self.ask(when=NOW + timedelta(hours=3)))
         seen = lambda _: {"service-failed": {"web.service": {}}}
         self.assertIsNone(roots.tend("sarah", _calm(), observe=seen, now=NOW + timedelta(hours=3)))

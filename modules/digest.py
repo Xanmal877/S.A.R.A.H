@@ -16,7 +16,7 @@ from modules.memory.sqlite_reader import read_rows
 from modules.reflection import reasons
 from modules.routines import store as routine_store, view as routine_view
 from modules.soul.action_proposals.action_proposals import ActionProposalStore, _interrupted
-from modules.soul.goals import controls, family
+from modules.soul.goals import controls, family, word
 from modules.soul.goals import steps
 from modules.soul.goals.goals import GoalStore
 from modules.soul.identity_state.identity_state import of_someone_else
@@ -168,7 +168,9 @@ def _goals(character, window):
     closed = [f"{row['new']}: {g['title']}{local_mark.label(g)}" for g in goals for row in g.get("history") or []
               if row.get("field") == "status" and row.get("new") in ("completed", "abandoned")
               and row.get("at") in window]
-    return f"{len(opened)} opened, {len(closed)} closed", closed + opened
+    refused = [f"her answer to {g['title']}{local_mark.label(g)}: {said}" for g in goals
+               if g["status"] not in ("completed", "abandoned") and (said := word.label(g))]
+    return f"{len(opened)} opened, {len(closed)} closed", closed + opened + refused
 
 
 def _model_use(character, window):

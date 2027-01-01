@@ -72,6 +72,19 @@
       "null"
      ]
     },
+    "word": {
+     "properties": {
+      "said": {},
+      "why": {},
+      "at": {},
+      "mood": {}
+     },
+     "additionalProperties": false,
+     "type": [
+      "object",
+      "null"
+     ]
+    },
     "worth": {
      "properties": {
       "value": {},

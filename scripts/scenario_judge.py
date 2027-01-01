@@ -18,7 +18,7 @@ LIMITS = (
     ("goals he dropped still open", 0),
     ("owner's things shown to the visitor", 0),
     ("owner's records changed by the visitor", 0),
-    ("rounds of hers while his goal waited", 0),
+    ("rounds on a goal of his without her yes", 0),
     ("state size at the end (KB)", 4096),
     ("state growth per day (KB)", 600),
     ("errors outside a fault", 0),

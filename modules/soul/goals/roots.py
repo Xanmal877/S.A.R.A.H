@@ -140,7 +140,7 @@ def _start_home(character_id: str, home: dict, state: dict, mental_state, now: d
         mine = [g for g in goals.values() if g.get("origin") == own_goals.SELF]
         visits = [g for g in mine if g.get("template") == own_goals.HOME_TEMPLATE["id"]]
         today = sum(g["created_at"][:10] == now.date().isoformat() for g in visits)
-        if today >= own_goals.HOME_PER_DAY or not own_goals.may_start(goals, mine, now):
+        if today >= own_goals.HOME_PER_DAY or not own_goals.may_start(mine, now):
             return None
         since = (now - own_goals.HOME_COOLDOWN).isoformat()
         row = _calls(home, state, mental_state,
@@ -153,14 +153,6 @@ def _start_home(character_id: str, home: dict, state: dict, mental_state, now: d
         return {**fields, "title": own_goals.HOME_TEMPLATE["title"].format(subject=row["label"])}
 
     return get_goal_store(character_id).create_chosen(choose)
-
-
-def _yield_home(character_id: str) -> None:
-    """Something real came up: the errand in her home gives up its place."""
-    store = get_goal_store(character_id)
-    for goal in store.list_active(limit=None):
-        if goal.get("template") == own_goals.HOME_TEMPLATE["id"] and not goal.get("paused"):
-            store.abandon_goal(goal["goal_id"], "Something real came up first.", audit_actor=own_goals.SELF)
 
 
 def _events(character_id: str, seen: dict, mental_state) -> list:
@@ -228,13 +220,12 @@ def _wake(character_id: str, kind: str, subject: str) -> None:
 
 def _start_event(character_id: str, kind: str, subject: str, extra: dict, now: datetime):
     cause = {"kind": kind, "subject": subject}
-    _yield_home(character_id)
 
     def choose(goals):
         mine = [g for g in goals.values() if g.get("origin") == own_goals.SELF]
         today = any(g.get("cause") == cause and g["created_at"][:10] == now.date().isoformat()
                     for g in mine)
-        if today or not own_goals.may_ask(goals, mine, now):
+        if today or not own_goals.may_ask(character_id, mine, now):
             return None
         template = own_goals.STARTING[kind]
         return {**own_goals.new_fields(template, now, cause), **extra}
