@@ -98,6 +98,22 @@ TABLE = {
 }
 
 
+# File changes are read back from the disk instead of asked of a program (#187).
+FILE_CHANGES = {"write_new_file": "wrote", "move_shared_file": "moved", "bin_shared_file": "binned",
+                "undo_file_change": None}
+
+
+def _on_disk(tool, args):
+    from modules.files import changes, hands  # the file tools reach this module through the proposals
+
+    kind = FILE_CHANGES[tool]
+    row = (changes.find(args.get("number")) if kind is None
+           else next((row for row in reversed(changes.rows()) if row["what"] == kind), None))
+    if row is None:
+        return None
+    return CONFIRMED if hands.holds(row) and (kind is not None or row.get("undone")) else CONTRADICTED
+
+
 async def _run(argv):
     proc = await asyncio.create_subprocess_exec(
         *argv, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
@@ -147,6 +163,11 @@ async def look(tool, args, seconds):
 
 
 async def check(tool, args, run=None, sleep=None):
+    if tool in FILE_CHANGES:
+        try:
+            return _on_disk(tool, args)
+        except Exception:  # noqa: BLE001 - an unanswered check is neither success nor failure
+            return None
     row = TABLE.get(tool)
     if row is None:
         return None

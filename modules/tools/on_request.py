@@ -8,6 +8,7 @@ from pathlib import Path
 
 from modules import audit_log
 from modules.memory import provenance, remember
+from modules.soul.action_proposals.action_proposals import ORDINARY_TOOLS
 from modules.redaction import redact
 from modules.soul.goals import asked
 from modules.soul.identity_state.identity_state import active_person_id
@@ -25,6 +26,17 @@ _ELSEWHERE = re.compile(
 _ASKS = {tool: tuple(re.compile(_LEAD + f"(?:{pattern})" + _END, re.IGNORECASE) for pattern in patterns)
          for tool, patterns in json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8")).items()}
 TOOLS = frozenset(_ASKS)
+
+
+# What these answer is the runtime's or her own: nothing from a page or a file.
+_BRINGS_NOTHING = ORDINARY_TOOLS | {"get_system_info", "check_machine", "write_new_file", "move_shared_file",
+                                    "bin_shared_file", "undo_file_change"}
+
+
+def note_run(tool: str) -> None:
+    request = remember.request.get()
+    if request is not None and tool not in _BRINGS_NOTHING | TOOLS:
+        request.outside = True
 
 
 def _ask(sentence: str):

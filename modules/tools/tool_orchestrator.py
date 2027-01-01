@@ -874,6 +874,7 @@ class ToolOrchestrator:
         # read-only / ordinary interactive non-destructive tools:
         # no proposal required - preserve normal behavior.
         self.tools_run.append(tool_name)
+        on_request.note_run(tool_name)
         caller = local_file_caller.set(self.local_data_allowed)
         asker = skill_catalogue.ASKER.set((self._permitted_tools, self.local_data_allowed))
         try:
@@ -899,6 +900,7 @@ class ToolOrchestrator:
         # exactly this one time. The proposal is already single-use; whether
         # the run succeeds or fails it must NEVER run again from this id.
         self.tools_run.append(tool_name)
+        on_request.note_run(tool_name)
         kept = local_mark.visible([consumed]).kept  # a marked proposal marks what its run writes
         try:
             result = await executor.execute(tool_name, **args)

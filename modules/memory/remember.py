@@ -85,6 +85,7 @@ class Request:
     """One attended request: what it saved, what ran because he asked, and whether its model is local."""
     def __init__(self, saved: list, local: bool):
         self.saved, self.local, self.ran = saved, local, []
+        self.outside = False  # a tool brought text in from somewhere (#187)
 
 
 request: ContextVar[Request | None] = ContextVar("remember_request", default=None)

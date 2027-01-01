@@ -236,6 +236,8 @@ APPROVAL_REQUIRED_TOOLS = {
     "set_person_consent_boundary", "add_person_relationship_note",
     "create_goal", "update_goal", "mark_goal_active", "mark_goal_blocked",
     "request_goal_approval", "complete_goal_explicit", "abandon_goal",
+    # her hands in the folders shared for writing (#187)
+    "write_new_file", "move_shared_file", "bin_shared_file", "undo_file_change",
 }
 
 
