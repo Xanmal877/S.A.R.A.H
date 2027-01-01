@@ -120,8 +120,8 @@ def _deeds(answer: Answer, terms: dict, heard: list, world: World) -> None:
     """What she does about it: looking something up is answered, changing something is weighed."""
     for entry in heard:
         tool = entry.deed
-        if not tool:
-            continue
+        if not tool or entry.kind != "request" and world.risk.get(tool) != "readonly":
+            continue  # a question never changes anything
         if tool == "write_new_file" and "text" not in entry.args and world.earlier:
             entry = replace(entry, args={**entry.args, "text": world.earlier[-1] + "\n"})  # "write that down"
         if missing := [name for name in world.required.get(tool, ()) if name not in entry.args]:

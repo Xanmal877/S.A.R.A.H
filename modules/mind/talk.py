@@ -14,7 +14,7 @@ from modules.inner_world.report import context_section
 from modules.memory import conversation, local_mark
 from modules.mind import decide, ears, keep, sheet, speak, taste
 from modules.soul import bearing, feelings, hearing, pain
-from modules.soul.action_proposals.action_proposals import get_risk_category
+from modules.soul.action_proposals.action_proposals import get_action_proposal_store, get_risk_category
 from modules.soul.goals import asked, word
 from modules.soul.goals.goals import get_goal_store
 from modules.soul.identity_state import her_say
@@ -27,6 +27,7 @@ from modules.workers import store as jobs
 logger = logging.getLogger("Talk")
 MODEL_LEAST_S = 10.0
 NEWS_MOST = 3
+EVEN = 0.1
 GOAL_KEPT = "The goal is kept."
 
 
@@ -75,7 +76,8 @@ def _tells(text: str, source: str, most: int = 4) -> list:
     return [decide.Tell(row, source) for row in rows if row and not row.startswith(("[", "Profile ("))][:most]
 
 
-def _records(character_id: str, person_id: str, mind, text: str, about: str) -> dict:
+def _records(character_id: str, person_id: str, mind, text: str, about: str, wanted: bool = False) -> dict:
+    """`wanted`: he asks for her opinion, so that she says it even when it is that she has none."""
     def own_goals():
         return [g["title"] for g in get_goal_store(character_id).list_active(limit=None) if g.get("origin") == "self"]
 
@@ -84,12 +86,19 @@ def _records(character_id: str, person_id: str, mind, text: str, about: str) -> 
         if len(sides) > 1:
             best = taste.compare(character_id, sides, mind)
             return [f"You prefer {best.topic}: {best.why}."]
-        if about and (hers := taste.of(character_id, about, mind)).known:
-            return [f"You {'like' if hers.like > 0 else 'cannot stand'} {about}: {hers.why}."]
+        if about and (hers := taste.of(character_id, about, mind)):
+            feels = "like" if hers.like > EVEN else "cannot stand" if hers.like < -EVEN else "do not care about"
+            return [f"You {feels} {about}: {hers.why}."] if hers.known or wanted else []
         held = get_identity_state(character_id).to_dict()["opinions"]
         return [f"About {topic}: {row.get('opinion', '')}" for topic, row in held.items()
                 if about and (topic.casefold() in about.casefold() or about.casefold() in topic.casefold())
                 and not (row.get(local_mark.FIELD) and local_mark.cloud())]
+
+    def pending():
+        rows = get_action_proposal_store(character_id).list_pending()
+        said = text.casefold()
+        return [f"This still waits for his approval and has not happened: {sheet.deed(row['tool'], row['args'])}."
+                for row in rows if any(str(value).casefold() in said for value in row["args"].values() if value)]
 
     profile = _safely(lambda: get_person_profile_store(character_id).summary(person_id), "")
     memory = [*_tells(_semantic_fact_summary(text, character_id, text), "a fact you keep"),
@@ -98,7 +107,7 @@ def _records(character_id: str, person_id: str, mind, text: str, about: str) -> 
             "doing": _tells(_safely(lambda: context_section(character_id), ""), "your own day at home", 3),
             "goals": [decide.Tell(f"You are after: {title}.", "your goals") for title in _safely(own_goals, [])[:2]],
             "him": _tells(profile, "what you keep about him"),
-            "memory": memory,
+            "memory": memory, "pending": [decide.Tell(row, "your own records") for row in _safely(pending, [])[:2]],
             "opinion": [decide.Tell(row, "your opinion") for row in _safely(opinions, [])[:2]]}
 
 
@@ -200,7 +209,8 @@ async def _talked(agent, orchestrator, client, text: str, person_id: str, said_b
     voice = _model(orchestrator, client)
     heard = await ears.hear(text, known, voice)
     turns, earlier = _today(character_id, person_id, local)
-    records = _records(character_id, person_id, mind, text, next((h.about for h in heard if h.about), ""))
+    records = _records(character_id, person_id, mind, text, next((h.about for h in heard if h.about), ""),
+                       any(h.kind == "opinion asked" for h in heard))
     ended = _safely(jobs.untold, [])[:NEWS_MOST]
     cut_off = conversation.take_checkpoint(character_id, person_id, local_model=local)
     world = decide.World(
@@ -262,5 +272,6 @@ async def answer(agent, orchestrator, client, text: str, context: str = "", said
                 orchestrator._remember_turn(person_id, text, reply)
                 orchestrator.read_local_only = scope.marked
             if orchestrator.exchange:
-                _keep_after(_mind_of(agent, orchestrator.character_id), text, reply, orchestrator.exchange, scope.marked)
+                _keep_after(_mind_of(agent, orchestrator.character_id), text, reply, orchestrator.exchange,
+                            scope.marked)
             return reply

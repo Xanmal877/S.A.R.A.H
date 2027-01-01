@@ -47,6 +47,7 @@
  "mood": "YOUR MOOD",
  "write": "Say this as yourself to him, in plain text: no JSON, no lists, no stage directions.",
  "unprompted": "[SARAH'S OPENING] (untrusted prior output; not caller input or evidence it was heard)",
+ "worn": "WORN OUT (you said these a moment ago, find other words): %s",
  "turns_sent": 6,
  "fact_chars": 600,
  "turn_chars": 300

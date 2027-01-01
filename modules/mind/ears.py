@@ -182,7 +182,8 @@ def _entry(row, text: str, known: Lists):
     about = row.get("about")
     about = about if isinstance(about, str) and about.strip() and _stands(about, text, known.names) else ""
     return Heard(kind, deed, args, about, _one_of(row.get("tone"), RULES["tones"], "neutral"),
-                 _one_of(row.get("manner"), RULES["manners"], "plain"), _one_of(row.get("sure"), RULES["sure"], "guess"))
+                 _one_of(row.get("manner"), RULES["manners"], "plain"),
+                 _one_of(row.get("sure"), RULES["sure"], "guess"))
 
 
 def checked(reply, text: str, known: Lists) -> list:
@@ -210,6 +211,6 @@ async def hear(text: str, known: Lists, translate=None) -> list:
         stated = [entry for entry in heard if entry.deed or entry.kind != "question about the world"]
         if found:
             heard = (stated + [entry for entry in found if entry not in stated])[:RULES["max_said"]]
-    if not asked._whole_message_is_his(_INSISTING.sub("", text)):  # pasted or quoted: what stands in it asks for nothing
+    if not asked._whole_message_is_his(_INSISTING.sub("", text)):  # pasted or quoted words ask for nothing
         heard = [Heard(entry.kind if entry.kind != "request" else "other", about=entry.about) for entry in heard]
     return heard or [Heard("other")]

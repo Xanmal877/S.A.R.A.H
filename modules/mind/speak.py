@@ -13,6 +13,9 @@ from modules.soul.action_proposals import claims
 RULES = json.loads(Path(__file__).with_name("lines.json").read_text(encoding="utf-8"))
 _RE = {name: re.compile(RULES[name], re.IGNORECASE) for name in ("agreeing", "refusing", "claim", "done", "waits")}
 _EXACT = re.compile(r"\d[\w.:/-]*\w|\d|(?<![\w/])/[\w./-]+|\b\w+@[\w.-]+")
+_SHEET = json.loads(Path(__file__).with_name("sheet.json").read_text(encoding="utf-8"))
+_ROWS = tuple(row for part in ("kinds", "states", "takes") for row in _SHEET[part].values() if len(row) > 9)
+_PREFERS = re.compile(r"^You prefer (.+?):")
 QUIET = frozenset(decide.RULES["always"]) - {"list_pending_actions"}  # what she writes down is not read out
 _NAME = re.compile(r"(?<![.!?…]\s)(?<!^)(?<![\"'(])\b[A-Z][a-z]{2,}\b")
 
@@ -44,12 +47,15 @@ def _invented(reply: str, sheet: str, text: str) -> str:
 
 def fault(reply: str, sheet: str, answer, results=(), text: str = "") -> str:
     """What is wrong with this line, or ''."""
-    if any(leak in reply for leak in RULES["leaks"]):
+    if any(leak in reply for leak in (*RULES["leaks"], *_ROWS)):
         return "you repeated the headings you were given"
     if len(reply) > RULES["max_chars"]:
         return "it is far too long"
     if _claims_untruly(reply, answer, results):
         return "it says something was done that was not"
+    for tell in answer.tells:
+        if (best := _PREFERS.match(tell.text)) and best[1].casefold() not in reply.casefold():
+            return f"your answer is {best[1]}"
     if claims.no_job(reply, text, [tool for tool, _, _, _ in results]):
         return "it says a job is running, and none is"
     if answer.wanted and any(state == "filed" for _, _, state, _ in results) and not _RE["waits"].search(reply):

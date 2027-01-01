@@ -1,6 +1,8 @@
 """What the voice gets, and only that (#191): who she is, how she is, her settled answer, the facts,
 what she brings up, the last turns and his words."""
 import json
+import re
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,7 +36,8 @@ def _rows(answer, results) -> list:
     for tool, args, state, _ in results:
         if tool == answer.wanted and not settled:
             settled = True
-            rows.append(f"He asked you to {deed(tool, args)}. {RULES['stances'][answer.stance]} {RULES['states'][state]}")
+            rows.append(f"He asked you to {deed(tool, args)}. {RULES['stances'][answer.stance]} "
+                        f"{RULES['states'][state]}")
         else:
             rows.append(RULES["looked"][state].format(deed=deed(tool, args)))
     if not settled and (answer.wanted or answer.kind in ("request", "silly favour")):
@@ -58,10 +61,16 @@ def _facts(answer, results) -> list:
     return rows
 
 
+def _worn(talk: Talk) -> list:
+    """Her pet words of the last replies, which he has not used himself."""
+    replies = [set(re.findall(r"[a-z']{5,}", hers.casefold())) for _, hers in talk.turns[-RULES["turns_sent"]:]]
+    count = Counter(word for reply in replies for word in reply)
+    return sorted(word for word, times in count.items() if times > 1 and word not in talk.text.casefold())[:8]
+
+
 def of(answer, results, mind, talk: Talk) -> str:
     """`results`: (tool, args, state, result) of what ran."""
-    work = bool(results) or answer.kind.startswith(("request", "question"))
-    who = style_prompt(talk.character_id, with_owner=True, hurting=answer.hurting, work=work).strip()
+    who = style_prompt(talk.character_id, with_owner=True, hurting=answer.hurting, work=False).strip()
     parts = [f"{RULES['who']}\n{bearing.person(mind) if mind.personality() else ''}\n{who}",
              f"{RULES['mood']}\n{bearing.mood(mind)}",
              "\n".join([RULES["answer"], *_rows(answer, results)])]
@@ -77,6 +86,8 @@ def of(answer, results, mind, talk: Talk) -> str:
         turns.append(f"{RULES['unprompted']}\n  {said}")
     if turns:
         parts.append("\n".join([RULES["turns"], *turns]))
+    if worn := _worn(talk):
+        parts.append(RULES["worn"] % ", ".join(worn))
     parts.append(f"{RULES['said']}\n{json.dumps(talk.text, ensure_ascii=False)}")
     parts.append(RULES["write"])
     return "\n\n".join(parts)

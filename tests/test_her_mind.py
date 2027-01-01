@@ -11,7 +11,7 @@ from modules import operator_stop
 from modules.context import character_scope
 from modules.evals.sandbox import fake_tools
 from modules.memory.conversation import recent_turns
-from modules.mind import decide, ears, speak, talk
+from modules.mind import decide, ears, sheet, speak, talk
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store
 from modules.tools.tool_orchestrator import ToolOrchestrator
 from test_lean_prompt import Case
@@ -299,6 +299,25 @@ class HerHands(Talking):
             sheets.append(model.prompts[-1])
         self.assertIn("You cannot stand jazz: ", sheets[0])
         self.assertIn("You prefer red: ", sheets[1])
+
+    def test_a_voice_cannot_choose_for_her(self):
+        reply = self.say("Red or blue for the buttons?", Voice(line="blue. obviously."))
+        self.assertIn("red", reply.casefold())
+        self.assertNotIn("blue. obviously", reply)
+        self.assertEqual(self.say("Red or blue for the buttons?", Voice(line="red. next.")), "red. next.")
+
+    def test_a_question_never_changes_anything(self):
+        heard = json.dumps({"said": [{"kind": "question about the machine", "deed": "restart_service",
+                                      "args": {"service": "nginx"}}]})
+        self.say("restart nginx")
+        model = Voice(heard, "not yet. it waits for you.")
+        self.say("so, did you restart nginx?", model)
+        self.assertEqual(self.ran, [])
+
+    def test_her_sheet_is_not_read_out_and_worn_words_are_named(self):
+        self.assertNotIn("He is leaving.", self.say("good night", Voice(line="He is leaving. Sleep well.")))
+        talked = sheet.Talk("hm", turns=(("a", "imagine that"), ("b", "imagine this")))
+        self.assertEqual(sheet._worn(talked), ["imagine"])
 
     def test_he_hears_once_that_a_job_ended(self):
         job = {"id": "job-1", "worker": "tests", "state": "done"}
