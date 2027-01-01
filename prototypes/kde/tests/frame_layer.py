@@ -27,13 +27,14 @@ def decode(frame):
 
 
 class FrameLayer(probe.Marker):
+    input_rows = ()
+
     def __init__(self, monitor):
         self.texture = None
         self.frames = self.painted = 0
         super().__init__(monitor, lambda: False)
         self.window.set_size_request(WIDTH, HEIGHT)
         self.window.set_default_size(WIDTH, HEIGHT)
-        self.window.input_shape_combine_region(probe.cairo.Region())
 
     def clear(self):
         self.texture = None

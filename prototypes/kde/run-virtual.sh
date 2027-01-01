@@ -78,4 +78,11 @@ wait_socket "$XDG_RUNTIME_DIR/sarah-kde-probe" "$kwin_pid"
 gdbus wait --session --timeout 5 org.kde.KWin
 export WAYLAND_DISPLAY=sarah-kde-probe
 export SARAH_STATE_DIR="$root/state" PYTHONPATH="$source_dir/../..:$source_dir${PYTHONPATH:+:$PYTHONPATH}"
-timeout --foreground --kill-after=3s 40s /usr/bin/python3 -B "$source_dir/tests/$driver" --kwin-pid "$kwin_pid" "$@"
+client=(timeout --foreground --kill-after=3s 40s /usr/bin/python3 -B "$source_dir/tests/$driver" --kwin-pid "$kwin_pid")
+if [[ ${SARAH_CHECK_SURFACE:-0} == 1 ]]; then
+    [[ ${1:-} == --exercise || ${1:-} == --render ]] || exit 2
+    WAYLAND_DEBUG=client "${client[@]}" "$@" 2>&1 |
+        timeout 45s /usr/bin/python3 -B "$source_dir/tests/surface_trace.py" "$1"
+else
+    "${client[@]}" "$@"
+fi

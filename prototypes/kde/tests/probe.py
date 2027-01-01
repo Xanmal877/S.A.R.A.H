@@ -71,6 +71,8 @@ def configure_gtk(fixture_class):
 
 
 class Marker:
+    input_rows = MARKER_ROWS
+
     def __init__(self, monitor, detach):
         self.window = window = Gtk.Window()
         window.set_decorated(False)
@@ -94,9 +96,9 @@ class Marker:
         window.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         window.connect("button-press-event", lambda *_: detach())
         window.connect("draw", self.draw)
-        window.realize()  # Set input region before the first mapping.
-        region = cairo.Region([cairo.RectangleInt(*row) for row in MARKER_ROWS])
-        window.input_shape_combine_region(region)
+        # A hide/show cycle can replace the native wl_surface, not the GTK widget.
+        region = cairo.Region([cairo.RectangleInt(*row) for row in self.input_rows])
+        window.connect("map", lambda widget: widget.input_shape_combine_region(region))
 
     def draw(self, _window, context):
         context.set_operator(cairo.OPERATOR_CLEAR)
