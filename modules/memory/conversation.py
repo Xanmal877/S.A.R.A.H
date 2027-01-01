@@ -7,12 +7,16 @@ from pathlib import Path
 from modules.memory import local_mark
 from modules.memory.json_file_store import _read_json, edit_json, state_dir
 from modules.redaction import redact
+from modules.soul.identity_state.identity_state import OWNER_PERSON_ID
 
 logger = logging.getLogger("Conversation")
 
 MAX_TURNS = 20
 MAX_AGE_S = 24 * 60 * 60
 MAX_TEXT_CHARS = 2000
+OPENING_MAX_AGE_S = 5 * 60
+OPENING_MAX_CHARS = 280
+OWNER_CLI = "owner_cli"
 CUT_MARK = " … [cut] … "
 _SIDE_FLOOR = 200
 # Openings that take back something said before; matched on the caller's words only.
@@ -70,6 +74,61 @@ def _prune_checkpoints(data, now):
     kept = {person: row for person, row in data.pop("checkpoints", {}).items() if now - row["at"] < MAX_AGE_S}
     if kept:
         data["checkpoints"] = kept
+
+
+def owner_opening_granted(section):
+    return (isinstance(section, dict) and section.get("enabled") is True
+            and section.get("initiate_speech") is True and section.get("opening_reply") == OWNER_CLI)
+
+
+def _discard_opening(data):
+    data.pop("opening", None)
+    data.pop("opening_attempt", None)
+
+
+def begin_opening(character_id, attempt):
+    """Reserve the write; a turn or clear during playback invalidates it."""
+    with edit_json(_path(character_id), _empty()) as data:
+        _checked(data)["opening_attempt"] = attempt
+        if not _fresh_opening(data.get("opening"), now()):
+            data.pop("opening", None)
+
+
+def record_opening(character_id, attempt, words, *, local):
+    """One completed opening, not a turn or evidence of a listener."""
+    with edit_json(_path(character_id), _empty(), only_if_changed=True) as data:
+        if _checked(data).get("opening_attempt") != attempt:
+            return
+        _discard_opening(data)
+        data["opening"] = {"at": now(), "words": shortened(redact(words), OPENING_MAX_CHARS),
+                           "local": local, "binding": OWNER_CLI, "person": OWNER_PERSON_ID}
+
+
+def _fresh_opening(row, at):
+    return (isinstance(row, dict) and row.get("binding") == OWNER_CLI and row.get("person") == OWNER_PERSON_ID
+            and type(row.get("at")) in (int, float) and at - OPENING_MAX_AGE_S < row["at"] <= at
+            and type(row.get("local")) is bool and isinstance(row.get("words"), str)
+            and 0 < len(row["words"]) <= OPENING_MAX_CHARS and row["words"].isprintable())
+
+
+def take_owner_cli_opening(character_id, person_id, *, model_route):
+    """Remove and return one fresh opening under the conversation file lock."""
+    if character_id != "sarah" or person_id != OWNER_PERSON_ID or model_route not in ("local", "cloud"):
+        return None
+    try:
+        path = _path(character_id)
+        if not path.exists():
+            return None
+        with edit_json(path, _empty(), only_if_changed=True) as data:
+            row = _checked(data).get("opening")
+            if not _fresh_opening(row, now()):
+                data.pop("opening", None)
+            elif row["local"] is (model_route == "local"):
+                del data["opening"]
+                return row["words"]
+    except (OSError, ValueError, RuntimeError) as exc:
+        logger.warning("Could not read Sarah's opening: %s", type(exc).__name__)
+    return None
 
 
 def save_checkpoint(character_id, person_id, asked, tools, next_step, *, local=None):
@@ -139,6 +198,8 @@ def record_turn(character_id, person_id, user_text, reply, *, local=None):
     """`local`: whether a local model wrote the reply (None = unknown)."""
     with edit_json(_path(character_id), _empty()) as data:
         people = _checked(data)["people"]
+        if person_id == OWNER_PERSON_ID:
+            _discard_opening(data)
         at = now()
         turn = {"at": at, "user": _stored_text(user_text), "reply": _stored_text(reply), "local": local}
         people.setdefault(person_id, []).append(local_mark.mark(turn))
@@ -210,6 +271,9 @@ def erase_turns_where(character_id, doomed):
     removed = 0
     with edit_json(path, _empty()) as data:
         people = _checked(data)["people"]
+        row = data.get("opening")
+        if _fresh_opening(row, now()) and doomed({"user": "", "reply": row["words"]}):
+            _discard_opening(data)
         for person_id, row in list(data.get("checkpoints", {}).items()):
             if doomed({"user": row["asked"], "reply": ""}):
                 del data["checkpoints"][person_id]
@@ -235,6 +299,8 @@ def forget_conversation(character_id, person_id=None):
         return 0
     with edit_json(path, _empty()) as data:
         people = _checked(data)["people"]
+        if person_id in (None, OWNER_PERSON_ID):
+            _discard_opening(data)
         doomed = list(people) if person_id is None else [person_id]
         removed = sum(len(people.pop(person, [])) for person in doomed)
         for person in list(data.get("checkpoints", {})):
