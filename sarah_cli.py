@@ -240,6 +240,7 @@ if __name__ == "__main__":
     install_log_redaction()
     if not os.environ.get("SARAH_VERBOSE"):
         logging.getLogger().setLevel(logging.WARNING)
+        logging.getLogger("TTS").setLevel(logging.ERROR)  # with no voice installed she types
     if sys.argv[1:] in (["-h"], ["--help"]):
         print(USAGE)
     elif len(sys.argv) > 1:
