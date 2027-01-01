@@ -7,10 +7,11 @@ _LEAD = (r"^\W*(?:(?:please|hey|ok|okay|sarah|and|also|now|then|just|quickly|go|
          r"i want you to|i need you to)\W+)*")
 _CHANGES = (r"restart|start|stop(?! (?:it|that|this|being|talking|saying|laughing|teasing|calling)\b)|close|open|"
             r"install|uninstall|remove|delete|add|put|save|send|move|copy|run|launch|kill|turn|switch|"
-            r"play(?! with)|pause|skip|mute|update|upgrade|set|remind|create|download|upload|commit|push|pull|rename|write (?:down|this|that)|"
-            r"note|remember|schedule|cancel|enable|disable|mark")
+            r"play(?! with)|pause|skip|mute|update|upgrade|set|remind|create|download|upload|commit|push|pull|rename|"
+            r"write (?:down|this|that)|note|remember|schedule|cancel|enable|disable|mark")
 _LOOKS = (r"check|search|look (?:up|for|at)|find|list|show|read|tell me (?:if|whether|how many|how much)|"
-          r"see (?:if|whether)")
+          r"see (?:if|whether)|(?:reply|answer|respond) (?:with|in|only)|return|give me (?:the|a list)|translate|"
+          r"summari[sz]e|convert|explain|quote")
 _CHANGE = re.compile(rf"{_LEAD}(?:{_CHANGES})\b\W+\w", re.IGNORECASE)
 _ANY = re.compile(rf"{_LEAD}(?:{_CHANGES}|{_LOOKS})\b\W+\w", re.IGNORECASE)
 _SENTENCE = re.compile(r"(?<=[.!?;])\s+|\n+")
