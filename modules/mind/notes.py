@@ -48,6 +48,9 @@ def line(character_id: str, group: str, mind, seed: str = "", **slots) -> str:
     except (OSError, ValueError) as e:
         logger.warning("Could not note the sentence: %s", e)
         chosen = WORDS["say"][group][0]
+    text = chosen.format(**slots)
+    if what := slots.get("what"):
+        text = text.replace(f"{what}: {what} ", f"{what} ")
     # A unit's name keeps its small letter.
-    text = re.sub(r"(^|[.!?] )([a-z])(?![\w-]*\.\w)", lambda m: m[1] + m[2].upper(), chosen.format(**slots))
+    text = re.sub(r"(^|[.!?] )([a-z])(?![\w-]*\.\w)", lambda m: m[1] + m[2].upper(), text)
     return text[:WORDS["limit"]]

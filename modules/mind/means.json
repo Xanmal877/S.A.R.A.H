@@ -16,7 +16,7 @@
   "list_failed_services": "failed-services", "get_system_info": "machine-health",
   "list_containers": "containers", "get_recent_changes": "recent-changes",
   "get_identity_summary": "who-i-am", "media_status": "what-plays",
-  "service_status": "service-failed", "project_status": "project-problem"
+  "service_status": "service-failed", "retrieve_memory": "remember", "project_status": "project-problem"
  },
  "remedies": {
   "service": {"tool": "restart_service", "argument": "service", "when": ["failed", "stopped"],

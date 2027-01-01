@@ -213,16 +213,16 @@
   "passed": "the check passed"
  },
  "subjects": {
-  "failed-services": "failed services", "machine-health": "this machine", "recent-changes": "recent changes",
-  "containers": "the containers", "remember": "my memories", "who-i-am": "my interests",
-  "what-plays": "what is playing", "quiet-check": "the machine", "list_failed_services": "failed services",
-  "get_system_info": "this machine", "get_recent_changes": "recent changes", "list_containers": "the containers",
+  "failed-services": "the service list", "machine-health": "this machine", "recent-changes": "the change log",
+  "containers": "the containers", "remember": "my memory", "who-i-am": "my taste",
+  "what-plays": "what is playing", "quiet-check": "the machine", "list_failed_services": "the service list",
+  "get_system_info": "this machine", "get_recent_changes": "the change log", "list_containers": "the containers",
   "list_images": "the images", "list_media_players": "the media players", "media_status": "what is playing",
-  "list_windows": "the windows", "list_inbox": "your list", "get_identity_summary": "my interests",
+  "list_windows": "the windows", "list_inbox": "your list", "get_identity_summary": "my taste",
   "get_recent_logs": "the logs", "list_projects": "your projects", "find_files": "your shared files",
-  "retrieve_memory": "my memories"
+  "retrieve_memory": "my memory"
  },
  "good": ["none", "fine", "running", "all running", "nothing open", "nothing found", "nothing"],
  "unchanged": ["the same as before", "nothing new"],
- "bad": ["failed", "stopped", "some stopped", "half done", "nearly full", "not running", "new ones"]
+ "bad": ["failed", "stopped", "some stopped", "half done", "nearly full", "not running"]
 }

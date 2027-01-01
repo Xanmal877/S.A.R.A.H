@@ -13,7 +13,7 @@ from modules.soul.goals.goals import get_goal_store
 logger = logging.getLogger("Alone")
 OPERATOR = "local:operator"
 # The round reports what weighs most of what it looked at.
-_ORDER = ("trouble", "surprised", "could_not", "same", "expected", "nothing")
+_ORDER = ("trouble", "surprised", "could_not", "same", "expected", "nothing", "looked")
 
 
 class Want(NamedTuple):
@@ -83,7 +83,7 @@ async def _look(turn: _Round, tool: str, args: dict, cause: dict = None):
         return "could_not", notes.WORDS["found"]["refused"], "", result
     reader = means.RULES["reads"].get(tool)
     if reader is None:
-        return "expected", notes.WORDS["found"]["looked"], "", result
+        return "looked", notes.WORDS["found"]["looked"], "", result
     key = f"{tool} {json.dumps(args, sort_keys=True)}"
     previous = (read_state(turn.character_id).get("marks") or {}).get(key)
     found = answers.READERS[reader](result, previous or [], cause or {})
@@ -106,7 +106,8 @@ async def _look_all(turn: _Round, calls: list, cause: dict = None):
         group, phrase, answer, result = await _look(turn, tool, args, cause)
         seen.append((group, _subject(tool, args), phrase, answer))
         results.append((tool, args, result))
-    return min(seen, key=lambda row: _ORDER.index(row[0])), results
+    group, about, phrase, answer = min(seen, key=lambda row: _ORDER.index(row[0]))
+    return ("expected" if group == "looked" else group, about, phrase, answer), results
 
 
 def _stopped(tool: str, result, name: str):
@@ -179,8 +180,8 @@ async def _question(turn: _Round, goal: dict, template: dict) -> Thought:
     """Her own question: the template's tools, its answer list, and what she knew before."""
     cause = goal.get("cause") or {"kind": "drive"}
     subject = cause.get("subject", "")
-    about = (notes.WORDS["subjects"].get(template["id"]) or subject.split()[-1:] and subject.split()[-1]
-             or goal["title"])
+    named = subject.split()[-1] if cause.get("kind") == "action-contradicted" else subject
+    about = notes.WORDS["subjects"].get(template["id"]) or named or goal["title"]
     (group, _, phrase, answer), results = await _look_all(turn, _template_calls(turn, template, cause), cause)
     if filed := await _remedy(turn, results, _cause_names(cause), goal["goal_id"]):
         return filed
@@ -255,7 +256,8 @@ async def _event(turn: _Round) -> Thought:
         (group, _, phrase, answer), results = await _look_all(turn, _template_calls(turn, template, cause), cause)
         if filed := await _remedy(turn, results, _cause_names(cause)):
             told = filed
-        told = told or turn.say(group, subject.split()[-1], phrase, answer)
+        named = subject.split()[-1] if kind == "action-contradicted" else subject
+        told = told or turn.say(group, named, phrase, answer)
     return told or Thought(local=turn.hands.local)
 
 
