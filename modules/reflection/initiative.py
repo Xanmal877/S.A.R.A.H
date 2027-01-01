@@ -91,13 +91,9 @@ def _line(response):
 def _reserve_opening(agent):
     if not _allowed(agent, reply=True):
         return None
-    try:
-        attempt = uuid4().hex
-        conversation.begin_opening(agent.character_id, attempt)
-        return attempt
-    except (OSError, ValueError, RuntimeError) as exc:
-        logging.getLogger('inner_world').warning('Could not reserve opening: %s', type(exc).__name__)
-        return None
+    attempt = uuid4().hex
+    conversation.begin_opening(agent.character_id, attempt)
+    return attempt
 
 
 def _keep_played(agent, client, route, attempt, words):
@@ -113,13 +109,26 @@ async def _say(agent, words, *, client, route, attempt):
     from modules.audio.tts import tts
     if client.route != route:
         return None
-    task = asyncio.create_task(tts.speak(words))
+    not_started = object()
+
+    def superseded():
+        return attempt is not None and not conversation.opening_is_current(agent.character_id, attempt)
+
+    async def play():
+        if superseded():
+            return not_started
+        return await tts.speak(words)
+
+    task = asyncio.create_task(play() if attempt is not None else tts.speak(words))
     try:
         while not task.done():
-            if client.route != route or not _allowed(agent):
+            if client.route != route or not _allowed(agent) or superseded():
                 return None
             await asyncio.wait([task], timeout=.2)
-        if await task is True and attempt is not None:
+        played = await task
+        if played is not_started:
+            return None
+        if played is True and attempt is not None:
             _keep_played(agent, client, route, attempt, words)
         return True  # A usable line went to TTS. No claim that anyone heard it.
     finally:
