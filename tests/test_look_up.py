@@ -21,13 +21,14 @@ from modules.files import shared
 from modules.hive import config as hive_config
 from modules.memory import local_mark, provenance
 from modules.memory.semantic_memory import get_semantic_store
-from modules.soul.goals import answers, get_goal_store, own_goals, rounds
+from modules.llmClient import LLMClient
+from modules.soul.goals import answers, get_goal_store, own_goals
 from modules.soul.identity_state.identity_state import get_identity_state
 from modules.soul.person_profiles import get_person_profile_store
 from modules.tools.init_tools import registry  # noqa: F401 - registers the tools
 from modules.tools.tool_groups import matched_groups
 from modules.tools.tool_orchestrator import ToolOrchestrator
-from modules.web import leaves, search
+from modules.web import curious, leaves, query_from, search
 from modules.web import tools as web_tools
 from modules.web import wonder
 
@@ -271,21 +272,8 @@ class Tool(Web):
         self.run_request(ask("newest version of blender"), ask("linux news"), is_local=True)
         self.assertEqual(self.queries(), ["newest version of blender"])
 
-    def alone(self):
-        return self.run_request(ask("newest version of blender"), observe_only=True, person=None)
-
-    def test_alone_six_a_day_and_a_restart_does_not_reset_it(self):
-        for _ in range(8):
-            self.alone()  # a new orchestrator each time, the count comes from the file
-        self.assertEqual(len(self.sent), 6)
-        self.assertEqual(usage.searches_today("web alone"), 6)
-        self.run_request(ask("newest version of blender"))
-        self.assertEqual(len(self.sent), 7)
-
-    def test_alone_can_be_turned_off(self):
-        for text in ('{"web": {"alone": false}}', '{"web": false}', "{broken"):
-            Path(hive_config.CONFIG_PATH).write_text(text)
-            self.alone()
+    def test_a_model_alone_sends_nothing(self):
+        self.run_request(ask("newest version of blender"), observe_only=True, person=None)
         self.assertEqual(self.sent, [])
 
 
@@ -300,8 +288,8 @@ class Alone(Tool):
         get_identity_state("sarah").add_interest("astronomy")
         get_semantic_store("sarah").add_fact("his hobby", "fishing", source_kind="user_stated")
 
-    def consider(self, local=False, now=NOW):
-        started = own_goals.consider("sarah", EXPLORING, now, local_model=local)
+    def consider(self, now=NOW):
+        started = own_goals.consider("sarah", EXPLORING, now)
         return started and get_goal_store("sarah").get_goal(started)
 
     def test_her_question_is_about_her_own_interest(self):
@@ -314,8 +302,7 @@ class Alone(Tool):
         self.consider()
         self.assertIsNone(self.consider(now=NOW + timedelta(hours=1)))
 
-    def test_none_with_a_local_model_when_off_or_without_a_key(self):
-        self.assertIsNone(self.consider(local=True))
+    def test_none_when_off_or_without_a_key(self):
         Path(hive_config.CONFIG_PATH).write_text('{"web": {"alone": false}}')
         self.assertIsNone(self.consider())
         Path(hive_config.CONFIG_PATH).write_text("{}")
@@ -327,31 +314,82 @@ class Alone(Tool):
         identity.add_interest("Xan")
         self.assertEqual(wonder._interests("sarah"), ["astronomy"])
 
-    def test_an_unattended_round_keeps_the_answer_with_its_address(self):
+    def goal(self, goal_id):
+        return get_goal_store("sarah").get_goal(goal_id)
+
+    def test_alone_she_reads_up_with_no_model_and_keeps_the_address(self):
         goal = self.consider()
-        model = Model(ask("astronomy newest version"))
-        orchestrator = ToolOrchestrator(model, character_id="sarah", observe_only=True)
-        succeeded = rounds.watch_results(orchestrator)
-        asyncio.run(orchestrator.process_request(f"Work on: {goal['title']}. {goal['next_action']}"))
-        own_goals.settle("sarah", goal, succeeded, 1, now=NOW)
-        done = get_goal_store("sarah").get_goal(goal["goal_id"])
-        if os.environ.get("SHOW_EXCHANGE"):
-            print(succeeded, succeeded.results, done["question"])
+        self.reply = Reply({"results": [{**PAGE, "content": "Buy now. Astronomy is the study of the sky. Bye."}]})
+        with patch.object(LLMClient, "generate_decision", side_effect=AssertionError("a model was asked")):
+            self.assertEqual(curious.round("sarah"), "astronomy")
+        done = self.goal(goal["goal_id"])
         self.assertEqual((done["status"], done["question"]["answer"]), ("completed", "new ones"))
         fact, = get_semantic_store("sarah").retrieve(topic="read up on astronomy")
         self.assertIn(PAGE["url"], fact["value"])
-        self.assertIn("newest version", fact["value"])
+        self.assertIn("Astronomy is the study of the sky.", fact["value"])
         self.assertEqual((fact["source_kind"], fact["source_note"]), ("inferred", "web"))
+        self.assertEqual(usage.searches_today("web alone"), 1)
 
-    def test_a_look_up_about_something_else_answers_nothing(self):
+    def test_the_next_time_the_wording_differs(self):
+        self.consider()
+        curious.round("sarah")
+        self.consider(now=NOW + timedelta(days=2))
+        self.assertEqual(curious.round("sarah"), "astronomy news")
+
+    def test_nothing_without_a_question_when_off_stopped_or_dropped(self):
+        self.assertIsNone(curious.round("sarah"))
+        self.consider()
+        Path(hive_config.CONFIG_PATH).write_text('{"web": {"alone": false}}')
+        self.assertIsNone(curious.round("sarah"))
+        Path(hive_config.CONFIG_PATH).write_text("{}")
+        with patch.object(wonder, "_interests", return_value=[]):
+            self.assertIsNone(curious.round("sarah"))
+        operator_stop.stop("test")
+        self.assertIsNone(curious.round("sarah"))
+        self.assertEqual(self.sent, [])
+
+    def test_six_a_day_and_a_restart_does_not_reset_it(self):
+        for _ in range(6):
+            usage.claim_search("web alone")
+        self.consider()
+        self.assertIsNone(curious.round("sarah"))
+        self.assertEqual(self.sent, [])
+
+    def test_an_empty_answer_gives_the_question_up(self):
         goal = self.consider()
-        model = Model(ask("linux news"))
-        orchestrator = ToolOrchestrator(model, character_id="sarah", observe_only=True)
-        succeeded = rounds.watch_results(orchestrator)
-        asyncio.run(orchestrator.process_request(goal["title"]))
-        own_goals.settle("sarah", goal, succeeded, 1, now=NOW)
-        self.assertNotEqual(get_goal_store("sarah").get_goal(goal["goal_id"])["status"], "completed")
+        self.reply = Reply({"results": []})
+        curious.round("sarah")
+        self.assertEqual(self.goal(goal["goal_id"])["status"], "abandoned")
         self.assertIsNone(answers.read_up("Error: no", [], {}))
+
+
+class Asked(Tool):
+    def test_the_query_is_cut_from_his_sentence(self):
+        for said, query in (
+                ("Look up what version of blender is newest.", "what version of blender is newest"),
+                ("Sarah, can you search for heat pumps please?", "heat pumps"),
+                ("google Godot 4 release date", "Godot 4 release date"),
+                ("Search the web for sourdough hydration, thanks", "sourdough hydration"),
+                ("look the Steam Deck price up", "the Steam Deck price"),
+                ("What's the newest version of Firefox?", "newest version of Firefox"),
+                ("Any news about Arch Linux?", "news about Arch Linux"),
+                ("Morning. Look up C++ coroutines.", "C++ coroutines")):
+            with self.subTest(said=said):
+                self.assertEqual(query_from(said), query)
+
+    def test_what_is_no_request_to_look_something_up(self):
+        for said in ("look it up", "don't google that", "I looked up heat pumps yesterday", "google is down",
+                     "search for milk in my notes", "look up my appointment", "search my files for taxes",
+                     "look at this", "what's up", "the news is bad"):
+            with self.subTest(said=said):
+                self.assertIsNone(query_from(said))
+
+    def test_it_can_be_sent_without_a_model(self):
+        words_ = provenance.caller_words.set((ASK,))
+        self.addCleanup(provenance.caller_words.reset, words_)
+        with character_scope("sarah", "local:operator"):
+            self.assertIn(PAGE["url"], web_tools.look_up(query_from(ASK)))
+        self.assertEqual(self.queries(), ["what version of blender is newest"])
 
 
 class Command(Web):

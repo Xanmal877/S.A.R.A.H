@@ -197,7 +197,7 @@ def may_start(mine: list, now: datetime) -> bool:
     return today < MAX_PER_DAY and sum(map(_is_open, mine)) < MAX_OPEN
 
 
-def consider(character_id: str, drives, now: datetime = None, mental_state=None, local_model: bool = True):
+def consider(character_id: str, drives, now: datetime = None, mental_state=None):
     """Create at most one goal of her own; returns its id or None."""
     if operator_stop.is_stopped():
         return None
@@ -210,7 +210,7 @@ def consider(character_id: str, drives, now: datetime = None, mental_state=None,
     store = get_goal_store(character_id)
     asked = [g for g in store.list_goals() if g.get("origin") == SELF]
     # outside the store's lock: it walks his shared folders
-    found = wonder.interest(character_id, asked, NON_TERMINAL_STATUSES, local_model)
+    found = wonder.interest(character_id, asked, NON_TERMINAL_STATUSES)
 
     def choose(goals):
         mine = [g for g in goals.values() if g.get("origin") == SELF]

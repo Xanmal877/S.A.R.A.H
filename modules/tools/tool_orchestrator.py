@@ -214,7 +214,6 @@ _OBSERVE_ALLOWLIST = frozenset({
     "propose_action", "list_pending_actions",
     "find_files", "search_files", "read_shared_file",
     "list_projects", "project_status",
-    "look_up",
 })
 
 # Unattended rounds keep every definition while all of them together stay this short.

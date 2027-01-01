@@ -46,7 +46,7 @@ def tend(character_id: str, mental_state, *, observe=None, now: datetime = None,
     if lived:
         _finish_home(character_id, lived[1])
     started = lived and _start_home(character_id, *lived, mental_state, now)
-    return started or own_goals.consider(character_id, mental_state.drives, now, mental_state, local_model)
+    return started or own_goals.consider(character_id, mental_state.drives, now, mental_state)
 
 
 def _take_due(character_id: str, mental_state) -> None:

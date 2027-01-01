@@ -1,4 +1,4 @@
-"""The tool `look_up` (#186): who may send, what she gets back. The rules for the query are in leaves.py."""
+"""The tool `look_up` (#186): for what he asks. Alone she uses curious.py, where no model words anything."""
 import unicodedata
 
 from modules import audit_log, operator_stop
@@ -20,36 +20,35 @@ def alone_allowed() -> bool:
     return config.readable() and isinstance(setting, dict) and setting.get("alone", True) is True
 
 
-def _quoted(rows: list) -> str:
+def quoted(rows: list) -> str:
     found = [contained(bounded_text(f"{number}. {row['title']}\n   {row['url']}\n   \"{row['text']}\"",
                                     search.TITLE_CHARS + search.URL_CHARS + search.TEXT_CHARS + 20))
              for number, row in enumerate(rows, 1)]
     return "\n".join([HEAD, *(found or [NOTHING]), LAST])
 
 
-def _refused(alone: bool, query: str):
+def _refused(query: str):
     """Why nothing is sent, or None."""
     if stopped := operator_stop.refusal():
         return stopped
-    if not alone and active_person_id.get() != OPERATOR:
+    if audit_log.acting.get() == "autonomous":
+        return "Error: not sent: alone, no model words a search."
+    if active_person_id.get() != OPERATOR:
         return "Error: not sent: only he may have something looked up."
-    if alone and not alone_allowed():
-        return "Error: not sent: looking things up alone is turned off."
     why = leaves.refusal(query)
     return f"Error: not sent: {why}." if why else None
 
 
 def look_up(query: str) -> str:
-    alone = audit_log.acting.get() == "autonomous"
-    if refused := _refused(alone, query):
+    if refused := _refused(query):
         return refused
     query = unicodedata.normalize("NFKC", query)
     request = leaves.this_request.get() or leaves.Request()
     request.sent.append(query)
     try:
-        rows = search.search(query, search.ALONE, ALONE_A_DAY) if alone else search.search(query)
+        rows = search.search(query)
     except search.SearchError as error:
         return str(error)
-    text = _quoted(rows)
+    text = quoted(rows)
     request.seen += " " + text
     return text

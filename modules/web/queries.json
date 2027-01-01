@@ -1,0 +1,13 @@
+{
+  "alone": ["{interest}", "{interest} news", "history of {interest}", "{interest} for beginners"],
+  "lead": "(?:(?:please|hey|ok|okay|sarah|and|also|now|then|just|quickly|go|can you|could you|would you|will you|i want you to|i need you to)\\W+)*",
+  "asked": [
+    "(?:look up|search (?:(?:the )?(?:web|internet) for|online for|for)|search the (?:web|internet)[,:]?|google(?: for)?)\\s+(?P<query>.+)",
+    "look\\s+(?P<query>.+?)\\s+up",
+    "(?:(?:tell me|find out|check)\\s+)?(?:(?:what(?:'s| is)) )?(?:the )?(?P<query>(?:newest|latest) version of .+)",
+    "(?:(?:is there |do you have |got )?(?:any )?)(?P<query>news (?:about|on) .+)"
+  ],
+  "elsewhere": "(?:it|that|this|these|those|them|me|us|my|mine|our|your|his|her|their|one|something|anything|is|are|was|has|had|does|will)\\b",
+  "here": "\\b(?:in|on|from) (?:my|the|our) (?:\\w+ )?(?:files?|folders?|notes?|list|inbox|downloads|computer|disk|memory|projects?)\\b",
+  "trailing": "(?:[\\s,]+(?:please|thanks|thank you|sarah|for me|online|on the (?:web|internet)))+$"
+}
