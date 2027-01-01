@@ -18,7 +18,7 @@ for (const [side, x] of [['left', -0.14], ['right', 0.14]]) {
 const seat = seatRig(body, key => bones.get(key));
 for await (const line of createInterface({ input: process.stdin })) {
   const { op, ledge } = JSON.parse(line);
-  if (op !== 'sit' && op !== 'follow') throw new Error('unknown operation');
-  const result = seat[op](ledge, ledge ? ledge.width / 2 : undefined);
+  if (op !== 'sit' && op !== 'follow' && op !== 'release') throw new Error('unknown operation');
+  const result = op === 'release' ? seat.release() : seat[op](ledge, ledge ? ledge.width / 2 : undefined);
   process.stdout.write(JSON.stringify(result) + '\n');
 }
