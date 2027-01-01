@@ -5,9 +5,11 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from agents.baseAgent import _home_outcome
 from agents.sarah import SarahAgent
 from modules.inner_world import store
 from modules.inner_world.home import load_home
@@ -76,6 +78,18 @@ class Case(unittest.TestCase):
         life["tries"][action] = tries
         store.save_state("sarah", life)
         taste.happened("sarah", action, now)
+
+
+class FromHerDays(Case):
+    def test_what_happens_at_home_reaches_her_taste(self):
+        """The running daemon hands every outcome over, a failed one too."""
+        life = store.initial_state(load_home())
+        life["tries"]["make_tea"] = [True] * 3
+        store.save_state("sarah", life)
+        agent, tea = SimpleNamespace(character_id="sarah"), {"id": "make_tea", "label": "make tea"}
+        for worked in (True, False):
+            _home_outcome(agent, tea, {"succeeded": worked})
+        self.assertIn("tea", self.state()["opinions"])
 
 
 class FromHerSoul(Case):

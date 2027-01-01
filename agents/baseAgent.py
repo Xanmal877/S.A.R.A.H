@@ -10,6 +10,7 @@ from contextlib import AsyncExitStack
 from modules import bodies, operator_stop, upgrade
 from modules.auto_backup import AutoBackup
 from modules.briefing import Daily
+from modules.mind import taste
 from modules.routines.runner import Runner
 from modules.daemon_log import cap_daemon_log
 from modules.health import RuntimeHealth
@@ -36,7 +37,8 @@ def _reasoning_enabled(machine):
 
 
 def _home_outcome(agent, action, outcome):
-    """What she managed to do in her simulated home shapes her; a failed try does not."""
+    """What she managed to do in her simulated home shapes her; a failed try only changes what she likes."""
+    taste.happened(agent.character_id, action['id'])
     if outcome["succeeded"] and action.get("shapes"):
         personality_growth.experience(
             agent.character_id, action["shapes"], f"Simulated home: {action['label']}.",
