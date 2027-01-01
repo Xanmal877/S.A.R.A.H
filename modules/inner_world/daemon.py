@@ -14,10 +14,10 @@ MAX_STEP_SECONDS = 10.0
 
 
 class LiveWorld:
-    def __init__(self, character_id, home, clock=time.monotonic, on_outcome=None):
+    def __init__(self, character_id, home, clock=time.monotonic, on_outcome=None, wall=time.time):
         self.character_id, self.clock = character_id, clock
         state = store.load_state(character_id, home)
-        self.life = InnerLife(home, state, on_change=self._write, on_outcome=on_outcome)
+        self.life = InnerLife(home, state, on_change=self._write, on_outcome=on_outcome, wall=wall)
         self._home_actions = frozenset(home["actions"])
         self._home_objects = frozenset(state["objects"])
         self._session = None
@@ -85,12 +85,18 @@ class LiveWorld:
                                  if key in self._home_objects},
                         activity=activity if activity and activity["action"] in self._home_actions else None,
                         decision=self._home_decision(state["decision"]))
+        if talk := state.get("talk"):
+            was, left = talk["was"], talk["left"]
+            snapshot["talk"] = dict(talk, was=was if was in self._home_actions else None,
+                                    left=left if left and left["action"] in self._home_actions else None)
         was_paused = state["paused"]
         try:
             store.save_state(self.character_id, snapshot)
         finally:
             # The store still merges these disk-owned values under its lock.
             state["paused"], state["asked"] = snapshot["paused"], snapshot["asked"]
+            if "visit" in snapshot:
+                state["visit"] = snapshot["visit"]
             if state["paused"] and not was_paused and self._session is not None:
                 self._session.revoke()
 
@@ -149,6 +155,7 @@ class LiveWorld:
         if type(saved.get("paused")) is bool:
             self.life.state["paused"] = saved["paused"]
         store.newer_request(self.life.state, saved)
+        store.newer_visit(self.life.state, saved)
 
 
 def start(character_id, on_outcome=None) -> LiveWorld | None:

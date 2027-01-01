@@ -1698,6 +1698,51 @@
   }
         ],
  "diary": {
+  "talk": {
+   "long_after": 600,
+   "say": {
+    "nap": {
+     "brief": [
+      "He came by in the middle of her nap. Forgiven, barely.",
+      "Woken for him. He had better be grateful."
+     ],
+     "long": [
+      "Her nap lost to him. A long loss, nobly borne.",
+      "He talked straight through her nap. Bold of him."
+     ]
+    },
+    "stargaze": {
+     "brief": [
+      "He called her off the telescope. The stars can queue.",
+      "He came by mid-stargazing. Lucky for him she looked down."
+     ],
+     "long": [
+      "The stars waited while he had her. They are used to it.",
+      "A long talk, telescope abandoned. He owes her a comet."
+     ]
+    },
+    "idle": {
+     "brief": [
+      "He came by. She happened to be available. Lucky him.",
+      "A visit. She was doing nothing, beautifully."
+     ],
+     "long": [
+      "He stayed a good while. Who could blame him?",
+      "A long visit. Her company does that to people."
+     ]
+    },
+    "other": {
+     "brief": [
+      "He came by and pulled her off {what}. Fine.",
+      "Interrupted at {what}. She allowed it."
+     ],
+     "long": [
+      "He kept her from {what} for ages. Worth it, for him.",
+      "So much for {what}. He took his time with her."
+     ]
+    }
+   }
+  },
   "limit": 109,
   "hours": [[5, "small"], [11, "morning"], [14, "noon"], [18, "afternoon"], [22, "evening"], [24, "night"]],
   "leave_out": {

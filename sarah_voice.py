@@ -22,6 +22,7 @@ from modules.audio.wake_word import DEFAULT_WAKE_WORD, WakeWordListener
 from modules.context import assemble_character_context
 from modules.llmClient import LLMClient
 from modules.redaction import install_log_redaction
+from modules.soul import attended
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_orchestrator import ToolOrchestrator
@@ -42,6 +43,7 @@ def build_session() -> Session:
 
     async def think(text):
         active_person_id.set("local:operator")
+        attended.message(agent)
         recovery.forget()
         with usage.purpose("chat"):
             reply = await orchestrator.process_request(

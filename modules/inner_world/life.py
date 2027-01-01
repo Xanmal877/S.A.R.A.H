@@ -1,5 +1,7 @@
 """Her life in the simulated home: choose, walk, do, find out."""
-from modules.inner_world import asking, diary, experience, plan, stories
+import time
+
+from modules.inner_world import asking, company, diary, experience, plan, stories
 from modules.inner_world.store import clean_asked
 from modules.inner_world.choice import THRESHOLD, WALK_SECONDS, chosen, learn_ways, rank_actions
 from modules.inner_world.world import apply_changes, fill, holds, renew, surroundings
@@ -12,8 +14,8 @@ _DONE = 1e-9
 class InnerLife:
     """Advances one stored state. Its only effects are on that state and on her needs."""
 
-    def __init__(self, home, state, on_change=None, on_outcome=None):
-        self.home, self.state = home, state
+    def __init__(self, home, state, on_change=None, on_outcome=None, wall=time.time):
+        self.home, self.state, self.wall = home, state, wall
         learn_ways(home)
         self.on_change = on_change or (lambda: None)
         self.on_outcome = on_outcome or (lambda action, outcome: None)
@@ -22,11 +24,15 @@ class InnerLife:
         if self.state["paused"]:
             return
         remaining = float(delta)
+        if self.state.get("visit") or self.state.get("talk"):
+            company.attend(self, mental_state)
         if pending(self.state):
             self._take_request(mental_state)
         while remaining > _DONE:
             activity = self.state["activity"]
-            if activity is None:
+            if activity is None and self.state.get("talk"):  # with him she starts nothing new
+                remaining -= self._advance(remaining)
+            elif activity is None:
                 remaining -= self._idle(remaining, mental_state)
             elif activity["phase"] == "walking":
                 remaining -= self._walk(remaining, activity)
@@ -80,9 +86,11 @@ class InnerLife:
             reason = f"He asked her to {action['label']}. {asked['says']}".strip()
             state["decision"] = {"at": now, "action": action["id"], "reason": reason, "ranked": []}
             state["plan"], state["promised"] = list(asked["after"]), bool(asked["after"])
-            current = state["activity"]
+            current, talk = state["activity"], state.get("talk")
+            if talk:  # what he asks for wins over what he interrupted
+                current, talk["left"] = current or talk["left"], None
             if current and current["action"] == action["id"]:
-                current["reason"] = reason
+                current["reason"], state["activity"] = reason, current
             else:
                 self._start(row, reason)
         self.on_change()

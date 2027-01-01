@@ -55,6 +55,38 @@
    ]
   },
   "answered": {},
+  "visit": {
+   "properties": {
+    "seq": {},
+    "at": {}
+   },
+   "additionalProperties": false
+  },
+  "visited": {},
+  "talk": {
+   "properties": {
+    "since": {},
+    "last": {},
+    "was": {},
+    "left": {
+     "properties": {
+      "action": {},
+      "phase": {},
+      "walked": {},
+      "progress": {},
+      "started": {},
+      "reason": {},
+      "numbers": {}
+     },
+     "additionalProperties": false,
+     "type": [
+      "object",
+      "null"
+     ]
+    }
+   },
+   "additionalProperties": false
+  },
   "facts": {
    "type": "object",
    "additionalProperties": {

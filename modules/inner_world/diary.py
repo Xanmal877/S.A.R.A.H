@@ -3,13 +3,18 @@ import hashlib
 
 from modules.inner_world import experience
 
-PLAIN = {"limit": 109, "hours": [[24, "day"]], "leave_out": {}, "say": {}, "tails": {}}
+PLAIN = {"limit": 109, "hours": [[24, "day"]], "leave_out": {}, "say": {}, "tails": {},
+         "talk": {"long_after": 600, "say": {"other": {"brief": ["He came by."], "long": ["He came by."]}}}}
 SOON, LONG = 3 * 3600, 86400
 
 
 def check(words) -> dict:
     """A home without a diary words nothing."""
     lists = [*words["say"].values(), *(texts for tail in words["tails"].values() for texts in tail.values())]
+    talk = words.get("talk", PLAIN["talk"])
+    lists += [sizes[size] for sizes in talk["say"].values() for size in ("brief", "long")]
+    if "other" not in talk["say"] or type(talk["long_after"]) not in (int, float):
+        raise ValueError("diary: talk needs long_after and texts for other")
     if not all(isinstance(texts, list) and texts and all(isinstance(t, str) for t in texts) for texts in lists):
         raise ValueError("diary: every entry needs texts")
     return words
@@ -75,3 +80,13 @@ def line(home, state, action_id, notices, known, fill, room) -> str:
     texts = open_tails[next(picks) % len(open_tails)]
     remark = f"{text} {texts[next(picks) % len(texts)]}"
     return remark if len(remark) <= min(room, words["limit"]) else text
+
+
+def talked(home, state, was, seconds) -> str:
+    """The one line for a talk, by what he interrupted and how long it lasted; nothing said in it."""
+    talk = home["diary"].get("talk", PLAIN["talk"])
+    sizes = talk["say"].get(was or "idle", talk["say"]["other"])
+    texts = sizes["long" if seconds >= talk["long_after"] else "brief"]
+    action = home["actions"].get(was, {})
+    text = texts[next(_picks(state, "talk")) % len(texts)]
+    return text.replace("{what}", action.get("short") or action.get("label") or "her own affairs")

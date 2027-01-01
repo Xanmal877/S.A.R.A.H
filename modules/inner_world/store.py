@@ -74,6 +74,7 @@ def clean(raw, home, character_id="sarah") -> dict:
                          if key in home["actions"] and _number(_dict(entry).get("at"))
                          and _number(entry.get("level")) and entry["level"] <= 1}
     _clean_stories(state, raw, home)
+    _clean_company(state, raw, home)
     state["activity"] = _clean_activity(raw.get("activity"), home)
     if isinstance(_dict(raw.get("decision")).get("reason"), str):
         state["decision"] = raw["decision"]
@@ -94,6 +95,51 @@ def clean_asked(asked, home):
     says = asked.get("says")
     return {"action": action, "seq": asked["seq"], "after": _steps(asked.get("after"), home),
             "says": says[:300] if isinstance(says, str) else ""}
+
+
+def clean_visit(note):
+    note = _dict(note)
+    if type(note.get("seq")) is not int or not _number(note.get("at")):
+        return None
+    return {"seq": note["seq"], "at": note["at"]}
+
+
+def _clean_company(state, raw, home):
+    """Only a life he has visited has these."""
+    if note := clean_visit(raw.get("visit")):
+        state["visit"] = note
+    if type(raw.get("visited")) is int:
+        state["visited"] = raw["visited"]
+    talk = _dict(raw.get("talk"))
+    if _number(talk.get("since")) and _number(talk.get("last")):
+        was = talk.get("was")
+        state["talk"] = {"since": talk["since"], "last": talk["last"],
+                         "was": was if isinstance(was, str) and was in home["actions"] else None,
+                         "left": _clean_activity(talk.get("left"), home)}
+
+
+def newer_visit(state, stored):
+    """A visit on disk that the life in memory has not heard of yet."""
+    note = clean_visit(stored.get("visit"))
+    mine = state["visit"]["seq"] if state.get("visit") else state.get("visited", 0)
+    if note and note["seq"] > mine:
+        state["visit"] = note
+
+
+def visit(character_id, at):
+    """He walked in: a number and the time for a running life, nothing of what he said.
+    A home never lived in, or paused, takes none."""
+    path = state_path(character_id)
+    if not path.exists():
+        return
+    with locked_json(path):
+        data = _raw(path)
+        if data is None or data.get("paused") is True:
+            return
+        last = [_dict(data.get("visit")).get("seq"), data.get("visited")]
+        seq = max([n for n in last if type(n) is int], default=0) + 1
+        data["visit"] = {"seq": seq, "at": at}
+        write_json_atomic(path, data)
 
 
 def newer_request(state, stored):
@@ -219,6 +265,7 @@ def save_state(character_id, state):
             state["paused"] = stored["paused"]
         if stored:
             newer_request(state, stored)
+            newer_visit(state, stored)
         write_json_atomic(path, state)
 
 

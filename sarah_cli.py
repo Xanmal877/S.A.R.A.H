@@ -20,6 +20,7 @@ from modules.inbox import store as inbox, view as inbox_view
 from modules.llmClient import LLMClient
 from modules.memory import conversation, local_mark, remember
 from modules.redaction import install_log_redaction, redact
+from modules.soul import attended
 from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, active_person_id
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_orchestrator import ToolOrchestrator
@@ -174,6 +175,7 @@ async def run_interactive():
                 break
             if not user_input.strip():
                 continue
+            attended.message(agent)
             if kept := _offered(unkept, user_input):
                 print(f"S.A.R.A.H.: {kept}")
                 unkept = None
@@ -211,6 +213,7 @@ async def run_single_command(command):
     register_all_tools()
     orchestrator.announce = _before_it_starts
 
+    attended.message(agent)
     recovery.forget()
     with character_scope(CHARACTER, LOCAL_OPERATOR_PERSON_ID), usage.purpose("chat"):
         context = assemble_character_context(agent, local_model=orchestrator.local_data_allowed, request=command)

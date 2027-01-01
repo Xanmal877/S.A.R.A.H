@@ -1,7 +1,8 @@
 """Her home in words: a bounded context section and the operator's view."""
 import logging
+import time
 
-from modules.inner_world import store
+from modules.inner_world import company, store
 from modules.inner_world.config import inner_world_enabled
 from modules.inner_world.home import load_home
 from modules.inner_world.world import clock_text, confidence, current_facts, weather_at
@@ -17,7 +18,25 @@ def _line(value, limit=200) -> str:
     return text if len(text) <= limit else text[:limit - 3] + "..."
 
 
+def _interrupted(home, state) -> str | None:
+    """What he walked in on while she is with him ('' for nothing); None when he is not there."""
+    now, talk, activity = time.time(), state.get("talk"), state["activity"]
+    if talk and company.here(talk["last"], now):
+        if activity:  # something he asked for
+            return None
+        was = talk["was"]
+    elif not state["paused"] and company.unseen(state, now):  # the life has not looked up yet
+        was = activity and activity["action"]
+    else:
+        return None
+    action = home["actions"].get(was)
+    return action.get("short", action["label"]) if action else ""
+
+
 def _doing(home, state) -> str:
+    was = _interrupted(home, state)
+    if was is not None:
+        return "with him; " + (f"he walked in on {was}" if was else "she was not in the middle of anything")
     activity = state["activity"]
     if activity is None:
         return "resting where she is"
@@ -34,6 +53,8 @@ def _expected(state) -> str:
 
 
 def _why(state) -> str:
+    if state.get("talk") and not state["activity"]:
+        return "He came by."
     if state["activity"]:
         return state["activity"]["reason"]
     return (state["decision"] or {}).get("reason") or "no decision yet"

@@ -204,7 +204,7 @@ def _goals(ctl, character) -> dict:
 
 def _home_item(home, state) -> dict:
     now, activity = state["world_seconds"], state["activity"]
-    doing = "She is resting."
+    doing = "She is talking with you." if state.get("talk") else "She is resting."
     if activity:
         label = home["actions"][activity["action"]]["label"]
         doing = (f"She is walking over to {label}." if activity["phase"] == "walking"
