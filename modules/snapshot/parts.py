@@ -60,6 +60,7 @@ OUT = {
     "operator_stop.json": "the operator stop of this computer",
     "audit.jsonl": "the audit log of this computer",
     "backups": "backups",
+    "workers": "jobs of this computer and their output",
     "heartbeat.json": "the running daemon",
     "daemon.pid": "the running daemon",
 }

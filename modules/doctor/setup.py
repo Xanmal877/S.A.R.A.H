@@ -13,6 +13,7 @@ from modules.doctor.finding import note, ok, plain_name, problem, warning
 from modules.hive import config
 from modules.robotics.config import DEFAULT_ROBOTICS_CONFIG
 from modules.soul.goals import wants
+from modules.workers import config as workers_config
 from modules.setup.env import BASE, FEATURES as SETUP_FEATURES, LOCKED_PYTHONS, canonical, lock_of, locked_pins
 
 MIN_PYTHON = (3, 11)
@@ -75,6 +76,9 @@ SCHEMA = {
     "auto_start_llama_server": (_flag, "true or false"),
     "llama_model_path": (_text, "a file path"),
     "llama_port": (_port, "a port number"),
+    "workers": (lambda value: isinstance(value, dict), "a group of workers"),
+    "at_once": (lambda value: _count(value) and value <= workers_config.AT_ONCE_MOST,
+                f"a number of jobs, at most {workers_config.AT_ONCE_MOST}"),
 }
 SECTIONS = {
     "inner_world": {"enabled": (_flag, "true or false; her home is on unless false")},
@@ -205,6 +209,12 @@ def _wrong(values, schema, prefix=""):
                       "edit hive_config.json")
 
 
+def _unusable_workers(found):
+    for name, spec in found.items() if isinstance(found, dict) else ():
+        if why := workers_config.problem(name, spec):
+            yield warning(f"Worker {plain_name(name)} cannot be used: {why}.", "edit hive_config.json")
+
+
 def config_file(env):
     try:
         with open(config.CONFIG_PATH, encoding="utf-8") as stream:
@@ -217,7 +227,7 @@ def config_file(env):
         return problem("The config file cannot be read as settings, so every default is used instead.",
                        "python3 -m json.tool hive_config.json")
     plain = {key: value for key, value in data.items() if key not in SECTIONS}
-    found = list(_wrong(plain, SCHEMA))
+    found = [*_wrong(plain, SCHEMA), *_unusable_workers(data.get("workers"))]
     for name, schema in SECTIONS.items():
         section = data.get(name, {})
         if isinstance(section, dict):
