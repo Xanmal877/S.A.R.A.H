@@ -24,13 +24,27 @@ NOT_HERS = (
 )
 
 
-def style_prompt(character_id: str, with_owner: bool = False) -> str:
+def _style(character_id: str) -> dict:
+    return json.loads((AGENTS / f"{character_id}_style.json").read_text(encoding="utf-8"))
+
+
+def without_work(character_id: str, manifest: str) -> str:
+    """Her manifest for plain talk: how she investigates and fixes things is left for when there is work."""
+    try:
+        work = tuple(f"## {title}\n" for title in _style(character_id)["work_sections"])
+    except (OSError, ValueError, LookupError, TypeError):
+        return manifest
+    return "".join(part for part in re.split(r"(?m)^(?=## )", manifest) if not part.startswith(work))
+
+
+def style_prompt(character_id: str, with_owner: bool = False, hurting: bool = False) -> str:
     """The character's style as a prompt block; empty for one without a usable style file.
-    `with_owner`: instead, how she is with him alone. Nobody else is ever answered that way."""
+    `with_owner`: instead, how she is with him alone. Nobody else is ever answered that way.
+    `hurting`: and he is in pain, so none of her teasing is in it."""
     path = AGENTS / f"{character_id}_style.json"
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        part = data["with_owner"] if with_owner else data
+        data = _style(character_id)
+        part = data["when_he_hurts" if hurting else "with_owner"] if with_owner else data
         text = "\n".join([part["heading"], *(f"- {line['text']}" for line in part["lines"])])
         if part.get("examples"):
             text += "\nHow you sound with him (never reuse these lines):" + "".join(

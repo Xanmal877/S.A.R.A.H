@@ -88,6 +88,11 @@ class ToolView:
         self._described = set()
         self._shows = 0
 
+    @property
+    def work(self) -> bool:
+        """The request is about something a tool does, not plain talk."""
+        return self._groups != {CORE}
+
     def render(self, tools, define, whole_under=0) -> str:
         """Definitions for the open groups, the rest by name; never longer than all definitions."""
         lines = {name: define(name, desc) for name, desc in tools.items()}

@@ -7,7 +7,7 @@ import re
 
 from modules import audit_log, observation, operator_stop
 from modules.inbox.store import OPERATOR
-from modules.soul import bearing
+from modules.soul import bearing, pain
 from modules.soul.action_proposals import claims
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
@@ -15,7 +15,7 @@ from modules.context import UNSEEN, bounded_text, character_scope, contained
 from modules.files import search as shared_search
 from modules.files import shared as shared_folders
 from modules.files.tools import local_caller as local_file_caller
-from modules.evals.voice import style_prompt
+from modules.evals.voice import style_prompt, without_work
 from modules.llmClient import NAMED_ERRORS
 from modules.memory import episode_source, local_mark, provenance, remember
 from modules.memory.conversation import (
@@ -260,6 +260,7 @@ class ToolOrchestrator:
         self._filed = []  # the propose_action calls of this request that filed something
         self.tools_refused = []  # registered tools it asked for that did not run
         self.saved = []  # facts the last request saved without asking (#125)
+        self._asked = ""
         self._view = ToolView()  # what the current request has been shown (#114)
         self.read_local_only = False  # the last request saw local-only data (#115)
         self._OBSERVE_ALLOWLIST = set(_OBSERVE_ALLOWLIST)
@@ -320,6 +321,7 @@ class ToolOrchestrator:
 
     async def process_request(self, user_request, system_context=""):
         self.tools_run, self.tools_refused, self.saved, self._filed = [], [], [], []
+        self._asked = str(user_request)
         self._view = ToolView(user_request, getattr(self.agent, "currentTask", "") or "")
         person_id = None if self.observe_only else active_person_id.get()
         # An autonomous round has no caller, so nothing she files there can count as said by one.
@@ -433,6 +435,8 @@ class ToolOrchestrator:
     def _request_messages(self, user_request, system_context):
         tool_defs = self._get_tool_definitions()
         identity = self._identity_manifest()
+        if self._with_him() and not self._view.work:
+            identity = without_work(self.character_id, identity)
         approval = self._approval_instruction()
         # An unattended round's request is built by the runtime and holds real section headings.
         if not self.observe_only:
@@ -522,11 +526,16 @@ class ToolOrchestrator:
             f"Unescaped control characters make the JSON unparseable and the turn is lost."
         )
 
+    def _with_him(self):
+        return not self.observe_only and active_person_id.get() == OPERATOR
+
     def _with_owner(self):
         """How she is with him; for a visitor, a stranger on Discord or a round of her own, nothing.
         It stands before the tools: after them, one model answered in her voice and called none (#171)."""
-        if self.observe_only or active_person_id.get() != OPERATOR:
+        if not self._with_him():
             return ""
+        if pain.said(self._asked) or pain.still(self.character_id, OPERATOR, local_model=self.local_data_allowed):
+            return style_prompt(self.character_id, with_owner=True, hurting=True)
         mind = getattr(getattr(self.agent, "soul", None), "mental_state", None)
         return style_prompt(self.character_id, with_owner=True) + (bearing.toward_him(mind) if mind else "")
 
