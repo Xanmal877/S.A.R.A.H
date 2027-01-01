@@ -57,7 +57,7 @@ def _lists(orchestrator, person_id: str, text: str) -> tuple:
 
 def _tells(text: str, source: str, most: int = 4) -> list:
     rows = [row.strip().removeprefix("- ") for row in str(text).split(GENERAL_HEADING)[0].splitlines()]
-    return [decide.Tell(row, source) for row in rows if row and not row.startswith("[")][:most]
+    return [decide.Tell(row, source) for row in rows if row and not row.startswith(("[", "Profile ("))][:most]
 
 
 def _records(character_id: str, person_id: str, mind, text: str, about: str) -> dict:

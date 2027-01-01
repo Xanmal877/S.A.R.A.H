@@ -75,17 +75,27 @@ def _opening(answer, results, text: str, day: str) -> list:
             return [RULES["looked"]]
         return [_pick(RULES["stance"][answer.stance], text, day)]
     rows = RULES["kind"].get(answer.kind, RULES["kind"]["other"])
+    if answer.kind == "question about him" and not answer.tells:
+        rows = RULES["kind"]["nothing on him"]
     if answer.kind == "question about the world" and answer.tells:
+        if all(tell.text in (decide.RULES["common"], decide.RULES["no_look_up"]) for tell in answer.tells):
+            return []
         rows = [RULES["looked"]]
     return [_pick(rows, text, day)]
 
 
+def _to_him(text: str) -> str:
+    """A row written to her, as she would say it to him."""
+    for pattern, put in RULES["to_him"]:
+        text = re.sub(pattern, put, text)
+    return text
+
+
 def _told(answer) -> list:
-    rows = []
-    for tell in answer.tells[:3]:
-        special = {"common knowledge": "common"}.get(tell.source)
-        rows.append(RULES[special] if special else bounded_text(tell.text, 200))
-    return rows
+    own = {decide.RULES["common"]: "common", decide.RULES["no_look_up"]: "no_look_up",
+           decide.RULES["no_hands"]: "no_hands"}
+    return [RULES[own[tell.text]] if tell.text in own else _to_him(bounded_text(tell.text, 200))
+            for tell in answer.tells[:3]]
 
 
 def line(answer, results=(), text: str = "", day: str = "") -> str:
@@ -99,7 +109,7 @@ def line(answer, results=(), text: str = "", day: str = "") -> str:
         if state in ("ran", "failed") and tool != answer.wanted:
             said.append(bounded_text(result, 500))
     said += _told(answer)
-    said += [text for _, text in answer.mentions]
+    said += [_to_him(text) for _, text in answer.mentions]
     if answer.asks:
         said.append(RULES["ask"])
     if answer.hurting and re.search(RULES["crisis_words"], text, re.IGNORECASE):
