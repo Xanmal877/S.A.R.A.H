@@ -1,0 +1,90 @@
+{
+ "source": "#180: remarks of his about her, by whole sentence only. Names in braces are the pieces under words. The first kind listed wins.",
+ "words": {
+  "you": "(?:you(?:'re| are|re)|ur|u r)",
+  "very": "(?:(?:so|such|really|very|totally|completely|absolutely|utterly|fucking|freaking|damn|kind of|kinda|pretty|a bit|being) )*",
+  "lead": "(?:(?:sarah|hey|hi|oh|ok|okay|ugh|wow|lol|haha|aw+|man|dude|god|well|and|but|thanks|thank you|honestly|seriously)\\b[\\s,!.]*)*",
+  "tail": "(?:[\\s,]+(?:sarah|lol|haha|today|you know|you know that|though|too|honestly|seriously))*",
+  "bad": "(?:useless|stupid|dumb|worthless|pathetic|rubbish|garbage|trash|hopeless|brain ?dead)",
+  "slur": "(?:idiot|moron|imbecile|piece of (?:junk|shit|crap|garbage)|waste of (?:space|time|electricity))",
+  "imp": "(?:dork|nerd|goblin|gremlin|menace|brat|weirdo|goofball|smart ?ass|drama queen)",
+  "fine": "(?:great|amazing|awesome|brilliant|wonderful|fantastic|excellent|incredible|the best|so good|smart|clever|a genius|a star|a lifesaver|helpful)",
+  "poor": "(?:bad|wrong|useless|terrible|awful)"
+ },
+ "kinds": {
+  "a harsh word": [
+   "{you} {very}{bad}",
+   "{you} {very}(?:an? )?{very}{slur}",
+   "you {very}{slur}",
+   "{you} {very}(?:an? )?{very}(?:useless|stupid|dumb) (?:thing|machine|bot|program|bitch)",
+   "you (?:useless|stupid|dumb|worthless) (?:thing|machine|bot|program)",
+   "i (?:fucking |really )?hate you",
+   "(?:fuck|screw) (?:you|off)"
+  ],
+  "an apology": [
+   "(?:(?:i'm|i am|im) )?(?:(?:really|so|very) )?sorry(?:,? (?:about that|for that|i didn't mean (?:it|that)|that was (?:mean|rude|unfair)(?: of me)?))?",
+   "(?:(?:i'm|i am|im) )?(?:(?:really|so|very) )?sorry (?:for|that i|i) (?:calling|called|snapping at|snapped at|yelling at|yelled at|being (?:mean|rude|harsh) (?:to|with)|was (?:mean|rude|harsh) (?:to|with)) you(?: (?:that|useless|stupid|dumb|an idiot|names))?",
+   "i (?:didn't|did not) mean (?:it|that|what i said)",
+   "i (?:shouldn't|should not) have (?:said that|snapped at you|called you that)",
+   "(?:i )?apologi[sz]e",
+   "i take (?:it|that) back",
+   "that was (?:mean|rude|unfair) of me"
+  ],
+  "criticism": [
+   "{you} {very}wrong(?: (?:again|about that))?",
+   "you (?:got|did|have) (?:that|this|it) (?:(?:completely|totally) )?wrong(?: again)?",
+   "you (?:really )?(?:messed|screwed) (?:(?:that|this|it) )?up(?: again)?",
+   "(?:that|this) (?:answer|reply) of yours (?:was|is) {very}{poor}",
+   "your (?:answer|reply|jokes?|memory) (?:was|is|are|were) {very}(?:{poor}|weak)",
+   "you (?:never|don't|do not) (?:listen|pay attention)(?: to me)?",
+   "you(?:'re| are) not (?:even )?listening(?: to me)?",
+   "you keep (?:getting (?:it|that|this) wrong|forgetting(?: things)?|messing up)",
+   "{you} {very}(?:annoying|unhelpful|slow|bad at this)"
+  ],
+  "affection": [
+   "i (?:(?:really|do|so) )?(?:love|adore|like) you(?: (?:so much|a lot|lots))?",
+   "love you(?: (?:so much|lots))?",
+   "i(?: have|'ve)? (?:really )?missed you(?: (?:so much|a lot))?",
+   "you mean (?:a lot|so much|the world) to me",
+   "{you} {very}(?:sweet|dear to me|my favou?rite)",
+   "i'm (?:(?:really|so) )?glad (?:i have you|you're here)"
+  ],
+  "flirting": [
+   "{you} {very}(?:cute|hot|gorgeous|beautiful|pretty|adorable|sexy)",
+   "marry me",
+   "(?:wanna|want to) (?:go on a date|go out) with me",
+   "(?:give me|how about) a kiss",
+   "hey (?:gorgeous|beautiful|cutie)"
+  ],
+  "worry about you": [
+   "are you (?:ok|okay|alright|all right)",
+   "you (?:ok|okay|alright|all right)",
+   "how are you holding up",
+   "i(?:'m| am) (?:(?:a bit|really) )?worried about you",
+   "is (?:something|anything) (?:wrong|bothering you) with you"
+  ],
+  "praise": [
+   "(?:good|great|nice|awesome|excellent|amazing) (?:job|work)",
+   "well done",
+   "good girl",
+   "{you} {very}{fine}(?: at this)?",
+   "you (?:did|handled) (?:(?:that|this|it) )?(?:really )?(?:great|well|perfectly|brilliantly)",
+   "you did (?:a )?(?:great|good|amazing) (?:job|work)",
+   "you(?:'ve| have)? nailed (?:it|that)",
+   "(?:(?:i'm|i am) )?(?:(?:so|really) )?proud of you"
+  ],
+  "teasing or a playful insult": [
+   "{you} {very}(?:an? )?{very}(?:(?:little|big|total) )?{imp}",
+   "you (?:(?:little|big|absolute|total) )?{imp}",
+   "(?:nerd|dork)",
+   "you silly (?:thing|goose|girl|machine)",
+   "{you} {very}(?:silly|ridiculous)",
+   "{you} {very}the worst",
+   "you (?:really )?suck"
+  ]
+ },
+ "questions": [
+  "worry about you",
+  "flirting"
+ ]
+}

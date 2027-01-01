@@ -5,6 +5,8 @@ soul in the same mood always takes the same remark the same way."""
 import json
 from pathlib import Path
 
+from modules.soul import feelings
+
 RULES = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
 SOULS = Path(__file__).resolve().parents[2] / "agents"
 
@@ -13,7 +15,7 @@ def load_soul(character_id: str) -> dict:
     return json.loads((SOULS / f"{character_id}_soul.json").read_text(encoding="utf-8"))
 
 
-def _terms(mind) -> dict:
+def _terms(mind, now_felt=True) -> dict:
     mbti, drives = mind.mbti, mind.drives
     empathy, confidence = mbti.nature / 100, mbti.identity / 100
     terms = {"empathy": empathy, "selfish": 1 - empathy, "risk": (mbti.tactics + mbti.identity) / 200,
@@ -26,6 +28,8 @@ def _terms(mind) -> dict:
     terms["wit"] = sum(weight * terms[name] for name, weight in RULES["wit"].items())
     terms["tired"] = max(0.0, drives.effort - 0.5)
     terms["anger"] = drives.stress
+    for term, added in (feelings.felt(mind) if now_felt else {}).items():
+        terms[term] = max(0.0, min(1.0, terms.get(term, 0.5) + added))
     return terms
 
 
@@ -39,7 +43,7 @@ def take(terms: dict, remark: str) -> str:
 
 
 def person(mind) -> str:
-    terms = _terms(mind)
+    terms = _terms(mind, now_felt=False)
     return ", ".join(words[terms[name] >= RULES["high"]] for name, words in RULES["person_words"].items()
                      if terms[name] >= RULES["high"] or terms[name] <= RULES["low"])
 
@@ -52,7 +56,7 @@ def mood(mind) -> str:
             felt.append(above)
         elif low is not None and value <= low:
             felt.append(below)
-    return ", ".join(felt) or "at ease"
+    return ", ".join(filter(None, [*felt, feelings.words(mind)])) or "at ease"
 
 
 def toward_him(mind) -> str:

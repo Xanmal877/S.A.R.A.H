@@ -19,10 +19,10 @@ import sarah_ctl  # noqa: E402
 from modules.inner_world import experience, store  # noqa: E402
 from modules.inner_world.home import load_home  # noqa: E402
 from modules.inner_world.life import InnerLife  # noqa: E402
+from modules.soul import bearing  # noqa: E402
 from modules.soul.mental_state.mental_state import MentalState  # noqa: E402
 
-# Her starting traits, as agents/sarah.py sets them.
-TRAITS = {"energy": 70, "mind": 90, "nature": 60, "tactics": 30, "identity": 80}
+TRAITS = bearing.load_soul("sarah")["mbti"]
 STEP_S = 60
 WEEK_S = 7 * 86400
 START = datetime(2027, 1, 1)

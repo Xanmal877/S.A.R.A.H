@@ -1,0 +1,37 @@
+{
+ "source": "#180, after Sakilera's Guide: data/modules/people.cfg [Feelings] and Feeling.Said, Felt. Times are real ones.",
+ "half_life_h": 3.0,
+ "floor": 0.05,
+ "show": 0.15,
+ "cap": 1.0,
+ "repeat": 0.6,
+ "max_rows": 8,
+ "strength": {
+  "amused": 0.3,
+  "touched": 0.4,
+  "proud": 0.35,
+  "annoyed": 0.35,
+  "hurt": 0.35,
+  "embarrassed": 0.3,
+  "wary": 0.25
+ },
+ "eased_by": {"an apology": {"annoyed": 0.1, "hurt": 0.1}},
+ "felt": {
+  "amused": {"wit": 0.2},
+  "touched": {"devotion": 0.3},
+  "proud": {"confidence": 0.1},
+  "annoyed": {"anger": 1.0},
+  "hurt": {"anger": 0.5, "unshaken": 0.4},
+  "embarrassed": {"confidence": -0.3},
+  "wary": {"caution": 0.4}
+ },
+ "words": {
+  "amused": "still amused by him",
+  "touched": "still warm from what he said to you",
+  "proud": "still preening over what he said to you",
+  "annoyed": "still cross about what he said to you",
+  "hurt": "still stung by what he said to you",
+  "embarrassed": "still flustered by what he said to you",
+  "wary": "wary of him after what he said to you"
+ }
+}
