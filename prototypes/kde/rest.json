@@ -1,0 +1,10 @@
+{
+  "id": "desktop_rest", "short": "a desktop rest", "label": "lie down on the desktop",
+  "object": "rest_space", "when": {"rest_space.available": true},
+  "drive": "rest", "eases": {"fatigue": 0.48, "boredom": 0.56, "exhaustion": 0.8},
+  "suits": {"energy": -0.1}, "seconds": 16,
+  "outcomes": [
+    {"if": {"rest_space.confirmed": true}, "succeeded": true, "notices": "She took a rest and stood up again."},
+    {"if": {}, "succeeded": false, "notices": "The rest was not confirmed."}
+  ]
+}
