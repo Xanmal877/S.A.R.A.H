@@ -30,7 +30,7 @@ START = datetime(2027, 1, 1)
 LIMITS = (
     ("new things in the poorest week", "", 5, None, 7),
     ("new things in the richest week", "", None, 45, 7),
-    ("repeated history lines", "%", None, 96, 28),
+    ("repeated history lines", "%", None, 75, 28),
     ("largest trait drift", "", None, 3.5, 1),
     ("actions used", "%", 100, None, 28),
     ("share of the most frequent action", "%", None, 25, 28),
@@ -39,12 +39,10 @@ LIMITS = (
 )
 
 
-def things(row) -> list:
-    """What a history row holds: what she did and saw, and separately what a story added."""
-    story = row.get("story", "")
-    base = row["noticed"].removesuffix(" " + story) if story else row["noticed"]
-    plain = re.sub(r"\d+", "#", base.split(" That surprised")[0])
-    return [(row["action"], text) for text in (plain, story) if text]
+def things(row, authored) -> list:
+    """What is new in a history row: the authored outcome, before her diary words it, and any story."""
+    plain = re.sub(r"\d+", "#", authored)
+    return [(row["action"], text) for text in (plain, row.get("story", "")) if text]
 
 
 growth = sarah_ctl.growth_store()
@@ -62,7 +60,7 @@ class Diary:
     def finished(self, action, outcome):
         row = self.life.state["history"][-1]
         week = int(row["at"] // WEEK_S)
-        fresh = [thing for thing in things(row) if thing not in self.seen]
+        fresh = [thing for thing in things(row, self.life.authored(outcome)) if thing not in self.seen]
         self.seen.update(fresh)
         if week < len(self.weeks):
             self.weeks[week] += len(fresh)

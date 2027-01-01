@@ -33,12 +33,10 @@ def her_mind():
     return mind
 
 
-def things(row):
-    """What a history row holds: what she did and saw, and separately what a story added."""
-    story = row.get("story", "")
-    base = row["noticed"].removesuffix(" " + story) if story else row["noticed"]
-    plain = re.sub(r"\d+", "#", base.split(" That surprised")[0])
-    return [(row["action"], text) for text in (plain, story) if text]
+def things(row, authored):
+    """What is new in a history row: the authored outcome, before her diary words it, and any story."""
+    plain = re.sub(r"\d+", "#", authored)
+    return [(row["action"], text) for text in (plain, row.get("story", "")) if text]
 
 
 class Diary:
@@ -53,7 +51,7 @@ class Diary:
     def finished(self, action, outcome):
         row = self.life.state["history"][-1]
         week = int(row["at"] // (7 * 86400))
-        fresh = [thing for thing in things(row) if thing not in self.seen]
+        fresh = [thing for thing in things(row, self.life.authored(outcome)) if thing not in self.seen]
         self.seen.update(fresh)
         if week < len(self.weeks):
             self.weeks[week] += len(fresh)
@@ -109,6 +107,9 @@ class HalfAYear(unittest.TestCase):
             self.assertEqual(len(weeks), 26)
             self.assertGreaterEqual(min(weeks), 5, weeks)
             self.assertLessEqual(max(weeks), 40, weeks)
+            rows = self.lived[seed]["rows"]
+            worded = {(action, re.sub(r"\d+", "#", noticed)) for _, action, noticed in rows}
+            self.assertLess(1 - len(worded) / len(rows), 0.75, "the wording repeats")
 
     def test_the_old_home_runs_out(self):
         later = self.lived["old"]["weeks"][8:]

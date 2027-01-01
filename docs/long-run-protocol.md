@@ -7,7 +7,7 @@ Months of her simulated home, replayable, judged against fixed limits.
     python3 scripts/long_run.py --days 180 --seed 7
 
 Her home (`modules/inner_world/home.json`) as shipped, a fresh state, her starting traits
-(`agents/sarah.py`), one step per simulated minute, personality growth as the daemon applies
+(`agents/sarah_soul.json`), one step per simulated minute, personality growth as the daemon applies
 it. It works in a temporary state directory, queries no model and never reads `~/.sarah`.
 The same code, seed and number of days give the same report, byte for byte. About 40 s for 180 days.
 
@@ -23,19 +23,20 @@ The limits are the numbers of 2026-12-30 with a margin, so they catch a loss, no
 
 | Measure | Meaning | Limit | Judged from | Seeds 1, 2, 3, 7, 23, 99 on 2026-12-30 |
 |---|---|---|---|---|
-| new things in the poorest week | first-time sights or story lines, full weeks only | at least 5 | 7 days | 7 to 11 |
+| new things in the poorest week | first-time authored outcomes (before her diary words them) or story lines, full weeks only | at least 5 | 7 days | 7 to 11 |
 | new things in the richest week | the same, against a flood | at most 45 | 7 days | 36 to 40 |
-| repeated history lines | history lines already seen, digits ignored | at most 96% | 28 days | 93.1% to 93.4% |
+| repeated history lines | worded history lines already seen, digits ignored (#164, measured January 1) | at most 75% | 28 days | 34.6% to 35.5% |
 | largest trait drift | largest shift of a trait from its start | at most 3.5 | 1 day | 1.52 |
 | actions used | share of the home's actions done at least once | at least 100% | 28 days | 100% |
 | share of the most frequent action | of all finished actions | at most 25% | 28 days | 22.7% to 22.9% |
 | idle share | minutes with nothing started | at least 45%, at most 70% | 7 days | 59.9% to 60.1% |
 | surprises | actions whose outcome was far from what she expected | at least 1%, at most 8% | 28 days | 3.4% to 3.9% |
 
-Repetition is high: most of what she notices she has noticed before. New things per week
-also fall over the half year (about 37 to 40 in the first week, under 20 near the end).
-A run much longer than 180 days can be expected to fall below the weekly minimum; that
-would be a true finding about the home's content, not a fault of the script.
+The words of a line are put together from stored facts (`diary` in `modules/inner_world/home.json`), so new
+things are counted on the authored outcome and repetition on the worded line. New things per week
+fall over the half year (about 36 in the first week, under 20 near the end). A run much longer than
+180 days can be expected to fall below the weekly minimum; that would be a true finding about the
+home's content, not a fault of the script.
 
 ## What is NOT claimed
 
@@ -196,8 +197,5 @@ From day 112 the seasonal lists bring second-year entries and two things break a
 `long_run.py --days 182`, seeds 7 and 23, both PASS: repeated lines 92.4% and 92.7% (was about
 93%), new things in the last four full weeks 14 17 20 15 and 13 16 23 14.
 
-**Not reached (#162):** at least 25 new things a week in the last month, and under 75% repeated
-lines. She finishes about 8100 actions in 182 days and the half-year test allows at most 40 new
-things a week (about 1040 in all), so at most about one line in six can be new. Getting under
-75% needs roughly half as many actions, which changes how often she acts and not only what she
-finds; that was not done.
+**Not reached (#162):** at least 25 new things a week in the last month. #164 brought the
+repeated lines under 75% by wording, which adds no authored content.
