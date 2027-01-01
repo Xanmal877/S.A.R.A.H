@@ -1,4 +1,25 @@
 {
  "promises": {"most": 5, "tired_from": 0.4, "tired_costs": 6},
- "again": {"later_hours": 12, "no_days": 7, "mood_change": 0.2}
+ "again": {"later_hours": 12, "no_days": 7, "mood_change": 0.2},
+ "threshold": 0.25,
+ "stay": 0.03,
+ "pot": 60,
+ "base": {"goal": 0.45, "noticed": 0.6, "due": 0.58, "said": 0.56, "free": 0.26, "company": 0.47, "story": 0.44},
+ "drive": {"noticed": "purpose", "due": "focus", "said": "social_need", "free": "wonder",
+           "company": "social_need", "story": "wonder"},
+ "soul": {"goal": 0.2, "other": 0.1},
+ "priority": 0.05,
+ "unbegun": -0.2,
+ "worth": 0.1,
+ "likes": 0.1,
+ "dislikes": -0.15,
+ "tired": -0.15,
+ "edgy": -0.1,
+ "failed": -0.05,
+ "new": 0.03,
+ "due_soon": 0.04,
+ "overdue": 0.045,
+ "word": 0.08,
+ "waited": {"after_days": 0.5, "a_day": 0.25, "most": 0.45},
+ "him": {"annoyed": -0.08, "hurt": -0.06, "touched": 0.06, "amused": 0.03}
 }

@@ -1,6 +1,7 @@
 """What the runtime records about one autonomous round on a goal (#94)."""
 
 import json
+from datetime import datetime
 
 from modules import operator_stop
 from modules.memory import local_mark
@@ -84,6 +85,8 @@ def finish_round(character_id: str, decision: dict, *, response: str, ran: list,
         checkpoint = _checkpoint(goal.get("checkpoint") or {}, ran, step_edits.without_proposal(response), local)
         if store.set_fields(goal["goal_id"], checkpoint=checkpoint) is None:
             return
+        kept = {k: v for k, v in state.get("done", {}).items() if store.get_goal(k)}
+        state["done"] = {**kept, goal["goal_id"]: datetime.now().isoformat(timespec="microseconds")}
         if decision.get("step") is None:
             step_edits.take_proposal(character_id, goal["goal_id"], response, local)
         else:

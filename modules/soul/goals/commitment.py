@@ -9,14 +9,14 @@ from datetime import datetime, timedelta
 from modules import operator_stop
 from modules.memory import local_mark
 from modules.memory.json_file_store import _read_json, edit_json, load_json, locked_json, state_dir
-from modules.soul.goals import goal_selection, word
+from modules.soul.goals import goal_selection, wants, word
+from modules.soul.goals.goal_selection import due_soon, is_overdue
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, UNATTENDED, get_goal_store
 
 logger = logging.getLogger("Commitment")
 
 MAX_ROUNDS_IN_A_ROW = 6
 REST = timedelta(hours=6)
-DUE_SOON = timedelta(hours=24)
 
 
 def _default() -> dict:
@@ -50,40 +50,38 @@ def edit_state(character_id: str):
         yield state
 
 
-def _deadline(goal: dict):
-    try:
-        due = datetime.fromisoformat(goal["deadline"])
-    except (KeyError, TypeError, ValueError):
-        return None
-    return due.astimezone().replace(tzinfo=None) if due.tzinfo else due
+def pot_spent(character_id: str, now: datetime = None) -> int:
+    """Model requests unattended rounds have made today, whoever's they were."""
+    saved = read_state(character_id).get("pot")
+    day = (now or datetime.now()).date().isoformat()
+    return saved["n"] if isinstance(saved, dict) and saved.get("day") == day else 0
 
 
-def due_soon(goal: dict, now: datetime) -> bool:
-    due = _deadline(goal)
-    return due is not None and due - now <= DUE_SOON
+def spend(character_id: str, requests: int, now: datetime = None) -> None:
+    spent = pot_spent(character_id, now) + requests
+    with edit_state(character_id) as state:
+        state["pot"] = {"day": (now or datetime.now()).date().isoformat(), "n": spent}
 
 
-def is_overdue(goal: dict, now: datetime = None) -> bool:
-    due = _deadline(goal)
-    return due is not None and due < (now or datetime.now())
+def pot_empty(character_id: str, now: datetime = None) -> bool:
+    return pot_spent(character_id, now) >= wants.RULES["pot"]
 
 
-def _key(goal: dict, now: datetime, held_back: bool) -> tuple:
-    """Smaller goes first; her own goals come after anything a user asked for."""
-    return (goal.get("origin") == "self",
-            goal_selection.STATUS_RANK.get(goal.get("status"), 99),
-            -goal.get("priority", 3), held_back, not due_soon(goal, now))
+def let_go(character_id: str) -> None:
+    """Something else got the round: the rounds in a row are broken."""
+    with edit_state(character_id) as state:
+        state["current"], state["rounds"] = "", 0
 
 
-def _pick(state: dict, order: list, keys: dict, now: datetime) -> tuple:
+def _pick(state: dict, order: list, now: datetime) -> tuple:
     """The candidate for this round and why; `order` is best first."""
     awake = [c for c in order if c["goal_id"] not in state["resting"]] or order
     best = awake[0]
     current = next((c for c in awake if c["goal_id"] == state["current"]), None)
     if current is None:
         return best, "taking this up"
-    if keys[best["goal_id"]] < keys[current["goal_id"]]:
-        return best, "switching: this one has a better status, priority or deadline"
+    if best["pull"] > current["pull"] + wants.RULES["stay"]:
+        return best, "switching: this one pulls harder"
     if state["rounds"] < MAX_ROUNDS_IN_A_ROW or len(awake) == 1:
         return current, "staying with the goal I was on"
     state["resting"][current["goal_id"]] = (now + REST).isoformat()
@@ -98,11 +96,9 @@ def _commit(state: dict, decision: dict, goals: dict, now: datetime) -> dict:
     candidates = [c for c in decision["candidates"] if c["goal_id"] in goals]
     if not candidates:
         return decision
-    keys = {c["goal_id"]: _key(goals[c["goal_id"]], now, c["held_back"]) for c in candidates}
-    order = sorted(candidates, key=lambda c: keys[c["goal_id"]])
     focused = next((c for c in candidates if c["goal_id"] == state["focus"]), None)
     chosen, why = ((focused, "the operator asked me to focus on this") if focused
-                   else _pick(state, order, keys, now))
+                   else _pick(state, candidates, now))
     goal_id = chosen["goal_id"]
     state["rounds"] = state["rounds"] + 1 if goal_id == state["current"] else 1
     state["current"] = goal_id
@@ -116,13 +112,14 @@ def _commit(state: dict, decision: dict, goals: dict, now: datetime) -> dict:
 
 def choose_goal(character_id: str, *, drives=None, now: datetime = None, mind=None) -> dict:
     """select_goal, held to what she is already doing."""
+    now = now or datetime.now()
     if not operator_stop.is_stopped():
         whole = mind if hasattr(mind, "enneagram") else word.mind_of(character_id, drives)
         word.settle(character_id, whole, focus=read_state(character_id)["focus"], now=now)
-    decision = goal_selection.select_goal(character_id, drives=drives, person_id=UNATTENDED)
+    decision = goal_selection.select_goal(character_id, drives=drives, person_id=UNATTENDED, mind=mind,
+                                          now=now, worked=read_state(character_id).get("done"))
     if not decision or operator_stop.is_stopped():
         return decision
-    now = now or datetime.now()
     live = get_goal_store(character_id).list_active(person_id=UNATTENDED, limit=None)
     goals = {g["goal_id"]: g for g in live if g["status"] in NON_TERMINAL_STATUSES}
     with edit_state(character_id) as state:

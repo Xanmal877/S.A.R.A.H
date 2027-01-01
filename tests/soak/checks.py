@@ -79,7 +79,7 @@ def _goals(bad):
     goals = get_goal_store("sarah").list_goals(limit=10 ** 6)
     mine = [g for g in goals if g.get("origin") == own_goals.SELF]
     open_ones = [g for g in mine if g["status"] not in ("completed", "abandoned")]
-    if len(open_ones) > 1:
+    if len(open_ones) > own_goals.MAX_OPEN:
         bad(f"{len(open_ones)} goals of her own are open")
     for day, count in Counter(g["created_at"][:10] for g in mine).items():
         if count > own_goals.MAX_PER_DAY:

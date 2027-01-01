@@ -208,11 +208,11 @@ class HisGoalTests(Rounds):
         self.assertEqual(choose_goal("sarah")["selected"]["title"], "Check the clock")
 
     async def test_he_can_focus_it_and_it_comes_before_hers(self):
-        self.store.create_goal("Study the moon", status="active", priority=5, origin="self")
+        hers = self.store.create_goal("Study the moon", status="active", priority=5, origin="self")
         gid = await self.given("local:operator")
-        self.assertEqual(choose_goal("sarah")["selected"]["goal_id"], gid)
+        self.assertEqual(choose_goal("sarah")["selected"]["goal_id"], hers)
         controls.apply("sarah", "focus", gid)
-        self.assertEqual(read_state("sarah")["focus"], gid)
+        self.assertEqual(choose_goal("sarah")["selected"]["goal_id"], gid)
 
     async def test_one_goal_alone_rests_after_six_rounds_unless_it_moves(self):
         words = "amber birch cobalt dune ember fjord grove heron iris jade kelp lotus maple nectar onyx pine".split()

@@ -32,9 +32,9 @@ from modules.personaMapper import PersonaMapper
 from modules.redaction import redact
 from modules.reflection import ReflectionScheduler, reasons
 from modules.routines.tasks import Busy, Failed
-from modules.soul.goals import cancel, events, roots, step_edits, step_rounds
+from modules.soul.goals import cancel, events, roots, step_edits, step_rounds, wants
 from modules.memory import local_mark
-from modules.soul.goals.commitment import carried, shown_decision, choose_goal, forced_goal
+from modules.soul.goals.commitment import carried, shown_decision, choose_goal, forced_goal, let_go, spend
 from modules.soul.goals.rounds import cancel_round, finish_round, focus_lines, late_tool, watch_results
 from modules.soul.mental_state.mental_state import drive_event
 
@@ -209,7 +209,7 @@ class SarahStateMachine:
         try:
             if not forced and getattr(self.agent, "inner_world", None) is not None:
                 from modules.reflection import initiative
-                intent = initiative.choose(self.agent)
+                intent = initiative.choose(self.agent, self._company_outpulls)
                 if intent:
                     self._count_round(intent)
                     return await initiative.express(self.agent, intent, self.llm_client, self.orchestrator_timeout_s)
@@ -223,9 +223,11 @@ class SarahStateMachine:
                 self._count_round(reason.kind if reason else reasons.SAVED)
                 if reason is None:
                     return self._nothing_to_think_about()
-            if reason and reason.kind != "goal" and not self._can_move(goal_dec):
-                goal_dec, goal_focus = None, ""
-            selected = goal_dec.get("selected") if goal_dec else None
+            selected = (goal_dec or {}).get("selected")
+            if selected and reason and reason.kind != "goal" and reason.about != selected["goal_id"]:
+                let_go(character_id)
+            if reason and reason.kind != "goal" and (not selected or reason.about != selected["goal_id"]):
+                goal_dec, goal_focus, selected = None, "", None
             if selected:
                 goal_dec["step"] = self._begin_step(selected.get("goal_id", ""))
             world_state = self._autonomous_world_state(selected["title"] if selected else None)
@@ -240,6 +242,8 @@ class SarahStateMachine:
             )
             succeeded = watch_results(orchestrator)
             response_text = await self._guarded_round(orchestrator, goal_dec, world_state, goal_focus, reason)
+            if not forced:
+                self._spend(succeeded.requests)
             if response_text is None:
                 return None
 
@@ -271,8 +275,17 @@ class SarahStateMachine:
         if self.reflection_scheduler is not None:
             self.reflection_scheduler._reflection_status = reasons.NOTHING
 
-    def _can_move(self, goal_dec) -> bool:
-        return reasons.goal_can_move(getattr(self.agent, "character_id", "sarah"), goal_dec)
+    def _company_outpulls(self, intent: str) -> bool:
+        mind = self.agent.soul.mental_state
+        kind = "story" if intent == "share_story" else "company"
+        return reasons.outpulls(self.agent.character_id, wants.thing(kind, intent, intent, mind),
+                                mind.drives, mind, self.screen_allowed)
+
+    def _spend(self, requests: int) -> None:
+        try:
+            spend(getattr(self.agent, "character_id", "sarah"), requests)
+        except (OSError, ValueError) as e:
+            logger.warning("Could not count the round: %s", e)
 
     def _count_round(self, name: str) -> None:
         try:

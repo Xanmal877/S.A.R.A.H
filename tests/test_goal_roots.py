@@ -58,7 +58,7 @@ class EventTests(Case):
     def test_a_failed_service_starts_one_read_only_goal_with_its_cause(self):
         goal = self.store.get_goal(self.tend(saw(service_failed={"web.service": {}})))
         self.assertEqual((goal["origin"], goal["priority"], goal["cause"]),
-                         ("self", 1, {"kind": "service-failed", "subject": "web.service"}))
+                         ("self", 3, {"kind": "service-failed", "subject": "web.service"}))
         self.assertIn("web.service", goal["title"])
         self.assertIn("cause: service-failed web.service", "\n".join(controls.listing("sarah")))
 
@@ -84,9 +84,6 @@ class EventTests(Case):
 
     def test_every_limit_still_wins(self):
         broken = saw(backup_failed={"the automatic backup": {}})
-        user = self.store.create_goal("Owner job")
-        self.assertIsNone(self.tend(broken))
-        self.store.abandon_goal(user)
         operator_stop.stop("fixture")
         self.assertIsNone(self.tend(broken))
         operator_stop.resume()
@@ -98,7 +95,7 @@ class EventTests(Case):
         gid = self.tend(saw(service_failed={"web.service": {}}))
         controls.apply("sarah", "pause", gid)
         self.tend(saw(service_failed={}), NOW + timedelta(days=2))
-        self.assertIsNone(self.tend(saw(service_failed={"db.service": {}}), NOW + timedelta(days=2)))
+        self.assertTrue(self.tend(saw(service_failed={"db.service": {}}), NOW + timedelta(days=2)))
         self.assertEqual(self.store.get_goal(gid)["status"], "proposed")
 
     def test_event_tools_are_read_only_and_cloud_safe(self):
@@ -178,12 +175,12 @@ class HomeTests(Case):
         gid = self.tend(state=self.curious())
         real = self.tend(saw(service_failed={"web.service": {}}), state=self.curious())
         self.assertEqual(self.store.get_goal(real)["cause"]["kind"], "service-failed")
-        self.assertEqual(self.store.get_goal(gid)["status"], "abandoned")
+        self.assertEqual(self.store.get_goal(gid)["status"], "proposed")
 
     def test_nothing_when_no_drive_cares_or_the_owner_waits(self):
         self.assertIsNone(self.tend())
         self.store.create_goal("Owner job")
-        self.assertIsNone(self.tend(state=self.curious()))
+        self.assertTrue(self.tend(state=self.curious()))
 
 
 class MoodAndSalienceTests(Case):
@@ -244,14 +241,14 @@ class OutlookTests(Case):
         listing = "\n".join(controls.listing("sarah"))
         self.assertIn("ranked lower: restart_service web failed the last 2 checked runs", listing)
 
-    def test_the_owner_stays_above_hers_at_the_extremes(self):
+    def test_a_goal_that_keeps_failing_goes_below_hers_whoever_gave_it(self):
         hers = own_goals.consider("sarah", {"explore": 1.0}, NOW)
         self.store.update_goal(hers, priority=5)
         self.store.activate_goal(hers)
         owner = self.store.create_goal("Owner job", priority=1)
         self.file(owner, ["contradicted"] * 4)
-        self.assertEqual(self.order()[0], owner)
-        self.assertEqual(commitment.choose_goal("sarah")["selected"]["goal_id"], owner)
+        self.assertEqual(self.order()[0], hers)
+        self.assertEqual(commitment.choose_goal("sarah")["selected"]["goal_id"], hers)
 
 
 class QuestionTests(Case):

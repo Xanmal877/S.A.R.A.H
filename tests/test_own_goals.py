@@ -86,7 +86,7 @@ class CreationTests(Case):
         goal = self.store.get_goal(gid)
         template = next(t for t in own_goals.TEMPLATES if t["id"] == goal["template"])
         self.assertEqual((goal["origin"], goal["status"], goal["priority"], goal["person_id"]),
-                         ("self", "proposed", 1, None))
+                         ("self", "proposed", 3, None))
         self.assertEqual((goal["title"], goal["desired_outcome"]),
                          (template["title"], template["desired_outcome"]))
 
@@ -100,27 +100,17 @@ class CreationTests(Case):
     def test_nothing_below_every_minimum(self):
         self.assertIsNone(own_goals.consider("sarah", {"purpose": 0.69, "explore": 0.39}, NOW))
 
-    def test_user_work_prevents_one_but_paused_or_blocked_work_does_not(self):
-        gid = self.store.create_goal("User job")
-        self.assertIsNone(own_goals.consider("sarah", EAGER, NOW))
-        self.store.set_fields(gid, paused=True)
-        first = own_goals.consider("sarah", EAGER, NOW)
-        self.assertIsNotNone(first)
-        self.store.abandon_goal(first)
-        self.store.set_fields(gid, paused=False)
-        self.store.mark_blocked(gid, "waiting")
+    def test_his_waiting_work_prevents_none_of_hers(self):
+        self.store.create_goal("User job")
         self.assertIsNotNone(own_goals.consider("sarah", EAGER, NOW))
 
-    def test_only_one_open_three_a_day_and_cooldown(self):
-        made = []
-        for hour in range(6):
-            gid = own_goals.consider("sarah", EAGER, NOW + timedelta(hours=hour))
-            self.assertIsNone(own_goals.consider("sarah", EAGER, NOW + timedelta(hours=hour)))
-            if gid:
-                made.append(self.store.get_goal(gid)["template"])
-                self.store.abandon_goal(gid)
-        self.assertEqual(len(made), 3)
-        self.assertEqual(len(set(made)), 3, "a cooling template was repeated")
+    def test_three_open_three_a_day_and_cooldown(self):
+        made = [own_goals.consider("sarah", EAGER, NOW + timedelta(hours=hour)) for hour in range(6)]
+        made = [self.store.get_goal(gid) for gid in made if gid]
+        self.assertEqual(len(made), own_goals.MAX_OPEN)
+        self.assertEqual(len({g["template"] for g in made}), 3, "a cooling template was repeated")
+        for goal in made:
+            self.store.abandon_goal(goal["goal_id"])
         self.assertIsNotNone(own_goals.consider("sarah", EAGER, NOW + timedelta(days=1)))
 
     def test_operator_stop_prevents_one(self):
@@ -153,7 +143,7 @@ class CreationTests(Case):
                 self.assertEqual(get_risk_category(tool), "readonly")
                 self.assertIsNotNone(registry.get_tool(tool))
 
-    def test_processes_deciding_at_once_make_one(self):
+    def test_processes_deciding_at_once_stay_within_the_limit(self):
         code = ("import sys, time\nfrom datetime import datetime\n"
                 "from modules.soul.goals import own_goals\n"
                 "time.sleep(max(0, float(sys.argv[1]) - time.time()))\n"
@@ -162,7 +152,7 @@ class CreationTests(Case):
         workers = [subprocess.Popen([sys.executable, "-B", "-c", code, start], cwd=ROOT)
                    for _ in range(6)]
         self.assertEqual([w.wait(timeout=30) for w in workers], [0] * 6)
-        self.assertEqual(len(self.mine()), 1)
+        self.assertEqual(len(self.mine()), 2)  # both questions her purpose asks for
 
 
 class FinishTests(Case):
@@ -170,14 +160,15 @@ class FinishTests(Case):
 
     async def one_round(self, result, *replies):
         machine, state = self.machine(*replies)
-        with patch("modules.tools.executor.executor.execute", AsyncMock(return_value=result)):
+        with patch("modules.tools.executor.executor.execute", AsyncMock(return_value=result)), \
+                patch("modules.soul.goals.roots.tend"):  # only the goal under test, no second question beside it
             self.assertTrue(await machine._do_reflection())
         return state
 
     async def test_a_satisfying_tool_completes_it_and_eases_boredom(self):
         from modules.tools.init_tools import register_all_tools
         register_all_tools()
-        gid = self.store.create_goal("x", origin="self", template="failed-services", priority=1)
+        gid = self.store.create_goal("x", origin="self", template="failed-services", priority=5)
         state = await self.one_round("none failed", use(self.TOOL), final("all well"))
         goal = self.store.get_goal(gid)
         self.assertEqual(goal["status"], "completed")
@@ -187,7 +178,7 @@ class FinishTests(Case):
     async def test_an_error_or_no_tool_gives_up_after_three_rounds(self):
         from modules.tools.init_tools import register_all_tools
         register_all_tools()
-        gid = self.store.create_goal("x", origin="self", template="failed-services", priority=1)
+        gid = self.store.create_goal("x", origin="self", template="failed-services", priority=5)
         await self.one_round("Error: no systemd", use(self.TOOL), final("could not look"))
         self.assertEqual(self.store.get_goal(gid)["status"], "proposed")
         await self.one_round("", final("thinking"))

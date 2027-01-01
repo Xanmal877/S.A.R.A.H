@@ -90,11 +90,11 @@ class CommitmentTests(Case):
         self.add("due", deadline=(NOW + timedelta(hours=2)).isoformat())
         self.assertEqual(self.chosen(), high)
 
-    def test_user_goal_arriving_midway_displaces_her_own(self):
+    def test_his_goal_arriving_midway_does_not_displace_her_own(self):
         own = self.add("own", origin="self", priority=1, status="active")
         self.assertEqual(self.chosen(), own)
-        user = self.add("asked for", priority=1)
-        self.assertEqual(self.chosen(), user)
+        self.add("asked for", priority=1)
+        self.assertEqual(self.chosen(), own)
 
     def test_restart_in_the_middle_keeps_count_and_goal(self):
         first, second = self.add("first", priority=4), self.add("second", priority=2)
