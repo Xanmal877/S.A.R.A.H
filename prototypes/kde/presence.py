@@ -7,9 +7,10 @@ from math import isfinite
 from pathlib import Path
 from time import monotonic
 
+from modules.inner_world import experience
 from modules.inner_world.home import load_home
 from modules.inner_world.life import InnerLife, pending
-from modules.inner_world.store import initial_state
+from modules.inner_world.store import HISTORY_LIMIT, initial_state
 from modules.soul import bearing
 from modules.soul.mental_state.mental_state import MentalState
 
@@ -107,6 +108,50 @@ def seat_action(home):
     return dict(data, cell=home['start'])
 
 
+def _matches_success(row, label, notices):
+    if row.get('succeeded') is not True or row.get('label') != label:
+        return False
+    noticed = row.get('noticed')
+    if noticed in notices:
+        return True
+    expected = row.get('expected')
+    if type(expected) not in (int, float) or not 0 < expected < 1 or 1 - expected <= experience.SURPRISE:
+        return False
+    suffix = f' That surprised her: she had given it {expected:.0%}.'
+    return any(noticed == notice + suffix for notice in notices)
+
+
+def _restore_activity_learning(state, actions):
+    """Recover score inputs only from successes in the retained history tail.
+
+    Older outcomes and unsuccessful attempts cannot be recovered here; existing
+    live learning wins. This does not restore or offer any opportunity.
+    """
+    learned = {'last_done': {}, 'tries': {}, 'familiar': {}}
+    candidates = {
+        action['id']: (action['label'], tuple(outcome['notices'] for outcome in action['outcomes']
+                                              if outcome['succeeded'] is True))
+        for action in actions if any(action['id'] not in state[key] for key in learned)
+    }
+    if not candidates:
+        return
+    for row in state['history'][-HISTORY_LIMIT:]:
+        if not isinstance(row, dict):
+            continue
+        action_id, at = row.get('action'), row.get('at')
+        if not isinstance(action_id, str) or action_id not in candidates:
+            continue
+        if (type(at) not in (int, float) or not 0 <= at <= state['world_seconds']
+                or at <= learned['last_done'].get(action_id, -1)
+                or not _matches_success(row, *candidates[action_id])):
+            continue
+        experience.record(learned, action_id, True, at)
+        learned['last_done'][action_id] = at
+    for key, entries in learned.items():
+        for action_id, entry in entries.items():
+            state[key].setdefault(action_id, entry)
+
+
 class Trial:
     def __init__(self, thirst, send):
         home = load_home()
@@ -191,6 +236,10 @@ class ActivitySession:
         if (self._seat in actions or self._motions.keys() & actions.keys()
                 or set(self._objects) & objects.keys()):
             raise ValueError('Inner life already has desktop opportunities')
+        bundled = [action for _, action, _ in self._motions.values()]
+        if seat is not None:
+            bundled.append(seat)
+        _restore_activity_learning(life.state, bundled)
         self.life, self.mind, self.state = life, mind, life.state
         self._send = send
         self._stopped = False
