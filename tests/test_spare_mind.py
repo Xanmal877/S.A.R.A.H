@@ -279,6 +279,24 @@ class Card(Home):
         self.assertEqual(self.client()._sync_generate("hi"), final("from small"))
 
 
+class Talk(Home):
+    def test_six_lines_with_the_cloud_gone_after_the_second_and_back_before_the_sixth(self):
+        said = ["Morning.", "How did you sleep?", "Did the net just drop?", "Still there?",
+                "Tell me something.", "Is it back?"]
+        orchestrator = ToolOrchestrator(self.client(), character_id="sarah")
+        answered = []
+        for number, line in enumerate(said, 1):
+            self.cloud.mode = "down" if 3 <= number <= 5 else "ok"
+            self.now += 130 if number == 6 else 20
+            with character_scope("sarah", ASKED):
+                context = assemble_character_context(None, local_model=orchestrator.local_data_allowed)
+            answered.append(self.ask(orchestrator, line, context))
+            if os.environ.get("SHOW_TALK"):
+                print(f"{number}. he: {line}\n   she: {answered[-1]}")
+        self.assertEqual(answered, ["from big:cloud"] * 2 + ["from small"] * 3 + ["from big:cloud"])
+        self.assertEqual([to for to, _ in self.switches()], ["spare", "main"])
+
+
 class Loaded(Home):
     def unloads(self):
         return [body for _, body in self.spare.calls if body and body.get("keep_alive") == 0]
