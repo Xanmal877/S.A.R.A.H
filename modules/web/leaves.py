@@ -98,13 +98,14 @@ def names() -> list:
     return sorted(runs - {""})
 
 
-def _named(query: str, his: set) -> bool:
+def _named(query: str, his: set, known: list) -> bool:
     said = f" {' '.join(words(query))} "
-    return any(f" {run} " in said and not set(run.split()) <= his for run in names())
+    return any(f" {run} " in said and not set(run.split()) <= his for run in (names() if known is None else known))
 
 
-def refusal(query: str):
-    """Why this query may not leave, or None. Fails closed: what cannot be checked is not sent."""
+def refusal(query: str, known: list = None):
+    """Why this query may not leave, or None. Fails closed: what cannot be checked is not sent.
+    `known` is names() when the caller already has it."""
     query = unicodedata.normalize("NFKC", query)
     his = {word for text in provenance.caller_words.get() for word in words(text)}
     request = this_request.get() or Request()
@@ -113,7 +114,7 @@ def refusal(query: str):
     if broken := _shape(query):
         return broken
     try:
-        if _named(query, his):
+        if _named(query, his, known):
             return "it holds a name of a person, folder or project that he did not say just now"
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return "the names that must stay here cannot be read"

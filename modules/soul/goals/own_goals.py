@@ -207,18 +207,21 @@ def consider(character_id: str, drives, now: datetime = None, mental_state=None,
     items = worth.his_items(character_id)
     doubt = {"unsure": True} if lessons.confidence(character_id) < sureness.LOW else {}
 
+    store = get_goal_store(character_id)
+    asked = [g for g in store.list_goals() if g.get("origin") == SELF]
+    # outside the store's lock: it walks his shared folders
+    found = wonder.interest(character_id, asked, NON_TERMINAL_STATUSES, local_model)
+
     def choose(goals):
         mine = [g for g in goals.values() if g.get("origin") == SELF]
         if not may_ask(character_id, mine, now):
             return None
-        found = wonder.interest(character_id, mine, NON_TERMINAL_STATUSES, local_model)
         best = _qualifying(goals, mine, drives, items, now, **doubt, **({"interest": found} if found else {}))
         if best is None:
             return None
         numbers, template = best
         return {**new_fields(template, now, _cause(template, found)), "worth": numbers}
 
-    store = get_goal_store(character_id)
     started = store.create_chosen(choose)
     if started and store.get_goal(started).get("template") == RECORD_TEMPLATE["id"]:
         _answer_from_records(store, character_id, started, now, mental_state)

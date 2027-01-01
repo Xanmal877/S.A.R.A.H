@@ -68,8 +68,8 @@ GROUPS = {
               "run_remote_command push_file_to_peer pull_file_from_peer"),
     "web": ("look things up", "google", "look_up"),
 }
-PHRASES = {"web": re.compile(r"\b(?:look(?:ing|ed|s)?(?: \w+)? up|search the (?:web|internet)|newest version of|news about)\b",
-                             re.IGNORECASE)}
+PHRASES = {"web": re.compile(
+    r"\b(?:look(?:ing|ed|s)?(?: \w+)? up|search the (?:web|internet)|newest version of|news about)\b", re.IGNORECASE)}
 
 _GROUP_OF = {name: group for group, (_, _, names) in GROUPS.items() for name in names.split()}
 

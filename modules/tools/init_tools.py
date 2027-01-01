@@ -295,7 +295,10 @@ def _register_project_tools():
 
 
 def _register_web_tools():
-    registry.register("look_up", look_up, "Looks something up on the web: title, address and text of up to 3 pages, in seconds. This is how you read up; use the browser for a page he wants to see. A query with a name, path, number or address of his is not sent. Args: query (str, 1 to 12 words).")
+    registry.register("look_up", look_up, (
+        "Looks something up on the web: title, address and text of up to 3 pages, in seconds. This is how you "
+        "read up; use the browser for a page he wants to see. A query with a name, path, number or address of "
+        "his is not sent. Args: query (str, 1 to 12 words)."))
 
 
 def register_all_tools():

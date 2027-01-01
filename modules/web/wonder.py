@@ -22,8 +22,15 @@ def _interests(character_id: str) -> list:
     """Hers that a cloud model may see and that may be searched for."""
     state = get_identity_state(character_id).to_dict()
     kept = state.get(local_mark.FIELD, {}).get("interests", [])
+    hers = [text for text in state["interests"] if text not in kept]
+    if not hers:
+        return []
     with character_scope(character_id, None), local_mark.scope(False):
-        return [text for text in state["interests"] if text not in kept and not leaves.refusal(text)]
+        try:
+            known = leaves.names()  # once: it walks his shared folders
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return []
+        return [text for text in hers if not leaves.refusal(text, known)]
 
 
 def interest(character_id: str, mine: list, open_statuses, local_model: bool) -> str:
