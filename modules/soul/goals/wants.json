@@ -1,0 +1,4 @@
+{
+ "promises": {"most": 5, "tired_from": 0.4, "tired_costs": 6},
+ "again": {"later_hours": 12, "no_days": 7, "mood_change": 0.2}
+}

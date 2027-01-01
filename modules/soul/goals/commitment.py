@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from modules import operator_stop
 from modules.memory import local_mark
 from modules.memory.json_file_store import _read_json, edit_json, load_json, locked_json, state_dir
-from modules.soul.goals import goal_selection
+from modules.soul.goals import goal_selection, word
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES, UNATTENDED, get_goal_store
 
 logger = logging.getLogger("Commitment")
@@ -114,8 +114,11 @@ def _commit(state: dict, decision: dict, goals: dict, now: datetime) -> dict:
             "reason": f"{why}; {goal_selection._explain(chosen)}"}
 
 
-def choose_goal(character_id: str, *, drives=None, now: datetime = None) -> dict:
+def choose_goal(character_id: str, *, drives=None, now: datetime = None, mind=None) -> dict:
     """select_goal, held to what she is already doing."""
+    if not operator_stop.is_stopped():
+        whole = mind if hasattr(mind, "enneagram") else word.mind_of(character_id, drives)
+        word.settle(character_id, whole, focus=read_state(character_id)["focus"], now=now)
     decision = goal_selection.select_goal(character_id, drives=drives, person_id=UNATTENDED)
     if not decision or operator_stop.is_stopped():
         return decision

@@ -33,6 +33,7 @@ from modules.soul.goals import family
 from modules.soul.goals.goals import UNATTENDED, get_goal_store
 from modules.soul.identity_state.identity_state import of_someone_else
 from modules.soul.goals import steps as goal_steps
+from modules.soul.goals import word
 from modules.soul.reflection_log.reflection_log import get_reflection_log_store
 
 _VERBATIM = ("code", "args")  # exact arguments stay exact; they are already plain ASCII
@@ -184,6 +185,7 @@ def _goal(character, goal, focus) -> dict:
     return _item(goal["goal_id"], goal["title"], tag=", ".join(filter(None, flags)),
                  ref=goal["goal_id"], actions=_goal_actions(goal, focus), fields=[
                      ("Why", goal.get("rationale"), not own),
+                     ("Her answer", word.label(goal), False),
                      ("Next step", goal.get("next_action"), not own),
                      ("Blocked by", "; ".join(goal.get("blockers") or []), True),
                      ("Steps", _steps(goal), any(step.get("proposed") for step in goal.get("steps") or [])),

@@ -83,7 +83,7 @@ PRIORITY_DEFAULT = 3
 
 OPTIONAL_FIELDS = ("origin", "template", "desired_outcome", "deadline", "paused", "paused_at",
                    "checkpoint", "local_only", "cause",
-                   "question", "steps", "worth")
+                   "question", "steps", "worth", "word")
 
 # Whose goals she works on by herself: general ones and the owner's. Nobody else's enter a round.
 UNATTENDED = (None, "local:operator")
@@ -122,7 +122,7 @@ def sound_work(goal: dict) -> bool:
     """Whether steps and checkpoint have the types their readers expect; both may be absent."""
     rows, checkpoint = goal.get("steps", []), goal.get("checkpoint") or {}
     if not (isinstance(rows, list) and isinstance(checkpoint, dict) and isinstance(goal.get("parent", ""), str)
-            and all(isinstance(goal.get(key) or {}, dict) for key in ("cause", "question", "worth"))):
+            and all(isinstance(goal.get(key) or {}, dict) for key in ("cause", "question", "worth", "word"))):
         return False
     stopped = checkpoint.get("cancelled")
     if stopped and not (isinstance(stopped, dict) and isinstance(stopped.get("why"), str)

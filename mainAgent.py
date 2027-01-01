@@ -420,6 +420,7 @@ class SarahStateMachine:
             goal_dec = choose(
                 getattr(self.agent, "character_id", "sarah"),
                 drives=self.agent.soul.mental_state.drives,
+                **({} if forced else {"mind": self.agent.soul.mental_state}),
             )
             goal_dec = shown_decision(getattr(self.agent, "character_id", "sarah"), goal_dec,
                                       self.screen_allowed)
