@@ -8,6 +8,7 @@ import re
 from modules import audit_log, observation, operator_stop
 from modules.inbox.store import OPERATOR
 from modules.soul import bearing
+from modules.soul import hearing
 from modules.soul.action_proposals import claims
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
@@ -351,6 +352,7 @@ class ToolOrchestrator:
             if view:
                 system_context = f"{system_context}\n\n{view.line}"
             messages = self._request_messages(user_request, system_context)
+            hearing.hear(self.agent, person_id, user_request)
             self._model_calls, self._next_step = 0, "answer it"
             self._reserve, self._closing, self._have, self._named = ANSWER_S, False, "", {}
             try:

@@ -1,8 +1,20 @@
 """#180: what he says to her leaves a fading feeling."""
+import asyncio
+import importlib
+import json
+from pathlib import Path
 import unittest
+from unittest.mock import patch
 
-from modules.soul import bearing, feelings, hearing
+from agents.sarah import SarahAgent
+from modules.context import character_scope
+from modules.memory import remember
+from modules.soul import bearing
+from modules.soul.persistence import save_mental_state
+from modules.tools.tool_orchestrator import ToolOrchestrator
+from test_lean_prompt import Case, Model
 
+OWNER = "local:operator"
 NOON = 1_800_000_000.0
 HOUR = 3600
 
@@ -34,6 +46,10 @@ NOT_HEARD = (
 
 
 class Hearing(unittest.TestCase):
+    def setUp(self):
+        global hearing
+        hearing = importlib.import_module("modules.soul.hearing")
+
     def test_remarks_about_her_are_heard(self):
         self.assertGreaterEqual(len(HEARD), 25)
         for text, kind in HEARD:
@@ -51,6 +67,10 @@ class Hearing(unittest.TestCase):
 
 
 class Fading(unittest.TestCase):
+    def setUp(self):
+        global feelings
+        feelings = importlib.import_module("modules.soul.feelings")
+
     def value(self, rows, feeling, now=NOON):
         return next((feelings.left(row, now) for row in rows if row["feeling"] == feeling), 0.0)
 
@@ -90,6 +110,111 @@ class Fading(unittest.TestCase):
         self.assertEqual(feelings.sound(bad, NOON), [])
         self.assertEqual(feelings.sound({"feeling": "annoyed"}, NOON), [])
         self.assertEqual(feelings.sound(bad + [good] * 30, NOON), [good])
+
+
+class Asking(Case):
+    """The whole request path, as the command line runs it."""
+    def setUp(self):
+        super().setUp()
+        self.agent = SarahAgent()
+        self.mind = self.agent.soul.mental_state
+
+    def say(self, *texts, person=OWNER, **options):
+        orchestrator = ToolOrchestrator(Model(), agent=self.agent, character_id="sarah", **options)
+        for text in texts:
+            with character_scope("sarah", person):
+                asyncio.run(orchestrator.process_request(text))
+        return orchestrator
+
+    def takes(self, remark="criticism"):
+        with character_scope("sarah", OWNER):
+            return bearing.take(bearing._terms(self.mind), remark)
+
+    def saved(self):
+        files = list(Path(self.state).rglob("mental_state.json"))
+        return json.loads(files[0].read_text(encoding="utf-8")) if files else {}
+
+    @property
+    def state(self):
+        import os
+        return os.environ["SARAH_STATE_DIR"]
+
+    def test_the_same_criticism_is_taken_otherwise_after_harsh_words(self):
+        self.assertEqual(self.takes(), "shrug")
+        self.say("you're useless", "you idiot", "shut up")
+        self.assertEqual(self.takes(), "annoyed")
+        self.assertIn("still cross about what he said", bearing.mood(self.mind))
+        self.assertIn("criticism, a harsh word: it annoys you", bearing.toward_him(self.mind))
+
+    def test_an_apology_takes_most_of_it_back(self):
+        self.say("you're useless", "you idiot")
+        before = self.saved()["feelings"][0]["v"]
+        self.say("I'm sorry.")
+        self.assertLess(self.saved()["feelings"][0]["v"], before / 2)
+
+    def test_it_is_gone_within_a_day(self):
+        self.say("you're useless", "you idiot", "shut up")
+        later = __import__("time").time() + 24 * HOUR
+        with patch("time.time", return_value=later):
+            self.assertEqual(bearing.mood(self.mind), "at ease")
+            self.assertEqual(self.takes(), "shrug")
+
+    def test_it_survives_a_restart_and_an_older_save_does_not_drop_it(self):
+        save_mental_state(self.mind)
+        daemon = SarahAgent().soul.mental_state
+        self.say("you're useless", "you idiot")
+        save_mental_state(daemon)
+        self.assertEqual(self.saved()["feelings"][0]["feeling"], "annoyed")
+        self.assertIn("still cross", bearing.mood(daemon))
+        self.assertIn("still cross", bearing.mood(SarahAgent().soul.mental_state))
+
+    def test_nobody_else_and_no_round_of_her_own_leaves_one(self):
+        self.say("you're useless", person="discord:1")
+        self.say("you're useless", person=None)
+        self.say("you're useless", observe_only=True)
+        self.assertNotIn("feelings", self.saved())
+
+    def test_a_pasted_line_is_not_his(self):
+        with patch.object(remember, "pasted", {"you’re useless"}):
+            self.say("you’re useless")
+        self.assertNotIn("feelings", self.saved())
+
+    def test_another_person_is_not_told_how_she_is_with_him(self):
+        self.say("you're useless", "you idiot")
+        with character_scope("sarah", "discord:1"):
+            self.assertNotIn("what he said", self.mind.get_summary())
+            self.assertEqual(bearing._terms(self.mind)["anger"], self.mind.drives.stress)
+
+    def test_nothing_else_of_her_changes(self):
+        save_mental_state(self.mind)
+        orchestrator = self.say("Hello.")
+
+        def everything():
+            files = {str(path): path.read_bytes() for path in Path(self.state).rglob("*")
+                     if path.is_file() and path.name != "mental_state.json" and not path.name.endswith(".lock")}
+            rest = {key: value for key, value in self.saved().items() if key != "feelings"}
+            return (files, rest, self.mind.confidence(), bearing.person(self.mind),
+                    sorted(self.agent.soul.mental_state.drives.to_dict().items()),
+                    orchestrator._permitted_tools())
+
+        before = everything()
+        hearing = importlib.import_module("modules.soul.hearing")
+        hearing.hear(self.agent, OWNER, "you're useless")
+        self.assertEqual(everything(), before)
+        self.assertEqual(self.saved()["feelings"][0]["feeling"], "annoyed")
+
+    def test_a_snapshot_takes_it(self):
+        from modules.snapshot import schema
+        self.say("you're useless")
+        self.assertIsNone(schema.problem(self.saved(), *schema.of("mood", "mental_state.json")))
+
+    def test_a_damaged_save_stops_nothing(self):
+        save_mental_state(self.mind)
+        path = next(Path(self.state).rglob("mental_state.json"))
+        for damaged in ('{"feelings": 7}', '{"feelings": [{"feeling": "annoyed", "v": 1e999}]}', "[]", "{"):
+            with self.subTest(damaged=damaged):
+                path.write_text(damaged, encoding="utf-8")
+                self.say("you're useless")
 
 
 if __name__ == "__main__":

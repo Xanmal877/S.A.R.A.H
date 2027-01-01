@@ -7,6 +7,8 @@ import math
 from pathlib import Path
 import time
 
+from modules.memory.json_file_store import locked_json, write_json_atomic
+from modules.soul import persistence
 from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, active_person_id
 
 RULES = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
@@ -62,6 +64,24 @@ def after(rows: list, remark: str, take: str, now: float) -> list:
         value = min(RULES["cap"], (left(row, now) if row else 0.0) + gain)
         held[take] = {"feeling": take, "v": value, "at": now, "times": times + 1}
     return list(held.values())[-RULES["max_rows"]:]
+
+
+def keep(mind, remark: str, take) -> None:
+    """Writes what the remark leaves into her saved mood, and nothing else of it."""
+    path = persistence._state_path(mind.character_id)
+    with locked_json(path):
+        try:
+            with open(path, encoding="utf-8") as stream:
+                saved = json.load(stream)
+        except FileNotFoundError:
+            saved = mind.to_dict()
+        if not isinstance(saved, dict) or mind.character_id in persistence._blocked:
+            return
+        before = saved.pop("feelings", [])
+        rows = after(before, remark, take, time.time())
+        mind.feelings = rows
+        if rows != before:
+            write_json_atomic(path, {**saved, **({"feelings": rows} if rows else {})})
 
 
 def _of_him(mind) -> list:
