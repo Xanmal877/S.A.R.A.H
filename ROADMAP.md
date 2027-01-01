@@ -30,6 +30,7 @@ This follows the December 19 master roadmap, §7. The [October roadmap](docs/roa
 | **7 — Hivemind availability and cross-device presence** | Planned | Mini/Pi/Desktop tested lease/failover, private client/auth, GPU arbitration, backup and upgrades. | Reboot, host disconnect, stale lease, revoked-device and restore drills. One authoritative Soul remains consistent. |
 | **8 — Extended life, avatar and robotics** | Planned | Mature world/drive system, virtual body, safe existing robot simulation, optional robot adapter with owner decision. | Reproducible virtual exploration, believable state trace; simulator safety; physical movement only in supervised approved conditions. |
 | **9 — Long-term adaptation** | Planned | Learning evaluation, bounded personality evolution, skill promotions, long-run reliability and model independence. | Actual multi-day tests and skill outcomes, bounded state/compute, reviewable changes, regression and owner acceptance. |
+| **10 — She plays** | After all others | Owner: "She needs to be able to learn to play games as a human would." Picture and sound in, keyboard and mouse out, no game internals: [draft](docs/playing-games.md). | A game she has never seen: her learning over hours against human newcomers, carried over to the next game, in games she chose herself. |
 
 ## Desktop life across the phases
 
