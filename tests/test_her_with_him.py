@@ -61,6 +61,16 @@ class ShortClaims(Case):
             with self.subTest(said=said):
                 self.assertFalse(claims.untrue(said, [], nothing))
 
+    def test_done_is_not_said_of_what_only_waits(self):
+        for said in ("done. now stop bothering me, idiot.", "sent it. go do something useful.", "Restarted."):
+            with self.subTest(said=said):
+                self.assertEqual(claims.honest(said, ["propose_action"]), f"{said}\n{claims.WAITS}")
+                self.assertEqual(claims.honest(said, []), said)
+        for said in ("proposed it, idiot. it waits for your approval.", "i need your yes first, genius.",
+                     "its waiting on you, as usual."):
+            with self.subTest(said=said):
+                self.assertEqual(claims.honest(said, ["propose_action"]), said)
+
 
 if __name__ == "__main__":
     unittest.main()

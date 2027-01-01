@@ -571,7 +571,7 @@ class ToolOrchestrator:
             if "final_answer" in decision:
                 reply = decision["final_answer"]
                 if self.observe_only or not claims.untrue(reply, self._filed, _proposal_active_store()):
-                    return reply
+                    return claims.honest(reply, self._filed) if active_person_id.get() == OPERATOR else reply
                 if told or i + 1 >= self.max_iterations:
                     return f"{reply}\n{claims.CORRECTION}"
                 told = True

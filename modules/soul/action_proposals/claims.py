@@ -15,6 +15,15 @@ AGAIN = ("Nothing was filed in this request and nothing is waiting, but your ans
          "now if the action is wanted, or say plainly that nothing was filed.")
 CORRECTION = "(Correction: nothing was filed, so nothing is waiting for your approval.)"
 
+WAITS = "(Not done yet: it waits for your approval.)"
+_SAYS_IT_WAITS = re.compile(r"\b(?:propos\w*|approv\w*|filed|awaits?|wait(?:s|ing) (?:for|on) you\w*|"
+                            r"(?:need|say|your|a) (?:a |your )?yes)\b", re.IGNORECASE)
+
+
+def honest(reply: str, filed: list) -> str:
+    """"Done." after something was only filed would tell him that it ran (#171)."""
+    return f"{reply}\n{WAITS}" if "propose_action" in filed and not _SAYS_IT_WAITS.search(reply) else reply
+
 
 def _claims(reply: str) -> bool:
     return bool(_CLAIM.search(reply)) or any(

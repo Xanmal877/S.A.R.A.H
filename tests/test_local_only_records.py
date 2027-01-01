@@ -133,7 +133,7 @@ class _Case(unittest.TestCase):
         self.fake("get_clipboard", CANARY)
         writes = writes or [*WRITERS.values(), *MORE_WRITES]
         model = self.ask(True, [{"tool": "get_clipboard", "args": {}}, *(_call(*w) for w in writes)])
-        self.assertEqual(model.reply, "done", model.prompts[-1][-600:])
+        self.assertEqual(model.reply.splitlines()[0], "done", model.prompts[-1][-600:])
         return model
 
 
@@ -151,7 +151,7 @@ class EveryStore(_Case):
         self.plant()
         lessons_failure(self)
         cloud = self.ask(False, [_call(*read) for read in READERS], request="what do you remember")
-        self.assertEqual(cloud.reply, "done", cloud.prompts[-1][-600:])
+        self.assertEqual(cloud.reply.splitlines()[0], "done", cloud.prompts[-1][-600:])
         self.assertHidden(cloud)
         for words in ("fact is kept", "memory is kept", "change is kept", "opinion is kept",
                       "inbox item is kept", "pending proposal", "personal notes are kept",
