@@ -300,7 +300,7 @@ class ModelSwap(Home):
         gone = [line for line in set(local.splitlines()) - set(cloud.splitlines())]
         talk = local.partition("[RECENT CONVERSATION]")[2]
         for line in gone:
-            tool = any(re.search(rf"\b{name}\b", line) for name in LOCAL_ONLY_TOOLS)
+            tool = line.startswith("skills (") or any(re.search(rf"\b{name}\b", line) for name in LOCAL_ONLY_TOOLS)
             self.assertTrue(tool or "SCREEN-kettle" in line or line in talk or "[RECENT CONVERSATION]" in line,
                             line)
 

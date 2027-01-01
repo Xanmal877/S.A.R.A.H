@@ -7,6 +7,7 @@ import io
 import functools
 import json
 import os
+import re
 import shutil
 import socket
 import sqlite3
@@ -108,7 +109,7 @@ class Model:
         if "\nTOOL: " in prompt:
             return self._final()
         if kind == "chat":
-            return self._chat(prompt.rsplit("Request: ", 1)[-1])
+            return self._chat(re.split(r"\n(?:Request|He says to you): ", prompt)[-1])
         roll = self.rng.random()
         if roll < 0.55:
             return json.dumps({"tool": self.rng.choice(OBSERVE), "args": {}})

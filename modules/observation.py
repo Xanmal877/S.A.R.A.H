@@ -91,6 +91,14 @@ def observe(character_id, task=None, observe_only=False, now=None) -> tuple:
     )
 
 
+def here(observations, now=None) -> str:
+    """For plain talk: when it is and which body she has, not the state of the machine or a task."""
+    now = now or datetime.now()
+    found = {row.what: row for row in observations}
+    return "\n".join(prefix + (found[what].text(now) if what in found else UNKNOWN)
+                     for what, prefix in _LINES if what in ("time", "body"))
+
+
 def lines(observations, now=None) -> str:
     """Four short lines at most: the task and what can be done share one."""
     now = now or datetime.now()

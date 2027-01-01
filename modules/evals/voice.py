@@ -37,15 +37,18 @@ def without_work(character_id: str, manifest: str) -> str:
     return "".join(part for part in re.split(r"(?m)^(?=## )", manifest) if not part.startswith(work))
 
 
-def style_prompt(character_id: str, with_owner: bool = False, hurting: bool = False) -> str:
+def style_prompt(character_id: str, with_owner: bool = False, hurting: bool = False,
+                 work: bool = True) -> str:
     """The character's style as a prompt block; empty for one without a usable style file.
     `with_owner`: instead, how she is with him alone. Nobody else is ever answered that way.
-    `hurting`: and he is in pain, so none of her teasing is in it."""
+    `hurting`: and he is in pain, so none of her teasing is in it.
+    `work`: False leaves out the lines that only matter when he wants something done."""
     path = AGENTS / f"{character_id}_style.json"
     try:
         data = _style(character_id)
         part = data["when_he_hurts" if hurting else "with_owner"] if with_owner else data
-        text = "\n".join([part["heading"], *(f"- {line['text']}" for line in part["lines"])])
+        text = "\n".join([part["heading"], *(f"- {line['text']}" for line in part["lines"]
+                                            if work or not line.get("work"))])
         if part.get("examples"):
             text += "\nHow you sound with him (never reuse these lines):" + "".join(
                 f"\nHe: {his}\nYou: {hers}" for his, hers in part["examples"])

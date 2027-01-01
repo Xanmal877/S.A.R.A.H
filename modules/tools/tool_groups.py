@@ -93,6 +93,13 @@ class ToolView:
         """The request is about something a tool does, not plain talk."""
         return self._groups != {CORE}
 
+    def at_hand(self, tools, define, kept) -> str:
+        """For plain talk: what she could reach for in a few words, and only the `kept` tools in full."""
+        groups = {group_of(name) for name in tools} - {None, CORE}
+        self._described.update(name for name in kept if name in tools)
+        rows = [f"{name} ({purpose})" for name, (purpose, _, _) in GROUPS.items() if name in groups]
+        return "\n".join([*(define(name, tools[name]) for name in kept if name in tools), ", ".join(rows)])
+
     def render(self, tools, define, whole_under=0) -> str:
         """Definitions for the open groups, the rest by name; never longer than all definitions."""
         lines = {name: define(name, desc) for name, desc in tools.items()}

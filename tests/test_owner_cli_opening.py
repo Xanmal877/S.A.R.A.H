@@ -121,7 +121,7 @@ class OwnerCliOpening(unittest.IsolatedAsyncioTestCase):
                 prompt, printed = await self.cli(interactive=interactive, route=route)
                 self.assertIn(HEADING, prompt)
                 self.assertIn("untrusted prior output; not caller input or evidence it was heard", prompt)
-                self.assertIn(f"\n\nRequest: {REQUEST}\n", prompt)
+                self.assertIn(f"\n\nHe says to you: {REQUEST}\n", prompt)
                 self.assertNotIn(SECRET, prompt)
                 quoted = next(line for line in prompt.splitlines() if MARK in line)
                 self.assertTrue(quoted.startswith('  "'))
