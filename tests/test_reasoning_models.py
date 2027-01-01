@@ -60,52 +60,52 @@ class ReasoningModels(unittest.TestCase):
         register_all_tools()
         store = get_action_proposal_store('sarah')
         # Two interests: what he rejected is not filed again by an unattended round.
-        for interest, args in (('chess', {'interest': 'chess'}), ('tea', '{"interest": "tea"}')):
+        for interest, args in (('chess', {'goal': 'chess'}), ('tea', '{"goal": "tea"}')):
             with self.subTest(args=args):
-                call = {'tool': 'propose_action', 'args': {'tool': 'add_interest', 'args': args}}
+                call = {'tool': 'propose_action', 'args': {'tool': 'add_goal', 'args': args}}
                 replies = [{'response': json.dumps(call)}, {'response': '{"final_answer": "ok"}'}]
                 with patch.object(LLMClient, '_request_local', side_effect=replies):
                     gate = ToolOrchestrator(LLMClient(model='local'), observe_only=True)
                     self.assertEqual(asyncio.run(gate.process_request('fixture')), 'ok')
                 (row,) = store.list_pending()
-                self.assertEqual((row['tool'], row['args']), ('add_interest', {'interest': interest}))
+                self.assertEqual((row['tool'], row['args']), ('add_goal', {'goal': interest}))
                 store.reject(row['id'])
 
     def test_proposing_again_reuses_the_open_proposal(self):
         root = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, SARAH_STATE_DIR=root))
         store = get_action_proposal_store('sarah')
-        args = {'interest': 'chess'}
+        args = {'goal': 'chess'}
         with character_scope('sarah', None):
-            first = propose_action('add_interest', args)
+            first = propose_action('add_goal', args)
             self.assertIn('has not run', first)
             (row,) = store.list_pending()
-            self.assertIn(row['id'], propose_action('add_interest', json.dumps(args)))
+            self.assertIn(row['id'], propose_action('add_goal', json.dumps(args)))
             self.assertEqual(len(store.list_pending()), 1)
-            propose_action('add_interest', {'interest': 'tea'})
+            propose_action('add_goal', {'goal': 'tea'})
             self.assertEqual(len(store.list_pending()), 2)
             store.reject(row['id'])
-            self.assertNotIn(row['id'], propose_action('add_interest', args))
+            self.assertNotIn(row['id'], propose_action('add_goal', args))
         with character_scope('sarah', 'discord:1'):
-            self.assertNotIn('Already', propose_action('add_interest', {'interest': 'go'}))
+            self.assertNotIn('Already', propose_action('add_goal', {'goal': 'go'}))
         with character_scope('sarah', 'discord:2'):
-            self.assertNotIn('Already', propose_action('add_interest', {'interest': 'go'}))
+            self.assertNotIn('Already', propose_action('add_goal', {'goal': 'go'}))
 
     def test_an_expired_proposal_is_not_reused(self):
         root = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, SARAH_STATE_DIR=root))
         store = get_action_proposal_store('sarah')
-        old = store.propose('add_interest', {'interest': 'chess'})
+        old = store.propose('add_goal', {'goal': 'chess'})
         path = Path(store.storage_path)
         saved = json.loads(path.read_text())
         saved['proposals'][old]['expires_at'] = '2001-01-01T00:00:00.000000'
         path.write_text(json.dumps(saved))
         with character_scope('sarah', None):
-            self.assertNotIn(old, propose_action('add_interest', {'interest': 'chess'}))
+            self.assertNotIn(old, propose_action('add_goal', {'goal': 'chess'}))
 
     def test_proposing_a_proposal_is_refused(self):
         with character_scope('sarah', None):
-            self.assertIn('Refused', propose_action('propose_action', {'tool': 'add_interest'}))
+            self.assertIn('Refused', propose_action('propose_action', {'tool': 'add_goal'}))
 
     def test_unattended_instructions_never_say_to_run_the_action(self):
         for observe_only in (True, False):
