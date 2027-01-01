@@ -1,8 +1,9 @@
 import { Box3, Color, Group, HemisphereLight, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { VRMUtils } from '@pixiv/three-vrm';
 import { loadLocalVrm } from './local-vrm.js';
-import { bindExpressions, controls } from './controls.js';
+import { bindArms, bindExpressions, controls } from './controls.js';
 import { seatRig } from './seat-rig.js';
+import { upperBodyRig } from './upper-body-rig.js';
 
 const file = document.querySelector('#file');
 const status = document.querySelector('#load-status');
@@ -51,16 +52,20 @@ function bindFilePicker(stage) {
     try {
       vrm = await loadLocalVrm(chosen);
       const body = frameBody(vrm);
-      const seat = seatRig(body, name => vrm.humanoid.getNormalizedBoneNode(name));
+      const bone = name => vrm.humanoid.getNormalizedBoneNode(name);
+      const seat = seatRig(body, bone);
+      const arms = upperBodyRig(body, bone);
+      if (arms) vrm.humanoid.update();
       if (active) {
+        active.cancelArms();
         stage.scene.remove(active.body);
         VRMUtils.deepDispose(active.body);
       }
       stage.scene.add(body);
-      active = { body, vrm, seat };
+      active = { body, vrm, seat, cancelArms: bindArms(arms, vrm.humanoid, stage.render) };
       bindExpressions(vrm.expressionManager, stage.render);
       document.querySelector('#receipt').textContent = seat ? 'No contact command issued.' : 'Seating unsupported by this rig.';
-      status.textContent = 'VRM loaded. Displaying its rest pose.';
+      status.textContent = arms ? 'VRM loaded. Arms relaxed.' : 'VRM loaded. Displaying its rest pose.';
       stage.render();
     } catch (error) {
       if (vrm && active?.vrm !== vrm) VRMUtils.deepDispose(vrm.scene);

@@ -24,6 +24,14 @@
   <label>Move selected ledge <input type="range" id="shift" min="-0.35" max="0.35" step="0.01" value="0" disabled></label>
   <pre id="receipt" aria-live="polite">No contact command issued.</pre>
 </fieldset>
+<fieldset id="arms" disabled>
+  <legend>Arm pose</legend>
+  <button type="button" value="relaxed">Relax arms</button>
+  <button type="button" value="folded">Fold arms</button>
+  <button type="button" value="stretch">Stretch up</button>
+  <button type="button" value="reset">Reset to model pose</button>
+  <p id="arm-status" role="status">No VRM loaded.</p>
+</fieldset>
 <fieldset>
   <legend>Explicit expression weights</legend>
   <label>Expression <select id="expression" disabled></select></label>
