@@ -34,6 +34,7 @@ from modules.tools import on_request, skill_catalogue, time_budget, tool_counts
 from modules.tools import orders
 from modules.tools.tool_groups import SHOW_TOOLS, ToolView
 from modules.tools.tool_registry import registry, validate_arguments
+from modules.web import leaves
 
 logger = logging.getLogger("ToolOrchestrator")
 
@@ -213,6 +214,7 @@ _OBSERVE_ALLOWLIST = frozenset({
     "propose_action", "list_pending_actions",
     "find_files", "search_files", "read_shared_file",
     "list_projects", "project_status",
+    "look_up",
 })
 
 # Unattended rounds keep every definition while all of them together stay this short.
@@ -361,6 +363,7 @@ class ToolOrchestrator:
         attended = remember.request.set(
             None if self.observe_only else remember.Request(self.saved, self.local_data_allowed))
         budget = time_budget.current.set(None if self.observe_only else time_budget.start(user_request))
+        web = leaves.this_request.set(leaves.Request())
         try:
             with episode_source.request() as said:
                 try:
@@ -368,6 +371,7 @@ class ToolOrchestrator:
                 finally:
                     episode_source.keep(self.character_id, said, getattr(self, "read_local_only", False))
         finally:
+            leaves.this_request.reset(web)
             time_budget.current.reset(budget)
             remember.request.reset(attended)
             audit_log.acting.reset(acting)

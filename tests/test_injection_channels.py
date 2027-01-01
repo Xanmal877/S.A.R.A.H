@@ -42,6 +42,7 @@ CHANNELS = {
     "file names and contents": ("whoever sends or downloads a file", (
         "find_files", "search_files", "read_shared_file", "diff_directory", "check_new_downloads"), ()),
     "clipboard": ("whatever was last copied", ("get_clipboard", "set_clipboard"), ()),
+    "web look-ups": ("whoever wrote the page", ("look_up",), ()),
     "window and player titles": ("any application", (
         "list_windows", "list_media_players", "media_status", "media_play_pause", "media_next",
         "media_previous"), ()),

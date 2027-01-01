@@ -131,7 +131,14 @@ def _shared_folder():
     return bool(shared.load())
 
 
+def _ollama_key():
+    from modules import ollama_key
+
+    return ollama_key.read() is not None
+
+
 _SETTINGS = {
+    "ollama_key": ("your saved Ollama key (sarah_ctl.py ollama-key)", _ollama_key),
     "piper_voice": ("a downloaded Piper voice", _piper_voice),
     "remember_on": ("saving your own words turned on (sarah_ctl.py remember on)", _remember_on),
     "shared_folder": ("a shared folder (sarah_ctl.py files share)", _shared_folder),
