@@ -109,16 +109,18 @@ def _keep_played(agent, client, route, attempt, words):
         logging.getLogger('inner_world').warning('Could not keep opening: %s', type(exc).__name__)
 
 
-async def _say(agent, words, *, on_played=None):
+async def _say(agent, words, *, client, route, attempt):
     from modules.audio.tts import tts
+    if client.route != route:
+        return None
     task = asyncio.create_task(tts.speak(words))
     try:
         while not task.done():
-            if not _allowed(agent):
+            if client.route != route or not _allowed(agent):
                 return None
             await asyncio.wait([task], timeout=.2)
-        if await task is True and on_played is not None:
-            on_played()
+        if await task is True and attempt is not None:
+            _keep_played(agent, client, route, attempt, words)
         return True  # A usable line went to TTS. No claim that anyone heard it.
     finally:
         if not task.done():
@@ -165,10 +167,9 @@ async def express(agent, intent, client, timeout):
                    else initiative_story.recent(life, attempted))
         if (story and current != story) or _opening(agent, current) != intent:
             return None
-        if attempt is not None and client.route == route:
-            return await asyncio.wait_for(_say(agent, words, on_played=lambda: _keep_played(
-                agent, client, route, attempt, words)), timeout)
-        return await asyncio.wait_for(_say(agent, words), timeout)
+        if client.route != route:
+            return None
+        return await asyncio.wait_for(_say(agent, words, client=client, route=route, attempt=attempt), timeout)
     except Exception as exc:
         logging.getLogger('inner_world').warning('Opening interrupted: %s', type(exc).__name__)
         return False
