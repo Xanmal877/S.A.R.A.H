@@ -6,7 +6,7 @@ import json
 
 from modules import auto_backup, digest, quiet_hours, recovery, usage
 from modules.bodies import view as body_view
-from modules.files import shared
+from modules.files import changes, hands, shared
 from modules.inbox import store as inbox_store
 from modules.inbox import view as inbox_view
 from modules.llmClient import LLMClient
@@ -275,11 +275,14 @@ def backups(ctl, character) -> dict:
 
 
 def folders(ctl, character) -> dict:
-    found = sorted(shared.load().items())
+    found, writes = sorted(shared.load().items()), shared.writable()
     items = [item(f"folder-{path}", path, look="compact",
-                  tag="Cloud may read this" if cloud else "This computer only")
+                  tag=("Cloud may read this" if cloud else "This computer only")
+                  + (", she may write" if path in writes else ""))
              for path, cloud in found]
-    return {"items": items, "note": "To share or unshare: sarah_ctl.py files"}
+    items += [item(f"change-{row['number']}", hands.line(row).strip(), look="compact", tag="File change")
+              for row in reversed(changes.rows()[-10:])]
+    return {"items": items, "note": "To share or unshare, or take a file change back: sarah_ctl.py files"}
 
 
 def routines(ctl, character) -> dict:

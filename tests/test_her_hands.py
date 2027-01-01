@@ -18,6 +18,7 @@ from modules.files import changes, hands, shared
 from modules.files.tools import local_caller, read_shared_file
 from modules.memory import local_mark, remember
 from modules.memory.json_file_store import state_root
+from modules.panel import sections
 from modules.soul.action_proposals import get_action_proposal_store
 from modules.soul.experience import postconditions
 from modules.tools.init_tools import register_all_tools
@@ -323,6 +324,23 @@ class Undoing(Hands):
         self.ctl("share", str(self.notes), "--read-only")
         self.refused(hands.undo(1), "open for writing")
         self.assertEqual((self.notes / "a.txt").read_text(), "hers")
+
+
+class HisView(Hands):
+    def test_he_sees_the_changes_and_takes_one_back(self):
+        self.assertIn("no files", self.ctl("changes")[1])
+        self.open()
+        hands.write("", "a.txt", "hers")
+        hands.move("a.txt", "b.txt")
+        code, out = self.ctl("changes")
+        self.assertIn(f"moved  {self.notes / 'a.txt'} -> {self.notes / 'b.txt'}", out)
+        self.assertEqual(self.ctl("undo", "2")[0], 0)
+        self.assertEqual(self.ctl("undo", "2")[0], 1)
+        self.assertIn("(undone)", self.ctl("changes")[1])
+        self.assertTrue((self.notes / "a.txt").exists())
+        shown = sections.folders(None, "sarah")["items"]
+        self.assertEqual([item["tag"] for item in shown], ["This computer only, she may write"] + ["File change"] * 2)
+        self.assertIn("moved", shown[1]["title"])
 
 
 class Postconditions(Hands):

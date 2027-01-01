@@ -1,7 +1,7 @@
 """`sarah_ctl.py files`: the operator shares folders. No model is involved."""
 import sys
 
-from modules.files import search, shared
+from modules.files import changes, hands, search, shared
 
 CLOUD_WARNING = ("Text from this folder will now be sent to the cloud model in use, "
                  "whenever it searches or reads here.")
@@ -58,6 +58,26 @@ def _read(args) -> int:
     return _answer(search.read(args.path, args.start, args.lines))
 
 
+def _changes(args) -> int:
+    rows = changes.rows()
+    if not rows:
+        print("She has changed no files.")
+    for row in rows:
+        print(hands.line(row))
+    return 0
+
+
+def _undo(args) -> int:
+    return _answer(hands.undo(args.number))
+
+
+def _add_changes(actions):
+    actions.add_parser("changes", help="what she wrote, moved or binned").set_defaults(func=_changes)
+    p = actions.add_parser("undo", help="take one of those changes back")
+    p.add_argument("number", type=int)
+    p.set_defaults(func=_undo)
+
+
 def _add_lookups(actions):
     """The same lookups for the operator, without any model."""
     p = actions.add_parser("find", help="find files by name in the shared folders")
@@ -90,3 +110,4 @@ def add_files_commands(sub):
     p.set_defaults(func=_unshare)
     actions.add_parser("list", help="show the shared folders").set_defaults(func=_list)
     _add_lookups(actions)
+    _add_changes(actions)
