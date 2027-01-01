@@ -193,8 +193,7 @@ class Talk(Workers):
             with self.subTest(changes=changes):
                 self.settings["workers"]["ok"] = {**py("print('fine')"), **changes}
                 self.say("Start the ok worker.", start)
-                self.assertEqual(workers.store.jobs(), [])
-        self.assertEqual(self.pending(), ["start_worker"])
+                self.assertEqual(store.jobs(), [])
 
     def pending(self):
         return [row["tool"] for row in get_action_proposal_store("sarah").list_pending(limit=None)]

@@ -31,7 +31,7 @@ GROUPS = {
             "git repo repository commit branch diff pull push merge",
             "git_status git_log git_diff git_pull git_commit"),
     "projects": ("user's projects", "project unpushed uncommitted", "list_projects project_status"),
-    "files": ("directory changes", "file folder directory download document",
+    "files": ("new files, moves", "file folder directory download document",
               "diff_directory write_new_file move_shared_file bin_shared_file undo_file_change"),
     "memory": ("facts, episodes",
                "remember forget memories memorize recall fact episode",
@@ -67,7 +67,7 @@ GROUPS = {
     "peers": ("other machines", "peer remote ssh host rsync transfer hive",
               "run_remote_command push_file_to_peer pull_file_from_peer"),
     "web": ("look things up", "google", "look_up"),
-    "workers": ("work she can give out", "worker workers job jobs",
+    "workers": ("jobs you give out", "worker workers job jobs",
                 "start_worker worker_status worker_report stop_worker"),
 }
 PHRASES = {"web": re.compile(

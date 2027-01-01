@@ -609,8 +609,7 @@ class ToolOrchestrator:
             f"\n\nOUTPUT FORMAT (strict): reply with the single JSON object and nothing "
             f"else. It must be valid JSON on ONE logical line - there must be no raw "
             f"line breaks inside any string value. Write a newline inside a string as "
-            f"the two characters \\n (escaped), never as a literal line break. "
-            f"Unescaped control characters make the JSON unparseable and the turn is lost."
+            f"the two characters \\n (escaped), never as a literal line break."
         )
 
     def _with_him(self):
