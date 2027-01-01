@@ -37,7 +37,8 @@ NOT_RUNNING = ("Your answer says a job is running, but none is. Say how it reall
 NO_JOB = "(Correction: no job is running.)"
 _IS = r"(?:['’]s| is| are) (?:now |still |already )?(?:running|working on it)\b"
 _SAYS_RUNS = (r"\b(?:job|worker)(?: job-[0-9a-f]{6})?" + _IS + r"|\bjob-[0-9a-f]{6}" + _IS
-              + r"|\b(?:I(?:['’]m| am)|it(?:['’]s| is)) (?:now |still )?(?:running|working)[\w ]{0,20} in the background\b")
+              + r"|\b(?:I(?:['’]m| am)|it(?:['’]s| is)) (?:now |still )?"
+              r"(?:running|working)[\w ]{0,20} in the background\b")
 _IT_RUNS = r"\b(?:it|that|they)" + _IS
 _ABOUT_JOBS = re.compile(r"\b(?:jobs?|workers?)\b|\bjob-[0-9a-f]{6}\b", re.IGNORECASE)
 _WORKER_TOOLS = {"start_worker", "worker_status", "worker_report", "stop_worker"}
