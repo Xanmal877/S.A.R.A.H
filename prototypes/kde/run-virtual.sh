@@ -51,7 +51,14 @@ wait_socket() {
     return 1
 }
 
-dbus-daemon --session --nofork --address="$DBUS_SESSION_BUS_ADDRESS" &
+# No activatable session services: in particular, the document portal would
+# create a FUSE mount inside the disposable runtime during teardown.
+export NO_AT_BRIDGE=1
+printf '%s\n' '<busconfig><type>session</type><auth>EXTERNAL</auth><listen>unix:runtime=yes</listen>
+  <policy context="default"><allow user="*"/><allow own="*"/>
+  <allow send_destination="*"/><allow receive_sender="*"/></policy>
+</busconfig>' > "$root/bus.conf"
+dbus-daemon --config-file="$root/bus.conf" --nofork --address="$DBUS_SESSION_BUS_ADDRESS" &
 bus_pid=$!
 wait_socket "$XDG_RUNTIME_DIR/bus" "$bus_pid"
 kwin_wayland --virtual --no-lockscreen --socket sarah-kde-probe --width 1024 --height 768 &
