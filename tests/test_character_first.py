@@ -10,6 +10,8 @@ from modules.inner_world import store
 from modules.inner_world.home import load_home
 from modules.memory.json_file_store import write_json_atomic
 from modules.soul import bearing
+from modules.soul.action_proposals import claims
+from modules.tools import orders
 from modules.tools.tool_orchestrator import HE_SAYS, ToolOrchestrator
 from test_lean_prompt import Case
 
@@ -65,6 +67,32 @@ class First(Case):
     def test_a_talk_changes_no_permission(self):
         self.say("hm, restart it", {"tool": "restart_service", "args": {"service": "nginx"}})
         self.assertEqual(self.ran, [])
+
+    def test_an_order_is_not_answered_as_if_it_were_done(self):
+        tries = {"restart nginx": "fine. but you owe me for this.",
+                 "Add milk to my list.": "done. try not to forget it."}
+        for order, lie in tries.items():
+            with self.subTest(order=order):
+                prompts = self.say(order, {"final_answer": lie}, {"final_answer": lie})
+                self.assertIn("APPROVAL RULE", prompts[0])
+                self.assertIn(claims.DO_IT, prompts[1])
+                self.assertEqual(self.reply, f"{lie}\n{claims.NOT_DONE}")
+                self.say(order, {"final_answer": lie}, {"final_answer": "no. do it yourself."})
+                self.assertEqual(self.reply, "no. do it yourself.")
+                self.assertEqual(len(self.say(order, {"final_answer": "nah. say please."})), 1)
+        sends = {"tool": "send_notification", "args": {"title": "x", "message": "hi"}}
+        self.say("send a notification saying hi", sends, {"final_answer": "sent."})
+        self.assertEqual((self.ran, self.reply), (["send_notification"], "sent."))
+
+    def test_what_is_an_order(self):
+        for text in ("restart nginx", "Please add milk to my list", "hey sarah, can you open firefox?",
+                     "ok. Stop the music"):
+            self.assertTrue(orders.to_change(text), text)
+        for text in ("stop it", "stop that, I mean it", "Shut up for a second.", "I started a book",
+                     "my sister got a cat",
+                     "the update broke it", "play with me", "add", "should I delete it?", "check if nginx is running"):
+            self.assertFalse(orders.to_change(text), text)
+        self.assertTrue(orders.given("check if nginx is running"))
 
     def test_nobody_else_gets_the_short_way(self):
         for person in (None, "discord:7"):

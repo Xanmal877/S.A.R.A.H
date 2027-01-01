@@ -30,6 +30,7 @@ from modules.soul.person_profiles import relationship
 from modules.system import check_machine
 from modules.tools.executor import ToolTimeout, executor
 from modules.tools import skill_catalogue, time_budget, tool_counts
+from modules.tools import orders
 from modules.tools.tool_groups import SHOW_TOOLS, ToolView
 from modules.tools.tool_registry import registry, validate_arguments
 
@@ -287,6 +288,19 @@ class ToolOrchestrator:
         if self.allowed_tools is not None:
             return self.allowed_tools & observe
         return observe
+
+    def _unfounded(self, reply):
+        """(what she is told, what he reads if she says it again), or a pair of Nones."""
+        if self._left_undone(reply):
+            return claims.DO_IT, claims.NOT_DONE
+        if not self.observe_only and claims.untrue(reply, self._filed, _proposal_active_store()):
+            return claims.AGAIN, claims.CORRECTION
+        return None, None
+
+    def _left_undone(self, reply):
+        return (self._with_him() and orders.to_change(self._asked) and not self._filed and not self.saved
+                and all(get_risk_category(name) == "readonly" for name in self.tools_run)
+                and claims.sounds_done(reply))
 
     def _talking(self):
         """He is talking, not asking for work, and she has reached for nothing yet."""
@@ -568,7 +582,8 @@ class ToolOrchestrator:
         if pain.said(self._asked) or pain.still(self.character_id, OPERATOR, local_model=self.local_data_allowed):
             return style_prompt(self.character_id, with_owner=True, hurting=True)
         mind = getattr(getattr(self.agent, "soul", None), "mental_state", None)
-        return style_prompt(self.character_id, with_owner=True, work=not self._talking()) + (bearing.toward_him(mind) if mind else "")
+        return (style_prompt(self.character_id, with_owner=True, work=not self._talking())
+                + (bearing.toward_him(mind) if mind else ""))
 
     def _refusal(self, tool_name, args):
         """Why this call must not run here, or None."""
@@ -616,7 +631,7 @@ class ToolOrchestrator:
 
     async def _run_decisions(self, messages):
         shown = self._get_tool_definitions()
-        told = False  # that nothing was filed, once
+        told = False  # that nothing was filed or done, once
         corrected = False  # one mistake per request is explained to her, the next one ends it
         for i in range(self.max_iterations):
             may_correct = not corrected and i + 1 < self.max_iterations
@@ -655,13 +670,15 @@ class ToolOrchestrator:
                 return self._non_action(decision, i)
             if "final_answer" in decision:
                 reply = decision["final_answer"]
-                if self.observe_only or not claims.untrue(reply, self._filed, _proposal_active_store()):
+                again, correction = self._unfounded(reply)
+                if not again:
                     return claims.honest(reply, self._filed) if active_person_id.get() == OPERATOR else reply
                 if told or i + 1 >= self.max_iterations:
-                    return f"{reply}\n{claims.CORRECTION}"
+                    return f"{reply}\n{correction}"
                 told = True
                 messages += [{"role": "assistant", "content": bounded_text(response, RESULT_CHARS)},
-                             {"role": "system", "content": claims.AGAIN}]
+                             {"role": "system", "content": again}]
+                shown = self._refresh_definitions(messages, shown)
                 continue
             if self.guard:
                 self.guard.check()
