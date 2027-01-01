@@ -2,9 +2,11 @@
 import asyncio
 import json
 import unittest
+from unittest.mock import Mock
 
 from modules.context import character_scope
 from modules.evals import voice
+from modules.soul.action_proposals import claims
 from modules.tools.tool_orchestrator import ToolOrchestrator
 from test_lean_prompt import Case, Model
 
@@ -40,6 +42,23 @@ class WithHim(Case):
 
     def test_a_character_without_it_gets_nothing(self):
         self.assertEqual(voice.style_prompt("saki", with_owner=True), "")
+
+
+class ShortClaims(Case):
+    """Her short way of saying it is caught like the long one: nothing was filed here."""
+
+    def test_short_claims_are_untrue_and_denials_are_not(self):
+        nothing = Mock(list_pending=Mock(return_value=[]))
+        for said in ("Proposed stopping lantern-db. It will wait for your approval.", "Done. Proposed it, Purple.",
+                     "Proposed. It waits for your approval, so go on.", "Sure.\nFiled.", "It's waiting on your yes."):
+            with self.subTest(said=said):
+                self.assertTrue(claims.untrue(said, [], nothing))
+                self.assertFalse(claims.untrue(said, ["propose_action"], nothing))
+        for said in ("Nothing is waiting for your approval.", "It isn't waiting for your approval.",
+                     "The proposed route is longer.", "Proposed by the vendor in 2019.",
+                     "If you want it, it waits for your approval.", "Stopping it needs your approval."):
+            with self.subTest(said=said):
+                self.assertFalse(claims.untrue(said, [], nothing))
 
 
 if __name__ == "__main__":

@@ -6,13 +6,22 @@ import re
 
 _CLAIM = re.compile(r"\bI(?:['’]ve| have)?(?: just| already| now| also)* (?:proposed|filed|submitted)\b|"
                     r"\bproposal-[0-9a-f]{6,}\b", re.IGNORECASE)
+# The short way she talks: "Proposed. It waits for your approval." (#171)
+_SHORT = re.compile(r"^\W*(?:(?:done|okay|ok|fine|there)\W+)?(?:proposed|filed|submitted)\b(?! by\b)|"
+                    r"\b(?:waits?|waiting) (?:for|on) your (?:approval|yes|ok|word)\b", re.IGNORECASE)
+_DENIED = re.compile(r"\b(?:nothing|not|no|never|none|if|once|would)\b|n['’]t\b", re.IGNORECASE)
 AGAIN = ("Nothing was filed in this request and nothing is waiting, but your answer says it was. Call propose_action "
          "now if the action is wanted, or say plainly that nothing was filed.")
 CORRECTION = "(Correction: nothing was filed, so nothing is waiting for your approval.)"
 
 
+def _claims(reply: str) -> bool:
+    return bool(_CLAIM.search(reply)) or any(
+        _SHORT.search(part) and not _DENIED.search(part) for part in re.split(r"(?<=[.!?;])\s+|\n+", reply))
+
+
 def untrue(reply: str, filed: list, store) -> bool:
-    if "propose_action" in filed or not _CLAIM.search(reply):
+    if "propose_action" in filed or not _claims(reply):
         return False
     try:
         return not store.list_pending(limit=1)
