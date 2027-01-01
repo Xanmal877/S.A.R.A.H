@@ -2,10 +2,8 @@
 into closed lists and says her settled answer; nothing else of the talk is its doing."""
 import asyncio
 import hashlib
-import json
 import logging
 from datetime import datetime
-from pathlib import Path
 
 from modules import operator_stop
 from modules.context import (GENERAL_HEADING, _memory_reminder_summary, _semantic_fact_summary, bounded_text,
@@ -20,11 +18,10 @@ from modules.soul.goals.goals import get_goal_store
 from modules.soul.identity_state import her_say
 from modules.soul.identity_state.identity_state import get_identity_state
 from modules.soul.person_profiles import get_person_profile_store
-from modules.tools import orders, time_budget
+from modules.tools import orders, skill_catalogue, time_budget
 from modules.tools.tool_registry import registry
 
 logger = logging.getLogger("Talk")
-_SKILLS = Path(__file__).resolve().parents[1] / "tools" / "skills.json"
 MODEL_LEAST_S = 10.0
 GOAL_KEPT = "The goal is kept."
 
@@ -49,7 +46,7 @@ def _taste(character_id: str, mind):
 def _lists(orchestrator, person_id: str, text: str) -> tuple:
     """(what his message may point at, {tool: required arguments}, {tool: risk})."""
     permitted = orchestrator._permitted_tools()
-    asks = {name: row["ask"] for name, row in json.loads(_SKILLS.read_text(encoding="utf-8")).items() if "ask" in row}
+    asks = {name: row["ask"] for name, row in skill_catalogue.data().items() if "ask" in row}
     schemas = {name: registry.get_tool(name)["args_schema"] for name in permitted}
     people = _safely(lambda: get_person_profile_store(orchestrator.character_id).list_profiles(), [])
     known = ears.lists(text, permitted, asks, {name: row["properties"] for name, row in schemas.items()},
@@ -124,18 +121,24 @@ def _model(orchestrator, client):
     if ask is None:
         return None
 
+    failed = []
+
     async def reply(prompt):
         left = time_budget.left()
-        if operator_stop.refusal() or (left is not None and left <= 0):
+        if failed or operator_stop.refusal() or (left is not None and left <= 0):
             return None
         orchestrator._model_calls += 1
         try:
             async with asyncio.timeout(None if left is None else max(left, MODEL_LEAST_S)):
-                return await ask(prompt)
+                said = await ask(prompt)
+            if str(said).startswith("Error:"):
+                failed.append(said)  # it is not asked a second time for this message
+            return said
         except (TimeoutError, OSError, ValueError) as exc:
             logger.warning("The voice did not answer: %s", type(exc).__name__)
             return None
 
+    reply.failed = failed
     return reply
 
 
@@ -184,6 +187,8 @@ async def _talked(agent, orchestrator, client, text: str, person_id: str, said_b
         mentions=tuple(_mentions(character_id, person_id, mind, text, records, cut_off)),
         said_today=_said_today(character_id), taste=_taste(character_id, mind))
     answer = decide.answer(mind, heard, world)
+    orchestrator.understood = bool(answer.deeds) or answer.kind not in ("other", "question about the world")
+    orchestrator.lost = bool(voice and voice.failed) and not orchestrator.understood
     reply = ""
     try:
         results = await _hands(orchestrator, answer, world, kept)
@@ -204,8 +209,10 @@ async def _talked(agent, orchestrator, client, text: str, person_id: str, said_b
 async def answer(agent, orchestrator, client, text: str, context: str = "", said_before: str = "") -> str:
     """Her reply to the owner at this computer; "" when she says nothing."""
     text = str(text)
+    orchestrator.understood = orchestrator.lost = False
     with orchestrator.attended(text) as person_id:
-        seen = getattr(context, local_mark.FIELD, False) is True
+        seen = (getattr(context, local_mark.FIELD, False) is True
+                or bool(said_before) and orchestrator.local_data_allowed)
         with character_scope(orchestrator.character_id, person_id), \
                 local_mark.scope(orchestrator.local_data_allowed, seen) as scope:
             if refused := operator_stop.refusal():
@@ -219,7 +226,7 @@ async def answer(agent, orchestrator, client, text: str, context: str = "", said
                 orchestrator.read_local_only = scope.marked
             if reply and orchestrator._named:
                 reply = "\n".join([reply, *(f"(Named before starting: {n})" for n in orchestrator._named.values())])
-            if reply:
+            if reply and not orchestrator.lost:
                 orchestrator._remember_turn(person_id, text, reply)
                 orchestrator.read_local_only = scope.marked
             return reply

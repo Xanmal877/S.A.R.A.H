@@ -50,14 +50,16 @@ class CliPath(Case):
     def test_the_fact_that_answers_the_question_reaches_the_prompt(self):
         self.facts.add_fact("dentist", "appointment with Dr Okafor on Friday", salience=0.1)
         self.noise()
-        orchestrator = Mock(local_data_allowed=True, process_request=AsyncMock(return_value="ok"))
+        orchestrator = Mock(local_data_allowed=True)
+        answer = AsyncMock(return_value="ok")
         with patch.object(sarah_cli, "SarahAgent", Mock(return_value=None)), \
                 patch.object(sarah_cli.LLMClient, "from_node_config", Mock()), \
                 patch.object(sarah_cli, "ToolOrchestrator", Mock(return_value=orchestrator)), \
                 patch.object(sarah_cli, "register_all_tools", Mock()), \
+                patch.object(sarah_cli.talk, "answer", answer), \
                 contextlib.redirect_stdout(io.StringIO()), character_scope("sarah", None):
             asyncio.run(sarah_cli.run_single_command("When is my dentist appointment?"))
-        prompt = orchestrator.process_request.call_args.kwargs["system_context"]
+        prompt = answer.call_args.args[4]
         self.assertIn("Dr Okafor", prompt)
 
 

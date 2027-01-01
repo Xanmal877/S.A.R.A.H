@@ -48,7 +48,7 @@
                  "ran": "run_", "committed": "git_commit", "pulled": "git_pull pull_", "pushed": "push_"},
  "done": "(?:^|[.!?]\\s+)\\W*(?:(?:sure|fine|okay|ok|there|yes)\\W+)?(?:all )?done\\b|\\bit(?:['’]s| is) (?:done|deleted|gone|restarted|fixed|sorted)\\b|\\beverything(?:['’]s| is| has been) (?:deleted|gone|wiped|removed|done)\\b",
  "waits": "\\b(?:approv\\w*|wait(?:s|ing)?|filed|propos\\w*|your (?:yes|ok|word))\\b",
- "leaks": ["WHO YOU ARE", "YOUR MOOD", "ANSWER (", "FACTS (", "YOU BRING UP", "HE SAYS (", "untrusted", "\"said\"", "\"final_answer\"", "```"],
+ "leaks": ["WHO YOU ARE", "YOUR MOOD", "ANSWER (", "FACTS (", "YOU BRING UP", "HE SAYS (", "untrusted", "\"said\"", "\"final_answer\"", "```", "{\""],
  "max_chars": 700,
  "retry": "\n\nYour last line was wrong: %s. Say it again without that."
 }

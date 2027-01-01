@@ -91,12 +91,10 @@ def _outcome(orchestrator, llm_client, text, response) -> tuple[str, str | None]
     trouble = recovery.explain(llm_client, reply=response)
     if not recovery.failed():
         return trouble or response, None
-    if response and not response.startswith(("Error:", operator_stop.PREFIX)) and without_model(text) is None:
-        return f"I am answering without my model. {trouble}\n{response}", None
-    if orchestrator.tools_run:
-        return f"{trouble}\nSomething was already done before that; check before you ask again.", None
-    if (done := without_model(text)) is not None:
+    if not orchestrator.tools_run and (done := without_model(text)) is not None:
         return f"I am answering without my model. {trouble}\n{done}", None
+    if response and (orchestrator.tools_run or orchestrator.understood):  # she heard it and did her part
+        return f"{trouble}\n{response}", None
     return f"{trouble}\nI have not kept what you said, and I will not send it later.", text
 
 

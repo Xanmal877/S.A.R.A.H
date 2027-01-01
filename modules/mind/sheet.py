@@ -73,7 +73,8 @@ def of(answer, results, mind, talk: Talk) -> str:
              f"You: {contained(bounded_text(hers, RULES['turn_chars']))}"
              for his, hers in talk.turns[-RULES["turns_sent"]:]]
     if talk.said_before:
-        turns.append(f"You, unprompted: {json.dumps(talk.said_before, ensure_ascii=False)}")
+        said = json.dumps(bounded_text(talk.said_before, RULES["fact_chars"]), ensure_ascii=False)
+        turns.append(f"{RULES['unprompted']}\n  {said}")
     if turns:
         parts.append("\n".join([RULES["turns"], *turns]))
     parts.append(f"{RULES['said']}\n{json.dumps(talk.text, ensure_ascii=False)}")

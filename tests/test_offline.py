@@ -158,7 +158,7 @@ class WithoutModel(Home):
             self.assertIn(part, out)
 
     def test_a_working_model_is_never_bypassed(self):
-        reply = {"response": '{"final_answer": "the model speaks"}'}
+        reply = {"response": "the model speaks"}
         out, _ = self.cli("note buy milk", "my list", reply=reply)
         self.assertEqual(out.count("the model speaks"), 2)
         self.assertEqual(self.items(), [])

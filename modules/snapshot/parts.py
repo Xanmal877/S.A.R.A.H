@@ -62,6 +62,7 @@ OUT = {
     "backups": "backups",
     "heartbeat.json": "the running daemon",
     "daemon.pid": "the running daemon",
+    "lines.json": "her own plain lines, part of the program",
 }
 
 

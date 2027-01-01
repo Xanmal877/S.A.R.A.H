@@ -111,9 +111,9 @@ class TheWholeProgram(Isolated):
             def __init__(self, *_args, **_options):
                 pass
 
-            async def process_request(self, text, system_context=""):
-                asked.append(text)
-                return "Done."
+        async def answer(_agent, _orchestrator, _client, text, _context=""):
+            asked.append(text)
+            return "Done."
 
         with patch.dict(sys.modules, _hardware([segment], iter([]))):
             for name in ("modules.audio.stt", "modules.audio.wake_word", "sarah_voice"):
@@ -128,7 +128,8 @@ class TheWholeProgram(Isolated):
                             "LLMClient": types.SimpleNamespace(from_node_config=lambda: None),
                             "ToolOrchestrator": Orchestrator, "register_all_tools": lambda: None,
                             "WakeWordListener": Wake,
-                            "assemble_character_context": lambda *_a, **_k: ""}
+                            "assemble_character_context": lambda *_a, **_k: "",
+                            "talk": types.SimpleNamespace(answer=answer)}
             out = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
             with patch.multiple(sarah_voice, **replacements), patch.object(sarah_voice.tts, "speak", speak), \
                     patch.object(stt.SpeechToText, "_record_sync", lambda *_a, **_k: Audio()), \
