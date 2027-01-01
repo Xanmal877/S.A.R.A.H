@@ -131,6 +131,7 @@ class Ongoing(probe.Probe):
             self.commands.append(op)
             return receipt
 
+        exchange.there = lambda: send is None or send.there()
         home = load_home()
         self.trial = ActivitySession(InnerLife(home, initial_state(home)), fixture_mind(thirst), exchange)
         try:
