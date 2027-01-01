@@ -51,7 +51,9 @@ def build_session() -> Session:
                 agent, orchestrator, llm_client, text, assemble_character_context(
                     agent, local_model=orchestrator.local_data_allowed, request=text))
         show_saved(orchestrator)
-        return reply or recovery.explain(llm_client, reply=reply) or reply
+        if reply and orchestrator.lost is not True and not reply.startswith(operator_stop.PREFIX):
+            return reply
+        return recovery.explain(llm_client, reply=reply) or reply
 
     return Session(stt, stt, tts, time.monotonic, think=think, waker=WakeWordListener(),
                    stop_all=lambda reason: operator_stop.stop(reason, by="voice"),
