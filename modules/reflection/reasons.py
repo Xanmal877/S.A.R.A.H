@@ -1,4 +1,4 @@
-"""Whether an unattended round has a reason to ask a model at all (#129).
+"""Whether an unattended round has anything to be about (#129).
 
 Read from stored state, never from a model. Kept beside the commitment state under "thinking"."""
 
@@ -46,6 +46,7 @@ class Reason(NamedTuple):
     text: str
     seen: tuple = ()  # the events and due items that stop being new once a round answered
     about: str = ""  # the goal of hers that is about the same event
+    keys: tuple = ()  # the events or due items this one names
 
 
 def _about(character_id: str, found: list, goal_id: str) -> list:
@@ -182,8 +183,8 @@ def decide(character_id: str, goal_dec: Optional[dict], local: bool, now: dateti
         parts = selected.get("parts") or {"a goal": wants.RULES["base"]["goal"]}
         weighed = wants.row(selected.get("kind", "hers"), moving.key, moving.text, parts, selected.get("must", False))
         found = [*_about(character_id, found, moving.key), (weighed, moving)]
-    if pot_empty(character_id, now):  # the day's requests are spent: only his responsibilities go on
-        found = [(row, reason) for row, reason in found if row["must"]]
+    if pot_empty(character_id, now):  # the day's tool runs are spent: what needs none goes on
+        found = [(row, reason) for row, reason in found if row["must"] or reason.kind in ("due", "said", "free")]
     top = wants.best([row for row, _ in found])
     reason = next((reason for row, reason in found if row is top), None)
     return reason and reason._replace(seen=reason.seen or tuple(set(memory["seen"]) & present))
@@ -219,7 +220,7 @@ def _news(memory: dict, events: dict, due: dict, mind, now: datetime) -> list:
         if fresh:
             # Only what the round is told about stops being new.
             text = "; ".join(news[k] for k in fresh)
-            reason = Reason(kind, fresh[0], text, (*(seen & {*events, *due}), *fresh))
+            reason = Reason(kind, fresh[0], text, (*(seen & {*events, *due}), *fresh), keys=tuple(fresh))
             found.append((wants.thing(row_kind, fresh[0], text, mind, must), reason))
     return found
 

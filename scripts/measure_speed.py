@@ -65,9 +65,7 @@ def child_calls() -> dict:
     active_person_id.set("local:operator")
 
     def unattended():
-        decided, focus = machine._goal_focus()
-        title = decided["selected"]["title"] if decided and decided["selected"] else None
-        machine._autonomous_prompt(machine._autonomous_world_state(title), focus)
+        machine._goal_focus()
 
     def store_memory():
         get_episodic_store("sarah").record("task", "Watered the made-up garden.")
@@ -75,7 +73,7 @@ def child_calls() -> dict:
 
     return {
         "chat prompt": timed(lambda: assemble_character_context(agent, local_model=True, request=ASKED)),
-        "unattended prompt": timed(unattended),
+        "unattended choice": timed(unattended),
         "store a memory": timed(store_memory),
         "panel refresh": timed(lambda: views.state(sarah_ctl, "sarah")),
         "daily digest": timed(lambda: digest.build("sarah", sarah_ctl._shift_history)),

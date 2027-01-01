@@ -14,7 +14,7 @@ SELF = "self"
 MAX_PER_DAY = 3
 MAX_OPEN = 3
 MAX_ROUNDS = 3
-MAX_REQUESTS = 9  # model requests one question may cost across its rounds
+MAX_REQUESTS = 9  # tool runs one question may cost across its rounds
 DAY_REQUESTS = wants.RULES["pot"]  # the one pot of all unattended rounds, in wants.json
 MAX_AGE = timedelta(hours=24)
 BOREDOM_RELIEF = 0.1

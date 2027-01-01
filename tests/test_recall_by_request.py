@@ -9,6 +9,8 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import sarah_cli
 from mainAgent import SarahStateMachine
+from modules.tools.init_tools import register_all_tools
+from modules.soul.goals.goals import get_goal_store
 from modules.context import assemble_character_context, character_scope
 from modules.memory.episodic_memory import _clear_episodic_store_cache, get_episodic_store
 from modules.memory.semantic_memory import _clear_semantic_store_cache, get_semantic_store
@@ -163,23 +165,19 @@ class Bounds(Case):
 
 
 class AutonomousRound(Case):
-    def test_the_selected_goal_title_drives_recall_and_the_prompt_keeps_its_focus(self):
-        self.facts.add_fact("boiler", "serviced in May", salience=0.1)
-        self.noise()
+    def test_the_selected_goal_title_drives_what_she_looks_at(self):
+        goal = get_goal_store("sarah").create_goal("Check for failed services", status="active")
         machine = SarahStateMachine.__new__(SarahStateMachine)
         machine.llm_client = Mock(is_local=False)
-        machine.hive_core = None
-        machine.observation_module = Mock(_body_state=Mock(return_value=None))
+        machine.hive_core = machine.reflection_scheduler = None
         machine.agent = Mock(character_id="sarah", characterName="Sarah", currentTask="", soul=None)
         machine.orchestrator_timeout_s = 5
-        selected = {"title": "Fix the boiler", "status": "active", "priority": 1}
-        machine._goal_focus = Mock(return_value=({"selected": selected, "reason": "r"}, "\nFOCUS"))
-        process = AsyncMock(return_value="")
-        with patch("modules.tools.tool_orchestrator.ToolOrchestrator",
-                   Mock(return_value=Mock(process_request=process))):
-            asyncio.run(machine._do_reflection())
-        self.assertIn("serviced in May", process.call_args.kwargs["system_context"])
-        self.assertIn("\nFOCUS\n\n", process.call_args.args[0])
+        selected = {"goal_id": goal, "title": "Check for failed services", "status": "active", "priority": 1}
+        machine._goal_focus = Mock(return_value={"selected": selected, "reason": "r"})
+        register_all_tools()
+        asyncio.run(machine._do_reflection())
+        self.assertEqual(machine._tools_run, ["list_failed_services"])
+        self.assertEqual(machine.llm_client.method_calls, [])
 
 
 if __name__ == "__main__":

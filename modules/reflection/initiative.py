@@ -10,6 +10,7 @@ from modules.hive.config import load_config
 from modules.inner_world import choice
 from modules.inner_world.life import HISTORY_LIMIT
 from modules.memory import conversation
+from modules.mind import notes
 from modules.reflection import initiative_story
 from modules.soul import bearing
 from modules.soul.goals import commitment
@@ -139,6 +140,19 @@ async def _say(agent, words, *, client, route, attempt):
             await asyncio.gather(task, return_exceptions=True)
 
 
+async def _wording(client, prompt, system, timeout, story, mind):
+    """The model's words for what she decided; without a model, her own line."""
+    if not usage.held(client):
+        try:
+            with usage.purpose('autonomous'):
+                response = await asyncio.wait_for(client.generate_response(prompt, system_prompt=system), timeout)
+            if not str(response).startswith('Error:'):
+                return _line(response)
+        except Exception as exc:  # noqa: BLE001 - any failure of her voice is silence from the model
+            logging.getLogger('inner_world').warning('No voice for the opening: %s', type(exc).__name__)
+    return _line(story.text if story else notes.line('sarah', 'company', mind))
+
+
 async def express(agent, intent, client, timeout):
     route = client.route
     if intent not in (COMPANY['id'], STORY['id']) or not _allowed(agent) or route not in ('local', 'cloud'):
@@ -167,9 +181,7 @@ async def express(agent, intent, client, timeout):
                    + story.text)
     try:
         attempt = _reserve_opening(agent)
-        with usage.purpose('autonomous'):
-            response = await asyncio.wait_for(client.generate_response(prompt, system_prompt=system), timeout)
-        words = _line(response)
+        words = await _wording(client, prompt, system, timeout, story, mind)
         if not words:
             return False
         if not _allowed(agent):

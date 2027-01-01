@@ -42,7 +42,7 @@ class ResponsibilityTests(Case):
     def test_it_goes_first_when_the_days_pot_is_empty(self):
         self.saw()
         commitment.spend("sarah", wants.RULES["pot"])
-        self.assertIsNone(reasons.decide("sarah", None, True))
+        self.assertEqual(reasons.decide("sarah", None, True).kind, "free")  # needs no tool
         self.configure("service-failed")
         self.assertEqual(reasons.decide("sarah", None, True).kind, "event")
 

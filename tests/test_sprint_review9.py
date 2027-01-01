@@ -21,7 +21,7 @@ class WorkThatHappened(Rounds):
         return machine.agent.soul.mental_state.drives.effort
 
     async def test_a_model_that_does_not_answer_is_not_work(self):
-        self.assertEqual(await self.effort_after(side_effect=None, return_value="Error: route is down"), 0.0)
+        self.assertEqual(await self.effort_after(side_effect=RuntimeError("fixture")), 0.0)
 
     async def test_an_answered_round_is_work(self):
         self.assertGreater(await self.effort_after("The unit stopped at noon."), 0.0)

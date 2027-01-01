@@ -1,0 +1,27 @@
+{
+ "ignored": "this machine computer system right now you your any the are what which",
+ "tools": {
+  "get_system_info": "machine", "get_recent_changes": "machine", "list_failed_services": "services",
+  "list_containers": "containers", "list_images": "containers", "list_media_players": "media",
+  "media_status": "media", "list_windows": "core", "list_inbox": "inbox", "get_identity_summary": "identity",
+  "get_recent_logs": "logs", "list_projects": "projects"
+ },
+ "named": {
+  "service": ["service_status", "service"], "container": ["list_containers", null],
+  "project": ["project_status", "name"], "folder": ["find_files", "name"]
+ },
+ "most": 2,
+ "keep": ["running", "up", "alive", "keep"], "end": ["stop", "remove", "uninstall", "disable"],
+ "reads": {
+  "list_failed_services": "failed-services", "get_system_info": "machine-health",
+  "list_containers": "containers", "get_recent_changes": "recent-changes",
+  "get_identity_summary": "who-i-am", "media_status": "what-plays",
+  "service_status": "service-failed", "retrieve_memory": "remember", "project_status": "project-problem"
+ },
+ "remedies": {
+  "service": {"tool": "restart_service", "argument": "service", "when": ["failed", "stopped"],
+              "why": "{name} is {answer}, and a restart is the usual cure."},
+  "container": {"tool": "start_container", "argument": "name", "when": ["some stopped", "not running"],
+                "why": "{name} is not running, and starting it is the usual cure."}
+ }
+}

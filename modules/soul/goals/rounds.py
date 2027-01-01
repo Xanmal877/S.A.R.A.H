@@ -3,7 +3,6 @@
 import json
 from datetime import datetime
 
-from modules import operator_stop
 from modules.memory import local_mark
 from modules.redaction import redact
 from modules.soul.goals import own_goals, step_edits, step_rounds
@@ -12,40 +11,14 @@ from modules.soul.goals.goals import get_goal_store
 
 CHECKPOINT_LIMIT = 600
 INFERENCE_LIMIT = 300
-_FAILED = ("Error", operator_stop.PREFIX)
 
 
 class Results(list):
-    """The tools that succeeded, with their arguments, and how many model requests the round asked."""
+    """The tools that succeeded, with their arguments, and how many tools the round ran."""
     def __init__(self, calls=()):
         super().__init__(tool for tool, _ in calls)
         self.requests, self.calls = 0, list(calls)
         self.results = []  # what each call returned, for the question's reader (#159)
-
-
-def watch_results(orchestrator) -> Results:
-    """Collect the names of the tools whose run in this request did not report an error."""
-    succeeded = Results()
-    build = orchestrator._build_prompt
-
-    def counted(messages):
-        succeeded.requests += 1
-        return build(messages)
-
-    orchestrator._build_prompt = counted
-    run = orchestrator._execute_gated
-
-    async def watched(tool_name, args, proposal_id):
-        before = len(orchestrator.tools_run)
-        result = await run(tool_name, args, proposal_id)
-        if len(orchestrator.tools_run) > before and not str(result).startswith(_FAILED):
-            succeeded.append(tool_name)
-            succeeded.calls.append((tool_name, args))
-            succeeded.results.append(result)
-        return result
-
-    orchestrator._execute_gated = watched
-    return succeeded
 
 
 def _size(checkpoint: dict) -> int:
