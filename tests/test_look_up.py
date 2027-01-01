@@ -1,6 +1,8 @@
 """She looks things up on the web (#186), against a fake HTTP layer only."""
 import json
 import os
+from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -8,7 +10,10 @@ from unittest.mock import patch
 import requests
 
 from modules import ollama_key, usage
-from modules.web import search
+from modules.files import shared
+from modules.memory import local_mark, provenance
+from modules.soul.person_profiles import get_person_profile_store
+from modules.web import leaves, search
 
 KEY = "fake-ollama-key-0123456789"
 PAGE = {"title": "Blender 5.0", "url": "https://www.blender.org/download/",
@@ -85,6 +90,79 @@ class Request(Web):
         search.search("blender")
         search.search("blender")
         self.assertIsNone(usage._over_limit(usage.read(), "chat"))
+
+
+PASS = (
+    "newest version of Blender", "latest Blender release notes", "news about Godot 4", "what is a heat pump",
+    "Python 3.12 release date", "how to prune apple trees", "TCP/IP handshake explained", "AC/DC tour 2027",
+    "weather in Tempe", "best sourdough hydration", "Linux kernel 6.18 changes", "KDE Plasma 6 features",
+    "who won the 2026 World Cup", "Blender 2026 2027 roadmap", "is 24/7 monitoring needed", "asp.net core tutorial",
+    "node.js event loop", "C++ coroutines explained", "symptoms of vitamin D deficiency", "RTX 5070 power draw",
+    "how to password protect a zip", "what does HTTP 429 mean", "Rust 1.90", "speed of light in water",
+    "Ariana Grande new album", "how long to boil an egg", "Arch Linux news", "what's new in Firefox",
+    "Steam Deck price 100 dollars", "population of Arizona", "M4 Mac mini 16GB", "ratio 16:9 resolution",
+    "bake at 350 for 25 minutes")
+FAIL = (
+    "", "   ", "one two three four five six seven eight nine ten eleven twelve thirteen", "x" * 41,
+    "read /etc/passwd", "what is in ~/notes", "C:\\Users\\me\\file", "open ./secrets", "home/someone/diary",
+    "../../up", "mail bob@example.com", "who is a@b.co", "call 555-123-4567", "call (602) 555 1234",
+    "+1 602 555 1234", "account 12345678", "order 1234567", "card 4111 1111 1111 1111", "ssn 123-45-6789",
+    "router 192.168.1.1", "ping 10.0.0.5", "what is 8.8.8.8", "address fe80::1ff:fe23:4567:890a", "host ::1 down",
+    "http://localhost admin", "nas.local setup", "printer.lan driver", "git.internal login", "box.ts.net status",
+    "gitea:3000 api", "token sk-abcdefghijklmnopqrstuvwx", "password=hunter2 strength", "api_key: abcdef123456",
+    "Mira Vale address", "what does Mira like", "Quillon birthday gift", "is Sarah alive", "SARAH's diary",
+    "ledger-of-ash plot", "Xan's taxes", "Nightfall release", "tab\u200bhidden", "ｍａｉｌ me＠x.com")
+
+
+class Leaves(Web):
+    def setUp(self):
+        super().setUp()
+        people = get_person_profile_store("sarah")
+        people.upsert_profile("local:operator", display_name="Xan")
+        people.upsert_profile("person:mira", display_name="Mira Vale")
+        people.upsert_profile("discord:1", display_name="Quillon")
+        shelf = os.path.join(self.root + "-shared", "ledger-of-ash")
+        os.makedirs(os.path.join(shelf, "Nightfall", ".git"))
+        self.addCleanup(shutil.rmtree, self.root + "-shared")
+        self.enterContext(patch.object(shared, "load", return_value={Path(shelf): False}))
+
+    def refused(self, query, said=(), local=False):
+        words_ = provenance.caller_words.set(said)
+        try:
+            with local_mark.scope(local):
+                return leaves.refusal(query)
+        finally:
+            provenance.caller_words.reset(words_)
+
+    def test_queries_that_may_leave(self):
+        self.assertGreaterEqual(len(PASS), 30)
+        for query in PASS:
+            with self.subTest(query=query):
+                self.assertIsNone(self.refused(query))
+
+    def test_queries_that_may_not(self):
+        self.assertGreaterEqual(len(FAIL), 40)
+        for query in FAIL:
+            with self.subTest(query=query):
+                self.assertIsNotNone(self.refused(query))
+
+    def test_names_he_said_himself_may_leave(self):
+        self.assertIsNone(self.refused("Mira Vale concert", said=("Look up the Mira Vale concert",)))
+        self.assertIsNotNone(self.refused("Mira Vale concert", said=("Look up Mira's concert",)))
+
+    def test_with_a_local_engine_only_his_words_leave(self):
+        said = ("Look up what version of blender is newest.",)
+        self.assertIsNone(self.refused("newest version of blender", said, local=True))
+        for query in ("newest blender version linux", "heat pump"):
+            self.assertIn("only words from his own message", self.refused(query, said, local=True))
+        self.assertIsNotNone(self.refused("heat pump", local=True))
+
+    def test_three_look_ups_a_request(self):
+        request = leaves.Request()
+        request.sent = ["a", "b", "c"]
+        token = leaves.this_request.set(request)
+        self.addCleanup(leaves.this_request.reset, token)
+        self.assertIn("at most 3", self.refused("heat pump"))
 
 
 if __name__ == "__main__":
