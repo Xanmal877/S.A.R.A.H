@@ -164,17 +164,17 @@ def probe_kind(result: str, client, signed: str = "") -> str | None:
 
 def watch(client):
     """Remember, per request, the reply this client failed with."""
-    ask = getattr(client, "generate_decision", None)
-    if ask is None:
-        return client
+    def noting(ask):
+        async def asked(*args, **kwargs):
+            reply = await ask(*args, **kwargs)
+            failed = isinstance(reply, str) and reply.startswith(("Error:", operator_stop.PREFIX))
+            _failed.set(reply if failed else None)
+            return reply
+        return asked
 
-    async def generate_decision(prompt):
-        reply = await ask(prompt)
-        failed = isinstance(reply, str) and reply.startswith(("Error:", operator_stop.PREFIX))
-        _failed.set(reply if failed else None)
-        return reply
-
-    client.generate_decision = generate_decision
+    for name in ("generate_decision", "generate_response"):
+        if ask := getattr(client, name, None):
+            setattr(client, name, noting(ask))
     return client
 
 

@@ -7,11 +7,13 @@ import re
 from pathlib import Path
 
 from modules.context import bounded_text
+from modules.mind import decide
 from modules.soul.action_proposals import claims
 
 RULES = json.loads(Path(__file__).with_name("lines.json").read_text(encoding="utf-8"))
 _RE = {name: re.compile(RULES[name], re.IGNORECASE) for name in ("agreeing", "refusing", "claim", "done", "waits")}
 _EXACT = re.compile(r"\d[\w.:/-]*\w|\d|(?<![\w/])/[\w./-]+|\b\w+@[\w.-]+")
+QUIET = frozenset(decide.RULES["always"]) - {"list_pending_actions"}  # what she writes down is not read out
 _NAME = re.compile(r"(?<![.!?…]\s)(?<!^)(?<![\"'(])\b[A-Z][a-z]{2,}\b")
 
 
@@ -64,9 +66,11 @@ def _pick(rows: list, text: str, day: str) -> str:
 
 
 def _opening(answer, text: str, day: str) -> list:
+    if answer.asks and not answer.deeds:
+        return []
     if answer.kind in ("request", "silly favour") or answer.wanted:
         if answer.stance == "yes" and not answer.wanted and answer.deeds:
-            return [_pick(RULES["kind"].get("question about the machine"), text, day)]
+            return [RULES["looked"]]
         return [_pick(RULES["stance"][answer.stance], text, day)]
     rows = RULES["kind"].get(answer.kind, RULES["kind"]["other"])
     if answer.kind == "question about the world" and answer.tells:
@@ -86,6 +90,8 @@ def line(answer, results=(), text: str = "", day: str = "") -> str:
     """Her own plain words: the take, what really happened and what she knows."""
     said = _opening(answer, text, day)
     for tool, _, state, result in results:
+        if tool in QUIET:
+            continue
         if state != "ran" or tool == answer.wanted:
             said.append(RULES["states"][state])
         if state in ("ran", "failed") and tool != answer.wanted:

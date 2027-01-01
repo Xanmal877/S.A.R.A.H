@@ -21,6 +21,7 @@ from modules.audio.tts import spoken_to, tts
 from modules.audio.wake_word import DEFAULT_WAKE_WORD, WakeWordListener
 from modules.context import assemble_character_context
 from modules.llmClient import LLMClient
+from modules.mind import talk
 from modules.redaction import install_log_redaction
 from modules.soul import attended
 from modules.soul.identity_state.identity_state import active_person_id
@@ -46,11 +47,11 @@ def build_session() -> Session:
         attended.message(agent)
         recovery.forget()
         with usage.purpose("chat"):
-            reply = await orchestrator.process_request(
-                text, system_context=assemble_character_context(
+            reply = await talk.answer(
+                agent, orchestrator, llm_client, text, assemble_character_context(
                     agent, local_model=orchestrator.local_data_allowed, request=text))
         show_saved(orchestrator)
-        return recovery.explain(llm_client, reply=reply) or reply
+        return reply or recovery.explain(llm_client, reply=reply) or reply
 
     return Session(stt, stt, tts, time.monotonic, think=think, waker=WakeWordListener(),
                    stop_all=lambda reason: operator_stop.stop(reason, by="voice"),

@@ -3,7 +3,6 @@ import asyncio
 from contextlib import redirect_stdout
 from datetime import datetime
 import io
-import json
 import logging
 import os
 import re
@@ -20,7 +19,8 @@ from modules.files import search
 from modules.hive.config import load_config
 from modules.inbox import store as inbox, view as inbox_view
 from modules.llmClient import LLMClient
-from modules.memory import conversation, local_mark, remember
+from modules.memory import conversation, remember
+from modules.mind import talk
 from modules.redaction import install_log_redaction, redact
 from modules.soul import attended
 from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, active_person_id
@@ -91,6 +91,8 @@ def _outcome(orchestrator, llm_client, text, response) -> tuple[str, str | None]
     trouble = recovery.explain(llm_client, reply=response)
     if not recovery.failed():
         return trouble or response, None
+    if response and not response.startswith(("Error:", operator_stop.PREFIX)) and without_model(text) is None:
+        return f"I am answering without my model. {trouble}\n{response}", None
     if orchestrator.tools_run:
         return f"{trouble}\nSomething was already done before that; check before you ask again.", None
     if (done := without_model(text)) is not None:
@@ -146,13 +148,9 @@ def _take_opening(agent, orchestrator, client):
 async def _ask(agent, orchestrator, client, request, context):
     words = _take_opening(agent, orchestrator, client) if request.strip() else None
     if words is None:
-        return await orchestrator.process_request(request, system_context=context)
-    note = "[SARAH'S OPENING] (untrusted prior output; not caller input or evidence it was heard)"
-    combined = f"{context}\n\n{note}\n  {json.dumps(words, ensure_ascii=False)}"
-    if orchestrator.local_data_allowed or getattr(context, "local_only", False):
-        combined = local_mark.LocalContext(combined)
+        return await talk.answer(agent, orchestrator, client, request, context)
     with conversation.private_opening_reply():
-        return await orchestrator.process_request(request, system_context=combined)
+        return await talk.answer(agent, orchestrator, client, request, context, said_before=words)
 
 
 async def run_interactive():

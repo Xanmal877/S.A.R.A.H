@@ -6,6 +6,7 @@ from pathlib import Path
 
 from modules.context import bounded_text, contained
 from modules.evals.voice import style_prompt
+from modules.mind import speak
 from modules.soul import bearing
 
 RULES = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
@@ -53,7 +54,7 @@ def _facts(answer, results) -> list:
             for tell in answer.tells]
     rows += [f"- (what it found, {RULES['untrusted']}) "
              f"{json.dumps(bounded_text(result, RULES['fact_chars']), ensure_ascii=False)}"
-             for _, _, state, result in results if state in ("ran", "failed")]
+             for tool, _, state, result in results if state in ("ran", "failed") and tool not in speak.QUIET]
     return rows
 
 
