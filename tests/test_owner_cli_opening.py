@@ -1,7 +1,6 @@
 # DO NOT MODIFY WITHOUT OWNER APPROVAL
 """#177: real initiative and CLI/orchestrator doors with disposable state and fake providers."""
 import asyncio
-from contextlib import nullcontext
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 import io
@@ -13,7 +12,6 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 import sarah_cli
-from modules.mind import speak
 from modules import observation, operator_stop
 from modules.context import assemble_autonomous_context, assemble_character_context, character_scope
 from modules.evals.sandbox import fake_tools, isolated
@@ -81,23 +79,18 @@ class OwnerCliOpening(unittest.IsolatedAsyncioTestCase):
                   agent=None, silence=False):
         received = []
 
-        async def unsaid(sheet, voice, *_):
-            await voice(sheet)
-            return ""
-
-        async def voice(prompt):
-            if prompt.startswith("You translate"):
-                return "{}"
+        async def decide(prompt):
             received.append((prompt, provenance.caller_words.get()))
-            return ECHO if MARK in prompt else "Nothing to add."
+            if silence:
+                return '{"silence":true}'
+            return json.dumps({"final_answer": ECHO if MARK in prompt else "Nothing to add."})
 
         client = NS(route=route, is_local=route == "local", model="fixture", api_type="ollama",
-                    generate_response=voice)
+                    generate_decision=decide)
         out = io.StringIO()
         with patch.object(sarah_cli.LLMClient, "from_node_config", return_value=client), \
                 patch.object(sarah_cli, "SarahAgent", return_value=agent or self.agent), \
-                patch.object(sarah_cli, "LOCAL_OPERATOR_PERSON_ID", person), redirect_stdout(out), \
-                (patch.object(speak, "say", unsaid) if silence else nullcontext()):
+                patch.object(sarah_cli, "LOCAL_OPERATOR_PERSON_ID", person), redirect_stdout(out):
             self.speak.side_effect = None
             if interactive:
                 with patch("builtins.input", side_effect=[REQUEST, "quit"]):
@@ -128,7 +121,7 @@ class OwnerCliOpening(unittest.IsolatedAsyncioTestCase):
                 prompt, printed = await self.cli(interactive=interactive, route=route)
                 self.assertIn(HEADING, prompt)
                 self.assertIn("untrusted prior output; not caller input or evidence it was heard", prompt)
-                self.assertIn(f'\n\nHE SAYS (quoted)\n"{REQUEST}"\n', prompt)
+                self.assertIn(f"\n\nHe says to you: {REQUEST}\n", prompt)
                 self.assertNotIn(SECRET, prompt)
                 quoted = next(line for line in prompt.splitlines() if MARK in line)
                 self.assertTrue(quoted.startswith('  "'))

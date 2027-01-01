@@ -24,13 +24,13 @@ class ProposalExperience(unittest.TestCase):
         for var, value in ((active_person_id, None), (active_character_id, 'sarah')):
             self.addCleanup(var.reset, var.set(value))
         self.store = ActionProposalStore('tama')
-        self.args = {'goal': 'fixture-only-goal'}
+        self.args = {'interest': 'fixture-only-interest'}
         self.episodes = get_episodic_store('tama')
         self.first = self.episodes.record('observation', 'fixture', person_id='local:a')
         self.assertIsNotNone(self.first)
         self.goals = get_goal_store('tama')
         self.gid = self.goals.create_goal('fixture', person_id='local:a', linked_episode_ids=[self.first])
-        self.pid = self.store.propose('add_goal', self.args, goal_id=self.gid, person_id='local:a')
+        self.pid = self.store.propose('add_interest', self.args, goal_id=self.gid, person_id='local:a')
 
     def ctl(self, command, expected):
         script = Path(__file__).resolve().parents[1] / 'sarah_ctl.py'
@@ -44,9 +44,8 @@ class ProposalExperience(unittest.TestCase):
         self.assertFalse(Path(IdentityState(character_id='tama').storage_path).exists())
         self.ctl('run', 0)
         self.ctl('run', 1)
-        _clear_goal_store_cache()
-        titles = [row['title'] for row in get_goal_store('tama').list_active()]
-        self.assertEqual(titles.count(self.args['goal']), 1)
+        saved = IdentityState(character_id='tama').to_dict(require_persisted=True)
+        self.assertEqual((saved['revision'], saved['interests']), (1, [self.args['interest']]))
         self.assertFalse(Path(IdentityState(character_id='sarah').storage_path).exists())
         journal = get_reflection_log_store('tama').list()
         self.assertEqual([e['proposal_id'] for e in journal], [self.pid])
@@ -57,12 +56,12 @@ class ProposalExperience(unittest.TestCase):
         event = self.episodes.get_by_id(links[1])
         self.assertEqual(event['person_id'], 'local:a')
         self.assertEqual(event['metadata']['proposal_id'], self.pid)
-        self.assertNotIn(self.args['goal'], event['content'])
+        self.assertNotIn(self.args['interest'], event['content'])
         self.assertEqual(self.episodes.retrieve(person_id='local:b'), [])
 
     def test_explicit_character_beats_ambient_context_and_receipt_is_final(self):
         self.store.approve(self.pid)
-        self.store.validate_and_consume(self.pid, 'add_goal', self.args)
+        self.store.validate_and_consume(self.pid, 'add_interest', self.args)
         self.store.record_outcome(self.pid, 'ok', True)
         self.assertEqual(get_episodic_store('sarah').count(), 0)
         self.assertEqual(self.episodes.count(), 2)
@@ -72,7 +71,7 @@ class ProposalExperience(unittest.TestCase):
 
     def test_empty_result_is_final_and_wrong_character_cannot_reflect(self):
         self.store.approve(self.pid)
-        self.store.validate_and_consume(self.pid, 'add_goal', self.args)
+        self.store.validate_and_consume(self.pid, 'add_interest', self.args)
         receipt = self.store.record_outcome(self.pid, '', True)
         self.assertIsNone(ActionProposalStore('tama').record_outcome(self.pid, 'late', False))
         self.assertFalse(interpret_outcome(receipt, character_id='sarah')['journaled'])
@@ -82,22 +81,22 @@ class ProposalExperience(unittest.TestCase):
 
     def test_consumption_alone_is_not_a_successful_experience(self):
         self.store.approve(self.pid)
-        spent = self.store.validate_and_consume(self.pid, 'add_goal', self.args)
+        spent = self.store.validate_and_consume(self.pid, 'add_interest', self.args)
         self.assertNotIn('error', spent)
         restarted = ActionProposalStore('tama')
         receipt = restarted.get(self.pid)
         self.assertFalse(interpret_outcome(receipt, character_id='tama')['journaled'])
         self.assertEqual(get_reflection_log_store('tama').count(), 0)
-        self.assertIn('error', restarted.validate_and_consume(self.pid, 'add_goal', self.args))
+        self.assertIn('error', restarted.validate_and_consume(self.pid, 'add_interest', self.args))
 
     def test_unspent_proposal_cannot_generate_experience(self):
         self.assertIsNone(self.store.record_outcome(self.pid, 'invented', True))
         self.assertEqual(self.episodes.count(), 1)
 
     def test_another_persons_goal_is_not_updated_or_linked(self):
-        pid = self.store.propose('add_goal', self.args, goal_id=self.gid, person_id='local:b')
+        pid = self.store.propose('add_interest', self.args, goal_id=self.gid, person_id='local:b')
         self.store.approve(pid)
-        self.store.validate_and_consume(pid, 'add_goal', self.args)
+        self.store.validate_and_consume(pid, 'add_interest', self.args)
         outcome = self.store.record_outcome(pid, 'error', False)
         interpret_outcome(outcome, character_id='tama')
         goal = self.goals.get_goal(self.gid)

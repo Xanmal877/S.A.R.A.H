@@ -172,9 +172,9 @@ class LivedOpening(unittest.IsolatedAsyncioTestCase):
         row = self.live_letter()
         self.word.side_effect = TimeoutError()
         _, status = await self.round()
-        self.assertEqual(status, 'ok')
+        self.assertEqual(status, 'failed')
         self.word.assert_awaited_once()
-        self.speak.assert_awaited_once()  # the story's own line
+        self.speak.assert_not_awaited()
         self.assertEqual(commitment.read_state('sarah')['initiative']['attempted'], [[ACTION, row['at']]])
         # Nearly rested, but the event is still fresh. A cooldown alone cannot explain suppression.
         self.world.life.state['world_seconds'] += RECENT_SECONDS - 60
@@ -184,7 +184,7 @@ class LivedOpening(unittest.IsolatedAsyncioTestCase):
         driver, _ = await self.round()
         driver.find_reason.assert_called_once()
         self.word.assert_awaited_once()
-        self.speak.assert_awaited_once()
+        self.speak.assert_not_awaited()
         self.assertEqual(self.world.life.state['history'], [row])
 
     async def test_story_attempt_brakes_company_too(self):
