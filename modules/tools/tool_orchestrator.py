@@ -525,7 +525,7 @@ class ToolOrchestrator:
         )
 
     def _talk_prompt(self, identity, at_hand):
-        """Who she is, and then what she could do: a talk is not a job (#181)."""
+        """Who she is, and then what she could do: a talk is not a job (#182)."""
         return (
             f"{identity}\n\n"
             f"{style_prompt(self.character_id)}{self._with_owner()}"

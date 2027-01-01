@@ -1,4 +1,4 @@
-"""Whether he told her to do something, by the verb his sentence starts with (#181).
+"""Whether he told her to do something, by the verb his sentence starts with (#182).
 
 It opens the manual, and an order that changes something may not be answered as if it were done."""
 import re

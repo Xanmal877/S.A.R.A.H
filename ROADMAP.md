@@ -14,6 +14,8 @@
 
 This follows the December 19 master roadmap, §7. The [October roadmap](docs/roadmap-2026-10-05.md) is a historical snapshot with different phase numbers. For test conditions and deployment limits, see the [handoff](HANDOFF.md).
 
+**The rule for all of it (#182, owner, January 1):** "Sarah isn't an assistant with a personality. She's a character who happens to possess the capabilities of an assistant." Each phase gives her an ability; none gives her a job. What that changes, and what is still backwards: [A character first](docs/character-first.md).
+
 ## Development order
 
 | Phase | Status | Goal / key dependencies | Exit evidence |
@@ -21,7 +23,7 @@ This follows the December 19 master roadmap, §7. The [October roadmap](docs/roa
 | **0 — Reality inventory** | Inventory delivered | Read existing repo, architecture contracts, current goals/state stores, actual services, profiles, test suite, known failures, hardware and grants. Map backlog IDs to implemented/partially implemented/missing/unknown. | Saved implementation matrix, immutable baseline commit, runnable smoke commands, actual baseline PASS/FAIL log, no speculative code changes. |
 | **1 — One Sarah and one reliable runtime** | Accepted December 30, with known gaps | SOUL-01–05, MEM-01–03, AUTO-01–03, BRAIN-01/02/04, OPS-01–06, QA-01–05, SEC core. Repair first, do not create parallel state systems. | Hermes connected to canonical storage; two providers + two interfaces observe same Sarah; Saki/Tama independent; clean reboot, malformed tool handling, no duplicate goals, full single-use approval loop. |
 | **2 — Self-directed digital life** | Started: first demonstration passes in the simulator | AUTO-04–14, SOUL-06–10, MEM-04/08/12, virtual body in simulator. | Sarah chooses and executes simulated affordance due to drive without prompt; personality affects decision; actual outcome changes world and knowledge; pause/reboot/resume retains state. |
-| **3 — Valuable local assistant** | Planned | BRAIN-05–14, MEM essential, HIVE role/status, private tools, task UI and read-only workflows. | Offline routine conversation plus real authorized file/project search and task report; verified archival restore; model swap and resource cap; real worker receipt. |
+| **3 — Her hands in the real world** | Planned | BRAIN-05–14, MEM essential, HIVE role/status, private tools, task UI and read-only workflows. | Offline routine conversation plus real authorized file/project search and task report; verified archival restore; model swap and resource cap; real worker receipt. |
 | **4 — Eyes and controlled hands** | Planned | Follow prior Skydive audit P0–P4: inventory, consented screen, input canvas, MCP contracts, local reasoning. | Real CachyOS/KDE observation/control test, scale/monitor/focus/stop/grant tests, actual postconditions; no X11 workaround masquerading as native. |
 | **5 — Ears and live learning** | Planned | Source-separated media; local speech; timed tutorial and verified recipe; optional Gemini/OpenAI live only after local/permission baseline. | Three tutorial fixture types, wake/interrupt/echo/consent tests, explicit cloud scope, measured latency/comprehension. |
 | **6 — Work and useful skills** | Planned | DEV, BOOK, LIFE, HIVE; integrate actual owner workflows and current profile permissions. | Reproducible game verify-only job, current manuscript correction, scoped research brief, model/job dashboard, owner feedback. |
