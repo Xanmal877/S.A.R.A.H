@@ -14,7 +14,7 @@ SELF = "self"
 MAX_PER_DAY = 3
 MAX_OPEN = 3
 MAX_ROUNDS = 3
-MAX_REQUESTS = 9  # model requests one question may cost across its rounds
+MAX_REQUESTS = 9  # tool runs one question may cost across its rounds
 DAY_REQUESTS = wants.RULES["pot"]  # the one pot of all unattended rounds, in wants.json
 MAX_AGE = timedelta(hours=24)
 BOREDOM_RELIEF = 0.1
@@ -284,9 +284,9 @@ def _spent_out(store, question: dict, spent: int, rounds: int, now: datetime) ->
     if rounds >= MAX_ROUNDS:
         return f"No check succeeded in {MAX_ROUNDS} rounds."
     if spent >= question["requests"]:
-        return f"No check succeeded within {question['requests']} requests."
+        return f"No check succeeded within {question['requests']} tool runs."
     if pot_empty(store.character_id, now):
-        return f"No answer, and the day's {DAY_REQUESTS} requests for unattended rounds are used up."
+        return f"No answer, and the day's {DAY_REQUESTS} tool runs for unattended rounds are used up."
     return ""
 
 

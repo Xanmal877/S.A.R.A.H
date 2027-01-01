@@ -11,6 +11,7 @@
   "project": ["project_status", "name"], "folder": ["find_files", "name"]
  },
  "most": 2,
+ "keep": ["running", "up", "alive", "keep"], "end": ["stop", "remove", "uninstall", "disable"],
  "reads": {
   "list_failed_services": "failed-services", "get_system_info": "machine-health",
   "list_containers": "containers", "get_recent_changes": "recent-changes",

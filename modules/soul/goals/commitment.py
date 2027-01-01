@@ -1,6 +1,7 @@
 """Stay with a chosen goal across rounds (#94). select_goal stays pure; this remembers."""
 
 from contextlib import contextmanager
+import json
 import logging
 import os
 import time
@@ -51,7 +52,7 @@ def edit_state(character_id: str):
 
 
 def pot_spent(character_id: str, now: datetime = None) -> int:
-    """Model requests unattended rounds have made today, whoever's they were."""
+    """Tools unattended rounds have run today, whoever's the round was."""
     saved = read_state(character_id).get("pot")
     day = (now or datetime.now()).date().isoformat()
     return saved["n"] if isinstance(saved, dict) and saved.get("day") == day else 0
@@ -65,6 +66,13 @@ def spend(character_id: str, requests: int, now: datetime = None) -> None:
 
 def pot_empty(character_id: str, now: datetime = None) -> bool:
     return pot_spent(character_id, now) >= wants.RULES["pot"]
+
+
+def need_mark(goal: dict, state: dict) -> str:
+    """What has to change before a goal nothing of hers fits is taken up again."""
+    steps = [step["text"] for step in goal.get("steps") or []]
+    return json.dumps([goal.get("title"), goal.get("next_action"), goal.get("desired_outcome"),
+                       goal.get("priority"), steps, state.get("focus") == goal.get("goal_id")])
 
 
 def let_go(character_id: str) -> None:
@@ -93,9 +101,11 @@ def _commit(state: dict, decision: dict, goals: dict, now: datetime) -> dict:
     state["resting"] = {k: v for k, v in state["resting"].items() if v > now.isoformat()}
     if state["focus"] not in goals:
         state["focus"] = ""  # the focused goal ended
-    candidates = [c for c in decision["candidates"] if c["goal_id"] in goals]
+    needs = state.get("needs") or {}
+    candidates = [c for c in decision["candidates"] if c["goal_id"] in goals
+                  and needs.get(c["goal_id"]) != need_mark(goals[c["goal_id"]], state)]
     if not candidates:
-        return decision
+        return {**decision, "selected": None}
     focused = next((c for c in candidates if c["goal_id"] == state["focus"]), None)
     chosen, why = ((candidates[0], "a responsibility he configured") if candidates[0]["must"]
                    else (focused, "the operator asked me to focus on this") if focused

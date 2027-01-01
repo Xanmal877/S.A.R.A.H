@@ -44,7 +44,7 @@ class Hands:
         try:
             validate_arguments(registry.get_tool(tool), args)
         except (TypeError, ValueError):
-            return "invalid arguments", "invalid arguments"
+            return "invalid arguments", f"invalid arguments: {tool} {args}"
         if not self.must and pot_empty(self.character_id):
             return "tool limit", USED_UP
         return None
@@ -58,7 +58,7 @@ class Hands:
             audit_log.note("tool.refused", audit_log.known_tool(tool), "unregistered")
             return None
         if refused := self._refusal(tool, args):
-            logger.warning("Blocked an unattended tool call: %s", refused[0])
+            logger.warning("Blocked an unattended tool call: %s", refused[1])
             audit_log.note("tool.refused", audit_log.known_tool(tool), refused[0])
             self.tools_refused.append(tool)
             return None

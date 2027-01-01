@@ -29,7 +29,7 @@ def _score(tool: str, words: set, groups: set) -> int:
     return shared if group != CORE or shared > 1 else 0
 
 
-def _named(text: str, known: dict) -> list:
+def named(text: str, known: dict) -> list:
     """(kind, name) of everything of a kind she can know that the words name."""
     low = text.casefold()
     found = [("service", name) for name in _UNIT.findall(text)]
@@ -44,7 +44,7 @@ def _named(text: str, known: dict) -> list:
 def find(text: str, known: dict = None):
     """[(tool, args)] that would look into it; None when nothing of hers fits."""
     calls = []
-    for kind, name in _named(text, known or {}):
+    for kind, name in named(text, known or {}):
         tool, argument = RULES["named"][kind]
         value = "*" if kind == "folder" else name
         calls.append((tool, {argument: value} if argument else {}))
