@@ -1,6 +1,20 @@
 # S.A.R.A.H. handoff | 2027-01-01 MST
 
-## Current work: independent desktop life
+## Phase 2: independent desktop life — stopped after both reports, January 1
+
+Owner: “She should be able to appear and walk around or talk to me whenever she wants. When she wants to talk to me. She activates the LLM and has it speak for her.” The same mind chooses what to do. Neither the model nor the renderer owns that decision.
+
+**Landed on dev:** `5db414ae7f8c92644770aafe566ef769905bed48`, including the separate voice work at `71c1d60`. On Mini, disposable HOME, loopback only and visible TMPDIR under `~/XT/tmp`: `python -B scripts/run_tests.py -j 4 --file-timeout 330` ran 2,294 tests in 302.6 s, OK (6 skipped). Separate `unittest discover -s prototypes/kde` ran 61 tests, OK; 4 offline protocol tests OK. No live provider, microphone, personal state, desktop or installation in this batch.
+
+- #175/#177 `0b54e89`: `prototypes/kde/test_one_life.py` uses a shared MentalState, LiveWorld and actual reflection slot. Same offers, different needs: a complete walk with no model or TTS; a persisted company decision then one voice handoff without a user turn or body command; withdrawing speech while wording is pending leaves the home clock and motion offers intact. Fake transport and providers. Removing step 48 and ignoring speech opt-in each broke the expected case in a disposable copy.
+- #175: separate private KWin trial on `c7735c5` with one peer: tea, stretch (49 draws, 4.146 s), time at home, then walk (49 draws, 4.147 s). Restart retained outcomes, not grants. Home intervals accelerated. Not a timetable or production attachment.
+- #181 `49371e2`: owner CLI intake withdraws a reserved opening even before a silent reply. Recheck before TTS and while playback is pending. The test-only revision `b8538ac` produced 8 failures; all 9 tests passed after the fix. The 200 ms check cannot undo played sound or retract an already submitted request. Unbound speech is unchanged.
+
+**Cleanup decision:** “AFTER the sub agents finish up and you get their responses”. Both reports received. All 22 subordinate branches and the presence batch were contained in dev; no archive tags needed. Other sessions’ #164 and #180 work is separate.
+
+**Resume first:** (1) coordinate home continuity and Phase 2 learning with #164 and the voice work below; (2) define a trustworthy reply route before extending private context to voice; (3) check input delivery, focus, mixed scale, cost and real mesh contact before selecting a production host. Keep desktop and speech opt-ins independent. No logged-in desktop tests, real models or installation without owner permission.
+
+### Prior evidence by revision
 
 The owner approved the [cross-phase direction](ROADMAP.md#desktop-life-across-the-phases) and initial experiments. Keep Tama separate. #172 revises AUTO-18: permission is not willingness. The six new request tests exercise supplied decisions, including refusing without a second action attempt on an incorrect proposal claim. No live model evaluation, service install, personal state, live sensors or replacement identity.
 
