@@ -54,10 +54,6 @@ DUE_SOON = timedelta(hours=24)
 ACTIONABLE_STATUSES = ("active", "proposed")
 NON_ACTIONABLE_NON_TERMINAL = ("blocked", "awaiting_approval")
 
-# Status ordering for ranking: smaller sorts first, so active always beats
-# proposed.
-STATUS_RANK = {"active": 0, "proposed": 1}
-
 # Keyword categories -> drive name. Matching is simple lowercase substring
 # matching over "title rationale next_action"; deliberately not stemming or
 # fuzzy so the behavior is predictable and easy to reason about.
