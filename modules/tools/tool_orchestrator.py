@@ -4,6 +4,7 @@ import logging
 import math
 import os
 import re
+from contextlib import contextmanager
 
 from modules import audit_log, observation, operator_stop
 from modules.inbox.store import OPERATOR
@@ -350,10 +351,14 @@ class ToolOrchestrator:
             messages[0]["content"] = messages[0]["content"].replace(shown, current, 1)
         return current
 
-    async def process_request(self, user_request, system_context=""):
+    @contextmanager
+    def attended(self, user_request):
+        """One request: what it may do and what it keeps track of. `do` runs inside it."""
         self.tools_run, self.tools_refused, self.saved, self._filed = [], [], [], []
         self._asked, self._reached = str(user_request), False
         self._view = ToolView(user_request, getattr(self.agent, "currentTask", "") or "")
+        self._model_calls, self._next_step = 0, "answer it"
+        self._reserve, self._closing, self._have, self._named = ANSWER_S, False, "", {}
         person_id = None if self.observe_only else active_person_id.get()
         # An autonomous round has no caller, so nothing she files there can count as said by one.
         words = provenance.caller_words.set(() if self.observe_only else (str(user_request),))
@@ -364,7 +369,7 @@ class ToolOrchestrator:
         try:
             with episode_source.request() as said:
                 try:
-                    return await self._process_in_scope(user_request, system_context, person_id)
+                    yield person_id
                 finally:
                     episode_source.keep(self.character_id, said, getattr(self, "read_local_only", False))
         finally:
@@ -372,6 +377,55 @@ class ToolOrchestrator:
             remember.request.reset(attended)
             audit_log.acting.reset(acting)
             provenance.caller_words.reset(words)
+
+    async def process_request(self, user_request, system_context=""):
+        with self.attended(user_request) as person_id:
+            return await self._process_in_scope(user_request, system_context, person_id)
+
+    async def do(self, tool_name, args):
+        """One call her mind chose, through the same gate as any other:
+        (ran, filed, refused or failed; the result)."""
+        if self.guard:
+            self.guard.check()
+        args = dict(args)
+        if refused := operator_stop.refusal() or self._refusal(tool_name, args):
+            return "refused", refused
+        if not (info := registry.get_tool(tool_name)):
+            self._audit_refusal(tool_name, "unregistered")
+            return "refused", "Error: Unregistered tool."
+        try:
+            validate_arguments(info, args)
+        except (TypeError, ValueError) as exc:
+            self._audit_refusal(tool_name, "invalid arguments")
+            return "failed", f"Error: Invalid tool arguments; nothing ran: {exc}"
+        if (left := time_budget.left()) is not None and left <= 0:
+            return "refused", self._out_of_time(tool_name)
+        self._does_not_fit(tool_name, None)  # named once; what he asked for still starts
+        try:
+            if self._wants_approval(tool_name, args):
+                return await self._file(tool_name, args)
+            ran = len(self.tools_run)
+            result = await self._run_tool(tool_name, args, None)
+        except Exception as exc:
+            logger.error("Tool dispatch failed: %s", type(exc).__name__)
+            return "failed", "Error: Tool outcome unknown. Check the action record before retrying."
+        if len(self.tools_run) == ran:
+            self.tools_refused.append(tool_name)
+            return "refused", result
+        return ("failed" if str(result).startswith(("Error", "Refused")) else "ran"), result
+
+    def _wants_approval(self, tool_name, args):
+        return (get_risk_category(tool_name) == "approval_required" and not on_request.fits(tool_name, args)
+                and not (tool_name in asked.TOOLS and self._with_him() and asked.asked_for(self._asked)))
+
+    async def _file(self, tool_name, args):
+        proposal = {"tool": tool_name, "args": args, "rationale": "He asked for it in chat."}
+        if refused := self._refusal("propose_action", proposal):
+            return "refused", refused
+        filed = len(self._filed)
+        result = await self._run_tool("propose_action", proposal, None)
+        self.tools_refused.append(tool_name)
+        return ("filed" if len(self._filed) > filed else "refused"), result
 
     async def _process_in_scope(self, user_request, system_context, person_id):
         seen = getattr(system_context, local_mark.FIELD, False) is True
@@ -388,8 +442,6 @@ class ToolOrchestrator:
                 self.tools_run.append("create_goal")
                 messages.append({"role": "system", "content": f"{kept} Do not call create_goal for it again."})
             hearing.hear(self.agent, person_id, user_request)
-            self._model_calls, self._next_step = 0, "answer it"
-            self._reserve, self._closing, self._have, self._named = ANSWER_S, False, "", {}
             try:
                 reply = await self._run_decisions(messages)
             except asyncio.CancelledError:
