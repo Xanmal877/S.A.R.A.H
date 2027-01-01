@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { loadLocalVrm } from './local-vrm.js';
 import { seatRig } from './seat-rig.js';
+import { upperBodyRig } from './upper-body-rig.js';
 
 const width = 192;
 const height = 256;
@@ -78,6 +79,8 @@ globalThis.initDiagnosticFrame = async bytes => {
   const bone = name => vrm.humanoid.getNormalizedBoneNode(name);
   const seat = seatRig(body, bone);
   if (!seat) throw new Error('Synthetic VRM has no usable seat rig');
+  if (!upperBodyRig(body, bone)) throw new Error('Synthetic VRM has no usable arm rig');
+  vrm.humanoid.update();
   const draw = diagnosticView(bone);
   globalThis.diagnosticFrameRequest = ({ op, ledge }) => {
     if (op === 'release') return seat.release();

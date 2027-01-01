@@ -65,7 +65,7 @@ function bindFilePicker(stage) {
       active = { body, vrm, seat, cancelArms: bindArms(arms, vrm.humanoid, stage.render) };
       bindExpressions(vrm.expressionManager, stage.render);
       document.querySelector('#receipt').textContent = seat ? 'No contact command issued.' : 'Seating unsupported by this rig.';
-      status.textContent = arms ? 'VRM loaded. Arms relaxed.' : 'VRM loaded. Displaying its rest pose.';
+      status.textContent = arms ? 'VRM loaded. Displaying relaxed arms.' : 'VRM loaded. Displaying its rest pose.';
       stage.render();
     } catch (error) {
       if (vrm && active?.vrm !== vrm) VRMUtils.deepDispose(vrm.scene);
