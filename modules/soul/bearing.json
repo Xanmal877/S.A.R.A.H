@@ -100,9 +100,12 @@
    "shrug": 0.25,
    "embarrassed": 0.2
   },
-  "his own news and troubles": {
+  "his small news and mishaps": {
    "amused": 0.4,
    "shrug": 0.4
+  },
+  "his real pain: a death, feeling worthless, giving up": {
+   "worried": 1.0
   }
  },
  "pull": {
@@ -152,7 +155,8 @@
    "caution": 0.9,
    "investigator": 0.2,
    "sociability": -0.4
-  }
+  },
+  "worried": {}
  },
  "take_words": {
   "amused": "it amuses you",
@@ -162,7 +166,8 @@
   "shrug": "you shrug it off",
   "annoyed": "it annoys you, you answer shortly",
   "hurt": "it hurts",
-  "wary": "you are wary"
+  "wary": "you are wary",
+  "worried": "it gets to you, no joke and no insult"
  },
  "person_words": {
   "confidence": [

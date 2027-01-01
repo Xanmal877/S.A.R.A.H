@@ -19,7 +19,8 @@ class Bearing(Case):
         takes = self.takes(self.mind())
         self.assertEqual(takes["teasing or a playful insult"], "amused")
         self.assertEqual(takes["praise"], "proud")
-        self.assertEqual(takes["his own news and troubles"], "amused")
+        self.assertEqual(takes["his small news and mishaps"], "amused")
+        self.assertEqual(takes["his real pain: a death, feeling worthless, giving up"], "worried")
         self.assertNotIn("hurt", takes.values())
         self.assertNotIn("touched", takes.values())
 
