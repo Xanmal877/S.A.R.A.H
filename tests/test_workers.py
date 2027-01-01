@@ -187,6 +187,15 @@ class Talk(Workers):
             reply = asyncio.run(ToolOrchestrator(model, character_id="sarah").process_request(text))
         return reply, [c.args[0] for c in model.generate_decision.await_args_list]
 
+    def test_only_a_worker_marked_as_changing_nothing_starts_on_his_word(self):
+        start = {"tool": "start_worker", "args": {"worker": "ok"}}
+        for changes in ({}, {"changes": True}):
+            with self.subTest(changes=changes):
+                self.settings["workers"]["ok"] = {**py("print('fine')"), **changes}
+                self.say("Start the ok worker.", start)
+                self.assertEqual(workers.store.jobs(), [])
+        self.assertEqual(self.pending(), ["start_worker"])
+
     def pending(self):
         return [row["tool"] for row in get_action_proposal_store("sarah").list_pending(limit=None)]
 

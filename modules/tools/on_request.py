@@ -31,8 +31,8 @@ TOOLS = frozenset(_ASKS)
 
 
 # What these answer is the runtime's or her own: nothing from a page or a file.
-_BRINGS_NOTHING = (ORDINARY_TOOLS - {"check_new_downloads"}) | {"get_system_info", "check_machine", "write_new_file", "move_shared_file",
-                                    "bin_shared_file", "undo_file_change"}
+_BRINGS_NOTHING = (ORDINARY_TOOLS - {"check_new_downloads"}) | {
+    "get_system_info", "check_machine", "write_new_file", "move_shared_file", "bin_shared_file", "undo_file_change"}
 
 
 def note_run(tool: str) -> None:
@@ -47,6 +47,8 @@ _WRITES = "write_new_file"
 def bare(sentence: str) -> str:
     """The sentence without greeting, politeness and end marks."""
     return re.sub(_END, "", re.sub(_LEAD, "", sentence, flags=re.IGNORECASE), flags=re.IGNORECASE)
+
+
 def _job(word: str, task: str) -> str:
     """"worker" or "worker\ntask" for a configured worker; "put it on that" names no task."""
     name = workers_config.named(word, task)
@@ -59,7 +61,6 @@ def _ask(sentence: str):
         for match in filter(None, (pattern.match(sentence) for pattern in patterns)):
             if tool == _WRITES:  # which file and where is checked against the call
                 return None if asking.refused(sentence) else (tool, sentence)
-            what = match.groupdict().get("what", "")
             found = match.groupdict()
             what = found.get("what") or ""
             if tool == "start_worker":
@@ -104,11 +105,9 @@ def _unused(tool: str, args: dict):
     if (tool not in TOOLS or request is None or audit_log.acting.get() == "autonomous"
             or active_person_id.get() != remember.OWNER):
         return None
-        return False
     # Only a worker he marked as changing nothing runs on his word alone (#188).
     if tool == "start_worker" and not workers_config.changes_nothing(str(args.get("worker"))):
-        return False
-    call = _meaning(tool, args)
+        return None
     wanted = [found for text in provenance.caller_words.get() for found in asked_for(str(text))]
     if tool == _WRITES:  # never with text a page or a file could have put into her head
         calls = [] if request.outside else [found for found in wanted
