@@ -80,7 +80,9 @@ def recurring(rows: dict) -> tuple:
     first = min(due, key=lambda word: (-len(due[word]), word))
     along = sorted((word for word in due if word != first and len(due[word].keys() & due[first].keys()) >= 2),
                    key=lambda word: (-len(due[word]), word))
-    return [first, *along[:TOPIC["words"] - 1]], list(due[first].values())
+    shown = list(due[first].values())
+    said = list(dict.fromkeys(word for row in shown for word in row["words"]))
+    return sorted([first, *along[:TOPIC["words"] - 1]], key=said.index), shown
 
 
 def _open_questions(store) -> list:
@@ -100,7 +102,7 @@ def wonder(character: str, rows: dict, moment: datetime):
     value = TOPIC["value"].format(words=", ".join(words))
     evidence = {"words": words, "talks": [{"at": row["at"], "sha256": row["sha"]} for row in talks]}
     with local_mark.scope(True, any(row.get(local_mark.FIELD) for row in talks)):
-        number = store.wonder(TOPIC["topic"].format(word=words[0]), value, person_id=OWNER_PERSON_ID,
+        number = store.wonder(TOPIC["topic"].format(word=" ".join(words)), value, person_id=OWNER_PERSON_ID,
                               source_note=OWN, metadata=evidence, created_at=moment.isoformat())
     if number is None:
         return None

@@ -20,10 +20,11 @@
  },
  "topic": {
   "days": 14, "talks": 3, "on_days": 2, "words": 3, "min_letters": 4, "most_per_talk": 12, "open": 5,
-  "skip_kinds": ["greeting", "goodbye", "thanks", "yes", "no", "order to stop", "order to be quiet", "silly favour",
+  "skip_kinds": ["question about her", "question about the machine", "question about the world", "question about him",
+                 "opinion asked", "joke", "greeting", "goodbye", "thanks", "yes", "no", "order to stop", "order to be quiet", "silly favour",
                  "pain", "a harsh word", "an apology", "praise", "affection", "flirting",
                  "teasing or a playful insult", "worry about you", "criticism"],
-  "dull": "sarah really today tonight tomorrow yesterday going want need know think thing things something anything nothing please thanks thank sorry some much many very just again still here there make made take give tell told said like love hate good great fine okay yeah well back down only even ever never always maybe sure time week morning evening night with from have will would could should been being does dont cant wont isnt youre thats whats lets gonna wanna remember forget stop start check show list restart open close write read look find keep done work working",
+  "dull": "sarah really today tonight tomorrow yesterday going want need know think thing things something anything nothing please thanks thank sorry some much many very just again still here there make made take give tell told said like love hate good great fine okay yeah well back down only even ever never always maybe sure time week morning evening night with from have will would could should been being does dont cant wont isnt youre thats whats lets gonna wanna remember forget stop start check show list restart open close write read look find keep done work working doing bored",
   "value": "he keeps talking about {words}",
   "topic": "about him: {word}"
  },
