@@ -107,6 +107,21 @@ Cancellation hides synchronously. Discard the single-visit peer on interruption.
 
 `--rest` and `--rest-revoke` add `set_rest(True)` alongside the walk, stretch and full home. At step 24 the measured head and hips reach the floor. The worker holds that frame for 12 extra seconds without sending more requests; the original life clock still checks for interruption. The total duration is 16 seconds plus transport overhead, deadline 20 seconds. `--rest-revoke` withdraws access during the hold and checks for immediate hiding, unchanged needs and no history. Neither path restores grants. Run `python3 -B -m unittest -v prototypes.kde.test_rest` for all four controlled choices with identical offers and different needs. These fixtures demonstrate what the planner can select, not how often it will do so.
 
+### Remembering an activity without restoring access
+
+On attachment, the session rebuilds missing scores only from matching, ordered successes in the last 200 home history records. It cannot reconstruct evicted outcomes or unsuccessful attempts. Remembering a visit does not repeat it, relieve a need or make a desktop activity available. A fresh offer is required. In an isolated home, run `python3 -B -m unittest -v prototypes.kde.test_body_learning` to compare the scores before and after restart.
+
+### Native input regions
+
+With the dependencies and renderer environment above, run from the repository root:
+
+```bash
+SARAH_CHECK_SURFACE=1 timeout 65 unshare -rn bash prototypes/kde/run-virtual.sh --exercise
+SARAH_CHECK_SURFACE=1 timeout 65 unshare -rn bash prototypes/kde/run-virtual.sh --render
+```
+
+GTK can create a new Wayland surface when a hidden layer returns. Each map must set the input region again: the diamond for the marker, an explicitly empty region for rendered frames. An unset region accepts input across the surface. The launcher pipes only the private client's protocol trace to the checker, retaining no raw trace. The checker inspects buffered commits, including the second marker mapping, and requires keyboard interactivity off, a keyboard enter on the synthetic window and none on the overlay. It does not establish uninterrupted focus, pointer delivery or visible presentation.
+
 ## What the exercise does not prove
 
 The virtual launcher is headless. The exercise checks real geometry IPC and requested GTK visibility, not pixels, pointer delivery, keyboard focus, or a compositor-driven move. If the lead has an approved viewer/input harness for **this isolated output**, launch without `--exercise`. Use the fixture's Attach button, then drag from outside the marker, resize, minimize, restore, detach and close it. The marker's top row should stay centered on the fixture's top frame edge. Inside the diamond, a click should detach; a click in its transparent corners should reach the surface below. Compare keyboard focus before and after attachment; the layer surface requests `KeyboardMode.NONE`. Do not count those checks as exercised without a suitable harness.
