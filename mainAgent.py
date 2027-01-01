@@ -24,7 +24,6 @@ import os
 from typing import Optional
 
 from modules import quiet_hours
-from modules.context import bounded_text, contained
 from modules.llmClient import LLMClient
 from modules.observationModule import ObservationModule
 from modules.perception import ScreenWatcher, screen_exclusions, screen_grant
@@ -35,7 +34,7 @@ from modules.routines.tasks import Busy, Failed
 from modules.mind import alone
 from modules.soul.goals import cancel, events, roots, step_rounds, wants
 from modules.memory import local_mark
-from modules.soul.goals.commitment import carried, shown_decision, choose_goal, forced_goal, let_go
+from modules.soul.goals.commitment import shown_decision, choose_goal, forced_goal, let_go
 from modules.soul.goals.rounds import cancel_round, finish_round, late_tool
 from modules.soul.mental_state.mental_state import drive_event
 from modules.tools.unattended import Hands

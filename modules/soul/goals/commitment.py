@@ -168,10 +168,3 @@ def shown_decision(character_id: str, decision: dict, local_model: bool) -> dict
         return decision
     selected = {**decision["selected"], "title": "kept local", "rationale": "", "next_action": ""}
     return {**decision, "selected": selected, "reason": "its words are kept on this computer"}
-
-
-def carried(character_id: str, decision: dict, context: str, local_model: bool) -> str:
-    """A local model that is given a marked goal's words is marked."""
-    if local_model and _goal_of(character_id, decision).get(local_mark.FIELD):
-        return local_mark.LocalContext(context)
-    return context
