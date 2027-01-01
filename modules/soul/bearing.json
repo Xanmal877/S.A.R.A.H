@@ -103,6 +103,11 @@
   "his small news and mishaps": {
    "amused": 0.4,
    "shrug": 0.4
+  },
+  "asking you to do something": {
+   "willing": 0.45,
+   "grudging": 0.4,
+   "reluctant": 0.0
   }
  },
  "pull": {
@@ -152,6 +157,24 @@
    "caution": 0.9,
    "investigator": 0.2,
    "sociability": -0.4
+  },
+  "willing": {
+   "devotion": 0.6,
+   "sociability": 0.3,
+   "curiosity": 0.1,
+   "tired": -0.5,
+   "anger": -0.5
+  },
+  "grudging": {
+   "confidence": 0.2,
+   "wit": 0.2
+  },
+  "reluctant": {
+   "anger": 1.0,
+   "tired": 1.2,
+   "patience": -0.3,
+   "devotion": -0.2,
+   "confidence": 0.2
   }
  },
  "take_words": {
@@ -162,7 +185,10 @@
   "shrug": "you shrug it off",
   "annoyed": "it annoys you, you answer shortly",
   "hurt": "it hurts",
-  "wary": "you are wary"
+  "wary": "you are wary",
+  "willing": "you do it gladly",
+  "grudging": "you do it, and he hears about it",
+  "reluctant": "you let him work for it first: he can say please or wait, unless it cannot wait"
  },
  "person_words": {
   "confidence": [

@@ -19,6 +19,21 @@ WAITS = "(Not done yet: it waits for your approval.)"
 _SAYS_IT_WAITS = re.compile(r"\b(?:propos\w*|approv\w*|filed|awaits?|wait(?:s|ing) (?:for|on) you\w*|"
                             r"(?:need|say|your|a) (?:a |your )?yes)\b", re.IGNORECASE)
 
+DO_IT = ("He told you to do something, and in this request nothing was done and nothing was filed. Call the tool now "
+         "if you will, or tell him plainly that you did not and why.")
+NOT_DONE = "(Nothing was done.)"
+_AGREED = re.compile(r"^\W*(?:(?:ugh|hm+|there|well|yeah|yes|okay|ok|sure)\W+)*(?:all )?(?:done|added|sent|saved|noted|"
+                     r"sorted|restarted|started|stopped|removed|deleted|installed|opened|closed|set|"
+                     r"it['\u2019]?s (?:done|on)|"
+                     r"i (?:did|added|sent|saved|restarted|started|stopped|removed|deleted|installed|opened|closed)|"
+                     r"fine|sure|okay|ok|alright|on it|will do|consider it done|yes|yeah)\b(?![^.!\n]*\?)",
+                     re.IGNORECASE)
+
+
+def sounds_done(reply: str) -> bool:
+    """He would think that what he ordered has happened."""
+    return bool(_AGREED.search(reply)) and not _SAYS_IT_WAITS.search(reply)
+
 
 def honest(reply: str, filed: list) -> str:
     """"Done." after something was only filed would tell him that it ran (#171)."""

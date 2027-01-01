@@ -517,11 +517,11 @@ class LLMClient:
         except Exception as e:
             return f"Error: An unexpected error occurred: {e!s}"
 
-    async def generate_response(self, prompt: str, system_prompt: str = "You are a helpful AI assistant.") -> str:
+    async def generate_response(self, prompt: str, system_prompt: str = "") -> str:
         """
         Generates a response given a prompt and a system prompt.
         """
-        full_prompt = f"SYSTEM: {system_prompt}\n\nUSER: {prompt}"
+        full_prompt = f"SYSTEM: {system_prompt}\n\nUSER: {prompt}" if system_prompt else prompt
         if await usage.yield_to_chat() and (stopped := operator_stop.refusal()):
             return stopped
         return await asyncio.to_thread(self._sync_generate, full_prompt)

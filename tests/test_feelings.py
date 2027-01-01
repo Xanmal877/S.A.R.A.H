@@ -10,6 +10,7 @@ from agents.sarah import SarahAgent
 from modules.context import character_scope
 from modules.memory import remember
 from modules.soul import bearing
+from modules.soul.mental_state import owner
 from modules.soul.persistence import save_mental_state
 from modules.tools.tool_orchestrator import ToolOrchestrator
 from test_lean_prompt import Case, Model
@@ -25,7 +26,8 @@ HEARD = (
     ("I hate you, Sarah.", "a harsh word"), ("ugh, you're stupid", "a harsh word"),
     ("You’re a piece of junk!", "a harsh word"), ("you got that wrong", "criticism"),
     ("Your answer was really bad.", "criticism"), ("you never listen to me", "criticism"),
-    ("you messed that up again", "criticism"), ("good job", "praise"), ("Well done, Sarah!", "praise"),
+    ("you messed that up again", "criticism"), ("good job", "praise"), ("Good job, you're brilliant.", "praise"),
+    ("you're cute, you idiot", "a harsh word"), ("Well done, Sarah!", "praise"),
     ("you're the best", "praise"), ("thanks, you're brilliant", "praise"), ("you nailed it", "praise"),
     ("I love you", "affection"), ("i missed you so much", "affection"), ("you're so sweet", "affection"),
     ("you're cute", "flirting"), ("marry me", "flirting"), ("are you ok?", "worry about you"),
@@ -43,7 +45,7 @@ NOT_HEARD = (
     "sorry, what was the file name?", "she told me. you're the worst.", "the worst", "how are you?",
     "write a poem that says I love you", "is the test wrong?", "that film was the best",
     "you're the only one who knows the wifi name", "I love you like a hole in the head, said the villain",
-    "we should shut up shop", "I like your idea", "", "shut up", "Shut up for a second.",
+    "we should shut up shop", "I like your idea", "", "good job, now open the file", "shut up", "Shut up for a second.",
 )
 
 
@@ -147,6 +149,10 @@ class Asking(Case):
         self.assertEqual(self.takes(), "annoyed")
         self.assertIn("still cross about what he said", bearing.mood(self.mind))
         self.assertIn("criticism, a harsh word: it annoys you", bearing.toward_him(self.mind))
+
+    def test_he_sees_it_in_her_mood(self):
+        self.say("you're useless", "you idiot")
+        self.assertIn("still cross", owner.view("sarah")[0])
 
     def test_an_apology_takes_most_of_it_back(self):
         self.say("you're useless", "you idiot")

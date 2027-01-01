@@ -1,5 +1,6 @@
 """Which tool definitions a request is shown (#114). Showing permits nothing: execution decides that."""
 from modules.memory.recall import rank
+from modules.tools import orders
 
 SHOW_TOOLS = "show_tools"
 SHOW_LIMIT = 3
@@ -85,13 +86,21 @@ class ToolView:
     """What one request has been shown so far. `tools` is always the permitted name/description map."""
     def __init__(self, request="", goal=""):
         self._groups = {CORE} | matched_groups(f"{request}\n{goal}")
+        self._ordered = orders.given(request)
         self._described = set()
         self._shows = 0
 
     @property
     def work(self) -> bool:
         """The request is about something a tool does, not plain talk."""
-        return self._groups != {CORE}
+        return self._ordered or self._groups != {CORE}
+
+    def at_hand(self, tools, define, kept) -> str:
+        """For plain talk: what she could reach for in a few words, and only the `kept` tools in full."""
+        groups = {group_of(name) for name in tools} - {None, CORE}
+        self._described.update(name for name in kept if name in tools)
+        rows = [f"{name} ({purpose})" for name, (purpose, _, _) in GROUPS.items() if name in groups]
+        return "\n".join([*(define(name, tools[name]) for name in kept if name in tools), ", ".join(rows)])
 
     def render(self, tools, define, whole_under=0) -> str:
         """Definitions for the open groups, the rest by name; never longer than all definitions."""

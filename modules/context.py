@@ -34,7 +34,7 @@ CUT = "\n… [cut: too long]"
 UNSEEN = "\u00ad\u200b-\u200f\u2060-\u2064\u2066-\u2069\u202a-\u202e\ufeff"
 _BLANK = rf"(?:[^\S\n]|[{UNSEEN}])*"
 _HEADER_LIKE = re.compile(
-    rf"^(?!  )(?={_BLANK}(?:\[|(?:system|user|assistant|tool|request|context|current context){_BLANK}:))",
+    rf"^(?!  )(?={_BLANK}(?:\[|(?:system|user|assistant|tool|request|he says to you|context|current context){_BLANK}:))",
     re.IGNORECASE | re.MULTILINE)
 
 
@@ -355,7 +355,14 @@ def _character_sections(agent, goal, screen_text, hive_summary, body_state, loca
     if goal is None:
         goal = getattr(agent, "currentTask", "") or "Idle"
 
-    lines = [f"[AGENT]\n{_quoted(identity_summary)}\nCurrent goal/task: {_quoted(goal)}"]
+    lines = []
+    _add_inner_world(lines, character_id)
+    if lines:
+        _add_unknown_at_home(lines, request)
+        lines[0] = lines[0].lstrip("\n")
+    gap = "\n" if lines else ""
+    doing = f"\nCurrent goal/task: {_quoted(goal)}" if goal != "Idle" else ""
+    lines.append(f"{gap}[AGENT]\n{_quoted(identity_summary)}{doing}")
     active_goals = _active_goals_context(active_person_id.get(), character_id, for_round)
     if active_goals:
         lines.append(f"\n[ACTIVE GOALS] (explicit goal lifecycle, bounded)\n{_quoted(active_goals)}")
@@ -365,10 +372,6 @@ def _character_sections(agent, goal, screen_text, hive_summary, body_state, loca
     _add_personality_shift(lines, character_id)
 
     _add_measured_results(lines, character_id)
-    before = len(lines)
-    _add_inner_world(lines, character_id)
-    if len(lines) > before:
-        _add_unknown_at_home(lines, request)
     _add_active_person(lines, character_id)
     _add_inbox(lines, character_id)
     _add_recalled_memory(lines, goal, character_id, _recall_request(character_id, request, local_model))

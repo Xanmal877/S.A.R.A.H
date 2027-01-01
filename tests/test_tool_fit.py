@@ -13,6 +13,8 @@ from modules.tools import skill_report
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_registry import registry, validate_arguments
 
+from modules.tools.tool_orchestrator import HE_SAYS
+
 
 class Scripted:
     """Answers each request from `steps` (request text -> decisions)."""
@@ -24,7 +26,7 @@ class Scripted:
 
     async def generate_decision(self, prompt):
         for ask, found in self.steps.items():
-            if f"Request: {ask}" in prompt:
+            if f"Request: {ask}" in prompt or f"{HE_SAYS}{ask}" in prompt:
                 self.asked.append(ask)
                 step = found.pop(0) if found else {"final_answer": "done"}
                 return step if isinstance(step, str) else json.dumps(step)

@@ -8,7 +8,7 @@ import json
 
 from modules import audit_log, edits
 from modules.memory.json_file_store import locked_json, write_json_atomic
-from modules.soul import persistence
+from modules.soul import bearing, persistence
 from modules.soul.experience import lessons
 from modules.soul.mental_state.mental_state import SETTABLE, MentalState
 from modules.soul.reflection_log.reflection_log import (
@@ -107,7 +107,7 @@ def view(character) -> list:
                 lines.append(f"  {name}: {_word(value, PUSHES, 'strongly')} ({value:.2f}), "
                              "worked out from needs and personality"
                              + (f", and {FED_BY[name]}" if name in FED_BY else ""))
-    return lines + _motives(mind.drives) + [lessons.confidence_words(character)]
+    return [f"right now: {bearing.mood(mind)}", *lines] + _motives(mind.drives) + [lessons.confidence_words(character)]
 
 
 def _write(path, data, name, value) -> float:
