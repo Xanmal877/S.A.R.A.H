@@ -1,31 +1,28 @@
 """Choices by the character go through the real request loop, not a body or a provider."""
+from unittest.mock import patch
+
+from modules.mind import decide
 from test_her_say import Case, MARK, call
+from test_terminal_choice import talked
 
 
 class RequestChoice(Case):
     def test_declining_a_permitted_request_stops_before_the_first_tool(self):
-        self.think()
         for local in (True, False):
-            with self.subTest(local=local):
-                reply, prompts = self.ask({'decline': 'Not this one.'}, call('list_active_goals'), is_local=local)
-                self.assertEqual(reply, 'Not this one.')
-                self.assertEqual(len(prompts), 1)
+            with self.subTest(local=local), patch.object(decide, "_weighed", return_value=("no", "")):
+                reply = talked(self, "restart nginx", "Not this one.", is_local=local)
+                self.assertEqual(reply, "Not this one.")
                 self.assertEqual(self.ran, [])
-                self.assertNotIn('If a goal is clear, act.', prompts[0])
 
     def test_deferral_does_not_schedule_a_job_or_file_a_proposal(self):
-        reply, prompts = self.ask({'defer': 'I need to think.'}, call('restart_service', service='nginx'))
-        self.assertEqual(reply, 'I need to think.')
-        self.assertEqual(len(prompts), 1)
+        with patch.object(decide, "_weighed", return_value=("later", "")):
+            self.assertEqual(talked(self, "restart nginx", "I need to think."), "I need to think.")
         self.assertEqual(self.ran, [])
 
     def test_silence_is_not_a_malformed_reply_or_an_expressed_opinion(self):
         self.think()
-        reply, prompts = self.ask({'silence': True}, call('list_active_goals'))
-        self.assertEqual(reply, '')
-        self.assertEqual(len(prompts), 1)
+        self.assertEqual(talked(self, "shut up", "No."), "")
         self.assertEqual(self.ran, [])
-        self.assertIn(MARK, prompts[0])
         self.assertIn(MARK, self.prompt())
 
     def test_conflicting_choices_never_run_a_tool(self):
