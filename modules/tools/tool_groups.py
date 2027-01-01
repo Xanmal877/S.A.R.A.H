@@ -40,7 +40,7 @@ GROUPS = {
                "get_semantic_fact_summary"),
     "identity": ("your opinions, interests",
                  "opinion interest hobby dislike identity personality relationship",
-                 "form_opinion get_opinion add_interest add_dislike add_relationship_note get_identity_summary"),
+                 "get_opinion add_relationship_note get_identity_summary"),
     "goals": ("your goals", "goal plan",
               "add_goal complete_goal create_goal list_active_goals update_goal mark_goal_active "
               "mark_goal_blocked request_goal_approval complete_goal_explicit abandon_goal"),

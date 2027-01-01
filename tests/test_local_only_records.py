@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from modules.context import assemble_autonomous_context, assemble_character_context, character_scope
 from modules.files import shared
+from modules.soul.identity_state import get_identity_state
 from modules.soul.action_proposals import get_action_proposal_store
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_orchestrator import LOCAL_ONLY_TOOLS, ToolOrchestrator
@@ -28,9 +29,9 @@ WRITERS = {
     "memories": ("store_memory", {"key": "colour", "value": CANARY}),
     "changes": ("record_change", {"request": CANARY, "action": CANARY, "result": CANARY}),
     "goals": ("create_goal", {"title": CANARY, "rationale": CANARY, "next_action": CANARY}),
-    "opinions": ("form_opinion", {"topic": "colour", "opinion": CANARY}),
-    "interests": ("add_interest", {"interest": CANARY}),
-    "dislikes": ("add_dislike", {"dislike": CANARY}),
+    "opinions": ("runtime:form_opinion", {"topic": "colour", "opinion": CANARY}),
+    "interests": ("runtime:add_interest", {"interest": CANARY}),
+    "dislikes": ("runtime:add_dislike", {"dislike": CANARY}),
     "notes": ("add_relationship_note", {"note": CANARY}),
     "profiles": ("add_person_relationship_note", {**ME, "note": CANARY}),
     "inbox": ("add_inbox_item", {"text": CANARY, "project": CANARY}),
@@ -95,7 +96,17 @@ def _approved(tool, args):
     return step
 
 
+def _runtime(name, args):
+    """No model tool writes her likes (#191); her own code does, in a turn that may be marked."""
+    def step():
+        getattr(get_identity_state("sarah"), name)(**args)
+        return {"tool": "tool_dispatch_check", "args": {}}
+    return step
+
+
 def _call(tool, args):
+    if tool.startswith("runtime:"):
+        return _runtime(tool.removeprefix("runtime:"), args)
     if tool in ("propose_action", "add_inbox_item", "complete_inbox_item"):
         return {"tool": tool, "args": dict(args)}
     from modules.soul.action_proposals.action_proposals import get_risk_category

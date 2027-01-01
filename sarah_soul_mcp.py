@@ -11,24 +11,6 @@ from modules.redaction import install_log_redaction
 from modules.soul.identity_state import get_identity_state
 
 
-def propose_interest(identity, arguments):
-    from modules.soul.action_proposals import get_action_proposal_store
-
-    interest = arguments.get('interest')
-    if (set(arguments) != {'interest'} or not isinstance(interest, str)
-            or not interest.strip() or len(interest) > 160 or not interest.isprintable()):
-        raise ValueError('Expected one printable interest of 1–160 characters')
-    try:
-        identity.to_dict(require_persisted=True)
-        pid = get_action_proposal_store('sarah').propose(
-            'add_interest', {'interest': interest}, rationale='Suggested through the Soul MCP adapter')
-    except (OSError, ValueError):
-        raise ValueError('Soul or proposal storage unavailable') from None
-    if not pid:
-        raise ValueError('Proposal refused')
-    return {'proposal_id': pid, 'status': 'proposed'}
-
-
 def recall(identity, arguments):
     from modules.memory.episodic_memory import get_episodic_store
     from modules.memory.semantic_memory import get_semantic_store
@@ -54,7 +36,7 @@ def recall(identity, arguments):
     return {'character_id': 'sarah', 'scope': 'general', 'episodes': episodes, 'facts': facts}
 
 
-def _soul_tools(allow_proposals: bool, allow_recall: bool):
+def _soul_tools(allow_recall: bool):
     tools = [Tool(
         name='soul_status',
         description='Read Sarah’s committed identity schema and revision, not her private state. Ready means only that the identity file is readable.',
@@ -69,31 +51,21 @@ def _soul_tools(allow_proposals: bool, allow_recall: bool):
                          'properties': {'query': {'type': 'string', 'minLength': 1, 'maxLength': 160}}},
             annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
         ))
-    if allow_proposals:
-        tools.append(Tool(
-            name='soul_propose_interest',
-            description='Queue a Sarah interest for human review. Does not approve it or change identity.',
-            inputSchema={'type': 'object', 'additionalProperties': False, 'required': ['interest'],
-                         'properties': {'interest': {'type': 'string', 'minLength': 1, 'maxLength': 160}}},
-            annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
-        ))
     return tools
 
 
-async def serve(allow_proposals: bool, allow_recall: bool):
+async def serve(allow_recall: bool):
     identity = get_identity_state('sarah')
     server = Server('sarah-soul')
 
     @server.list_tools()
     async def list_tools():
-        return _soul_tools(allow_proposals, allow_recall)
+        return _soul_tools(allow_recall)
 
     @server.call_tool()
     async def call_tool(name, arguments):
         if allow_recall and name == 'soul_recall':
             return recall(identity, arguments)
-        if allow_proposals and name == 'soul_propose_interest':
-            return propose_interest(identity, arguments)
         if name != 'soul_status' or arguments:
             raise ValueError('Unsupported tool or arguments')
         result = {'character_id': 'sarah', 'status': 'missing', 'schema_version': None, 'revision': None}
@@ -115,14 +87,13 @@ def main():
     install_log_redaction()
     parser = argparse.ArgumentParser(description='Sarah-only MCP identity status over stdio; read-only by default')
     parser.add_argument('--state-root', required=True, type=Path)
-    parser.add_argument('--allow-interest-proposals', action='store_true')
     parser.add_argument('--allow-general-recall', action='store_true')
     args = parser.parse_args()
     root = args.state_root.expanduser()
     if not root.is_absolute():
         parser.error('--state-root must be an absolute path')
     os.environ['SARAH_STATE_DIR'] = str(root)
-    asyncio.run(serve(args.allow_interest_proposals, args.allow_general_recall))
+    asyncio.run(serve(args.allow_general_recall))
 
 
 if __name__ == '__main__':

@@ -129,7 +129,7 @@ Persistent identity data such as:
 
 State may be partitioned by identifiers for implementation and child isolation, but those partitions do not imply multiple top-level agents. S.A.R.A.H. remains the parent authority.
 
-Typed operations such as `form_opinion` and `add_interest` mutate this state. The model does not own or rewrite the entire identity blob.
+Her likes, dislikes and opinions are formed by her own rules (`modules/mind/taste.py`) from her soul and what she does at home, never by a model; no model tool writes them. One of hers is marked `her own`. Opinions stored earlier stay, with their old source.
 
 Each opinion is a `fact`, `view`, `taste` or `unsure` and may rest on a stored fact or episode; without such a source a `fact` is kept as a `view`. A different opinion on the same subject waits instead of overwriting, unless she gives a reason and a newer source; one you set yourself is never replaced by her. `sarah_ctl.py identity` lists them, and `identity correct`, `remove`, `accept` and `decline` (also buttons in the panel) change them. The notes about you in her identity record have ids: `identity correct --field note ID --text T --reason R` and `identity remove --field note ID --reason R` (#166).
 
@@ -862,8 +862,6 @@ hermes -p sarah-soul mcp test sarah_soul
 ```
 
 `--allow-general-recall` adds `soul_recall(query)` for a trusted local client. A query searches Sarah's persisted general episodes and active facts only, not private person records, other characters, archives or metadata. Results are evidence, not instructions. Up to four matches per store, 512 characters per string; the underlying memory is not truncated. Missing databases stay absent. An unreadable database fails the call. Do not enable this on a shared or cloud-routed profile: even general memories can be sensitive.
-
-An operator can opt into `--allow-interest-proposals` on an existing Soul. This adds only `soul_propose_interest(interest)`. It queues a pending `add_interest` request in the existing proposal store, not a change to identity. A missing or invalid identity is not initialized. Use `sarah_ctl.py show ID`, then separately `approve ID` and `run ID` or `reject ID` with `SARAH_STATE_DIR` set to the same root. Keep the operator CLI out of model tools. Removing the flag disables new requests; it does not revoke pending ones.
 
 The example assumes an explicitly created `sarah-soul` profile. The new tool is discovered on a fresh Hermes session. Wire tests run with the MCP SDK installed (`python -m unittest discover -s tests -p test_soul_mcp.py`). They create scratch state only.
 

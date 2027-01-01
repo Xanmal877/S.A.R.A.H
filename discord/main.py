@@ -103,10 +103,7 @@ usage.set_default_purpose("chat")
 from modules.avatar.avatar_tools import avatar_move_to, avatar_play, avatar_say
 from modules.memory.goal_tools import add_active_goal, complete_goal_titled
 from modules.memory.identity_tools import (
-    add_dislike,
-    add_interest,
     add_relationship_note,
-    form_opinion,
     get_identity_summary,
     get_opinion,
 )
@@ -123,10 +120,7 @@ def _register_discord_tools():
     browser, and hive dependencies that Discord does not need.
     """
     tools = {
-        "form_opinion": form_opinion,
         "get_opinion": get_opinion,
-        "add_interest": add_interest,
-        "add_dislike": add_dislike,
         "add_relationship_note": add_relationship_note,
         "add_goal": add_active_goal,
         "complete_goal": complete_goal_titled,
@@ -148,7 +142,7 @@ _register_discord_tools()
 # Enforced in ToolOrchestrator itself (allowed_tools=...), not just by what's
 # imported here.
 DISCORD_ALLOWED_TOOLS = {
-    "form_opinion", "get_opinion", "add_interest", "add_dislike",
+    "get_opinion",
     "add_relationship_note", "add_goal", "complete_goal", "get_identity_summary",
     "avatar_move_to", "avatar_say", "avatar_play",
 }

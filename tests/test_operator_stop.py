@@ -19,7 +19,7 @@ from modules.tools.tool_orchestrator import ToolOrchestrator
 from modules.tools.tool_registry import registry
 from modules.watchdog import Watchdog, _report_status
 
-ARGS = {'interest': 'tea'}
+ARGS = {'goal': 'tea'}
 REPO = Path(__file__).resolve().parents[1]
 
 
@@ -33,7 +33,7 @@ class OperatorStop(unittest.IsolatedAsyncioTestCase):
 
     def approved(self):
         store = get_action_proposal_store('sarah')
-        pid = store.propose('add_interest', ARGS)
+        pid = store.propose('add_goal', ARGS)
         store.approve(pid)
         return store, pid
 
@@ -77,7 +77,7 @@ class OperatorStop(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await gate.process_request('x')).startswith(operator_stop.PREFIX))
         llm.generate_decision.assert_not_awaited()
         with character_scope('sarah', None):
-            result = await gate._execute_gated('add_interest', ARGS, pid)
+            result = await gate._execute_gated('add_goal', ARGS, pid)
         self.assertTrue(result.startswith(operator_stop.PREFIX))
         self.assertEqual(store.get(pid)['status'], 'approved')
 

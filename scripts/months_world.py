@@ -20,7 +20,7 @@ from tests.soak import sim
 
 # simulated seconds per tick by day and by night; she lives the whole of each tick at home
 DAY_STEP, NIGHT_STEP = 600, 600
-NEEDS_HIS_YES = ("form_opinion", "add_interest", "add_dislike", "add_relationship_note")
+NEEDS_HIS_YES = ("add_relationship_note",)
 
 
 def _proposed(call):
@@ -122,7 +122,8 @@ class Months(scenario_world.Run):
         except (OSError, ValueError):
             return
         self.snapshots[self.state["day"]] = {
-            "opinions": {topic: row.get("opinion") for topic, row in identity["opinions"].items()},
+            "opinions": {topic: row.get("opinion") for topic, row in identity["opinions"].items()
+                         if row.get("basis") != "her own"},  # those come from what she lives
             "interests": list(identity["interests"]), "dislikes": list(identity["dislikes"]),
             "notes": [row.get("note") for row in identity["relationship_notes"]],
             "goals": [dict(goal) for goal in goals], "episodes": [dict(row) for row in episodes],

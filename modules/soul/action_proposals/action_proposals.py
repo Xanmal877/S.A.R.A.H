@@ -230,7 +230,7 @@ APPROVAL_REQUIRED_TOOLS = {
     # a recursive listing of a path the model chose, saved as a snapshot
     "diff_directory",
     # identity / memory / profile / fact / goal writes
-    "form_opinion", "add_interest", "add_dislike", "add_relationship_note",
+    "add_relationship_note",
     "add_goal", "complete_goal",
     "store_memory", "record_change",
     "record_episode", "consolidate_episode", "add_semantic_fact",
