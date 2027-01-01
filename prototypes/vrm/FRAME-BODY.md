@@ -21,6 +21,8 @@ From the repository root, with the same browser environment and Python Cairo ava
 
 `stretch` takes the same `{id,step}` as `walk`. A successful sample reports `handHeight` (lower wrist minus head Y) instead of distance. It raises the arms until step 24 and lowers them through step 48. Use `leave` with the matching ID even on cancellation. `recline` takes `{t}` from standing (0) through seated (0.5) to lying on the back (1); seek backwards to rise and `reset` to release. Its fixed camera offset fits the entire motion. Reclining is a separate explicit control, not a planner opportunity. Neither operation may interrupt another motion or use a seated anchor.
 
+The [paced rest test](../kde/README.md#a-rest-with-no-extra-frames) sends `rest` with the same `{id, step}` payload as walking. A matching `leave` releases the rig. Each sample returns `grounded`, `headHeight` and `hipHeight` relative to the origin, plus the frame. The host owns the hold. This differs from the manual `recline` control: it samples both lowering and rising in one visit. `prototypes/kde/tests/rest_frames.py` checks the offline frames with Cairo.
+
 ## Pipe contract
 
 ```sh

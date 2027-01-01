@@ -103,6 +103,10 @@ With the same isolated launcher use `--paced-walk`, `--paced-stretch`, `--paced-
 
 Cancellation hides synchronously. Discard the single-visit peer on interruption. In cleanup call `world.detach_session()` and `await session.aclose()` before closing the pipe. `python3 -B -m unittest -v prototypes.kde.test_cadence` checks blocked and late receipts, pause, stop, owner requests, restart and the original 49-tick serial control without a desktop.
 
+### A rest with no extra frames
+
+`--rest` and `--rest-revoke` add `set_rest(True)` alongside the walk, stretch and full home. At step 24 the measured head and hips reach the floor. The worker holds that frame for 12 extra seconds without sending more requests; the original life clock still checks for interruption. The total duration is 16 seconds plus transport overhead, deadline 20 seconds. `--rest-revoke` withdraws access during the hold and checks for immediate hiding, unchanged needs and no history. Neither path restores grants. Run `python3 -B -m unittest -v prototypes.kde.test_rest` for all four controlled choices with identical offers and different needs. These fixtures demonstrate what the planner can select, not how often it will do so.
+
 ## What the exercise does not prove
 
 The virtual launcher is headless. The exercise checks real geometry IPC and requested GTK visibility, not pixels, pointer delivery, keyboard focus, or a compositor-driven move. If the lead has an approved viewer/input harness for **this isolated output**, launch without `--exercise`. Use the fixture's Attach button, then drag from outside the marker, resize, minimize, restore, detach and close it. The marker's top row should stay centered on the fixture's top frame edge. Inside the diamond, a click should detach; a click in its transparent corners should reach the surface below. Compare keyboard focus before and after attachment; the layer surface requests `KeyboardMode.NONE`. Do not count those checks as exercised without a suitable harness.
