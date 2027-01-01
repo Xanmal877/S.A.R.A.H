@@ -42,7 +42,7 @@ function pose(leg, { lead, lift }, drop, axis, counter) {
   const reach = Math.hypot(lead, down);
   const cosine = (a, b, c) => Math.min(1, (a * a + b * b - c * c) / (2 * a * b));
   const hip = Math.atan2(lead, down) + Math.acos(cosine(upper, reach, lower));
-  const knee = -Math.acos(cosine(upper, lower, reach));
+  const knee = Math.acos(cosine(upper, lower, reach)) - Math.PI;
   thigh.quaternion.setFromAxisAngle(axis, hip);
   shin.quaternion.setFromAxisAngle(axis, knee);
   foot.quaternion.setFromAxisAngle(axis, -hip - knee);
