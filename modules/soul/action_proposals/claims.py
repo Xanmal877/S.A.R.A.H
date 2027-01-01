@@ -4,6 +4,8 @@ The runtime knows what was filed. She gets one chance to do it or to say it as i
 that still claims it is corrected in the open."""
 import re
 
+from modules.workers import config as workers_config, store as workers_store
+
 _CLAIM = re.compile(r"\bI(?:['’]ve| have)?(?: just| already| now| also)* (?:proposed|filed|submitted)\b|"
                     r"\bproposal-[0-9a-f]{6,}\b", re.IGNORECASE)
 # The short way she talks: "Proposed. It waits for your approval." (#171)
@@ -28,6 +30,37 @@ _AGREED = re.compile(r"^\W*(?:(?:ugh|hm+|there|well|yeah|yes|okay|ok|sure)\W+)*(
                      r"i (?:did|added|sent|saved|restarted|started|stopped|removed|deleted|installed|opened|closed)|"
                      r"fine|sure|okay|ok|alright|on it|will do|consider it done|yes|yeah)\b(?![^.!\n]*\?)",
                      re.IGNORECASE)
+
+
+# "It's running" when nothing runs (HIVE-03, #188).
+NOT_RUNNING = ("Your answer says a job is running, but none is. Say how it really stands; worker_status shows it.")
+NO_JOB = "(Correction: no job is running.)"
+_IS = r"(?:['’]s| is| are) (?:now |still |already )?(?:running|working on it)\b"
+_SAYS_RUNS = (r"\b(?:job|worker)(?: job-[0-9a-f]{6})?" + _IS + r"|\bjob-[0-9a-f]{6}" + _IS
+              + r"|\b(?:I(?:['’]m| am)|it(?:['’]s| is)) (?:now |still )?(?:running|working)[\w ]{0,20} in the background\b")
+_IT_RUNS = r"\b(?:it|that|they)" + _IS
+_ABOUT_JOBS = re.compile(r"\b(?:jobs?|workers?)\b|\bjob-[0-9a-f]{6}\b", re.IGNORECASE)
+_WORKER_TOOLS = {"start_worker", "worker_status", "worker_report", "stop_worker"}
+
+
+def _says_running(reply: str, asked: str, tools_run: list) -> bool:
+    names = "|".join(map(re.escape, workers_config.workers()))
+    named = names and re.search(rf"\b(?:{names})\b", asked, re.IGNORECASE)
+    # "it's running" is about a job only when he spoke of one and nothing else was looked at
+    about = not set(tools_run) - _WORKER_TOOLS and (named or _ABOUT_JOBS.search(asked) or tools_run)
+    forms = [_SAYS_RUNS] + ([_IT_RUNS] if about else []) + ([rf"\b(?:{names}){_IS}"] if names and about else [])
+    pattern = re.compile("|".join(forms), re.IGNORECASE)
+    return any(pattern.search(part) and not _DENIED.search(part) and not part.endswith("?")
+               for part in re.split(r"(?<=[.!?;])\s+|\n+", reply))
+
+
+def no_job(reply: str, asked: str, tools_run: list) -> bool:
+    if not _says_running(reply, asked, tools_run):
+        return False
+    try:
+        return not any(job["state"] == "running" for job in workers_store.jobs())
+    except (OSError, ValueError, KeyError):
+        return False  # what runs is not known, so neither is that it is untrue
 
 
 def sounds_done(reply: str) -> bool:

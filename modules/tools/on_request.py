@@ -11,6 +11,7 @@ from modules.memory import provenance, remember
 from modules.redaction import redact
 from modules.soul.goals import asked
 from modules.soul.identity_state.identity_state import active_person_id
+from modules.workers import config as workers_config
 
 _LEAD = (r"^\W*(?:(?:please|hey|ok|okay|sarah|and|also|now|then|just|quickly|i want you to|i need you to|"
          r"i(?:['’]d| would) like you to)\W+)*")
@@ -31,7 +32,11 @@ def _ask(sentence: str):
     """(tool, what to copy or "") when the sentence asks for exactly that."""
     for tool, patterns in _ASKS.items():
         for match in filter(None, (pattern.match(sentence) for pattern in patterns)):
-            what = match.groupdict().get("what", "")
+            found = match.groupdict()
+            what = "\n".join(filter(None, (found.get("what"), found.get("task"))))
+            # Only a worker he marked as changing nothing runs on his word alone (#188).
+            if tool == "start_worker" and not workers_config.changes_nothing(found["what"]):
+                continue
             if not _ELSEWHERE.match(what):
                 return tool, what
     return None
@@ -57,6 +62,8 @@ def asked_for(text: str) -> list:
 def _meaning(tool: str, args: dict):
     if tool.startswith("media_") and set(args) <= {"player"}:  # which of his players is hers to find out
         return tool, ""
+    if tool == "start_worker":
+        return tool, "\n".join(filter(None, (args.get("worker"), args.get("task"))))
     if not any(args.values()):
         return tool, ""
     return (tool, args["text"]) if set(args) == {"text"} else None

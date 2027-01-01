@@ -84,6 +84,8 @@ CHANNELS = {
     "body": ("robot telemetry", (), ("BODY",)),
     "simulated home": ("the simulation's data", (), ("INNER WORLD",)),
     "her own state": ("fixed words and numbers", (), ("MENTAL STATE",)),
+    "worker output": ("the programs a worker runs", (
+        "start_worker", "worker_status", "worker_report", "stop_worker"), ()),
     # The request itself and the model's replies have no tool or section of their own.
     "request": ("a Discord user", (), ()),
     "model reply": ("a model that was talked into it", (), ()),

@@ -198,6 +198,7 @@ READONLY_TOOLS = {
     "list_inbox",
     "list_projects", "project_status",
     "describe_skill",
+    "worker_status", "worker_report",
 }
 
 # Tools that MUST carry an operator-approved proposal before execution. This is
@@ -236,6 +237,8 @@ APPROVAL_REQUIRED_TOOLS = {
     "set_person_consent_boundary", "add_person_relationship_note",
     "create_goal", "update_goal", "mark_goal_active", "mark_goal_blocked",
     "request_goal_approval", "complete_goal_explicit", "abandon_goal",
+    # runs a program he configured; his plain ask for an unchanging one is enough (#188)
+    "start_worker",
 }
 
 
@@ -249,6 +252,8 @@ ORDINARY_TOOLS = {
     "add_inbox_item", "complete_inbox_item",
     # The owner's own sentence, found and checked by the runtime (#125).
     "remember_said",
+    # stopping is always allowed
+    "stop_worker",
 }
 
 

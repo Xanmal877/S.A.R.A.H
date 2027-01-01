@@ -19,7 +19,6 @@ STALE_S = 30.0
 BIRTH_S = 15.0
 TICK_S = 0.2
 NICENESS = 10
-FRESH_S = 60.0
 OUT_OF_TIME = "it ran out of time"
 
 
@@ -205,16 +204,5 @@ def run(folder: Path) -> None:
     write(folder / "exit.json", {**ended, "ended": time.time()})
 
 
-def started_lately(jobs: Path, worker: str) -> str:
-    """The state of the newest job of this worker made within the last minute, or "none"."""
-    found = [(read(folder / "job.json"), folder) for folder in jobs.glob("job-*")]
-    lately = [(job["created"], folder) for job, folder in found
-              if job.get("worker") == worker and time.time() - job.get("created", 0) < FRESH_S]
-    return state(max(lately)[1]) if lately else "none"
-
-
 if __name__ == "__main__":
-    if sys.argv[1] == "--latest":  # --latest <jobs folder> -- <worker>
-        print(started_lately(Path(sys.argv[2]), sys.argv[4]))
-    else:
-        run(Path(sys.argv[1]))
+    run(Path(sys.argv[1]))

@@ -64,6 +64,8 @@ GROUPS = {
                "avatar_move_to avatar_say avatar_play speak"),
     "peers": ("other machines", "peer remote ssh host rsync transfer hive",
               "run_remote_command push_file_to_peer pull_file_from_peer"),
+    "workers": ("work she can give out", "worker workers job jobs",
+                "start_worker worker_status worker_report stop_worker"),
 }
 
 _GROUP_OF = {name: group for group, (_, _, names) in GROUPS.items() for name in names.split()}

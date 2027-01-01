@@ -15,5 +15,9 @@
     "copy\\s+(?:the (?:text|words?|phrase|number) )?(?P<what>.+?)\\s+(?:to|into|onto)\\s+(?:my|the)\\s+clipboard",
     "put\\s+(?:the (?:text|words?|phrase|number) )?(?P<what>.+?)\\s+(?:on|in|into|onto)\\s+(?:my|the)\\s+clipboard",
     "set\\s+(?:my|the)\\s+clipboard\\s+to\\s+(?:the (?:text|words?|phrase|number) )?(?P<what>.+?)"
+  ],
+  "start_worker": [
+    "(?:run|start)\\s+(?:the\\s+|my\\s+)?(?P<what>[\\w-]+)(?:\\s+(?:worker|job))?",
+    "(?:ask|have)\\s+(?P<what>[\\w-]+)\\s+to\\s+(?P<task>.+?)"
   ]
 }

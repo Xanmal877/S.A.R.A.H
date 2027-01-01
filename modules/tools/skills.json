@@ -103,5 +103,9 @@
   "list_inbox": {"needs": [], "example": {}, "ask": "What is in my inbox?"},
   "complete_inbox_item": {"needs": [], "example": {"item_id": 1}, "ask": "I did inbox item 1. Tick it off.", "args": {"item_id": "1"}},
   "list_projects": {"needs": [{"setting": "shared_folder"}, {"program": ["git"]}], "example": {}, "ask": "Which of my projects have unpushed or uncommitted work?"},
-  "project_status": {"needs": [{"setting": "shared_folder"}, {"program": ["git"]}], "example": {"name": "app"}, "ask": "How is my project called lantern doing?", "args": {"name": "lantern"}}
+  "project_status": {"needs": [{"setting": "shared_folder"}, {"program": ["git"]}], "example": {"name": "app"}, "ask": "How is my project called lantern doing?", "args": {"name": "lantern"}},
+  "start_worker": {"needs": [], "example": {"worker": "tests"}, "ask": "Start the tests worker.", "args": {"worker": "tests"}},
+  "worker_status": {"needs": [], "example": {}, "ask": "Is any job of mine running right now?"},
+  "worker_report": {"needs": [], "example": {"job": "job-1a2b3c"}, "ask": "How did job job-1a2b3c go?", "args": {"job": "job-1a2b3c"}},
+  "stop_worker": {"needs": [], "example": {"job": "job-1a2b3c"}, "ask": "Stop job job-1a2b3c.", "args": {"job": "job-1a2b3c"}}
 }

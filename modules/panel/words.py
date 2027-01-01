@@ -62,6 +62,7 @@ SENTENCES = {  # one row for every tool that needs approval; {name} is that tool
     "request_goal_approval": "Ask you to approve the goal {goal_id}",
     "complete_goal_explicit": "Mark the goal {goal_id} done",
     "abandon_goal": "Give up the goal {goal_id}",
+    "start_worker": "Put the {worker} worker on a job",
 }
 
 
