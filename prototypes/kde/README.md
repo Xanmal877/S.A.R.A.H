@@ -89,6 +89,12 @@ With the [offline frame peer](../vrm/FRAME-BODY.md) prerequisites, including `NO
 
 The same planner gets the same available output. In the first fixture the body should appear on its own, complete 49 measured and painted samples, and leave. In the thirsty control the first outcome should be tea without starting the renderer. This checks GTK draw callbacks and requested layer offsets, not a screen capture. The current synchronous PNG exchange is diagnostic only. For the seated equivalent use `--render` and `--render-thirsty` with the synthetic window.
 
+### Two available motions, one choice
+
+Run `--motion-walk`, `--motion-stretch` and `--motion-thirsty` separately with the same launcher and private prerequisites. Each mode offers **both** walking and stretching alongside the complete home. The flag selects the starting needs and expected result, not a command to the renderer. The first two checks require 49 painted frames, a hidden layer and one completed activity. The third requires tea without starting the renderer. All check that the outcome survives restart but the desktop grant does not.
+
+`ActivitySession.set_stretch(True)` makes room to stretch available independently of `set_walkway(True)`. The same visit clock and [departure protocol](walking.md) serve both. On a stretch the host stays in place. It validates the measured lower wrist relative to the head at rest, overhead and back at rest, with both feet supported. Neither a missed frame nor an unacknowledged departure earns relief.
+
 ## What the exercise does not prove
 
 The virtual launcher is headless. The exercise checks real geometry IPC and requested GTK visibility, not pixels, pointer delivery, keyboard focus, or a compositor-driven move. If the lead has an approved viewer/input harness for **this isolated output**, launch without `--exercise`. Use the fixture's Attach button, then drag from outside the marker, resize, minimize, restore, detach and close it. The marker's top row should stay centered on the fixture's top frame edge. Inside the diamond, a click should detach; a click in its transparent corners should reach the surface below. Compare keyboard focus before and after attachment; the layer surface requests `KeyboardMode.NONE`. Do not count those checks as exercised without a suitable harness.

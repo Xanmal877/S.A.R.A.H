@@ -15,6 +15,12 @@ timeout 40s node attention-frame-probe.mjs
 
 The probe starts the real peer, sends ten pipe requests, checks the contact receipts, decodes three PNGs, and checks their dimensions, transparency, and the positions of both hips, knees and feet. It also checks invalid support, mismatch, release and support loss, with no frame on nonseated receipts. Expect one `FRAME PROBE OK` line on success. A useful fault check for lead review is to make the clear alpha opaque in a disposable copy and confirm that the probe fails on transparency.
 
+## Stretch and recline checks
+
+From the repository root, with the same browser environment and Python Cairo available, run `PYTHONPATH=. timeout 45 unshare -rn /usr/bin/python3 -B prototypes/kde/tests/motion_frames.py`. This decodes only the peer's PNGs. `timeout 15 node prototypes/vrm/recline-probe.mjs` separately checks contact on the normalized VRM0 diagnostic joints, not a finished mesh.
+
+`stretch` takes the same `{id,step}` as `walk`. A successful sample reports `handHeight` (lower wrist minus head Y) instead of distance. It raises the arms until step 24 and lowers them through step 48. Use `leave` with the matching ID even on cancellation. `recline` takes `{t}` from standing (0) through seated (0.5) to lying on the back (1); seek backwards to rise and `reset` to release. Its fixed camera offset fits the entire motion. Reclining is a separate explicit control, not a planner opportunity. Neither operation may interrupt another motion or use a seated anchor.
+
 ## Pipe contract
 
 ```sh

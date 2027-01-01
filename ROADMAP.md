@@ -10,6 +10,8 @@
 
 **Continuity:** The [private walk](prototypes/kde/README.md#a-visit-without-a-window) uses one `LiveWorld` clock and restores an earned experience without restoring the desktop grant. Sharing a lived home story can also win against seeking company, or neither may win. A completed spoken opening can be carried into one opted-in owner CLI reply on the same model route. This is not speaker recognition or proof of hearing. The [diagnostic body](prototypes/vrm/FRAME-BODY.md) can look and turn on command; whether to do so belongs to her existing mind. Verify authenticated voice follow-through, input, focus, cancellation, scale and cost before selecting a production host. Continue the existing Phase 2 work in parallel. See [the cross-phase sequence](#desktop-life-across-the-phases).
 
+**Choice among motions:** Given [the same two desktop opportunities](prototypes/kde/README.md#two-available-motions-one-choice) and the full home, the existing planner chose walking, stretching or making tea under different needs. Only the selected visit started a renderer. Lying down and rising are available on the diagnostic rig, not yet independent activities. None of this requires a model call or an incoming message.
+
 This follows the December 19 master roadmap, §7. The [October roadmap](docs/roadmap-2026-10-05.md) is a historical snapshot with different phase numbers. For test conditions and deployment limits, see the [handoff](HANDOFF.md).
 
 ## Development order
