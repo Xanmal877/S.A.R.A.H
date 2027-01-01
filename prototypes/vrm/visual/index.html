@@ -16,5 +16,20 @@
 <label>VRM file <input id="file" type="file" accept=".vrm"></label>
 <p id="load-status" role="status">No VRM loaded.</p>
 <canvas id="stage" aria-label="VRM body preview"></canvas>
+<fieldset>
+  <legend>Neutral seating</legend>
+  <label>Support <select id="ledge"><option value="">Choose a synthetic ledge</option></select></label>
+  <button type="button" id="sit">Sit</button>
+  <button type="button" id="release">Release</button>
+  <label>Move selected ledge <input type="range" id="shift" min="-0.35" max="0.35" step="0.01" value="0" disabled></label>
+  <pre id="receipt" aria-live="polite">No contact command issued.</pre>
+</fieldset>
+<fieldset>
+  <legend>Explicit expression weights</legend>
+  <label>Expression <select id="expression" disabled></select></label>
+  <label>Weight <input type="range" id="weight" min="0" max="1" step="0.05" value="0" disabled></label>
+  <button type="button" id="clear-expressions" disabled>Clear weights</button>
+  <p id="expression-status" role="status">No VRM loaded.</p>
+</fieldset>
 <!-- BUNDLE -->
 </html>

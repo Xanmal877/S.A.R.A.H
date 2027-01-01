@@ -1,6 +1,8 @@
 import { Box3, Color, Group, HemisphereLight, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { VRMUtils } from '@pixiv/three-vrm';
 import { loadLocalVrm } from './local-vrm.js';
+import { bindExpressions, controls } from './controls.js';
+import { seatRig } from './seat-rig.js';
 
 const file = document.querySelector('#file');
 const status = document.querySelector('#load-status');
@@ -15,6 +17,7 @@ function preview(renderer) {
   camera.lookAt(0, 0.8, 0);
   const render = () => {
     camera.aspect = Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight);
+    camera.zoom = Math.min(1, camera.aspect / 0.85);
     camera.updateProjectionMatrix();
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
     renderer.render(scene, camera);
@@ -36,7 +39,8 @@ function frameBody(vrm) {
 }
 
 function bindFilePicker(stage) {
-  let body;
+  let active;
+  controls(stage, () => active);
   file.addEventListener('change', async () => {
     const chosen = file.files[0];
     file.value = '';
@@ -46,18 +50,21 @@ function bindFilePicker(stage) {
     let vrm;
     try {
       vrm = await loadLocalVrm(chosen);
-      const next = frameBody(vrm);
-      if (body) {
-        stage.scene.remove(body);
-        VRMUtils.deepDispose(body);
+      const body = frameBody(vrm);
+      const seat = seatRig(body, name => vrm.humanoid.getNormalizedBoneNode(name));
+      if (active) {
+        stage.scene.remove(active.body);
+        VRMUtils.deepDispose(active.body);
       }
-      body = next;
       stage.scene.add(body);
+      active = { body, vrm, seat };
+      bindExpressions(vrm.expressionManager, stage.render);
+      document.querySelector('#receipt').textContent = seat ? 'No contact command issued.' : 'Seating unsupported by this rig.';
       status.textContent = 'VRM loaded. Displaying its rest pose.';
       stage.render();
     } catch (error) {
-      if (vrm && vrm.scene.parent !== body) VRMUtils.deepDispose(vrm.scene);
-      status.textContent = `${body ? 'Previous VRM retained. ' : ''}${error.message}`;
+      if (vrm && active?.vrm !== vrm) VRMUtils.deepDispose(vrm.scene);
+      status.textContent = `${active && active.vrm !== vrm ? 'Previous VRM retained. ' : ''}${error.message}`;
     } finally {
       file.disabled = false;
     }
