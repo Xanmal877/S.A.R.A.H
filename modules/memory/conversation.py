@@ -135,6 +135,8 @@ def take_owner_cli_opening(character_id, person_id, *, model_route):
 
 
 def save_checkpoint(character_id, person_id, asked, tools, next_step, *, local=None):
+    if character_id == 'sarah' and person_id == OWNER_PERSON_ID and _private_opening_reply.get():
+        return
     with edit_json(_path(character_id), _empty()) as data:
         _checked(data)
         at = now()
@@ -287,8 +289,10 @@ def erase_turns_where(character_id, doomed):
     with edit_json(path, _empty()) as data:
         people = _checked(data)["people"]
         row = data.get("opening")
-        if _fresh_opening(row, now()) and doomed({"user": "", "reply": row["words"]}):
-            _discard_opening(data)
+        # A pending write cannot be checked against the words being forgotten yet.
+        data.pop("opening_attempt", None)
+        if not _fresh_opening(row, now()) or doomed({"user": "", "reply": row["words"]}):
+            data.pop("opening", None)
         for person_id, row in list(data.get("checkpoints", {}).items()):
             if doomed({"user": row["asked"], "reply": ""}):
                 del data["checkpoints"][person_id]
