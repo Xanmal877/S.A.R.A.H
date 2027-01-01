@@ -3,9 +3,12 @@ import ast
 import asyncio
 import json
 from pathlib import Path
+import sys
+from types import ModuleType
 from unittest.mock import patch
 
 from agents.sarah import SarahAgent
+from modules import mind as mind_package
 from modules import operator_stop
 from modules.context import character_scope
 from modules.evals.sandbox import fake_tools
@@ -194,6 +197,40 @@ class HeardAndDecided(Talking):
 
     def test_enough_lines_of_her_own(self):
         self.assertGreaterEqual(sum(map(len, [*speak.RULES["stance"].values(), *speak.RULES["kind"].values()])), 60)
+
+
+class WhatSheKeeps(Talking):
+    def keeper(self, **functions):
+        module = ModuleType("modules.mind.keep")
+        vars(module).update(functions)
+        self.enterContext(patch.dict(sys.modules, {module.__name__: module}))
+        self.enterContext(patch.object(mind_package, "keep", module, create=True))
+
+    def test_she_is_told_of_each_exchange_once(self):
+        told = []
+        self.keeper(after=told.append)
+        reply = self.say("restart nginx")
+        [talked] = told
+        self.assertEqual(set(talked), {"said", "heard", "take", "feeling", "stance", "deeds", "reply", "at",
+                                       "local_only"})
+        self.assertEqual((talked["said"], talked["reply"], talked["deeds"]),
+                         ("restart nginx", reply, [("restart_service", "filed")]))
+
+    def test_what_she_remembers_reaches_her_answer(self):
+        self.keeper(remembers=lambda character, heard: ["His bike is red."], after=lambda talk: None)
+        self.assertIn("His bike is red.", self.say("what do you know about me?"))
+
+    def test_a_translator_cannot_write_what_she_keeps(self):
+        tools = ("form_opinion", "add_interest", "remember_said", "create_goal", "add_inbox_item",
+                 "upsert_person_profile", "add_relationship_note", "retract_semantic_fact", "propose_action")
+        known = ears.Lists({name: name for name in tools}, {name: () for name in tools})
+        reply = json.dumps({"said": [{"kind": "request", "deed": name} for name in tools]})
+        for heard in ears.checked(reply, "the moon is nice tonight", known):
+            self.assertEqual(heard.deed, "")
+        self.assertNotIn("form_opinion =", ears.prompt("remember the moon", known))
+        self.assertIn("remember_said =", ears.prompt("remember the moon", known))
+        self.say("My favourite tea is green.")
+        self.assertEqual(self.ran, [])
 
 
 class NoModelInHerMind(Talking):

@@ -23,6 +23,10 @@ def _neutral(topic: str) -> float:
     return 0.0
 
 
+def _nothing_kept(character: str, heard: list) -> list:
+    return []
+
+
 @dataclass
 class World:
     """Everything the mind may read, gathered before it decides."""
@@ -37,6 +41,8 @@ class World:
     mentions: tuple = ()  # (key, text) she could bring up, the weightiest first
     said_today: object = staticmethod(lambda key: False)
     taste: object = staticmethod(_neutral)
+    character: str = "sarah"
+    remembers: object = staticmethod(_nothing_kept)  # (character, heard) -> [fact]: what she chose to keep
 
 
 @dataclass
@@ -131,9 +137,10 @@ def _tells(answer: Answer, heard: list, world: World) -> None:
     for entry in heard:
         for key in RULES["tells"].get(entry.kind, ()):
             answer.tells += [tell for tell in world.records.get(key, ()) if tell not in answer.tells]
-    del answer.tells[RULES["max_tells"]:]
+    kept = [Tell(str(fact), "what you remember") for fact in world.remembers(world.character, heard)]
+    answer.tells = [*kept, *(tell for tell in answer.tells if tell not in kept)][:RULES["max_tells"]]
     for entry in heard:
-        if entry.kind != "question about the world" or entry.deed or world.records.get("memory"):
+        if entry.kind != "question about the world" or entry.deed or world.records.get("memory") or kept:
             continue
         look_up = RULES["look_up"]
         if not _WORDS["current"].search(world.text):

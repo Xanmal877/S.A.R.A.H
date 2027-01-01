@@ -19,7 +19,8 @@ _RULES = [(kind, re.compile(RULES["lead"] + f"(?:{pattern})" + RULES["tail"], re
           for kind, pattern in RULES["rules"]]
 _DEEDS = [(tool, re.compile(RULES["lead"] + f"(?:{pattern})" + RULES["tail"], re.IGNORECASE))
           for tool, pattern in RULES["deeds"]]
-_KEEPS = re.compile(RULES["keeps"], re.IGNORECASE)
+_ORDERED = {tool: re.compile(RULES["lead"] + pattern, re.IGNORECASE)
+            for tools, pattern in RULES["ordered"] for tool in tools.split()}
 _WORLD = re.compile(RULES["world"], re.IGNORECASE)
 _INSISTING = re.compile(r"^\W*i (?:said|told you to)\b\W*", re.IGNORECASE)
 
@@ -65,6 +66,8 @@ def _matched(sentence: str, known: Lists):
                 args = {"what": RULES["words_of"].get(word.lower(), word.lower())}
             if tool == "remember_said":
                 args = {"topic": "", "words": args["words"]}
+            if tool == "retract_semantic_fact":
+                args["reason"] = "he told you to"
             about = next(iter(args.values()), "")
             return Heard("request", tool, args, about)
     for kind, pattern in _RULES:
@@ -100,8 +103,6 @@ def by_rule(text: str, known: Lists) -> tuple:
             heard.append(entry)
         elif remark:
             heard.append(Heard(remark, manner="harsh" if remark == "a harsh word" else "plain"))
-        elif _KEEPS.match(sentence) and "remember_said" in known.deeds:
-            heard.append(Heard("his small news", "remember_said", {"topic": "", "words": sentence.rstrip(".!")}))
         else:
             explained = False
             if orders.given(sentence):
@@ -112,8 +113,16 @@ def by_rule(text: str, known: Lists) -> tuple:
     return unique[:RULES["max_said"]], explained and bool(unique)
 
 
-def _offered(known: Lists) -> dict:
-    return dict(list(known.deeds.items())[:RULES["max_deeds"]])
+def _offered(known: Lists, text: str) -> dict:
+    """What a translator may pick. Nothing that writes down what she keeps, unless he plainly ordered it."""
+    sentences = _sentences(text)
+
+    def open_to_it(name):
+        if name in RULES["never_picked"]:
+            return False
+        return name not in _ORDERED or any(_ORDERED[name].match(sentence) for sentence in sentences)
+
+    return {name: known.deeds[name] for name in [n for n in known.deeds if open_to_it(n)][:RULES["max_deeds"]]}
 
 
 def prompt(text: str, known: Lists) -> str:
@@ -121,7 +130,7 @@ def prompt(text: str, known: Lists) -> str:
         "max": RULES["max_said"], "kinds": ", ".join(sorted(_KINDS)), "tones": ", ".join(RULES["tones"]),
         "manners": ", ".join(RULES["manners"]), "sure": ", ".join(RULES["sure"]),
         "names": ", ".join(known.names) or "none", "message": json.dumps(text[:RULES["max_chars"]]),
-        "deeds": "\n".join(f"{name} = {sentence}" for name, sentence in _offered(known).items())}
+        "deeds": "\n".join(f"{name} = {sentence}" for name, sentence in _offered(known, text).items())}
 
 
 def _stands(value: str, text: str, names) -> bool:
@@ -137,7 +146,7 @@ def _one_of(value, allowed, default: str) -> str:
 def _entry(row, text: str, known: Lists):
     if not isinstance(row, dict) or (kind := _one_of(row.get("kind"), _KINDS, "")) == "":
         return None
-    deed = _one_of(row.get("deed"), _offered(known), "")
+    deed = _one_of(row.get("deed"), _offered(known, text), "")
     given = row.get("args") if isinstance(row.get("args"), dict) else {}
     args = {key: value for key, value in given.items()
             if deed and key in known.args.get(deed, ()) and key != "proposal_id"

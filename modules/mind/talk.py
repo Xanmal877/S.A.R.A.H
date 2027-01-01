@@ -3,6 +3,7 @@ into closed lists and says her settled answer; nothing else of the talk is its d
 import asyncio
 import hashlib
 import logging
+from dataclasses import asdict
 from datetime import datetime
 
 from modules import operator_stop
@@ -41,6 +42,29 @@ def _taste(character_id: str, mind):
     except ImportError:
         return lambda topic: 0.0
     return lambda topic: _safely(lambda: taste.of(character_id, topic, mind).like, 0.0) if topic else 0.0
+
+
+def _keeper():
+    """modules/mind/keep.py, where it exists: what she remembers is her own choice."""
+    try:
+        from modules.mind import keep
+    except ImportError:
+        return None
+    return keep
+
+
+def _remembers():
+    keep = _keeper()
+    if keep is None or not hasattr(keep, "remembers"):
+        return decide.World.remembers
+    return lambda character, heard: _safely(lambda: list(keep.remembers(character, heard)), [])
+
+
+def _keep_after(mind, text: str, reply: str, exchange: dict, local_only: bool) -> None:
+    """Told once of each exchange, after it."""
+    if keep := _keeper():
+        _safely(lambda: keep.after({"said": text, "reply": reply, "feeling": feelings.words(mind),
+                                    "at": conversation.now(), "local_only": local_only, **exchange}), None)
 
 
 def _lists(orchestrator, person_id: str, text: str) -> tuple:
@@ -185,16 +209,19 @@ async def _talked(agent, orchestrator, client, text: str, person_id: str, said_b
         records=records, required=required, risk=risk, earlier=earlier,
         orders_today=sum(map(orders.given, earlier)),
         mentions=tuple(_mentions(character_id, person_id, mind, text, records, cut_off)),
-        said_today=_said_today(character_id), taste=_taste(character_id, mind))
+        said_today=_said_today(character_id), taste=_taste(character_id, mind),
+        character=character_id, remembers=_remembers())
     answer = decide.answer(mind, heard, world)
     orchestrator.understood = bool(answer.deeds) or answer.kind not in ("other", "question about the world")
     orchestrator.lost = bool(voice and voice.failed) and not orchestrator.understood
-    reply = ""
+    reply, results = "", []
     try:
         results = await _hands(orchestrator, answer, world, kept)
         if refused := operator_stop.refusal():
             orchestrator._keep_place(person_id, text)
             return refused
+        orchestrator.exchange = {"heard": [asdict(entry) for entry in heard], "take": answer.take,
+                                 "stance": answer.stance, "deeds": [(tool, state) for tool, _, state, _ in results]}
         talk = sheet.Talk(text, character_id, tuple(turns), said_before)
         reply = await speak.say(sheet.of(answer, results, mind, talk), voice, answer, results, text, world.day)
     finally:
@@ -210,6 +237,7 @@ async def answer(agent, orchestrator, client, text: str, context: str = "", said
     """Her reply to the owner at this computer; "" when she says nothing."""
     text = str(text)
     orchestrator.understood = orchestrator.lost = False
+    orchestrator.exchange = None
     with orchestrator.attended(text) as person_id:
         seen = (getattr(context, local_mark.FIELD, False) is True
                 or bool(said_before) and orchestrator.local_data_allowed)
@@ -229,4 +257,6 @@ async def answer(agent, orchestrator, client, text: str, context: str = "", said
             if reply and not orchestrator.lost:
                 orchestrator._remember_turn(person_id, text, reply)
                 orchestrator.read_local_only = scope.marked
+            if orchestrator.exchange:
+                _keep_after(_mind_of(agent, orchestrator.character_id), text, reply, orchestrator.exchange, scope.marked)
             return reply
