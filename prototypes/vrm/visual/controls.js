@@ -48,6 +48,37 @@ export function controls(stage, current) {
   };
 }
 
+export function bindArms(rig, humanoid, render) {
+  const field = input('#arms');
+  const status = input('#arm-status');
+  field.disabled = !rig;
+  status.textContent = rig ? 'Arms relaxed.' : 'Arm poses unsupported by this rig.';
+  let frame;
+  field.onclick = event => {
+    const button = event.target.closest('button');
+    if (!button || !rig) return;
+    const reset = button.value === 'reset';
+    if (!reset && !rig.command(button.value)) return;
+    cancelAnimationFrame(frame);
+    const start = performance.now();
+    const instant = reset || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reset) rig.reset();
+    function draw(now) {
+      const t = instant ? 1 : Math.min(1, Math.max(0, (now - start) / 650));
+      if (!reset && !rig.sample(t)) {
+        status.textContent = 'Could not apply arm pose.';
+        return;
+      }
+      humanoid.update();
+      render();
+      if (t < 1) frame = requestAnimationFrame(draw);
+      else status.textContent = `${button.textContent} applied.`;
+    }
+    draw(start);
+  };
+  return () => cancelAnimationFrame(frame);
+}
+
 export function bindExpressions(manager, render) {
   const names = input('#expression');
   const weight = input('#weight');
