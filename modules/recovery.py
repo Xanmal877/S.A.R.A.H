@@ -52,6 +52,14 @@ ROWS = {
                   "It tries again by itself when the pause ends."),
     "not_countable": Row("Model use cannot be counted, so your limit cannot be kept.", "sarah_ctl.py usage",
                          "Trying again will not help until the usage file can be written."),
+    "spare_game": Row("A game has the graphics card, so the model on this computer stays out of its way.",
+                      "sarah_ctl.py mind status", "Trying again helps once the game or the outage is over."),
+    "spare_memory": Row("Too little memory is free for the model on this computer.", "sarah_ctl.py mind status",
+                        "Trying again helps once memory is free."),
+    "spare_unknown": Row("I cannot tell how much graphics memory is free, so I leave the card alone.",
+                         "sarah_ctl.py mind status", "Trying again will not help until nvidia-smi answers."),
+    "spare_down": Row("The model on this computer does not answer either.", "sarah_ctl.py mind status",
+                      "Trying again in a few minutes can help."),
     "other": Row("The request to my model failed.", "sarah_ctl.py doctor --live", "Trying again may help."),
 }
 
@@ -61,6 +69,10 @@ NAMED = {
     llmClient.HERMES_SIGNED_OUT: "hermes_signed_out",
     llmClient.OLLAMA_KEY_REFUSED: "ollama_key",
     llmClient.USAGE_LIMIT: "usage_limit",
+    llmClient.SPARE_GAME: "spare_game",
+    llmClient.SPARE_MEMORY: "spare_memory",
+    llmClient.SPARE_UNKNOWN: "spare_unknown",
+    llmClient.SPARE_DOWN: "spare_down",
     usage.ALL_LIMIT: "owner_limit",
     usage.AUTONOMOUS_LIMIT: "autonomous_limit",
     usage.PAUSED: "paused",
@@ -113,6 +125,15 @@ def _by_status(status: int, client) -> str:
     if status in (401, 403):
         return _SIGN_INS.get(client.api_type, "ollama_signed_out")
     return "server_error" if status >= 500 else "other"
+
+
+def unanswered(reply) -> bool:
+    """A failure another model can stand in for: no connection, no answer or a server
+    error. A refusal, sign-in or limit is not one."""
+    if not isinstance(reply, str) or not reply.startswith("Error:") or reply in NAMED:
+        return False
+    found = _STATUS.search(reply)
+    return "timed out" in reply or "Failed to connect" in reply or bool(found) and int(found[1]) >= 500
 
 
 def classify(reply: str, client) -> str:
