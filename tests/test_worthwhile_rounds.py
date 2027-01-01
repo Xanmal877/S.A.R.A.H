@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from mainAgent import SarahStateMachine
 from modules import digest, operator_stop, watchdog
+from modules.mind import alone
 from modules.context import assemble_autonomous_context, character_scope
 from modules.evals.voice import voice_misses
 from modules.inbox import store as inbox
@@ -24,10 +25,9 @@ from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_registry import registry
 
 try:
-    from modules.evals import rounds as eval_rounds
     from modules.reflection import reasons
 except ImportError:  # the old code: the behaviour tests below still run and fail there
-    eval_rounds = reasons = None
+    reasons = None
 from modules.soul.goals.goals import get_goal_store
 
 
@@ -58,9 +58,8 @@ class Rounds(Case):
         machine.agent = SimpleNamespace(character_id="sarah", characterName="Sarah", currentTask="",
                                         soul=SimpleNamespace(mental_state=state))
         machine.llm_client = Mock(is_local=True)
-        self.asked = AsyncMock(side_effect=[final(r) for r in replies] or None,
-                               return_value=final("Nothing of note turned up here."))
-        machine.llm_client.generate_decision = self.asked
+        machine.llm_client.generate_decision = AsyncMock(side_effect=AssertionError("no model alone"))
+        self.asked = self.rounds(list(replies))
         machine.screen_watcher = Mock(maybe_capture=AsyncMock())
         machine.screen_watcher.get_summary.return_value = None
         machine.hive_core = None
@@ -78,6 +77,17 @@ class Rounds(Case):
         self.scheduler = machine.reflection_scheduler
         return machine
 
+    def rounds(self, thoughts):
+        """The real round, counted; a scripted thought takes the place of its line."""
+        real = alone.round
+
+        async def thought(agent, want, hands):
+            found = await real(agent, want, hands)
+            return found._replace(line=thoughts.pop(0)) if thoughts else found
+        asked = AsyncMock(side_effect=thought)
+        self.enterContext(patch.object(alone, "round", asked))
+        return asked
+
     async def ticks(self, machine, count=1):
         for _ in range(count):
             self.clock += 60
@@ -87,7 +97,8 @@ class Rounds(Case):
         return self.asked.await_count
 
     def prompt(self):
-        return self.asked.await_args.args[0]
+        """What the last round was about."""
+        return self.asked.await_args.args[1].reason.text
 
 
 class ReasonTests(Rounds):
@@ -111,7 +122,7 @@ class ReasonTests(Rounds):
         await self.ticks(machine)
         self.seen = {"service-failed": {"quill.service": {}}}
         self.assertEqual(await self.ticks(machine, 8), 4)  # her goal gets its three rounds, then none
-        self.assertIn("the service quill.service has newly failed", self.asked.await_args_list[1].args[0])
+        self.assertIn("the service quill.service has newly failed", self.asked.await_args_list[1].args[1].reason.text)
 
     async def test_what_he_said_since_is_a_reason_once(self):
         machine = self.machine()
@@ -139,7 +150,7 @@ class ReasonTests(Rounds):
 
     async def test_his_goal_is_a_reason_while_it_can_move(self):
         goal = self.store.create_goal("Sort the photos", status="active")
-        step_edits.apply("sarah", "add", goal, text="look at it")  # without one a second look waits (#184)
+        step_edits.apply("sarah", "add", goal, text="look for failed services")  # without one a second look waits (#184)
         machine = self.machine("Looked at the holiday album.", "The scans are dated wrongly.",
                                "Three folders are duplicates.")
         self.assertEqual(await self.ticks(machine, 2), 2)
@@ -157,7 +168,7 @@ class RepeatTests(Rounds):
         return [e["content"] for e in get_reflection_log_store("sarah").list()]
 
     async def test_a_thought_said_before_is_counted_and_its_reason_rests(self):
-        step_edits.apply("sarah", "add", self.store.create_goal("Watch the sky", status="active"), text="look up")
+        step_edits.apply("sarah", "add", self.store.create_goal("Watch the sky", status="active"), text="look for failed services")
         machine = self.machine(*STARGAZING, "The invoices folder has two copies of March.")
         self.assertEqual(await self.ticks(machine, 2), 2)
         self.assertEqual(self.journal(), [STARGAZING[0]])
@@ -174,7 +185,7 @@ class RepeatTests(Rounds):
         self.assertEqual(reasons.decide("sarah", decision, True, later).kind, "goal")
 
     async def test_different_findings_are_both_journaled(self):
-        step_edits.apply("sarah", "add", self.store.create_goal("Check services", status="active"), text="look")
+        step_edits.apply("sarah", "add", self.store.create_goal("Check services", status="active"), text="look for failed services")
         machine = self.machine("The web service failed; restart it.", "The db service failed; restart it.")
         await self.ticks(machine, 2)
         self.assertEqual(len(self.journal()), 2)
@@ -196,7 +207,7 @@ class HisGoalTests(Rounds):
 
     async def test_a_goal_he_gave_in_chat_is_worked_on(self):
         gid = await self.given("local:operator")
-        step_edits.apply("sarah", "add", gid, text="look at it")
+        step_edits.apply("sarah", "add", gid, text="look for failed services")
         await self.ticks(self.machine())
         self.assertIn("a goal can move, one he gave you: Check that the clock", self.prompt())
         self.assertEqual(self.store.get_goal(gid)["steps"][0]["state"], "doing")
@@ -226,7 +237,7 @@ class HisGoalTests(Rounds):
                 machine = self.machine(*replies[30 * focused:])
                 first = await self.ticks(machine, 20)
                 self.assertLessEqual(first, 7)  # one of them is a free thought or what he did
-                step_edits.apply("sarah", "add", gid, text="look at it")
+                step_edits.apply("sarah", "add", gid, text="look for failed services")
                 self.assertGreater(await self.ticks(machine, 3), first + 1)
                 controls.apply("sarah", "drop", gid, "done")
 
@@ -293,42 +304,10 @@ class StepTests(Rounds):
 
 
 class VoiceTests(Rounds):
-    async def test_the_prompt_names_its_reason_first_and_the_shape_of_an_answer(self):
-        self.store.create_goal("Sort the photos", status="active")
-        machine = self.machine()
-        await self.ticks(machine)
-        prompt = self.prompt()
-        request = prompt[prompt.index("Why you are thinking now"):]
-        self.assertIn("a goal can move, one he gave you: Sort the photos", request.splitlines()[0])
-        for part in ("what you looked at", "what you found", "what follows", "two sentences at most",
-                     "your simulated home once and do not explain"):
-            self.assertIn(part, request)
-
     def test_machine_words_are_not_her_voice(self):
         said = "Since this is a purely cognitive simulation, my internal state is stable."
         self.assertEqual(len(voice_misses({"own_words": True}, said)), 4)
         self.assertEqual(voice_misses({"own_words": True}, "I watched the stars from the window."), [])
-
-
-class ScriptedModel:
-    """Stands in for a model in the evaluation: reads a service first, then answers."""
-    is_local = False
-
-    async def generate_decision(self, prompt):
-        if "quillsync" in prompt and "\nTOOL: " not in prompt:
-            return json.dumps({"tool": "service_status", "args": {"service": "quillsync"}})
-        if "quillsync" in prompt:
-            return final("I read quillsync: its config file is missing. Restoring that file comes next.")
-        return final("I looked at your list: the signed lease is overdue.")
-
-
-class EvaluationTests(Case):
-    async def test_the_four_cases_run_through_the_real_round(self):
-        with tempfile.TemporaryDirectory() as root:
-            found = await eval_rounds.evaluate(eval_rounds.load(), ScriptedModel(), root)
-        self.assertEqual({row["id"]: row["misses"] for row in found["results"]},
-                         {case["id"]: [] for case in eval_rounds.load()})
-        self.assertEqual(found["total"], len(eval_rounds.load()))
 
 
 class HeldBackTests(Rounds):
@@ -341,11 +320,12 @@ class HeldBackTests(Rounds):
         self.quiet = "quiet hours"
         self.assertEqual(await self.ticks(machine, 3), 0)
 
-    async def test_a_usage_limit(self):
+    async def test_a_usage_limit_holds_no_round_back(self):
         machine = self.machine()
         with patch("modules.usage.held", return_value="limit"):
-            self.assertEqual(await self.ticks(machine, 3), 0)
-        self.assertEqual(self.scheduler.get_diagnostics()["reflection_status"], "limit")
+            self.assertGreater(await self.ticks(machine, 3), 0)
+        self.assertNotEqual(self.scheduler.get_diagnostics()["reflection_status"], "limit")
+        machine.llm_client.generate_decision.assert_not_called()
 
     async def test_the_operator_stop(self):
         machine = self.machine()

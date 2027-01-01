@@ -11,6 +11,8 @@ from unittest.mock import AsyncMock, Mock, patch
 from mainAgent import SarahStateMachine
 
 from modules import operator_stop
+from modules.tools.tool_registry import registry
+from modules.tools import unattended
 from modules.reflection import ReflectionScheduler
 from modules.system.shell import shell
 from modules.tools.init_tools import register_all_tools
@@ -310,12 +312,14 @@ class QuestionTests(Case):
             goal = self.round(gid, [], requests=1)
         self.assertIn("in 3 rounds", goal["blockers"][-1])
 
-    def test_requests_are_counted_from_the_orchestrator(self):
-        orchestrator = SimpleNamespace(_build_prompt=lambda messages: "p", _execute_gated=None)
-        succeeded = rounds.watch_results(orchestrator)
-        orchestrator._build_prompt([])
-        orchestrator._build_prompt([])
-        self.assertEqual(succeeded.requests, 2)
+    def test_only_a_run_that_worked_counts_as_answered_and_every_run_is_counted(self):
+        register_all_tools()
+        tool = registry.get_tool("list_failed_services")
+        hands = unattended.Hands("sarah", True)
+        for answer in ("Error: no", "0 loaded units listed."):
+            with patch.dict(tool, {"func": lambda: answer}):
+                asyncio.run(hands("list_failed_services"))
+        self.assertEqual((hands.ran.requests, list(hands.ran)), (2, ["list_failed_services"]))
 
 
 class RoundLimitTests(unittest.IsolatedAsyncioTestCase):
@@ -351,11 +355,12 @@ class RoundLimitTests(unittest.IsolatedAsyncioTestCase):
         goal = get_goal_store("sarah").list_goals()[0]
         self.assertEqual((goal["status"], goal["question"]["used"]), ("completed", 2))
 
-    async def test_a_usage_limit_stops_it_before_it_looks(self):
+    async def test_a_usage_limit_does_not_stop_her_looking(self):
+        machine = self.machine()
         with patch("modules.usage.held", return_value="limit"):
-            self.assertIsNone(await self.machine()._do_reflection())
-        self.seen.assert_not_called()
-        self.assertEqual(get_goal_store("sarah").list_goals(), [])
+            self.assertTrue(await machine._do_reflection())
+        self.seen.assert_called_once()
+        self.assertEqual(machine.llm_client.method_calls, [])
 
     async def test_quiet_time_runs_no_round(self):
         ran = AsyncMock()

@@ -71,13 +71,14 @@ class OldBehaviourTests(Case):
         self.assertTrue(await machine._do_reflection())
         self.assertEqual(len(self.store.list_goals()), 1)
 
-    async def test_four_rounds_on_one_goal_do_not_ask_the_same_question(self):
-        self.store.create_goal("Sort the photos", status="active")
-        machine, _ = self.machine(*[final(f"answer {n}") for n in range(4)])
+    async def test_four_rounds_on_one_goal_do_not_say_the_same_thing_twice(self):
+        self.store.create_goal("Check that no service is failing", status="active")
+        machine, _ = self.machine()
+        said = machine._report_reflection = Mock()
         for _ in range(4):
             await machine._do_reflection()
-        prompts = [call.args[0] for call in self.decide.await_args_list]
-        self.assertEqual(len(set(prompts)), 4)
+        self.assertEqual(len({call.args[0] for call in said.call_args_list}), 4)
+        self.decide.assert_not_called()
 
 
 class CreationTests(Case):

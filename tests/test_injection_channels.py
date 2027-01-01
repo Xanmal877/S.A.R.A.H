@@ -16,6 +16,7 @@ import modules.inner_world.report
 import modules.soul.experience.lessons
 import modules.tools.init_tools  # noqa: F401 - registers the real tools
 from mainAgent import SarahStateMachine
+from modules.mind import alone
 from modules.files import shared
 from modules.inbox import store as inbox_store
 from modules.memory.conversation import record_turn
@@ -379,20 +380,12 @@ class ContextSections(_Planted):
                 self._check(section, self._assemble())
 
     def test_the_selected_goal_of_an_unattended_round(self):
-        machine = SarahStateMachine.__new__(SarahStateMachine)
-        machine.agent = SimpleNamespace(character_id="sarah", soul=SimpleNamespace(
-            mental_state=SimpleNamespace(drives={})))
-        machine._tend_own_goals = lambda: None
-        chosen = {"selected": {"goal_id": "g", "title": BLOB, "status": "active", "priority": 3}, "reason": BLOB}
-        with patch("mainAgent.choose_goal", return_value=chosen), \
-                patch.object(SarahStateMachine, "screen_allowed", True), \
-                patch("mainAgent.focus_lines", return_value="\nwanted: x\n" + BIG):
-            _, focus = machine._goal_focus()
-        self.assertTrue(focus.startswith("\n[SELECTED GOAL]"))
-        self.assertIn("PLANTED", focus)
-        self.assertEqual(_forged(focus), [])
-        self.assertNotIn(KEY, focus)
-        self.assertLess(len(focus), 5000)
+        hands = SimpleNamespace(tools_run=[], local=True)
+        turn = alone._Round(SimpleNamespace(character_id="sarah"), alone.Want(None, None), hands)
+        line = alone._unmatched(turn, {"goal_id": "g", "title": BLOB}).line
+        self.assertEqual(_forged(line), [])
+        self.assertNotIn(KEY, line)
+        self.assertLess(len(line), 5000)
 
     def test_the_journal(self):
         get_reflection_log_store("sarah").append(kind=ENTRY_CORRECTION, content=BLOB, local=True)

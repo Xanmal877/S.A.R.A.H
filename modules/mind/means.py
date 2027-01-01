@@ -17,7 +17,7 @@ logger = logging.getLogger("Means")
 
 
 def _words(text: str) -> set:
-    return set(recall.terms(text)) - set(RULES["ignored"].split())
+    return {word.rstrip("s") for word in recall.terms(text)} - set(RULES["ignored"].split())
 
 
 def _score(tool: str, words: set, groups: set) -> int:

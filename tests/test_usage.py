@@ -83,14 +83,14 @@ def _machine(client):
     machine.agent = SimpleNamespace(characterName="Sarah", character_id="sarah")
     machine.reflection_scheduler = None
     machine.orchestrator_timeout_s = 30
-    machine._goal_focus = lambda: (None, "")
+    machine._goal_focus = lambda: None
     machine._autonomous_world_state = lambda request=None: "context"
     machine._report_reflection = lambda text, goal: None
     return machine
 
 
 class OldBehaviour(_Fixture):
-    def test_ten_refused_rounds_do_not_send_ten_requests(self):
+    def test_ten_rounds_under_a_refusing_server_send_no_request(self):
         self.reply = _refused()
         machine = _machine(self.client)
 
@@ -99,7 +99,7 @@ class OldBehaviour(_Fixture):
                 await machine._do_reflection()
 
         asyncio.run(rounds())
-        self.assertEqual(self.sent, 1)
+        self.assertEqual(self.sent, 0)
 
 
 class Counting(_Fixture):
@@ -144,10 +144,10 @@ class Counting(_Fixture):
         self.assertEqual(self.row("chat")["failures"],
                          {"limit": 1, "auth": 1, "other": 1, "timeout": 1, "connect": 1})
 
-    def test_an_unknown_caller_is_other_and_the_autonomous_round_says_so(self):
+    def test_an_unknown_caller_is_other_and_her_round_counts_nothing(self):
         self.client._sync_generate("x")
         asyncio.run(_machine(self.client)._do_reflection())
-        self.assertEqual({key.rsplit("|", 1)[1] for key in self.rows()}, {"other", "autonomous"})
+        self.assertEqual({key.rsplit("|", 1)[1] for key in self.rows()}, {"other"})
 
     def test_an_async_call_keeps_the_callers_purpose(self):
         with usage.purpose("chat"):
@@ -243,12 +243,12 @@ class Limits(_Fixture):
         with patch.object(usage, "date", tomorrow):
             self.assertEqual(self.ask(), ANSWER)
 
-    def test_a_round_at_the_limit_reports_limit_which_is_not_broken(self):
+    def test_a_round_at_the_limit_still_runs_and_asks_nothing(self):
         usage.set_limits({"autonomous_requests": 0})
         machine = _machine(self.client)
         machine.reflection_scheduler = SimpleNamespace(_reflection_status="ok")
-        self.assertIsNone(asyncio.run(machine._do_reflection()))
-        self.assertEqual((machine.reflection_scheduler._reflection_status, self.sent), ("limit", 0))
+        self.assertTrue(asyncio.run(machine._do_reflection()))
+        self.assertEqual((machine.reflection_scheduler._reflection_status, self.sent), ("ok", 0))
         from modules.watchdog import component_outcomes
         self.assertFalse(component_outcomes({"reflection_status": "limit"})[0])
 
@@ -320,14 +320,6 @@ class Pauses(_Clock):
                                text=True, timeout=60)
         self.assertIn("paused", child.stdout)
         self.assertIn("pause: autonomous requests on ollama:cloud until", "\n".join(usage.report()))
-
-    def test_the_round_that_meets_the_limit_reports_limit(self):
-        self.reply = _refused()
-        machine = _machine(self.client)
-        machine.reflection_scheduler = SimpleNamespace(_reflection_status="ok")
-        self.assertIsNone(asyncio.run(machine._do_reflection()))
-        self.assertEqual(machine.reflection_scheduler._reflection_status, "limit")
-
 
 class Priority(_Fixture):
     def run_both(self, wait_s, stop=None):

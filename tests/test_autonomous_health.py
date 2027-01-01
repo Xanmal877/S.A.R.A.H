@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from agents.baseAgent import BaseCharacter
 from mainAgent import SarahStateMachine
+from modules.mind import alone
 from modules.perception import ScreenWatcher
 from modules.watchdog import Watchdog, recent_core_tick
 
@@ -38,8 +39,8 @@ class AutonomousHealth(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.scheduler.shutdown)
         self.enterContext(patch('modules.context.assemble_autonomous_context', return_value='fixture'))
         self.enterContext(patch('modules.soul.goals.goal_selection.select_goal', return_value=None))
-        factory = self.enterContext(patch('modules.tools.tool_orchestrator.ToolOrchestrator'))
-        self.request = factory.return_value.process_request = AsyncMock(return_value='suggestion')
+        self.request = self.enterContext(patch('modules.mind.alone.round', AsyncMock(
+            return_value=alone.Thought(line='suggestion'))))
 
     async def step(self):
         await self.machine.StateMachineLogic()
@@ -47,9 +48,7 @@ class AutonomousHealth(unittest.IsolatedAsyncioTestCase):
         return self.scheduler.get_diagnostics()
 
     async def test_bad_replies_never_become_suggestions_and_recovery_deduplicates(self):
-        for reply in ('Error: Model request failed. Check the local inference route.',
-                      'Error: Invalid structured model response.', '  ', TimeoutError(),
-                      RuntimeError('fixture')):
+        for reply in (TimeoutError(), RuntimeError('fixture')):
             with self.subTest(reply=reply):
                 self.request.side_effect = [reply]
                 diag = await self.step()
