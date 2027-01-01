@@ -66,18 +66,18 @@ function readRequest(line) {
   }
   const { op, ledge } = request ?? {};
   if (op === 'reset' && ledge === null) return { op, ledge };
-  if (op === 'turn' || op === 'look') {
+  if (op === 'turn' || op === 'look' || op === 'recline') {
     const { yaw, pitch, t } = ledge ?? {};
     if (!Number.isFinite(t) || t < 0 || t > 1) throw new Error('Invalid pose progress');
-    if (op === 'turn' && Object.keys(ledge).length === 1) return { op, ledge: { t } };
+    if (op !== 'look' && Object.keys(ledge).length === 1) return { op, ledge: { t } };
     if (op !== 'look' || Object.keys(ledge).length !== 3 || ![yaw, pitch].every(Number.isFinite)
         || Math.abs(yaw) > 60 || Math.abs(pitch) > 30) throw new Error('Invalid attention command');
     return { op, ledge: { t, yaw, pitch } };
   }
-  if (op === 'walk' || op === 'leave') {
+  if (op === 'walk' || op === 'stretch' || op === 'leave') {
     const { id, step } = ledge ?? {};
     if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid visit id');
-    if (op === 'walk' && (!Number.isInteger(step) || step < 0 || step > 48)) throw new Error('Invalid step');
+    if (op !== 'leave' && (!Number.isInteger(step) || step < 0 || step > 48)) throw new Error('Invalid step');
     return { op, ledge: { id, step } };
   }
   if (!['sit', 'follow', 'release'].includes(op)) throw new Error('Unknown operation');

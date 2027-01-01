@@ -7,6 +7,7 @@ import { seatRig } from './seat-rig.js';
 import { upperBodyRig } from './upper-body-rig.js';
 import { walkRig } from './walk-rig.js';
 import { attentionRig } from './attention-rig.js';
+import { reclineRig } from './recline-rig.js';
 
 const width = 192;
 const height = 256;
@@ -109,6 +110,54 @@ function attentionControl(rig, draw, humanoid) {
   return { sample, reset, get gaze() { return gaze; } };
 }
 
+function motionControl(body, bone, arms, draw, humanoid) {
+  const walk = walkRig(body, bone);
+  const recline = reclineRig(body, bone);
+  const y = name => bone(name).getWorldPosition(new Vector3()).y;
+  let active = null;
+  function stretch(step) {
+    if (!active) arms.command('stretch');
+    if (!arms.sample(1 - Math.abs(step - 24) / 24)) return null;
+    const handHeight = Math.min(y('leftHand'), y('rightHand')) - y('head');
+    const grounded = ['leftFoot', 'rightFoot'].every(name => Math.abs(y(name) - .03) < 1e-6);
+    return grounded && Number.isFinite(handHeight) ? { handHeight, origin: body.position } : null;
+  }
+  function request(op, data) {
+    const ignored = { op, status: 'ignored' };
+    const unsupported = { op, status: 'unsupported' };
+    if (op === 'leave' && active?.id === data.id && active.op !== 'recline') {
+      if (active.op === 'walk') walk.reset();
+      else if (!arms.command('relaxed') || !arms.sample(1)) return unsupported;
+      active = null;
+      return { op, status: 'completed', id: data.id };
+    }
+    if (op === 'reset' && active?.op === 'recline') {
+      recline.reset();
+      active = null;
+      return { op, status: 'completed' };
+    }
+    if (active && active.op !== op) return ignored;
+    if (op === 'recline') {
+      const pose = recline?.sample(data.t);
+      if (!pose) return unsupported;
+      active = { op };
+      humanoid.update();
+      // Center the entire supine span without moving the floor as she lowers herself.
+      return { op, status: 'completed', ...pose, frame: draw({ ...pose.origin, z: pose.origin.z - .315 }, true) };
+    }
+    if (op !== 'walk' && op !== 'stretch') return ignored;
+    const { id, step } = data;
+    if (active ? active.id !== id : step !== 0) return ignored;
+    const pose = op === 'walk' ? walk?.sample(step / 48) : stretch(step);
+    if (!pose) return unsupported;
+    active = { op, id };
+    humanoid.update();
+    const measured = op === 'walk' ? { distance: pose.distance } : { handHeight: pose.handHeight };
+    return { op, id, step, status: 'completed', ...measured, grounded: true, frame: draw(pose.origin, true) };
+  }
+  return { request, get active() { return active !== null; } };
+}
+
 // Only the fixed fixture bytes go to the loader; requests cannot select assets or code.
 globalThis.initDiagnosticFrame = async bytes => {
   const vrm = await loadLocalVrm(new File([Uint8Array.from(bytes)], 'diagnostic.vrm'));
@@ -117,31 +166,17 @@ globalThis.initDiagnosticFrame = async bytes => {
   const bone = name => vrm.humanoid.getNormalizedBoneNode(name);
   const seat = seatRig(body, bone);
   if (!seat) throw new Error('Synthetic VRM has no usable seat rig');
-  if (!upperBodyRig(body, bone)) throw new Error('Synthetic VRM has no usable arm rig');
+  const arms = upperBodyRig(body, bone);
+  if (!arms) throw new Error('Synthetic VRM has no usable arm rig');
   vrm.humanoid.update();
   const draw = diagnosticView(bone);
-  const walk = walkRig(body, bone);
-  let visit = null;
+  const motion = motionControl(body, bone, arms, draw, vrm.humanoid);
   const attention = attentionControl(attentionRig(body, bone), draw, vrm.humanoid);
   let contact = null;
   globalThis.diagnosticFrameRequest = ({ op, ledge }) => {
-    if (op === 'leave') {
-      if (visit !== ledge.id) return { op, status: 'ignored' };
-      walk.reset();
-      visit = null;
-      return { op, status: 'completed', id: ledge.id };
+    if (motion.active || ['walk', 'stretch', 'leave', 'recline'].includes(op)) {
+      return contact || attention.gaze ? { op, status: 'ignored' } : motion.request(op, ledge);
     }
-    if (op === 'walk') {
-      const { id, step } = ledge;
-      if (contact || attention.gaze || (visit === null ? step !== 0 : id !== visit)) return { op, status: 'ignored' };
-      const pose = walk?.sample(step / 48);
-      if (!pose) return { op, status: 'unsupported' };
-      visit = id;
-      vrm.humanoid.update();
-      return { op, id, step, status: 'completed', distance: pose.distance, grounded: true,
-        frame: draw(pose.origin, true) };
-    }
-    if (visit !== null) return { op, status: 'ignored' };
     if (op === 'reset') return attention.reset();
     if (op === 'turn' || op === 'look') return attention.sample(op, ledge, contact);
     if (attention.gaze && (!contact || op === 'sit')) return { op, status: 'ignored' };
