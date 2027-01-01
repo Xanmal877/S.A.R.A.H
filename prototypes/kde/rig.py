@@ -50,7 +50,9 @@ def fixture_rig(*, frames=False):
             return exchange(proc, op, ledge, limit=272 * 1024, seconds=seconds)
 
         try:
-            registry.claim(Body('sarah', SCREEN, real=False, holder=proc, there=lambda: proc.poll() is None))
+            body = Body('sarah', SCREEN, real=False, holder=proc, there=lambda: proc.poll() is None)
+            registry.claim(body)
+            send.there = body.there
             yield send
         finally:
             registry.release(proc)

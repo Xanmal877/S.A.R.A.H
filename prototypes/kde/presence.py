@@ -115,7 +115,10 @@ class Trial:
 
 
 class ActivitySession:
-    """Serial adapter for a disposable InnerLife and synchronous send(op, ledge)."""
+    """Serial adapter for a disposable InnerLife and synchronous send(op, ledge).
+
+    A transport can expose send.there() to revoke support when its peer exits.
+    """
 
     MAX_STEP = 1.0
 
@@ -148,6 +151,7 @@ class ActivitySession:
             return
         if not isfinite(seconds) or seconds <= 0:
             return
+        self.check_support()
         self.life.tick(min(seconds, self.MAX_STEP), self.mind)
         activity = self.state['activity']
         if not activity or activity['action'] != self._seat:
@@ -195,6 +199,12 @@ class ActivitySession:
     def disconnect(self):
         self._send = None
         self._withdraw_support()
+
+    def check_support(self):
+        if self._ledge is not None or self._pin is not None:
+            there = getattr(self._send, 'there', None)
+            if there is not None and there() is False:
+                self.disconnect()
 
     def _cancel_seat(self):
         if (self.state['activity'] or {}).get('action') == self._seat:
