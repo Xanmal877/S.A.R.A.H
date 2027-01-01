@@ -606,7 +606,10 @@ class ToolOrchestrator:
                     return "Error: Invalid structured model response."
                 if "silence" in decision:
                     return ""
-                decision = {"final_answer": next(iter(decision.values()))}
+                reply = next(iter(decision.values()))
+                if claims.untrue(reply, self._filed, _proposal_active_store()):
+                    return f"{reply}\n{claims.CORRECTION}"
+                return reply
             if "final_answer" in decision:
                 reply = decision["final_answer"]
                 if self.observe_only or not claims.untrue(reply, self._filed, _proposal_active_store()):
