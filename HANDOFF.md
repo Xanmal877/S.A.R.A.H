@@ -22,6 +22,10 @@ Code `eb59221`: `scripts/run_tests.py -j 4 --file-timeout 330` in a disposable H
 - #179 `376d332`: GTK lost the marker's input mask on a second show. Reapply each layer's own mask on every map. [Private Wayland checks](prototypes/kde/README.md#native-input-regions) found one bad commit before and zero after (two marker surfaces, three buffered commits; one rendered surface, two buffered commits). One keyboard enter on the fixture in each run, none on the layer. No pointer input tested. 58 activity and 4 offline checks passed separately; isolated main suite at `376d332`: 2,280 tests in 260.4 s, OK (6 skipped).
 - Next: authenticated voice replies, live delivery and cancellation, input, focus, scale and cost. Both browser/PNG transports are measurement fixtures. Neither is attached in the production daemon. No live desktop observation or installation implied.
 
+## Her voice, January 1 (#171)
+
+Owner: "mostly, she is still too.. assistant like for my taste. But its a major improvement." Ariana's numbers stay for now. `agents/sarah_style.json` holds how she is with him (`with_owner`), how she is when he hurts (`when_he_hurts`) and which sections of her manifest are only for work (`work_sections`); the manifest itself is untouched. Code `a39f17c`: 2,285 tests OK (6 skipped), the 40 sandbox tests OK outside. Live tasks: Luna 72 of 76, Gemma 65 of 76 with every miss read by hand: wording, no wrong fact. In work: his words leave a fading feeling (#180), her home repeats itself less (#164).
+
 ## Evening sprint, December 30 (`task/sarah-sprint-1230`): read this first
 
 The owner asked for a sprint until about 3 am. Everything below is built, reviewed by the lead and merged. **Her service is still not installed on KDXDesktop and her simulated home is off there; he said on December 30 "We arent even finishe dyet", so do not ask again before Phase 2 is done.** What is left, in plain words: `docs/what-is-left.md`. Phase 2 row by row: `docs/phase-2-acceptance.md`.
