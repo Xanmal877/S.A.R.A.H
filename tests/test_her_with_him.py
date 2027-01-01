@@ -37,7 +37,7 @@ class WithHim(Case):
     def test_every_rule_names_where_it_comes_from_and_a_no_is_a_no(self):
         data = json.loads((voice.AGENTS / "sarah_style.json").read_text(encoding="utf-8"))["with_owner"]
         self.assertTrue(all(line["source"] for line in data["lines"]))
-        self.assertIn(["enough, drop it", "Dropped."], data["examples"])
+        self.assertIn(["enough, drop it", "Fine. Dropped."], data["examples"])
         self.assertNotIn("\u2014", json.dumps(data, ensure_ascii=False))
 
     def test_a_character_without_it_gets_nothing(self):

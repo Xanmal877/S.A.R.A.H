@@ -6,7 +6,7 @@ import re
 
 AGENTS = Path(__file__).resolve().parents[2] / "agents"
 STYLE_LIMIT = 1200
-WITH_OWNER_LIMIT = 2300  # only in his own requests
+WITH_OWNER_LIMIT = 2600  # only in his own requests
 
 FILLER_OPENINGS = (
     "great question", "good question", "what a great", "certainly", "of course", "absolutely", "sure thing",
