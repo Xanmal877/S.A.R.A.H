@@ -28,6 +28,14 @@ _KINDS = {kind: tuple(map(_compile, patterns)) for kind, patterns in RULES["kind
 
 
 def _kind(sentence: str) -> str | None:
+    """Of the whole sentence, or of its parts when each of them is a remark."""
+    if whole := _whole(sentence):
+        return whole
+    parts = [_whole(part) for part in re.split(r",\s+", sentence)]
+    return next((kind for kind in _KINDS if kind in parts), None) if all(parts) else None
+
+
+def _whole(sentence: str) -> str | None:
     asks = sentence.rstrip().endswith("?")
     return next((kind for kind, patterns in _KINDS.items()
                  if (not asks or kind in RULES["questions"])

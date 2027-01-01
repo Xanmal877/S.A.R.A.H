@@ -24,7 +24,7 @@ Code `eb59221`: `scripts/run_tests.py -j 4 --file-timeout 330` in a disposable H
 
 ## Her voice, January 1 (#171)
 
-Owner: "mostly, she is still too.. assistant like for my taste. But its a major improvement." Ariana's numbers stay for now. `agents/sarah_style.json` holds how she is with him (`with_owner`), how she is when he hurts (`when_he_hurts`) and which sections of her manifest are only for work (`work_sections`); the manifest itself is untouched. Code `a39f17c`: 2,285 tests OK (6 skipped), the 40 sandbox tests OK outside. Live tasks: Luna 72 of 76, Gemma 65 of 76 with every miss read by hand: wording, no wrong fact. In work: his words leave a fading feeling (#180), her home repeats itself less (#164).
+Owner: "mostly, she is still too.. assistant like for my taste. But its a major improvement." Ariana's numbers stay for now. `agents/sarah_style.json` holds how she is with him (`with_owner`), how she is when he hurts (`when_he_hurts`) and which sections of her manifest are only for work (`work_sections`); the manifest itself is untouched. Code `a39f17c`: 2,285 tests OK (6 skipped), the 40 sandbox tests OK outside. Live tasks: Luna 72 of 76, Gemma 65 of 76 with every miss read by hand: wording, no wrong fact. #180: `modules/soul/hearing.json` holds which whole sentences about her are heard, `feelings.json` what they leave; only `local:operator`, his words are never stored, and nothing but her mood and how she takes remarks reads it. In one live talk she was "still pissed" after three insults and at ease after an apology. In work: her home repeats itself less (#164).
 
 ## Evening sprint, December 30 (`task/sarah-sprint-1230`): read this first
 
