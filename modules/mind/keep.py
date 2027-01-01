@@ -9,18 +9,20 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from modules import operator_stop
-from modules.memory import local_mark, provenance, remember
+from modules.memory import local_mark, provenance, recall, remember
 from modules.memory.episodic_memory import get_episodic_store
+from modules.memory.semantic_memory import get_semantic_store
 from modules.mind import habits
 from modules.mind.rules import RULES
 from modules.redaction import redact
 from modules.soul import pain
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, active_character_id, active_person_id
+from modules.soul.person_profiles import get_person_profile_store
 
 logger = logging.getLogger("Keep")
 
-MOMENT = RULES["moment"]
+MOMENT, RECALL = RULES["moment"], RULES["recall"]
 OURS = (RULES["own"], RULES["his"])
 # No model is offered these on the operator's path; his explicit orders stay deeds of hers.
 MODEL_WRITES_NO_MORE = frozenset(RULES["model_writes_no_more"])
@@ -184,6 +186,76 @@ def consolidate(character: str, now: datetime = None) -> int:
         else:
             gone += store.forget_episode(row["id"], f"joined into episode {keeper['id']}")
     return gone
+
+
+def _query(heard, text: str) -> str:
+    entries = [heard] if isinstance(heard, str) else heard or []
+    parts = [text]
+    for entry in entries:
+        if isinstance(entry, str):
+            parts.append(entry)
+        else:
+            parts += [field(entry, "about"), *map(str, (field(entry, "args") or {}).values())]
+    return " ".join(filter(None, parts))
+
+
+def _day(stamp: str) -> str:
+    return datetime.fromisoformat(stamp).strftime("%b %-d")
+
+
+def _fact(row: dict) -> dict:
+    how = (RECALL["wonder"] if row["status"] == "hypothesis"
+           else RECALL["stated"] if row["source_kind"] == "user_stated" else RECALL["known"])
+    return {"text": row["value"] if row["status"] == "hypothesis" else f"{row['topic']}: {row['value']}",
+            "source": how, "at": row["created_at"]}
+
+
+def remembers(character: str, heard, text: str = "") -> list:
+    """What comes to her mind for these words: at most four {text, source, at}, facts first.
+    `heard` is ears' entries or plain words; `text` is his message when the caller has it."""
+    terms = recall.terms(_query(heard, text))
+    if not terms:
+        return []
+    most = RECALL["most"]
+    facts = get_semantic_store(character).retrieve(person_id=OWNER_PERSON_ID, terms=terms, hypotheses=True,
+                                                   limit=most)
+    episodes = get_episodic_store(character).retrieve(person_id=OWNER_PERSON_ID, terms=terms, limit=most)
+    found = [_fact(row) for row in facts][:most - min(len(episodes), most // 2)]
+    found += [{"text": row["content"], "at": row["recorded_at"],
+               "source": RECALL["memory"].format(day=_day(row["recorded_at"]))} for row in episodes]
+    return found[:most]
+
+
+def _may_throw(row: dict, now: float, thrown: set) -> bool:
+    about = row["metadata"]
+    return bool(about["words"] and not about["pain"] and not about["bad"] and not pain.said(about["words"])
+                and row["id"] not in thrown
+                and now - datetime.fromisoformat(row["recorded_at"]).timestamp() >= RECALL["throw_age_h"] * 3600)
+
+
+def throwback(character: str, heard, text: str = "", *, hurting: bool = False, now: float = None):
+    """One thing of an earlier talk to throw back at him, or None: never when he hurts, never a
+    thing marked as pain, never twice in three days, never the same thing twice."""
+    now = now or time.time()
+    entries = [] if isinstance(heard, str) else heard or []
+    query = _query(heard, text)
+    if hurting or pain.said(query) or {field(entry, "kind") for entry in entries} & set(MOMENT["bad"]):
+        return None
+    profile = get_person_profile_store(character).get_profile(OWNER_PERSON_ID) or {}
+    past = profile.get("habits", {}).get("thrown", [])
+    if past and now - past[-1]["at"] < RECALL["throw_every_days"] * 86400:
+        return None
+    rows = [row for row in moments(get_episodic_store(character))
+            if _may_throw(row, now, {entry["id"] for entry in past})]
+    if not rows:
+        return None
+    wanted = recall.terms(query)
+    best = max(rows, key=lambda row: (recall.shared(recall.terms(row["metadata"]["words"]), wanted),
+                                      row["metadata"]["score"], row["recorded_at"]))
+    with local_mark.scope(True, False), habits.edit(character) as stored:
+        habits.of(stored)["thrown"].append({"at": now, "id": best["id"]})
+    return {"text": best["content"], "source": RECALL["thrown"].format(day=_day(best["recorded_at"])),
+            "at": best["recorded_at"], "id": best["id"]}
 
 
 def after(talk: dict) -> list:
