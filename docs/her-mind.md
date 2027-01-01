@@ -28,3 +28,15 @@ The pattern is Sakilera's Guide (`logic/people/translator.gd`, `hearing.gd`, `ta
 - `sheet.of(answer, results, mind, talk) -> str`, `speak.say(sheet, voice) -> str`; `voice` is handed in and may be None.
 - `alone.round(agent, want, hands) -> Thought`: `about`, `did`, `found`, `line`.
 - `taste.of(character, topic, mind) -> Taste`: `like` from -1 to 1, `why`, `known`.
+- `keep.after(talk) -> [Kept]`, `keep.remembers(character, heard) -> [fact]`: what she keeps and what comes back to her, by rule.
+
+## Where a model is reached (checked January 1)
+
+| Place | Is it a thought? | What happens |
+|---|---|---|
+| Talk with him (`sarah_cli.py`, `sarah_voice.py`) | yes, it chose everything | ears, mind, voice |
+| Unattended rounds (`mainAgent.py`) | yes | no model |
+| Memory, opinions, notes written through tools | yes | `keep.py`, `taste.py` |
+| Discord (`discord/main.py`) | yes | same path as the talk, after it has landed |
+| Her opening words (`reflection/initiative.py`) | no, she has already chosen | voice |
+| Describing the screen (`perception/screen_watcher.py`, local only) | no, it is an eye | stays; what she makes of it is hers |
