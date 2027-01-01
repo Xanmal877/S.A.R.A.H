@@ -35,6 +35,7 @@ def load_mental_state(character_id: str = "sarah") -> dict:
 
 def refresh_mental_state(mental_state, character_id: str = "sarah") -> bool:
     """Takes the saved mind into this one when the file changed since it was last read here.
+    Who she is stays as her soul and growth set it: an old save would make her somebody else.
     Only reads: an unreadable file is left for whoever saves to set aside."""
     try:
         with open(_state_path(character_id), encoding="utf-8") as stream:
@@ -46,7 +47,7 @@ def refresh_mental_state(mental_state, character_id: str = "sarah") -> bool:
         return False
     if not isinstance(data, dict):
         return False
-    mental_state.from_dict(data)
+    mental_state.from_dict({key: value for key, value in data.items() if key not in ("mbti", "enneagram")})
     mental_state.read_text = text
     return True
 

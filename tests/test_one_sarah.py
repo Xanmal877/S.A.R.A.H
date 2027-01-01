@@ -80,6 +80,14 @@ class OneSarah(unittest.TestCase):
         feelings.keep(self.chat, "a harsh word", "hurt")
         self.assertEqual(list(self.on_disk()), ["feelings"])
 
+    def test_an_old_save_does_not_change_who_she_is(self):
+        who = self.chat.mbti.to_dict(), self.chat.enneagram.to_dict()
+        self.daemon.mbti.nature, self.daemon.enneagram.type, self.daemon.needs.fatigue = 97, "HELPER", 0.93
+        persistence.save_mental_state(self.daemon)
+        attended.message(self.agent)
+        self.assertEqual((self.chat.mbti.to_dict(), self.chat.enneagram.to_dict()), who)
+        self.assertEqual(self.chat.needs.fatigue, 0.93)
+
     def test_an_unreadable_file_is_left_alone(self):
         path = Path(persistence._state_path("sarah"))
         path.write_text("{broken", encoding="utf-8")

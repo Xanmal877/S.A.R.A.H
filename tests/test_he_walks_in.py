@@ -143,6 +143,7 @@ class HeWalksIn(Case):
         self.assertIsNone(self.state["talk"]["left"])
         self.run_for(600)
         self.assertCountEqual([row["action"] for row in self.state["history"]][-2:], ["make_tea", "talk"])
+
     def test_an_old_note_is_ignored(self):
         self.until_doing("nap")
         store.visit("sarah", self.wall - 300)
