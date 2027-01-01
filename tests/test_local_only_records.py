@@ -34,7 +34,7 @@ WRITERS = {
     "notes": ("add_relationship_note", {"note": CANARY}),
     "profiles": ("add_person_relationship_note", {**ME, "note": CANARY}),
     "inbox": ("add_inbox_item", {"text": CANARY, "project": CANARY}),
-    "proposals": ("propose_action", {"tool": "speak", "args": {"text": CANARY}, "rationale": CANARY}),
+    "proposals": ("propose_action", {"tool": "set_clipboard", "args": {"text": CANARY}, "rationale": CANARY}),
 }
 MORE_WRITES = [
     ("upsert_person_profile", {**ME, "display_name": CANARY}),
