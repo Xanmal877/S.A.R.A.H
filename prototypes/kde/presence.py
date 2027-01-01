@@ -1,5 +1,6 @@
 """Disposable home activity with optional desktop attendance."""
 import json
+from itertools import count
 from math import isfinite
 from pathlib import Path
 
@@ -49,14 +50,29 @@ def matched(receipt, op, target, *, key='ledgeId'):
             and receipt[key] == target)
 
 
+def _grounded_sample(receipt, op, visit, step):
+    return (matched(receipt, op, visit, key='id') and type(receipt.get('step')) is int
+            and receipt['step'] == step and receipt.get('grounded') is True)
+
+
 def confirmed_walk(receipt, visit, step):
-    if not matched(receipt, 'walk', visit, key='id'):
-        return False
-    distance = receipt.get('distance')
     expected = step / 20
-    return (type(receipt.get('step')) is int and receipt['step'] == step
-            and receipt.get('grounded') is True and type(distance) in (int, float)
-            and expected - .0001 <= distance <= expected + .0001)
+    return (_grounded_sample(receipt, 'walk', visit, step)
+            and type(receipt.get('distance')) in (int, float)
+            and expected - .0001 <= receipt['distance'] <= expected + .0001)
+
+
+def confirmed_stretch(receipt, visit, step):
+    if type(step) is not int or not 0 <= step <= 48 or not _grounded_sample(receipt, 'stretch', visit, step):
+        return False
+    height = receipt.get('handHeight')
+    if type(height) not in (int, float) or not -1.5 <= height <= 1:
+        return False
+    if step == 24:
+        return height > .10
+    if step in (0, 48):
+        return height < -.30
+    return True
 
 
 def seat_action(home):
@@ -125,20 +141,24 @@ class Trial:
 
 
 class ActivitySession:
-    """Serial adapter for one isolated InnerLife and synchronous send(op, ledge).
+    """Serial adapter for one isolated InnerLife and synchronous send(op, payload).
 
     A transport can expose send.there() to revoke support when its peer exits.
     """
 
     MAX_STEP = 1.0
-    WALK_STEPS = 48
+    VISIT_STEPS = WALK_STEPS = 48
+    _visit_ids = count(1)  # Do not reuse a visit ID when reattaching in this process.
 
     def __init__(self, life, mind, send):
         seat = seat_action(life.home)
-        self._walk = json.loads(Path(__file__).with_name('walk.json').read_text(encoding='utf-8'))
-        self._objects = seat['object'], self._walk['object']
+        self._motions = {}
+        for op, verify in (('walk', confirmed_walk), ('stretch', confirmed_stretch)):
+            action = json.loads(Path(__file__).with_name(f'{op}.json').read_text(encoding='utf-8'))
+            self._motions[action['id']] = (op, action, verify)
+        self._objects = (seat['object'], *(action['object'] for _, action, _ in self._motions.values()))
         actions, objects = life.home['actions'], life.state['objects']
-        if ({seat['id'], self._walk['id']} & actions.keys() or set(self._objects) & objects.keys()):
+        if ({seat['id'], *self._motions} & actions.keys() or set(self._objects) & objects.keys()):
             raise ValueError('Inner life already has desktop opportunities')
         self.life, self.mind, self.state = life, mind, life.state
         self._send = send
@@ -149,28 +169,36 @@ class ActivitySession:
         self._seat = seat['id']
         actions[self._seat] = seat
         self._support = objects[seat['object']] = dict(available=False, contact=False)
-        self._walkway = objects[self._walk['object']] = dict(available=False, confirmed=False)
-        self._walk_interval = self._walk['seconds'] / self.WALK_STEPS
-        self._visit = 0
-        self._walk_step = None
-        self._walk_elapsed = 0.0
+        for key in self._objects[1:]:
+            objects[key] = dict(available=False, confirmed=False)
+        self._visit = None  # (activity record, visit ID, last requested frame)
+        self._elapsed = 0.0
         self._cancel_activity(self._seat)
 
     def set_walkway(self, available):
         """Offer the private output to the planner; pause revokes the offer."""
+        self._offer('desktop_walk', available)
+
+    def set_stretch(self, available):
+        """Independently offer space to stretch; the planner may decline."""
+        self._offer('desktop_stretch', available)
+
+    def _offer(self, action_id, available):
         if self._stopped:
             return
-        action = self._walk['id']
+        _, action, _ = self._motions[action_id]
+        support = self.state['objects'][action['object']]
         if available is True:
             if self._send is not None and not self.state['paused']:
-                self._walkway['available'] = True
-                self._walk['cell'] = tuple(self.state['position'])
-                self.life.home['actions'][action] = self._walk
+                support['available'] = True
+                action['cell'] = tuple(self.state['position'])
+                self.life.home['actions'][action_id] = action
         else:
-            self._walkway.update(available=False, confirmed=False)
-            self._cancel_activity(action)
-            self.life.home['actions'].pop(action, None)
-            self._leave_walk()
+            support.update(available=False, confirmed=False)
+            self._cancel_activity(action_id)
+            self.life.home['actions'].pop(action_id, None)
+            if self._visit is not None and self._visit[0]['action'] == action_id:
+                self._leave_visit()
 
     @property
     def contact(self):
@@ -190,10 +218,14 @@ class ActivitySession:
         if not isfinite(seconds) or seconds <= 0:
             return
         seconds = min(seconds, self.MAX_STEP)
-        if self._walk_step is not None and self._tick_walk(seconds):
+        if self._visit is not None and self._tick_visit(seconds):
             return
-        if self._walkway['available']:
-            self._walk['cell'] = tuple(self.state['position'])
+        if self._stopped or self.state['paused']:
+            self.revoke()
+            return
+        for _, action, _ in self._motions.values():
+            if self.state['objects'][action['object']]['available']:
+                action['cell'] = tuple(self.state['position'])
         self.life.tick(seconds, self.mind)
         if self._stopped or self.state['paused']:
             self.revoke()
@@ -201,12 +233,11 @@ class ActivitySession:
         activity = self.state['activity']
         if not activity or activity['action'] != self._seat:
             self._release()
-            if (activity and activity['action'] == self._walk['id']
-                    and self._walkway['available'] and activity['phase'] == 'doing'):
-                self._visit += 1
-                self._walk_elapsed = activity['progress'] = 0.0
-                if not self._sample_walk(0):
-                    self.set_walkway(False)
+            if (activity is not None and self.state['activity'] is activity
+                    and activity['action'] in self._motions and activity['phase'] == 'doing'):
+                self._elapsed = activity['progress'] = 0.0
+                if not self._sample_visit(activity, next(self._visit_ids), 0):
+                    self._offer(activity['action'], False)
         elif activity['phase'] == 'doing' and self._pin is None:
             if self._ledge is None:
                 self._cancel_activity(self._seat)
@@ -217,47 +248,57 @@ class ActivitySession:
             self._pin = self._ledge['id']
             self._confirm_contact('sit')
 
-    def _tick_walk(self, seconds):
-        if pending(self.state):
-            self.set_walkway(False)
+    def _tick_visit(self, seconds):
+        activity, visit, step = self._visit
+        action_id = activity['action']
+        _, action, _ = self._motions[action_id]
+        interval = action['seconds'] / self.VISIT_STEPS
+        if self.state['activity'] is not activity or pending(self.state):
+            self._offer(action_id, False)
             return False
-        if self._walk_step == self.WALK_STEPS:
+        if step == self.VISIT_STEPS:
             # The previous tick returned with the final frame still visible.
-            if not self._leave_walk():
+            if not self._leave_visit():
                 return False
             self.check_support()
-            if self._walkway['available']:
-                self._walkway['confirmed'] = True
+            support = self.state['objects'].get(action['object'])
+            if (self.state['activity'] is activity and support and support['available']
+                    and not self.state['paused'] and not pending(self.state)):
+                support['confirmed'] = True
                 try:
-                    self.life.tick(self._walk_interval, self.mind)
+                    self.life.tick(interval, self.mind)
                 finally:
-                    self._walkway['confirmed'] = False
+                    support['confirmed'] = False
+            elif not self._stopped:
+                self._offer(action_id, False)
             return True
         # Never burst through frames to catch up with a late caller.
-        interval = self._walk_interval
-        self._walk_elapsed += min(seconds, interval)
-        if self._walk_elapsed + 1e-9 < interval:
+        self._elapsed += min(seconds, interval)
+        if self._elapsed + 1e-9 < interval:
             return True
-        self._walk_elapsed = max(0.0, self._walk_elapsed - interval)
-        if not self._sample_walk(self._walk_step + 1):
-            self.set_walkway(False)
+        self._elapsed = max(0.0, self._elapsed - interval)
+        if not self._sample_visit(activity, visit, step + 1):
+            self._offer(action_id, False)
             return False
-        if self._walk_step < self.WALK_STEPS:
+        if step + 1 < self.VISIT_STEPS:
             self.life.tick(interval, self.mind)
         return True
 
-    def _sample_walk(self, step):
-        self._walk_step = step
+    def _sample_visit(self, activity, visit, step):
+        op, _, verify = self._motions[activity['action']]
+        sample = self._visit = (activity, visit, step)
         # The host has already validated and consumed the image from this reply.
-        receipt = self._exchange('walk', {'id': self._visit, 'step': step})
-        return self._walk_step == step and confirmed_walk(receipt, self._visit, step)
+        receipt = self._exchange(op, {'id': visit, 'step': step})
+        return (self._visit is sample and self.state['activity'] is activity
+                and not self.state['paused'] and not pending(self.state) and verify(receipt, visit, step))
 
-    def _leave_walk(self):
-        step, self._walk_step = self._walk_step, None
-        if step is None or self._send is None:
+    def _leave_visit(self):
+        active, self._visit = self._visit, None
+        if active is None or self._send is None:
             return False
-        receipt = self._exchange('leave', {'id': self._visit})
-        if matched(receipt, 'leave', self._visit, key='id') and 'frame' not in receipt:
+        _, visit, _ = active
+        receipt = self._exchange('leave', {'id': visit})
+        if matched(receipt, 'leave', visit, key='id') and 'frame' not in receipt:
             return True
         self.disconnect()
         return False
@@ -291,9 +332,10 @@ class ActivitySession:
             self.state['paused'] = False
 
     def revoke(self):
-        """Withdraw both offers without changing the owner's home pause flag."""
+        """Withdraw desktop offers without changing the owner's home pause flag."""
         if not self._stopped:
-            self.set_walkway(False)
+            for action_id in self._motions:
+                self._offer(action_id, False)
             self._withdraw_support()
 
     def stop(self):
@@ -311,7 +353,8 @@ class ActivitySession:
         self.revoke()
 
     def check_support(self):
-        if self._walkway['available'] or self._ledge is not None or self._pin is not None:
+        if (self._ledge is not None or self._pin is not None
+                or any(self.state['objects'].get(key, {}).get('available') for key in self._objects[1:])):
             try:
                 there = getattr(self._send, 'there', None)
                 if there is None or there() is not False:
@@ -333,9 +376,9 @@ class ActivitySession:
         self._cancel_activity(self._seat)
         self._release()
 
-    def _exchange(self, op, ledge):
+    def _exchange(self, op, payload):
         try:
-            return self._send(op, dict(ledge) if ledge is not None else None)
+            return self._send(op, dict(payload) if payload is not None else None)
         except Exception:  # noqa: BLE001 - failure in the fixture transport revokes its offer
             self.disconnect()
             return None
