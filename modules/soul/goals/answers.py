@@ -169,7 +169,16 @@ def before_a_deadline(result, before, cause):
     return found
 
 
-READERS = {"failed-services": failed_services, "machine-health": system_info,
+def read_up(result, before, cause):
+    """The addresses that came back; the same ones again are nothing new."""
+    urls = re.findall(r"^   (https?://\S+)$", _text(result), re.MULTILINE)
+    if not urls:
+        return None
+    mark = _mark(urls)
+    return ("nothing new" if set(mark) <= set(before) else "new ones"), mark
+
+
+READERS = {"read-up": read_up, "failed-services": failed_services, "machine-health": system_info,
            "recent-changes": recent_changes, "containers": containers, "remember": memory,
            "who-i-am": identity, "what-plays": media, "quiet-check": system_info,
            "service-failed": service, "disk-low": disks, "backup-failed": system_info,

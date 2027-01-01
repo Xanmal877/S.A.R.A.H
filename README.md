@@ -473,6 +473,17 @@ Browser mutation remains distinct from browser observation in the action-risk mo
 
 ---
 
+## Looking things up
+
+She reads up with `look_up`, through Ollama's web search and your saved Ollama key (`sarah_ctl.py ollama-key`). The browser is for a page you want to see. Only a short query leaves: at most 12 words, no key, path, e-mail, long number or network address, and no name of a person, folder or project unless you just said it. With a local model, or after anything local-only was read, only words from your own message leave. At most 3 look-ups a request; Discord gets none.
+
+When alone she may read up on one of her own interests, 6 searches a day at most. No model takes part: the runtime words the query from the interest (`modules/web/queries.json`), and a model in an unattended round cannot search. What she reads is kept as her own inference from the web, with the address, never as something you stated. Turn it off in `~/.sarah/hive_config.json` with `"web": {"alone": false}`.
+
+```bash
+python sarah_ctl.py web status          # key, look-ups today, alone on or off
+python sarah_ctl.py web search WORDS    # search yourself
+```
+
 ## Hivemind Networking
 
 `modules/hive/` provides the multi-machine foundation.

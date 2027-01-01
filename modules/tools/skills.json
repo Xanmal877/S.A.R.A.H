@@ -103,5 +103,6 @@
   "list_inbox": {"needs": [], "example": {}, "ask": "What is in my inbox?"},
   "complete_inbox_item": {"needs": [], "example": {"item_id": 1}, "ask": "I did inbox item 1. Tick it off.", "args": {"item_id": "1"}},
   "list_projects": {"needs": [{"setting": "shared_folder"}, {"program": ["git"]}], "example": {}, "ask": "Which of my projects have unpushed or uncommitted work?"},
-  "project_status": {"needs": [{"setting": "shared_folder"}, {"program": ["git"]}], "example": {"name": "app"}, "ask": "How is my project called lantern doing?", "args": {"name": "lantern"}}
+  "project_status": {"needs": [{"setting": "shared_folder"}, {"program": ["git"]}], "example": {"name": "app"}, "ask": "How is my project called lantern doing?", "args": {"name": "lantern"}},
+  "look_up": {"needs": [{"setting": "ollama_key"}], "example": {"query": "newest Blender version"}, "ask": "Look up what version of Blender is newest.", "args": {"query": "blender"}}
 }

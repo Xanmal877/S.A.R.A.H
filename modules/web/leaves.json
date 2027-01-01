@@ -1,0 +1,15 @@
+{
+  "words": 12,
+  "word_chars": 40,
+  "a_request": 3,
+  "slashed": ["tcp/ip", "ac/dc", "i/o", "a/b", "24/7", "ci/cd", "client/server", "input/output", "and/or", "km/h"],
+  "private_names": ["sarah"],
+  "filler": ["a", "an", "and", "about", "for", "from", "in", "is", "of", "on", "or", "the", "to", "what", "which", "with"],
+  "rules": [
+    ["an e-mail address", "\\S@\\S"],
+    ["an IP address", "(?<![\\d.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\d.])"],
+    ["an address on a private network", "\\blocalhost\\b|[\\w-]\\.(?:local|lan|internal|intranet|home|corp|arpa|ts\\.net)\\b|\\b[a-z][\\w-]*:\\d{2,5}\\b"]
+  ],
+  "long_number": "\\d(?:[\\s().,+/-]*\\d){6,}",
+  "year": "19\\d\\d|20\\d\\d"
+}

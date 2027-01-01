@@ -24,6 +24,8 @@ LOCK_WAIT_S = 1.0
 MAX_COUNT = 10 ** 12
 CHAT_WAIT_S = 60.0
 LIMITS_FILE = "usage_limits.json"
+SEARCH_ROUTE = "ollama-cloud:cloud|web_search"
+SEARCHES = ("web", "web alone")  # web searches are not model requests: no model limit counts them
 LIMIT_NAMES = ("autonomous_requests", "autonomous_tokens", "all_requests")
 PAUSE_STEPS_S = (15 * 60, 30 * 60, 60 * 60)
 LONGEST_PAUSE_S = 6 * 3600
@@ -148,7 +150,8 @@ def clear_limits() -> None:
 def _spent(rows: dict, purpose_name: str = None) -> tuple[int, int]:
     """(requests, tokens) of a day's rows, for one purpose or for all."""
     wanted = [row for key, row in rows.items()
-              if purpose_name is None or key.rsplit("|", 1)[-1] == purpose_name]
+              if key.rsplit("|", 1)[-1] == purpose_name
+              or purpose_name is None and key.rsplit("|", 1)[-1] not in SEARCHES]
     return (sum(row["requests"] for row in wanted),
             sum(row["input_tokens"] + row["output_tokens"] for row in wanted))
 
@@ -329,6 +332,38 @@ def _finish(call: Call, kind: str | None, seconds: float) -> None:
             _note_outcome(data, call, kind)
     except OSError as e:
         logger.warning("Could not record a model request: %s", type(e).__name__)
+
+
+def _search_row(data: dict, purpose_name: str) -> dict:
+    today = data["days"].setdefault(date.today().isoformat(), {})
+    return today.setdefault(f"{SEARCH_ROUTE}|{purpose_name}", _clean_entry({}))
+
+
+def searches_today(purpose_name: str) -> int:
+    return _spent(read()["days"].get(date.today().isoformat(), {}), purpose_name)[0]
+
+
+def claim_search(purpose_name: str, most: int = None) -> bool:
+    """Count one web search before it is sent. With `most`, False past it or when it cannot be counted."""
+    try:
+        with _edit() as data:
+            row = _search_row(data, purpose_name)
+            if most is not None and row["requests"] >= most:
+                return False
+            row["requests"] += 1
+    except OSError as e:
+        logger.warning("Could not count a web search: %s", type(e).__name__)
+        return most is None
+    return True
+
+
+def note_search_failure(purpose_name: str, kind: str) -> None:
+    try:
+        with _edit() as data:
+            failures = _search_row(data, purpose_name)["failures"]
+            failures[kind] = failures.get(kind, 0) + 1
+    except OSError as e:
+        logger.warning("Could not record a web search: %s", type(e).__name__)
 
 
 def metered(call: Call, send, kind_of) -> str:

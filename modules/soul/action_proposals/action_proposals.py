@@ -198,6 +198,8 @@ READONLY_TOOLS = {
     "list_inbox",
     "list_projects", "project_status",
     "describe_skill",
+    # one fixed address; what may leave is checked in modules/web/leaves.py
+    "look_up",
 }
 
 # Tools that MUST carry an operator-approved proposal before execution. This is
