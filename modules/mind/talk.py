@@ -57,7 +57,15 @@ def _remembers():
     keep = _keeper()
     if keep is None or not hasattr(keep, "remembers"):
         return decide.World.remembers
-    return lambda character, heard: _safely(lambda: list(keep.remembers(character, heard)), [])
+    return lambda character, heard, text: _safely(lambda: list(keep.remembers(character, heard, text)), [])
+
+
+def _throwback(character: str, heard: list, text: str, hurting: bool):
+    """One thing of an earlier talk to throw back at him, drawn only if she brings it up."""
+    keep = _keeper()
+    if keep is None or not hasattr(keep, "throwback"):
+        return lambda: None
+    return lambda: _safely(lambda: keep.throwback(character, heard, text, hurting=hurting), None)
 
 
 def _keep_after(mind, text: str, reply: str, exchange: dict, local_only: bool) -> None:
@@ -109,12 +117,13 @@ def _key(kind: str, text: str) -> str:
     return f"{kind}:{hashlib.sha256(text.encode()).hexdigest()[:24]}"
 
 
-def _mentions(character_id: str, person_id: str, mind, text: str, records: dict, cut_off) -> list:
+def _mentions(character_id: str, person_id: str, mind, text: str, records: dict, cut_off, throwback) -> list:
     """What she could bring up herself, the weightiest first."""
     found = []
     if view := _safely(lambda: her_say.choose(character_id, person_id, text,
                                               hurried=time_budget.current.get() is not None), None):
         found.append((f"view:{view.key}", view.plain))
+    found.append(("throwback", throwback))
     if records["doing"]:
         found.append((_key("home", records["doing"][0].text), records["doing"][0].text))
     if grudge := _safely(lambda: feelings.words(mind), ""):
@@ -208,7 +217,8 @@ async def _talked(agent, orchestrator, client, text: str, person_id: str, said_b
         text=text, day=datetime.fromtimestamp(conversation.now()).date().isoformat(), hurting=hurting,
         records=records, required=required, risk=risk, earlier=earlier,
         orders_today=sum(map(orders.given, earlier)),
-        mentions=tuple(_mentions(character_id, person_id, mind, text, records, cut_off)),
+        mentions=tuple(_mentions(character_id, person_id, mind, text, records, cut_off,
+                                 _throwback(character_id, heard, text, hurting))),
         said_today=_said_today(character_id), taste=_taste(character_id, mind),
         character=character_id, remembers=_remembers())
     answer = decide.answer(mind, heard, world)
@@ -221,7 +231,7 @@ async def _talked(agent, orchestrator, client, text: str, person_id: str, said_b
             orchestrator._keep_place(person_id, text)
             return refused
         orchestrator.exchange = {"heard": [asdict(entry) for entry in heard], "take": answer.take,
-                                 "stance": answer.stance, "deeds": [(tool, state) for tool, _, state, _ in results]}
+                                 "stance": answer.stance, "deeds": list(results)}
         talk = sheet.Talk(text, character_id, tuple(turns), said_before)
         reply = await speak.say(sheet.of(answer, results, mind, talk), voice, answer, results, text, world.day)
     finally:

@@ -214,15 +214,29 @@ class WhatSheKeeps(Talking):
         self.assertEqual(set(talked), {"said", "heard", "take", "feeling", "stance", "deeds", "reply", "at",
                                        "local_only"})
         self.assertEqual((talked["said"], talked["reply"], talked["deeds"]),
-                         ("restart nginx", reply, [("restart_service", "filed")]))
+                         ("restart nginx", reply, [("restart_service", {"service": "nginx"}, "filed", talked["deeds"][0][3])]))
 
     def test_what_she_remembers_reaches_her_answer(self):
-        self.keeper(remembers=lambda character, heard: ["His bike is red."], after=lambda talk: None)
+        self.keeper(remembers=lambda character, heard, text: ["His bike is red."] if "know" in text else [], after=lambda talk: None)
         self.assertIn("His bike is red.", self.say("what do you know about me?"))
+
+    def test_a_thing_thrown_back_is_drawn_only_when_she_says_it(self):
+        drawn = []
+
+        def throwback(character, heard, text, *, hurting):
+            drawn.append(text)
+            return "You said you would sleep early."
+
+        self.keeper(throwback=throwback, after=lambda talk: None)
+        self.say("restart nginx")
+        self.assertEqual(drawn, [])
+        self.assertIn("sleep early", self.say("hi"))
+        self.assertEqual(drawn, ["hi"])
 
     def test_a_translator_cannot_write_what_she_keeps(self):
         tools = ("form_opinion", "add_interest", "remember_said", "create_goal", "add_inbox_item",
-                 "upsert_person_profile", "add_relationship_note", "retract_semantic_fact", "propose_action")
+                 "upsert_person_profile", "add_relationship_note", "retract_semantic_fact", "propose_action",
+                 "store_memory", "add_semantic_fact", "record_episode", "set_person_preference")
         known = ears.Lists({name: name for name in tools}, {name: () for name in tools})
         reply = json.dumps({"said": [{"kind": "request", "deed": name} for name in tools]})
         for heard in ears.checked(reply, "the moon is nice tonight", known):

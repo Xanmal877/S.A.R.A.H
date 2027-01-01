@@ -23,7 +23,7 @@ def _neutral(topic: str) -> float:
     return 0.0
 
 
-def _nothing_kept(character: str, heard: list) -> list:
+def _nothing_kept(character: str, heard: list, text: str) -> list:
     return []
 
 
@@ -42,7 +42,7 @@ class World:
     said_today: object = staticmethod(lambda key: False)
     taste: object = staticmethod(_neutral)
     character: str = "sarah"
-    remembers: object = staticmethod(_nothing_kept)  # (character, heard) -> [fact]: what she chose to keep
+    remembers: object = staticmethod(_nothing_kept)  # (character, heard, text) -> [fact]: what she chose to keep
 
 
 @dataclass
@@ -137,7 +137,7 @@ def _tells(answer: Answer, heard: list, world: World) -> None:
     for entry in heard:
         for key in RULES["tells"].get(entry.kind, ()):
             answer.tells += [tell for tell in world.records.get(key, ()) if tell not in answer.tells]
-    kept = [Tell(str(fact), "what you remember") for fact in world.remembers(world.character, heard)]
+    kept = [Tell(str(fact), "what you remember") for fact in world.remembers(world.character, heard, world.text)]
     answer.tells = [*kept, *(tell for tell in answer.tells if tell not in kept)][:RULES["max_tells"]]
     for entry in heard:
         if entry.kind != "question about the world" or entry.deed or world.records.get("memory") or kept:
@@ -157,8 +157,10 @@ def _brought_up(answer: Answer, heard: list, world: World) -> None:
         return
     casual = all(entry.kind in RULES["mention_on"] for entry in heard) and not answer.deeds
     for key, text in world.mentions:
-        if (casual or key.startswith("view:")) and not world.said_today(key):
-            answer.mentions.append((key, text))
+        if not (casual or key.startswith("view:")) or world.said_today(key):
+            continue
+        if text := text() if callable(text) else text:  # what costs her something is drawn only when used
+            answer.mentions.append((key, str(text)))
             return
 
 

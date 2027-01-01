@@ -41,13 +41,12 @@
   ["remember_said", "remember (?:that )?(?P<words>.+?)"],
   ["retract_semantic_fact", "forget (?:the )?(?:fact|memory) (?:number )?(?P<fact_id>\\d+)"]
  ],
- "never_picked": ["propose_action", "record_episode", "consolidate_episode", "record_change", "form_opinion", "add_interest",
+ "never_picked": ["propose_action", "store_memory", "add_semantic_fact", "retract_semantic_fact", "record_episode", "consolidate_episode", "record_change", "form_opinion", "add_interest",
                   "add_dislike", "add_relationship_note", "upsert_person_profile", "set_person_preference",
                   "set_person_consent_boundary", "add_person_relationship_note", "complete_goal", "update_goal",
                   "mark_goal_active", "mark_goal_blocked", "request_goal_approval", "complete_goal_explicit", "abandon_goal"],
  "ordered": [
-  ["remember_said store_memory add_semantic_fact", "(?:remember|don'?t forget|keep in mind)\\b"],
-  ["retract_semantic_fact", "forget\\b"],
+  ["remember_said", "(?:remember|don'?t forget|keep in mind)\\b"],
   ["create_goal add_goal", "(?:(?:add|create|make|set)\\b.*\\bgoal|new goal)\\b"],
   ["add_inbox_item", "(?:(?:add|put)\\b.*\\b(?:list|inbox)|note|task|idea|remind me)\\b"],
   ["complete_inbox_item", "(?:tick|cross|check)\\b.*\\boff"]
