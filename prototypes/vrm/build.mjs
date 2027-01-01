@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const bundle = execFileSync('./node_modules/@esbuild/linux-x64/bin/esbuild', [
   'visual/main.js', '--bundle', '--format=iife', '--minify', '--legal-comments=inline',
-], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, timeout: 30000 });
 const license = await readFile('LICENSE-Uvi.txt', 'utf8');
 const script = `/*\n${license}*/\n${bundle}`.replace(/<\/script/gi, '<\\/script');
 const hash = createHash('sha256').update(script).digest('base64');
