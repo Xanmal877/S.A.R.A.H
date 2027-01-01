@@ -91,7 +91,7 @@ class QuietDelivery(unittest.TestCase):
             proposals = get_action_proposal_store(CHARACTER).list_pending()
         lines = out.getvalue().splitlines()
         answers = lines if surface == "one-shot" else [
-            line.removeprefix("S.A.R.A.H.: ") for line in lines if line.startswith("S.A.R.A.H.:")]
+            line.removeprefix("Sarah: ") for line in lines if line.startswith("Sarah:")]
         return SimpleNamespace(answers=answers, output=out.getvalue(), calls=ask.await_count,
                                spoken=[entry.args[0] for entry in speech.call_args_list], last=voice_last,
                                tools=ran, notes=notes, proposals=proposals,

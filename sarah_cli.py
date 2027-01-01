@@ -4,6 +4,8 @@ from contextlib import redirect_stdout
 from datetime import datetime
 import io
 import json
+import logging
+import os
 import re
 import select
 import sys
@@ -154,10 +156,6 @@ async def _ask(agent, orchestrator, client, request, context):
 
 
 async def run_interactive():
-    print("=== S.A.R.A.H. Resident AI System ===")
-    print("Type 'exit' or 'quit' to leave.")
-
-    # Initialize Agent and LLM
     agent = SarahAgent()
     llm_client = recovery.watch(LLMClient.from_node_config())
     orchestrator = ToolOrchestrator(llm_client, agent=agent)
@@ -177,22 +175,23 @@ async def run_interactive():
                 continue
             attended.message(agent)
             if kept := _offered(unkept, user_input):
-                print(f"S.A.R.A.H.: {kept}")
+                print(f"Sarah: {kept}")
                 unkept = None
                 continue
 
-            print("S.A.R.A.H. is thinking...", end="\r")
+            _typing(True)
             recovery.forget()
             with character_scope(CHARACTER, LOCAL_OPERATOR_PERSON_ID), usage.purpose("chat"):
                 context = assemble_character_context(
                     agent, local_model=orchestrator.local_data_allowed, request=user_input)
                 response = await _ask(agent, orchestrator, llm_client, user_input, context)
+            _typing(False)
             response, unkept = _outcome(orchestrator, llm_client, user_input, response)
             if response == "":
                 continue
             if unkept:
                 response += "\nKeep it as a note? (yes or no)"
-            print(f"S.A.R.A.H.: {response}")
+            print(f"Sarah: {response}")
             show_saved(orchestrator)
             await tts.speak(response)
 
@@ -202,8 +201,14 @@ async def run_interactive():
         except Exception as e:
             print(f"Error: {e}")
 
+
+def _typing(on):
+    if sys.stdout.isatty():
+        print("\x1b[2m...\x1b[0m" if on else "\x1b[K", end="\r", flush=True)
+
+
 def _before_it_starts(note):
-    print(f"S.A.R.A.H.: {note}")
+    print(f"Sarah: {note}")
 
 
 async def run_single_command(command):
@@ -228,10 +233,13 @@ async def run_single_command(command):
 USAGE = """usage: sarah_cli.py [question ...]
 
 With a question, Sarah answers it once and exits; without one, she chats until
-'quit', Ctrl-C or end of input. Operator commands are in sarah_ctl.py --help."""
+'quit', Ctrl-C or end of input. Operator commands are in sarah_ctl.py --help.
+SARAH_VERBOSE=1 shows what the program does behind her."""
 
 if __name__ == "__main__":
     install_log_redaction()
+    if not os.environ.get("SARAH_VERBOSE"):
+        logging.getLogger().setLevel(logging.WARNING)
     if sys.argv[1:] in (["-h"], ["--help"]):
         print(USAGE)
     elif len(sys.argv) > 1:

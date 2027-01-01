@@ -22,6 +22,15 @@ class CliHelp(unittest.TestCase):
                 self.assertNotIn("Reasoning cycle", done.stdout + done.stderr)
         self.assertFalse(os.path.exists(os.path.join(home, ".sarah", "state")))
 
+    def test_a_chat_opens_without_a_banner_or_program_talk(self):
+        home = self.enterContext(tempfile.TemporaryDirectory())
+        env = {**os.environ, "HOME": home, "SARAH_STATE_DIR": os.path.join(home, ".sarah")}
+        env.pop("SARAH_VERBOSE", None)
+        done = subprocess.run([sys.executable, "-B", str(ROOT / "sarah_cli.py")], cwd=ROOT, env=env,
+                              input="quit\n", capture_output=True, text=True, timeout=60)
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, "You:"), done.stderr[-400:])
+        self.assertNotIn("INFO:", done.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
