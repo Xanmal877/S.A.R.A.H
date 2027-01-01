@@ -18,13 +18,24 @@ from modules import audit_log, restore_drill
 from modules.memory import local_mark, local_records
 from modules.memory.episodic_memory import _clear_episodic_store_cache, get_episodic_store
 from modules.memory.forget_quotes import erase_quotes
-from modules.memory.identity_tools import add_dislike, add_interest, form_opinion
 from modules.memory.semantic_memory import _clear_semantic_store_cache, get_semantic_store
 from modules.soul.identity_state import owner
 from modules.soul.identity_state.identity_state import (
     _clear_identity_state_cache, active_person_id, get_identity_state)
 
 REPO = Path(__file__).parents[1]
+
+
+def form_opinion(*args, **kwargs):
+    return " ".join(get_identity_state("sarah").form_opinion(*args, **kwargs))
+
+
+def add_interest(value, why="", basis=""):
+    return get_identity_state("sarah").add_interest(value, dated=True, why=why, basis=basis)
+
+
+def add_dislike(value, why="", basis=""):
+    return get_identity_state("sarah").add_dislike(value, dated=True, why=why, basis=basis)
 
 
 class Case(unittest.TestCase):
@@ -137,7 +148,8 @@ class Disagreements(Case):
         self.assertNotIn('"local_only": true', Path(self.state.storage_path).read_text())
 
     def test_two_processes_lose_nothing(self):
-        code = ("import sys\nfrom modules.memory.identity_tools import form_opinion\n"
+        code = ("import sys\nfrom modules.soul.identity_state import get_identity_state\n"
+                "form_opinion = get_identity_state('sarah').form_opinion\n"
                 "for n in range(8):\n    form_opinion(f'topic {n}', sys.argv[1])\n")
         running = [subprocess.Popen([sys.executable, "-c", code, name], cwd=REPO) for name in ("one", "two")]
         self.assertEqual([child.wait(60) for child in running], [0, 0])
@@ -188,8 +200,8 @@ class Owner(Case):
         add_dislike("loud fans")
         self.assertTrue(self.change("correct", "tide tables", field="interest", text="tide clocks")[0])
         self.assertTrue(self.change("remove", "loud fans", field="dislike")[0])
-        self.assertIn("Nothing was added", add_interest("Tide Tables"))
-        self.assertIn("Nothing was added", add_dislike("loud fans"))
+        self.assertFalse(add_interest("Tide Tables"))
+        self.assertFalse(add_dislike("loud fans"))
         state = self.state.to_dict()
         self.assertEqual((state["interests"], state["dislikes"]), (["tide clocks"], []))
         self.assertEqual(state["added"]["interests"]["tide clocks"]["by"], "owner")

@@ -2,6 +2,7 @@ import tempfile
 import unittest
 
 from modules.context import assemble_autonomous_context, assemble_character_context
+from modules.soul.identity_state import get_identity_state
 from modules.soul.identity_state.identity_state import (
     _clear_identity_state_cache,
     active_character_id,
@@ -55,10 +56,9 @@ class ContextCompositionTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_context_includes_identity(self):
-        from modules.memory.identity_tools import add_interest, form_opinion
         active_character_id.set("sarah")
-        add_interest("astronomy")
-        form_opinion("python", "the right tool", "clear and readable")
+        get_identity_state("sarah").add_interest("astronomy")
+        get_identity_state("sarah").form_opinion("python", "the right tool", "clear and readable")
         agent = _FakeAgent()
         ctx = assemble_assertable(agent)
         self.assertIn("Interests: astronomy", ctx)
@@ -106,9 +106,8 @@ class ContextCompositionTests(unittest.TestCase):
         # A caller with no live agent (e.g. the Discord bot) still fetches the
         # right character's identity via active_character_id set just before
         # assembly.
-        from modules.memory.identity_tools import add_interest
         active_character_id.set("tama")
-        add_interest("cats")
+        get_identity_state("tama").add_interest("cats")
         ctx = assemble_character_context(agent=None)
         self.assertIn("cats", ctx)
         # Sarah, read without an agent, must not see Tama's identity.

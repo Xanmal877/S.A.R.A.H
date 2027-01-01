@@ -91,11 +91,16 @@ def _from_tries(tries) -> Taste:
     return Taste(like, RULES["says"]["lived_well" if like >= 0 else "lived_badly"], True)
 
 
-def _lived(character, topic) -> Taste | None:
-    action = _home_action(_words(topic))
+def _tries(character, action) -> list:
+    """How her last goes at it went, once there are enough to call it lived."""
     state = action and store.read_state(character, load_home())
     tries = state["tries"].get(action, []) if state else []
-    return _from_tries(tries) if len(tries) >= RULES["lived_times"] else None
+    return tries if len(tries) >= RULES["lived_times"] else []
+
+
+def _lived(character, topic) -> Taste | None:
+    tries = _tries(character, _home_action(_words(topic)))
+    return _from_tries(tries) if tries else None
 
 
 def _about_person(character, words) -> bool:
@@ -226,9 +231,10 @@ def _shift(row, worked: float, today: str):
                updated_at=datetime.now().isoformat())
 
 
-def _happened(character, action, tries, now):
+def _happened(character, action, now):
     names = RULES["home"].get(action)
-    if not names or len(tries) < RULES["lived_times"] or operator_stop.is_stopped():
+    tries = _tries(character, action) if names else []
+    if not tries or operator_stop.is_stopped():
         return
     taste = _from_tries(tries)
     with get_identity_state(character)._edit() as state:
@@ -243,9 +249,9 @@ def _happened(character, action, tries, now):
             _shift(row, tries[-1], now.date().isoformat())
 
 
-def happened(character: str, action: str, tries: list, now: datetime = None):
-    """She did something at home. Never raises: a taste must not stop her life."""
+def happened(character: str, action: str, now: datetime = None):
+    """She did something at home, and her life is saved. Never raises: a taste must not stop it."""
     try:
-        _happened(character, action, tries, now or datetime.now())
+        _happened(character, action, now or datetime.now())
     except (OSError, ValueError) as e:
         logging.getLogger("Taste").warning("What she lived was not kept: %s", e)

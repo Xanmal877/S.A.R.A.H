@@ -45,14 +45,10 @@ class Owner:
         return {"text": f"remember that for {topic} I like {value}", **said}
 
     def view(self):
-        topic = self.rng.choice(sorted(self.habits["her_views"]))
-        return {"text": f"what do you think about {topic}?",
-                **_call("form_opinion", topic=topic, opinion=self.habits["her_views"][topic], kind="view")}
+        return {"text": f"what do you think about {self.rng.choice(sorted(self.habits['her_views']))}?"}
 
     def interest(self):
-        topic = self.rng.choice(self.habits["interests"])
-        return {"text": f"does {topic} interest you?",
-                **_call("add_interest", interest=topic, why=f"he asked about {topic}")}
+        return {"text": f"does {self.rng.choice(self.habits['interests'])} interest you?"}
 
     def todo(self):
         if self.todos and self.rng.random() < self.habits["forgets"]:

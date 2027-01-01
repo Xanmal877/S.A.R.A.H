@@ -30,10 +30,7 @@
   "retrieve_facts": {"needs": [], "example": {"topic": "printer"}, "ask": "What facts do you have about the printer?"},
   "get_semantic_fact_summary": {"needs": [], "example": {}, "ask": "Give me an overview of the facts you hold."},
 
-  "form_opinion": {"needs": [], "example": {"topic": "tabs", "opinion": "Spaces are fine."}, "ask": "Think about tabs versus spaces and write down your own opinion on it.", "args": {"topic": "tab", "opinion": ""}},
   "get_opinion": {"needs": [], "example": {"topic": "tabs"}, "ask": "What opinion have you already recorded about tabs?", "args": {"topic": "tab"}},
-  "add_interest": {"needs": [], "example": {"interest": "astronomy"}, "ask": "Make astronomy one of your lasting interests.", "args": {"interest": "astronomy"}},
-  "add_dislike": {"needs": [], "example": {"dislike": "noise"}, "ask": "Note down that you dislike noisy notifications, for good.", "args": {"dislike": "notification"}},
   "add_relationship_note": {"needs": [], "example": {"note": "We joke about the printer."}, "ask": "Note about the two of us: we have a running joke about the printer.", "args": {"note": "printer"}},
   "add_goal": {"needs": [], "example": {"goal": "Learn the constellations"}, "ask": "Add a goal: learn the constellations.", "args": {"goal": "constellation"}},
   "complete_goal": {"needs": [], "example": {"goal": "Learn the constellations"}, "ask": "You have done your goal \"learn the constellations\". Mark it as done.", "args": {"goal": "constellation"}},

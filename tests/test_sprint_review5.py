@@ -176,7 +176,7 @@ class Week(unittest.TestCase):
 
 class Months(unittest.TestCase):
     def test_what_a_talk_gives_her_to_keep_is_filed_for_his_yes(self):
-        call = {"tool": "form_opinion", "args": {"topic": "tea", "opinion": "good"}}
+        call = {"tool": "add_relationship_note", "args": {"note": "likes tea"}}
         self.assertEqual(months_world._proposed(call), {"tool": "propose_action", "args": call})
         self.assertEqual(months_world._proposed({"tool": "add_goal", "args": {}})["tool"], "add_goal")
 

@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from agents.sarah import SarahAgent
-from modules.inner_world import daemon, store
+from modules.inner_world import store
 from modules.inner_world.home import load_home
 from modules.memory import local_mark
 from modules.mind import taste
@@ -48,13 +48,16 @@ ALONE = """
 import sys
 sys.modules.update(dict.fromkeys(%r))
 from types import SimpleNamespace
+from modules.inner_world import store
+from modules.inner_world.home import load_home
 from modules.mind import taste
 mind = SimpleNamespace(enneagram=SimpleNamespace(values={}), mbti=SimpleNamespace(
     nature=15, identity=95, tactics=25, energy=80, mind=85), drives=SimpleNamespace(effort=0.0, stress=0.0))
 for topic in ("cats", "quargle", "my boss"):
     taste.of("sarah", topic, mind)
 taste.compare("sarah", ["red", "blue"], mind)
-taste.happened("sarah", "make_tea", [True] * 3)
+store.save_state("sarah", {**store.initial_state(load_home()), "tries": {"make_tea": [True] * 3}})
+taste.happened("sarah", "make_tea")
 from modules.soul.identity_state.identity_state import get_identity_state
 print(sorted(get_identity_state("sarah").opinions))
 """
@@ -67,6 +70,12 @@ class Case(unittest.TestCase):
 
     def state(self):
         return get_identity_state("sarah").to_dict()
+
+    def live(self, action, tries, now=None):
+        life = store.initial_state(load_home())
+        life["tries"][action] = tries
+        store.save_state("sarah", life)
+        taste.happened("sarah", action, now)
 
 
 class FromHerSoul(Case):
@@ -149,14 +158,14 @@ class HersToKeep(Case):
         self.assertTrue(done, said)
         self.assertLess(taste.of("sarah", "lemons", sarah()).like, 0)
         for _ in range(3):
-            taste.happened("sarah", "pick_apple", [True] * 3)
+            self.live("pick_apple", [True] * 3)
         self.assertEqual(self.state()["opinions"]["lemons"]["opinion"], "You hate them.")
 
     def test_she_keeps_both_when_she_would_change_her_mind(self):
-        taste.happened("sarah", "make_tea", [True] * 3)
+        self.live("make_tea", [True] * 3)
         owner.change("sarah", "correct", "tea", text="You hate it.", reason="no")
         for _ in range(3):
-            taste.happened("sarah", "make_tea", [True] * 5)
+            self.live("make_tea", [True] * 5)
         state = self.state()
         self.assertEqual(state["opinions"]["tea"]["opinion"], "You hate it.")
         self.assertEqual([(row["topic"], row["basis"]) for row in state["waiting"]], [("tea", "her own")])
@@ -208,29 +217,23 @@ class WhatSheLives(Case):
         self.assertEqual(found.why, taste.RULES["says"]["lived_badly"])
 
     def test_the_third_time_makes_it_an_opinion(self):
-        taste.happened("sarah", "make_tea", [True, True])
+        self.live("make_tea", [True, True])
         self.assertEqual(self.state()["opinions"], {})
-        taste.happened("sarah", "make_tea", [True, True, True])
+        self.live("make_tea", [True, True, True])
         self.assertGreater(self.state()["opinions"]["tea"]["like"], 0)
 
     def test_it_shifts_a_little_within_the_limits(self):
         start = datetime(2027, 1, 1, 12)
-        taste.happened("sarah", "make_tea", [True] * 3, start)
+        self.live("make_tea", [True] * 3, start)
         first = self.state()["opinions"]["tea"]["like"]
         for _ in range(20):
-            taste.happened("sarah", "make_tea", [False] * 3, start)
+            self.live("make_tea", [False] * 3, start)
         day = self.state()["opinions"]["tea"]["like"]
         self.assertAlmostEqual(first - day, taste.RULES["day_limit"])
         for number in range(1, 30):
             for _ in range(10):
-                taste.happened("sarah", "make_tea", [False] * 3, start + timedelta(days=number))
+                self.live("make_tea", [False] * 3, start + timedelta(days=number))
         self.assertAlmostEqual(first - self.state()["opinions"]["tea"]["like"], taste.RULES["total_limit"])
-
-    def test_her_home_tells_her_taste(self):
-        world = daemon.LiveWorld("sarah", load_home())
-        world.life.state["tries"]["make_tea"] = [True] * 3
-        world.life.on_outcome(world.life.home["actions"]["make_tea"], {"succeeded": True})
-        self.assertIn("tea", self.state()["opinions"])
 
     def test_every_home_action_in_the_rules_exists(self):
         self.assertEqual(set(taste.RULES["home"]), set(load_home()["actions"]))

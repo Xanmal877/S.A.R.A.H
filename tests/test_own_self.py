@@ -13,7 +13,6 @@ import sarah_ctl
 from modules.inner_world.experience import feel
 from modules.memory.episodic_memory import _clear_episodic_store_cache, get_episodic_store
 from modules.memory.forget_quotes import erase_quotes
-from modules.memory.identity_tools import add_dislike, add_interest
 from modules.memory.person_profile_tools import set_person_consent_boundary, set_person_preference
 from modules.memory.provenance import caller_words
 from modules.snapshot import actions, install
@@ -26,6 +25,14 @@ from modules.soul.reflection_log.reflection_log import _clear_reflection_log_sto
 from modules.soul.person_profiles import _clear_person_profile_store_cache, get_person_profile_store
 
 REPO = Path(__file__).parents[1]
+
+
+def add_interest(value, why="", basis=""):
+    return get_identity_state("sarah").add_interest(value, dated=True, why=why, basis=basis)
+
+
+def add_dislike(value, why="", basis=""):
+    return get_identity_state("sarah").add_dislike(value, dated=True, why=why, basis=basis)
 
 
 class Case(unittest.TestCase):
@@ -59,20 +66,14 @@ class Reasons(Case):
 
     def test_why_and_a_checked_source_are_kept_and_shown(self):
         fact = get_semantic_store("sarah").add_fact("sky", "has many stars")
-        add_interest("astronomy", why="the night was clear", rests_on=f"fact:{fact}")
-        add_dislike("loud fans", why="they drown speech", rests_on="a book")
+        add_interest("astronomy", why="the night was clear", basis=f"fact:{fact}")
+        add_dislike("loud fans", why="they drown speech")
         self.assertEqual((self.known("astronomy")["basis"], self.known("astronomy")["who"]),
                          (f"fact:{fact}", "hers"))
         self.assertEqual(self.known("loud fans", "dislikes")["basis"], "unknown")
         _, out = self.ctl("identity")
         self.assertIn("why: the night was clear", out)
         self.assertIn(f"[hers, source: fact:{fact}]", out)
-
-    def test_what_the_caller_said_rests_on_this_talk(self):
-        token = caller_words.set(("I love sourdough",))
-        self.addCleanup(caller_words.reset, token)
-        add_interest("sourdough")
-        self.assertEqual(self.known("sourdough")["basis"], "conversation")
 
     def test_an_old_entry_reads_unknown(self):
         get_identity_state("sarah").add_interest("tea")
@@ -85,7 +86,8 @@ class Reasons(Case):
         self.assertEqual(self.known("boats")["why"], "unknown")
 
     def test_two_processes_keep_both_reasons(self):
-        code = "from modules.memory.identity_tools import add_interest\nadd_interest('maps', why='{}')"
+        code = ("from modules.soul.identity_state import get_identity_state\n"
+                "get_identity_state('sarah').add_interest('maps', dated=True, why='{}')")
         self.processes(code.format("first reason"), code.format("second reason"))
         why = self.known("maps")["why"]
         self.assertIn("first reason", why)

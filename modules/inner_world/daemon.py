@@ -7,7 +7,6 @@ from modules.inner_world import store
 from modules.inner_world.config import inner_world_enabled
 from modules.inner_world.home import load_home
 from modules.inner_world.life import InnerLife
-from modules.mind import taste
 
 logger = logging.getLogger("inner_world")
 # A tick is about a second apart; a longer gap was a stall, which is not lived through afterwards.
@@ -18,19 +17,13 @@ class LiveWorld:
     def __init__(self, character_id, home, clock=time.monotonic, on_outcome=None, wall=time.time):
         self.character_id, self.clock = character_id, clock
         state = store.load_state(character_id, home)
-        self._then = on_outcome
-        self.life = InnerLife(home, state, on_change=self._write, on_outcome=self._outcome, wall=wall)
+        self.life = InnerLife(home, state, on_change=self._write, on_outcome=on_outcome, wall=wall)
         self._home_actions = frozenset(home["actions"])
         self._home_objects = frozenset(state["objects"])
         self._session = None
         self._last = None
         self.broken = self._disk_failing = False
         self._write()
-
-    def _outcome(self, action, outcome):
-        taste.happened(self.character_id, action["id"], self.life.state["tries"].get(action["id"], []))
-        if self._then:
-            self._then(action, outcome)
 
     def attach_session(self, session):
         """The isolated host supplies a serial adapter for this exact life."""

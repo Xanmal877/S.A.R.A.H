@@ -1,6 +1,4 @@
 from modules.memory import local_mark
-from modules.memory.provenance import said_by_caller
-from modules.soul.identity_state import opinions as rules
 from modules.soul.identity_state.identity_state import (
     active_character_id,
     active_person_id,
@@ -17,48 +15,12 @@ def _identity():
     return get_identity_state(active_character_id.get())
 
 
-def form_opinion(topic: str, opinion: str, reasoning: str = "", kind: str = "", rests_on: str = ""):
-    """Records the character's opinion on a topic, persisted independent of the LLM - use
-    this instead of just saying an opinion, so it's still theirs next time it comes up.
-    A different opinion waits for the owner unless reasoning and a newer source come with it.
-    Args: topic (str), opinion (str), reasoning (str, optional), kind (fact, view, taste or
-    unsure), rests_on ("fact:<id>" or "episode:<id>"; a fact needs one)."""
-    return " ".join(_identity().form_opinion(topic, opinion, reasoning, kind, rests_on))
-
-
 def get_opinion(topic: str):
     """Retrieves the character's previously formed opinion on a topic, if any. Args: topic (str)."""
     o = _identity().get_opinion(topic)
     if o and local_mark.visible([o]).kept:
         return local_mark.note(1, "opinion", "opinions")
     return o["opinion"] if o else f"No opinion formed yet on '{topic}'."
-
-
-def _grounds(value, why, rests_on) -> tuple:
-    """(why, basis, note). The basis is a record the runtime found, or this talk, never free text."""
-    why = " ".join(str(why).split())[:rules.MAX_WHY]
-    _, basis, _, notes = rules.classify(active_character_id.get(), active_person_id.get(), "", rests_on)
-    if not basis and said_by_caller(value):
-        basis = "conversation"
-    return why, basis, "".join(f" {note}" for note in notes)
-
-
-def add_interest(interest: str, why: str = "", rests_on: str = ""):
-    """Adds something to the character's persistent interests. Args: interest (str),
-    why (str, optional, short), rests_on (optional, "fact:<id>" or "episode:<id>")."""
-    why, basis, note = _grounds(interest, why, rests_on)
-    if not _identity().add_interest(interest, dated=True, why=why, basis=basis):
-        return f"Nothing was added: the owner removed '{interest}'."
-    return f"Added '{interest}' to interests." + note
-
-
-def add_dislike(dislike: str, why: str = "", rests_on: str = ""):
-    """Adds something to the character's persistent dislikes. Args: dislike (str),
-    why (str, optional, short), rests_on (optional, as for add_interest)."""
-    why, basis, note = _grounds(dislike, why, rests_on)
-    if not _identity().add_dislike(dislike, dated=True, why=why, basis=basis):
-        return f"Nothing was added: the owner removed '{dislike}'."
-    return f"Added '{dislike}' to dislikes." + note
 
 
 def add_relationship_note(note: str):

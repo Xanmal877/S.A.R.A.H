@@ -205,7 +205,7 @@ class Refusals(Case):
             import sarah_soul_mcp
         except ModuleNotFoundError as e:
             self.skipTest(f"optional package not installed: {e.name}")
-        names = [tool.name for tool in sarah_soul_mcp._soul_tools(True, True)]
+        names = [tool.name for tool in sarah_soul_mcp._soul_tools(True)]
         self.assertNotIn("remember_said", names)
         self.assertEqual(self.values(), [])
 
