@@ -5,7 +5,7 @@ import math
 import os
 import re
 
-from modules import audit_log, observation, operator_stop, spare_mind
+from modules import audit_log, observation, operator_stop, spare_voice
 from modules.inbox.store import OPERATOR
 from modules.soul import bearing, hearing, pain
 from modules.soul.action_proposals import claims
@@ -275,7 +275,7 @@ class ToolOrchestrator:
 
     @property
     def local_data_allowed(self) -> bool:
-        """Read once for a request; with a spare mind it is read again for the next (#189)."""
+        """Read once for a request; with a spare voice it is read again for the next (#189)."""
         if getattr(self, "_local", None) is None:
             self._local = getattr(self.llm_client, "is_local", False) is True
         return self._local
@@ -373,13 +373,13 @@ class ToolOrchestrator:
             None if self.observe_only else remember.Request(self.saved, self.local_data_allowed))
         budget = time_budget.current.set(None if self.observe_only else time_budget.start(user_request))
         try:
-            with episode_source.request() as said, spare_mind.pinned(self.local_data_allowed):
+            with episode_source.request() as said, spare_voice.pinned(self.local_data_allowed):
                 try:
                     return await self._process_in_scope(user_request, system_context, person_id)
                 finally:
                     episode_source.keep(self.character_id, said, getattr(self, "read_local_only", False))
         finally:
-            if isinstance(getattr(self, "llm_client", None), spare_mind.SpareMind):
+            if isinstance(getattr(self, "llm_client", None), spare_voice.SpareVoice):
                 self._local = None
             time_budget.current.reset(budget)
             remember.request.reset(attended)

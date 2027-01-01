@@ -202,9 +202,9 @@ class LLMClient:
         }
         if cfg.get("base_url"):
             kwargs["base_url"] = cfg["base_url"]
-        if "spare" in cfg:
-            from modules import spare_mind
-            if client := spare_mind.joined(cfg, kwargs):
+        if "spare_voice" in cfg:
+            from modules import spare_voice
+            if client := spare_voice.joined(cfg, kwargs):
                 return client
         return cls(**kwargs)
 
@@ -556,8 +556,8 @@ class LLMClient:
         base = self._local_endpoint()
         if base is None:
             return "Error: local-only inference requires a local model and loopback endpoint."
-        from modules import spare_mind
-        return spare_mind.seeing(lambda: usage.metered(
+        from modules import spare_voice
+        return spare_voice.seeing(lambda: usage.metered(
             usage.Call(self, prompt, "vision"), lambda: self._send_vision(base, prompt, image_b64), _failure_kind))
 
     def _send_vision(self, base: str, prompt: str, image_b64: str) -> str:

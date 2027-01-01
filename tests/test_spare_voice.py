@@ -1,4 +1,4 @@
-"""#189: a spare mind on this computer. Fake model servers on loopback only; nvidia-smi
+"""#189: a spare voice on this computer. Fake model servers on loopback only; nvidia-smi
 and /proc are stand-ins."""
 import asyncio
 from contextlib import redirect_stderr, redirect_stdout
@@ -22,14 +22,14 @@ from modules.context import assemble_character_context, character_scope
 from modules.hive import config as hive_config
 from modules.llmClient import LLMClient
 from modules.memory.conversation import recent_turns
-from modules.system import gpu
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_orchestrator import ToolOrchestrator
 
 try:
-    from modules import spare_mind
+    from modules import spare_voice
+    from modules.system import gpu
 except ImportError:  # the old code: every test fails on what it asserts
-    spare_mind = None
+    spare_voice = gpu = None
 
 ASKED = "local:operator"
 
@@ -93,7 +93,7 @@ class Model:
 
 class Home(unittest.TestCase):
     def setUp(self):
-        self.assertIsNotNone(spare_mind, "there is no spare mind")
+        self.assertIsNotNone(spare_voice, "there is no spare voice")
         root = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, SARAH_STATE_DIR=root))
         self.config = os.path.join(root, "hive_config.json")
@@ -102,12 +102,12 @@ class Home(unittest.TestCase):
         self.addCleanup(self.cloud.close)
         self.addCleanup(self.spare.close)
         self.now, self.game, self.card, self.ram = 1000.0, False, 12000, 30000
-        for target, name, value in ((spare_mind, "clock", lambda: self.now),
+        for target, name, value in ((spare_voice, "clock", lambda: self.now),
                                     (gpu, "game_running", lambda yield_to=(): self.game),
                                     (gpu, "free_mb", lambda: self.card), (gpu, "ram_free_mb", lambda: self.ram)):
             self.enterContext(patch.object(target, name, value))
-        spare_mind._state.update(until=0.0, thinker="main", loaded=None, watch=None)
-        self.addCleanup(spare_mind._state.update, loaded=None)
+        spare_voice._state.update(until=0.0, speaker="main", loaded=None, watch=None)
+        self.addCleanup(spare_voice._state.update, loaded=None)
         register_all_tools()
         self.configure()
 
@@ -115,7 +115,7 @@ class Home(unittest.TestCase):
         section = {"model": "small", "api_type": "ollama", "base_url": self.spare.url, "when": "offline",
                    "limits": {"gpu_free_mb": 6000, "ram_free_mb": 4000}, **spare}
         Path(self.config).write_text(json.dumps({"model": "big:cloud", "base_url": self.cloud.url,
-                                                 "spare": section}), encoding="utf-8")
+                                                 "spare_voice": section}), encoding="utf-8")
 
     def client(self):
         return recovery.watch(LLMClient.from_node_config())
@@ -129,7 +129,7 @@ class Home(unittest.TestCase):
         return asyncio.run(one())
 
     def switches(self):
-        return [(row["subject"], row["result"]) for row in audit_log.records() if row["event"] == "mind.switched"]
+        return [(row["subject"], row["result"]) for row in audit_log.records() if row["event"] == "voice.switched"]
 
 
 class Switching(Home):
@@ -144,7 +144,7 @@ class Switching(Home):
     def test_server_error_switches_and_refusals_sign_in_and_limit_do_not(self):
         for status, switched in ((500, True), (503, True), (400, False), (401, False), (404, False), (429, False)):
             with self.subTest(status=status):
-                spare_mind._state.update(until=0.0, thinker="main")
+                spare_voice._state.update(until=0.0, speaker="main")
                 self.spare.calls.clear()
                 self.cloud.mode = status
                 reply = self.client()._sync_generate("hi")
@@ -213,7 +213,7 @@ class Switching(Home):
     def test_cloud_down_at_the_first_second_and_last_step_runs_no_tool_twice(self):
         for step in (1, 2, 3):
             with self.subTest(step=step):
-                spare_mind._state.update(until=0.0, thinker="main")
+                spare_voice._state.update(until=0.0, speaker="main")
                 self.spare.calls.clear()
                 reply, ran = self.cloud_lost_at(step)
                 self.assertEqual(reply, "from small")
@@ -242,7 +242,7 @@ class Switching(Home):
         self.assertEqual(client._sync_generate("hi"), final("from small"))
         self.assertEqual(self.cloud.calls, [])
 
-    def test_nothing_is_contacted_when_spare_is_absent(self):
+    def test_nothing_is_contacted_when_spare_voice_is_absent(self):
         Path(self.config).write_text(json.dumps({"model": "big:cloud", "base_url": self.cloud.url}))
         client = self.client()
         self.assertIs(type(client), LLMClient)
@@ -267,7 +267,7 @@ class Card(Home):
                                  ({"game": None}, "spare_unknown")):
             with self.subTest(change=change):
                 self.game, self.card, self.ram = False, 12000, 30000
-                spare_mind._state.update(until=0.0, thinker="main")
+                spare_voice._state.update(until=0.0, speaker="main")
                 vars(self).update(change)
                 client = self.client()
                 self.ask(ToolOrchestrator(client, character_id="sarah"))
@@ -307,19 +307,19 @@ class Loaded(Home):
 
     def test_a_game_that_starts_unloads_the_spare(self):
         self.load()
-        self.assertTrue(spare_mind.look())
+        self.assertTrue(spare_voice.look())
         self.assertEqual(self.unloads(), [])
         self.game = True
-        self.assertFalse(spare_mind.look())
+        self.assertFalse(spare_voice.look())
         self.assertEqual(self.unloads(), [{"model": "small", "keep_alive": 0}])
         self.assertEqual(self.switches()[-1], ("main", "game"))
-        self.assertFalse(spare_mind.look())
+        self.assertFalse(spare_voice.look())
 
     def test_the_watch_looks_by_itself(self):
-        with patch.object(spare_mind, "LOOK_S", 0.02):
+        with patch.object(spare_voice, "LOOK_S", 0.02):
             self.load()
             self.game = True
-            spare_mind._state["watch"].join(5)
+            spare_voice._state["watch"].join(5)
         self.assertEqual(len(self.unloads()), 1)
 
     def test_a_game_before_the_next_request_unloads_and_the_cloud_is_tried(self):
@@ -335,14 +335,14 @@ class Loaded(Home):
         self.assertEqual(len(self.unloads()), 1)
         self.load()
         self.configure(use="main")
-        self.assertFalse(spare_mind.look())
+        self.assertFalse(spare_voice.look())
         self.assertEqual(len(self.unloads()), 2)
 
     def test_an_openai_server_he_started_is_left_alone(self):
         self.configure(api_type="openai")
-        spare_mind._hold(spare_mind.client_of(spare_mind.settings()))
-        with patch.object(spare_mind.llama_manager, "stop") as stop:
-            spare_mind.unload()
+        spare_voice._hold(spare_voice.client_of(spare_voice.settings()))
+        with patch.object(spare_voice.llama_manager, "stop") as stop:
+            spare_voice.unload()
         stop.assert_not_called()
         self.assertEqual(self.spare.calls, [])
 
@@ -356,7 +356,7 @@ class Loaded(Home):
 
 class Readings(unittest.TestCase):
     def setUp(self):
-        self.assertIsNotNone(spare_mind, "there is no spare mind")
+        self.assertIsNotNone(spare_voice, "there is no spare voice")
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
     def smi(self, body):
@@ -407,34 +407,35 @@ class Readings(unittest.TestCase):
 class HisWord(Home):
     def ctl(self, *words):
         out = io.StringIO()
-        with patch.object(sys, "argv", ["sarah_ctl.py", "mind", *words]), redirect_stdout(out), redirect_stderr(out):
+        argv = ["sarah_ctl.py", "voice-model", *words]
+        with patch.object(sys, "argv", argv), redirect_stdout(out), redirect_stderr(out):
             return sarah_ctl.main(), out.getvalue()
 
-    def test_status_says_who_thinks_why_and_what_is_free_without_contacting_a_server(self):
+    def test_status_says_where_her_words_come_from_why_and_what_is_free_without_contacting_a_server(self):
         code, said = self.ctl("status")
         self.assertEqual(code, 0)
-        for part in ("thinking now: the main model", "card memory free: 12000 MB", "game running: no"):
+        for part in ("voice now: the main model", "card memory free: 12000 MB", "game running: no"):
             self.assertIn(part, said)
         self.assertEqual(self.spare.calls + self.cloud.calls, [])
         self.cloud.mode = "down"
         self.client()._sync_generate("hi")
         said = self.ctl("status")[1]
-        self.assertIn("thinking now: the spare, small", said)
+        self.assertIn("voice now: the spare, small", said)
         self.assertIn("why: the cloud model did not answer", said)
 
     def test_use_is_kept_in_the_config_and_doctor_and_panel_say_the_same(self):
         self.assertEqual(self.ctl("use", "spare")[0], 0)
-        self.assertEqual(json.loads(Path(self.config).read_text())["spare"]["use"], "spare")
+        self.assertEqual(json.loads(Path(self.config).read_text())["spare_voice"]["use"], "spare")
         self.assertIn("why: your word", self.ctl()[1])
-        self.assertIn("thinking now: the spare", setup.mind(None)[0].text)
-        self.assertIn("thinking now: the spare", json.dumps(views._model()))
+        self.assertIn("voice now: the spare", setup.voice_model(None)[0].text)
+        self.assertIn("voice now: the spare", json.dumps(views._model()))
 
     def test_without_a_spare_nothing_is_changed_and_nothing_added(self):
         Path(self.config).write_text(json.dumps({"model": "big:cloud", "base_url": self.cloud.url}))
         self.assertEqual(self.ctl("use", "spare")[0], 1)
-        self.assertNotIn("spare", json.loads(Path(self.config).read_text()))
-        self.assertEqual(setup.mind(None), [])
-        self.assertIn("spare: none", self.ctl("status")[1])
+        self.assertNotIn("spare_voice", json.loads(Path(self.config).read_text()))
+        self.assertEqual(setup.voice_model(None), [])
+        self.assertIn("spare voice: none", self.ctl("status")[1])
 
 
 class LocalOnly(Home):
@@ -472,7 +473,7 @@ class LocalOnly(Home):
         self.assertEqual(self.ask(orchestrator, "go on", "SECRET"), "from small")
         self.assertEqual(self.cloud.calls, [])
         self.game = True
-        spare_mind._state["until"] = self.now + 100
+        spare_voice._state["until"] = self.now + 100
         orchestrator.local_data_allowed = None
         self.assertIs(orchestrator.local_data_allowed, True)
         self.assertTrue(self.ask(orchestrator, "go on", "SECRET").startswith("Error:"))

@@ -9,7 +9,7 @@ import re
 import shutil
 import sys
 
-from modules import spare_mind
+from modules import spare_voice
 from modules.doctor.finding import note, ok, plain_name, problem, warning
 from modules.hive import config
 from modules.robotics.config import DEFAULT_ROBOTICS_CONFIG
@@ -78,7 +78,7 @@ SCHEMA = {
     "llama_port": (_port, "a port number"),
 }
 SECTIONS = {
-    "spare": {
+    "spare_voice": {
         "model": (_text, "a model name"), "api_type": (_one_of("ollama", "openai"), "ollama or openai"),
         "base_url": (_text, "an address on this computer"), "when": (_one_of("offline"), "offline"),
         "limits": (lambda value: isinstance(value, dict), "a group of numbers"),
@@ -236,9 +236,9 @@ def config_file(env):
     return found or ok("The config file is valid.")
 
 
-def mind(env):
-    line = spare_mind.line()
-    return [note(f"Mind: {line}.")] if line else []
+def voice_model(env):
+    line = spare_voice.line()
+    return [note(f"Voice model: {line}.")] if line else []
 
 
-CHECKS = (python_version, required_packages, optional_features, locked_versions, config_file, tool_needs, mind)
+CHECKS = (python_version, required_packages, optional_features, locked_versions, config_file, tool_needs, voice_model)

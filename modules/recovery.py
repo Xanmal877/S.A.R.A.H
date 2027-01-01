@@ -53,12 +53,12 @@ ROWS = {
     "not_countable": Row("Model use cannot be counted, so your limit cannot be kept.", "sarah_ctl.py usage",
                          "Trying again will not help until the usage file can be written."),
     "spare_game": Row("A game has the graphics card, so the model on this computer stays out of its way.",
-                      "sarah_ctl.py mind status", "Trying again helps once the game or the outage is over."),
-    "spare_memory": Row("Too little memory is free for the model on this computer.", "sarah_ctl.py mind status",
+                      "sarah_ctl.py voice-model status", "Trying again helps once the game or the outage is over."),
+    "spare_memory": Row("Too little memory is free for the model on this computer.", "sarah_ctl.py voice-model status",
                         "Trying again helps once memory is free."),
     "spare_unknown": Row("I cannot tell how much graphics memory is free, so I leave the card alone.",
-                         "sarah_ctl.py mind status", "Trying again will not help until nvidia-smi answers."),
-    "spare_down": Row("The model on this computer does not answer either.", "sarah_ctl.py mind status",
+                         "sarah_ctl.py voice-model status", "Trying again will not help until nvidia-smi answers."),
+    "spare_down": Row("The model on this computer does not answer either.", "sarah_ctl.py voice-model status",
                       "Trying again in a few minutes can help."),
     "other": Row("The request to my model failed.", "sarah_ctl.py doctor --live", "Trying again may help."),
 }
@@ -128,7 +128,7 @@ def _by_status(status: int, client) -> str:
 
 
 def unanswered(reply) -> bool:
-    """A failure another model can stand in for: no connection, no answer or a server
+    """A failure another voice model can stand in for: no connection, no answer or a server
     error. A refusal, sign-in or limit is not one."""
     if not isinstance(reply, str) or not reply.startswith("Error:") or reply in NAMED:
         return False

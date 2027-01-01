@@ -1,5 +1,5 @@
-"""A spare mind on this computer for when the cloud does not answer (#189). It exists
-only when the owner wrote "spare" into hive_config.json."""
+"""A spare voice on this computer for when the cloud does not answer (#189): only her words
+come from somewhere else. It exists only when the owner wrote "spare_voice" into hive_config.json."""
 import atexit
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -17,7 +17,7 @@ from modules.hive.config import load_config
 from modules.llm_server import llama_manager
 from modules.system import gpu
 
-logger = logging.getLogger("SpareMind")
+logger = logging.getLogger("SpareVoice")
 
 APIS = ("ollama", "openai")
 USES = ("main", "spare", "auto")
@@ -34,17 +34,17 @@ class Pin:
     spare: bool = False  # it went over to the spare on the way
 
 
-_pin = ContextVar("mind_pin", default=None)
-_seen = ContextVar("mind_seen_local", default=False)
+_pin = ContextVar("voice_pin", default=None)
+_seen = ContextVar("voice_seen_local", default=False)
 # loaded: the spare client while a model may be in memory on her behalf.
-_state = {"until": 0.0, "thinker": "main", "loaded": None, "used": 0.0, "watch": None}
+_state = {"until": 0.0, "speaker": "main", "loaded": None, "used": 0.0, "watch": None}
 ONE = threading.Lock()  # one model of this computer works at a time
 _wake = threading.Event()
 
 
 def settings(config: dict | None = None) -> dict | None:
-    """The owner's "spare", None when it is absent or not a model on this computer."""
-    spare = (load_config() if config is None else config).get("spare")
+    """The owner's "spare_voice", None when it is absent or not a model on this computer."""
+    spare = (load_config() if config is None else config).get("spare_voice")
     if not isinstance(spare, dict) or spare.get("when", "offline") != "offline" or spare.get("api_type") not in APIS:
         return None
     if not all(isinstance(spare.get(key), str) and spare[key].strip() for key in ("model", "base_url")):
@@ -108,7 +108,7 @@ def unload() -> None:
         client._request_local("POST", client._local_endpoint() + "/api/generate", 10,
                               {"model": client.model, "keep_alive": 0})
     except (requests.exceptions.RequestException, ValueError) as e:
-        logger.warning("Could not unload the spare model: %s", type(e).__name__)
+        logger.warning("Could not unload the spare voice model: %s", type(e).__name__)
 
 
 def look() -> bool:
@@ -141,7 +141,7 @@ def _hold(client) -> None:
     _state.update(loaded=client, used=clock())
     watch = _state["watch"]
     if watch is None or not watch.is_alive():
-        _state["watch"] = threading.Thread(target=_watch, name="spare-watch", daemon=True)
+        _state["watch"] = threading.Thread(target=_watch, name="spare-voice-watch", daemon=True)
         _state["watch"].start()
 
 
@@ -149,7 +149,7 @@ def seeing(send) -> str:
     """The vision model and the spare are never in memory at once."""
     with ONE:
         if _state["loaded"] is not None:
-            return "Error: Vision waits while the spare model holds the graphics card."
+            return "Error: Vision waits while the spare voice model holds the graphics card."
         return send()
 
 
@@ -157,9 +157,9 @@ atexit.register(unload)
 
 
 def _switch(to: str, why: str) -> None:
-    if _state["thinker"] != to:
-        _state["thinker"] = to
-        audit_log.note("mind.switched", to, why, "runtime")
+    if _state["speaker"] != to:
+        _state["speaker"] = to
+        audit_log.note("voice.switched", to, why, "runtime")
 
 
 def _let_go(why: str) -> None:
@@ -169,7 +169,7 @@ def _let_go(why: str) -> None:
 
 @contextmanager
 def pinned(local: bool):
-    """One request is thought where it was put together for, from start to end."""
+    """One request is voiced where it was put together for, from start to end."""
     token = _pin.set(Pin(local))
     try:
         yield
@@ -181,8 +181,8 @@ def _starts_here(spare: dict) -> bool:
     return use(spare) == "spare" or use(spare) == "auto" and _state["until"] > clock()
 
 
-class SpareMind(llmClient.LLMClient):
-    """The main client, with the spare behind it. Soul, voice and tools are in the prompt and stay."""
+class SpareVoice(llmClient.LLMClient):
+    """The main client, with the spare behind it. Soul, manner and tools are in the prompt and stay."""
 
     @property
     def is_local(self) -> bool:
@@ -201,7 +201,7 @@ class SpareMind(llmClient.LLMClient):
 
     def _back(self) -> None:
         unload()
-        if _state["thinker"] == "spare":
+        if _state["speaker"] == "spare":
             _let_go("the cloud model answers again")
 
     def _ask_spare(self, spare: dict, prompt: str, decision: bool) -> tuple[str, str | None]:
@@ -251,13 +251,13 @@ class SpareMind(llmClient.LLMClient):
         return answer
 
 
-def thinker(spare: dict) -> tuple[str, str]:
+def speaker(spare: dict) -> tuple[str, str]:
     """("main" or "spare", why), from his word and the last switch any process wrote down."""
     if llmClient.LLMClient.from_node_config().route != "cloud":
         return "main", "the main model is already on this computer"
     if use(spare) != "auto":
         return use(spare), "your word"
-    rows = [row for row in audit_log.records() if row["event"] == "mind.switched"]
+    rows = [row for row in audit_log.records() if row["event"] == "voice.switched"]
     if not rows:
         return "main", "it has not needed the spare"
     at = datetime.fromisoformat(rows[-1]["time"])
@@ -277,14 +277,14 @@ def _readings(spare: dict) -> list[str]:
 
 
 def status_lines() -> list[str]:
-    """What `mind status` says; reads this computer only, contacts no model server."""
+    """What `voice-model status` says; reads this computer only, contacts no model server."""
     spare = settings()
     if spare is None:
-        return ['thinking now: the main model', 'spare: none (there is no usable "spare" in hive_config.json)']
-    who, why = thinker(spare)
-    thinks = f"the spare, {spare['model']}" if who == "spare" else "the main model"
-    return [f"thinking now: {thinks}", f"why: {why}",
-            f"spare: {spare['model']} via {spare['api_type']}, use {use(spare)}", *_readings(spare)]
+        return ['voice now: the main model', 'spare voice: none (there is no usable "spare_voice" in hive_config.json)']
+    who, why = speaker(spare)
+    voice = f"the spare, {spare['model']}" if who == "spare" else "the main model"
+    return [f"voice now: {voice}", f"why: {why}",
+            f"spare voice: {spare['model']} via {spare['api_type']}, use {use(spare)}", *_readings(spare)]
 
 
 def line() -> str | None:
@@ -296,5 +296,5 @@ def joined(config: dict, given: dict) -> llmClient.LLMClient | None:
     """The node's client with its spare; only a cloud model has one."""
     if settings(config) is None:
         return None
-    client = SpareMind(**given)
+    client = SpareVoice(**given)
     return client if client.route == "cloud" else None

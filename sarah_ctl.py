@@ -119,7 +119,7 @@ from modules import (  # noqa: E402
 )
 from modules import me  # noqa: E402
 from modules.hive import config as hive_config  # noqa: E402
-from modules import spare_mind  # noqa: E402
+from modules import spare_voice  # noqa: E402
 from modules.kept_models import add_kept_model_commands  # noqa: E402
 from modules import snapshot  # noqa: E402
 from modules.bodies import view as body_view  # noqa: E402
@@ -366,38 +366,39 @@ def cmd_model(args) -> int:
         return 1
 
 
-def cmd_mind(args) -> int:
-    if args.mind_action == "use":
-        return _mind_use(args.who)
-    for line in spare_mind.status_lines():
+def cmd_voice_model(args) -> int:
+    if args.voice_action == "use":
+        return _voice_model_use(args.who)
+    for line in spare_voice.status_lines():
         print(line)
     return 0
 
 
-def _mind_use(who: str) -> int:
+def _voice_model_use(who: str) -> int:
     try:
         saved = _model_config()
     except (OSError, ValueError) as e:
         print(f"Nothing changed: {e}", file=sys.stderr)
         return 1
-    if spare_mind.settings(saved) is None:
-        print('Nothing changed: there is no usable "spare" in hive_config.json.', file=sys.stderr)
+    if spare_voice.settings(saved) is None:
+        print('Nothing changed: there is no usable "spare_voice" in hive_config.json.', file=sys.stderr)
         return 1
-    saved["spare"] = {**saved["spare"], "use": who}
+    saved["spare_voice"] = {**saved["spare_voice"], "use": who}
     write_json_atomic(Path(hive_config.CONFIG_PATH), saved)
-    audit_log.note("setting.changed", "mind", who, "operator")
-    print({"main": "She thinks with the main model only.", "spare": "She thinks with the spare on this computer.",
-           "auto": "She goes to the spare when the main model does not answer."}[who])
+    audit_log.note("setting.changed", "voice model", who, "operator")
+    print({"main": "Her words come from the main model only.",
+           "spare": "Her words come from the spare voice on this computer.",
+           "auto": "The spare voice steps in when the main model does not answer."}[who])
     return 0
 
 
-def _add_mind_command(sub):
-    p = sub.add_parser("mind", help="who thinks now and why; use the main model, the spare or either")
-    p.set_defaults(func=cmd_mind)
-    actions = p.add_subparsers(dest="mind_action")
-    actions.add_parser("status", help="who thinks now, memory free and whether a game runs")
-    use = actions.add_parser("use", help="your word on which model thinks; kept over a restart")
-    use.add_argument("who", choices=spare_mind.USES)
+def _add_voice_model_command(sub):
+    p = sub.add_parser("voice-model", help="where her words come from; use the main model, the spare or either")
+    p.set_defaults(func=cmd_voice_model)
+    actions = p.add_subparsers(dest="voice_action")
+    actions.add_parser("status", help="where her words come from now, memory free and whether a game runs")
+    use = actions.add_parser("use", help="your word on which model voices her; kept over a restart")
+    use.add_argument("who", choices=spare_voice.USES)
 
 
 def _add_model_commands(sub):
@@ -2378,7 +2379,7 @@ def _main() -> int:
 
     for add in (_add_proposal_commands, _add_goal_commands, _add_stop_commands, _add_memory_commands,
                 _add_backup_commands, _add_panel_command, add_archive_commands, _add_model_commands,
-                _add_mind_command, add_kept_model_commands):
+                _add_voice_model_command, add_kept_model_commands):
         add(sub)
     add_files_commands(sub)
     add_project_commands(sub)
