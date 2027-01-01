@@ -1,4 +1,6 @@
 """A talk with him happens to her (#182)."""
+import hashlib
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -194,14 +196,28 @@ class TheWords(unittest.TestCase):
 
 
 class NoVisit(unittest.TestCase):
-    def test_a_life_nobody_visits_has_no_trace_of_visits(self):
-        home = load_home()
-        state = store.initial_state(home)
-        life, her = InnerLife(home, state, wall=lambda: NOW), mind(boredom=0.5)
-        for _ in range(200):
+    # sha256 of every history row of 30 simulated days, taken on c2cffd6, before visits existed
+    BASE = {7: (1350, "daeb8a37692e59df6044a2288b44947e294be262d65c9f56f52f36a5fb86502d"),
+            23: (1354, "71502c9749dbf13907e8d0d81c83a7a587de511f9ecb02ba9d5f9541ac9ef446")}
+
+    def month(self, seed):
+        home, her, rows = load_home(), MentalState(), []
+        for name, value in SARAH.items():
+            setattr(her.mbti, name, value)
+        her.startup(False, {})
+        state = dict(store.initial_state(home), seed=seed)
+        life = InnerLife(home, state, on_outcome=lambda *_: rows.append(
+            json.dumps(state["history"][-1], sort_keys=True)))
+        for _ in range(30 * 1440):
+            her.tick(6.0)
             life.tick(60, her)
         self.assertEqual({"visit", "visited", "talk"} & set(state), set())
-        self.assertNotIn("talk", [row["action"] for row in state["history"]])
+        return len(rows), hashlib.sha256("\n".join(rows).encode()).hexdigest()
+
+    def test_thirty_days_without_a_visit_are_the_same_rows_byte_for_byte(self):
+        for seed, expected in self.BASE.items():
+            with self.subTest(seed=seed):
+                self.assertEqual(self.month(seed), expected)
 
 
 if __name__ == "__main__":

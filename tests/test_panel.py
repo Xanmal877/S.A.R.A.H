@@ -342,9 +342,10 @@ class Changes(PanelCase):
         self.assertTrue(personality_growth.read("sarah")["frozen"])
 
     def test_world_pause_and_resume(self):
-        self.assertEqual(self.client.do("world.pause")[0], 409)
         root = self.root / ".sarah"
         root.mkdir(mode=0o700, exist_ok=True)
+        (root / "hive_config.json").write_text(json.dumps({"inner_world": {"enabled": False}}))
+        self.assertEqual(self.client.do("world.pause")[0], 409)
         (root / "hive_config.json").write_text(json.dumps({"inner_world": {"enabled": True}}))
         pause = self.client.offered("home", "world.pause")
         self.assertEqual(self.client.do(pause["do"])[0], 200)
@@ -396,6 +397,9 @@ class Reading(PanelCase):
         self.assertEqual(self.client.do("stop")[0], 200)
 
     def test_empty_states_say_so(self):
+        root = self.root / ".sarah"
+        root.mkdir(mode=0o700, exist_ok=True)
+        (root / "hive_config.json").write_text(json.dumps({"inner_world": {"enabled": False}}))
         by_id = {s["id"]: s for s in self.client.state()["sections"]}
         self.assertEqual(by_id["waiting"]["empty"], "Nothing is waiting for you.")
         self.assertIn("not enabled", by_id["home"]["empty"])

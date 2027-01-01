@@ -185,6 +185,7 @@ class BodyLine(Live):
 
 class Views(unittest.TestCase):
     def test_the_command_and_the_panel_list_them_and_open_nothing(self):
+        self.enterContext(patch.object(hive_config, "load_config", lambda: {"inner_world": {"enabled": False}}))
         out = io.StringIO()
         with patch("modules.robotics.config.load_robotics_config",
                    return_value={"enabled": True, "mode": "hardware", "port": "/dev/fake7"}), \
@@ -275,7 +276,7 @@ class ChangingBodies(Live):
     def test_the_home_taken_away_and_brought_back(self):
         before = self.kept()
         self.assertIn("[INNER WORLD]", self.check(before, None))
-        self.config = {}
+        self.config = {"inner_world": {"enabled": False}}
         screen = AvatarBridge("sarah", port=0)
         screen._writer = FakeWriter()
         register_bridge("sarah", screen)

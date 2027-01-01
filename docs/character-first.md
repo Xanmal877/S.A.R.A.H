@@ -17,8 +17,8 @@ This is the first question for every change: **does it start from her life, or f
 | Nothing decided whether she felt like it | Her soul and mood decide how she takes being asked | done |
 | In character she said "fine" and did nothing | Agreeing without doing it is questioned once, then corrected in the open | done |
 | His words changed nothing in her | They leave a feeling that fades (#180) | done |
-| Her home does not notice a talk: she "talks" while she naps | A talk interrupts what she is doing, becomes part of her day, and she goes back to it or not | open |
-| Every chat starts a fresh copy of her beside the living one | One living Sarah; the chat window is a door to her | open |
-| Her life is an option, off by default | On by default; switching it off is the exception | open |
+| Her home does not notice a talk: she "talks" while she naps | A talk interrupts what she is doing, becomes part of her day, and she goes back to it or not | done |
+| Every chat starts a fresh copy of her beside the living one | One living Sarah; the chat window is a door to her | done |
+| Her life is an option, off by default | On by default; switching it off is the exception | done |
 | Unattended rounds look for work on his goals first | Her own wants are weighed in the same place as his goals; his still win when they are urgent | open |
 | The plan calls phase 3 "Valuable local assistant" | Renamed; every later phase gives her an ability, not a job | done |

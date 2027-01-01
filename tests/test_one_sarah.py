@@ -7,6 +7,11 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from modules.hive import config as hive_config
+from modules.inner_world import daemon
+from modules.inner_world.config import inner_world_enabled
+from modules.memory import conversation
+from modules.reflection import initiative
 from modules.soul import attended, feelings, persistence
 from modules.soul.mental_state.mental_state import MentalState
 
@@ -80,6 +85,39 @@ class OneSarah(unittest.TestCase):
         path.write_text("{broken", encoding="utf-8")
         attended.message(self.agent)
         self.assertEqual(path.read_text(encoding="utf-8"), "{broken")
+
+
+class HerLifeIsOn(unittest.TestCase):
+    def setUp(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.dict(os.environ, {"HOME": str(folder), "SARAH_STATE_DIR": str(folder / ".sarah")}))
+        self.path = folder / "hive_config.json"
+        self.enterContext(patch.object(hive_config, "CONFIG_PATH", str(self.path)))
+
+    def enabled(self, text=None):
+        if text is not None:
+            self.path.write_text(text, encoding="utf-8")
+        return inner_world_enabled()
+
+    def test_on_when_nothing_is_configured(self):
+        self.assertTrue(self.enabled())
+        for text in ("{}", '{"inner_world": {}}', '{"inner_world": {"enabled": true}}'):
+            self.assertTrue(self.enabled(text), text)
+
+    def test_off_when_he_says_so_or_it_cannot_be_understood(self):
+        for text in ('{"inner_world": {"enabled": false}}', "{broken", "[]", '{"inner_world": null}',
+                     '{"inner_world": true}', '{"inner_world": {"enabled": "yes"}}'):
+            self.assertFalse(self.enabled(text), text)
+
+    def test_it_switches_on_nothing_else(self):
+        section = hive_config.load_config().get("inner_world")
+        self.assertFalse(conversation.owner_opening_granted(section))
+        world = daemon.start("sarah")
+        agent = SimpleNamespace(character_id="sarah", inner_world=world, isProcessingState=False)
+        self.assertIsNotNone(world)
+        self.assertIsNone(world._session)
+        self.assertIsNone(initiative.choose(agent))
+        self.assertIsNone(conversation.take_owner_cli_opening("sarah", "local:operator", model_route="local"))
 
 
 if __name__ == "__main__":

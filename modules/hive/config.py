@@ -51,6 +51,17 @@ def load_config() -> dict:
     return cfg
 
 
+def readable() -> bool:
+    """False when a configuration file is there and cannot be used; load_config then gives the defaults."""
+    try:
+        with open(CONFIG_PATH, "r") as f:
+            return isinstance(json.load(f), dict)
+    except FileNotFoundError:
+        return True
+    except (OSError, ValueError, RecursionError):
+        return False
+
+
 def load_secret() -> bytes:
     """Returns None if no shared secret is provisioned. Callers must fail
     closed (refuse to serve/query) rather than run unauthenticated."""

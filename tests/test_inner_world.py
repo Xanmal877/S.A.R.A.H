@@ -308,7 +308,7 @@ class Surfaces(Case):
 
     def test_off_by_default_changes_nothing(self):
         self.lived()
-        self.config = {}
+        self.config = {"inner_world": {"enabled": False}}
         saved = store.state_path("sarah").read_bytes()
         files = sorted(self.root.rglob("*"))
         self.assertIsNone(daemon.start("sarah"))

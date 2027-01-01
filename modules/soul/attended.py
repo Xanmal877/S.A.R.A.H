@@ -3,7 +3,7 @@ import logging
 import time
 
 from modules import operator_stop
-from modules.soul import persistence, personality_growth
+from modules.soul import persistence
 from modules.inner_world import store
 from modules.inner_world.config import inner_world_enabled
 
@@ -14,9 +14,8 @@ HOME_CHARACTER = "sarah"
 def _her_mind_now(agent, character) -> None:
     """The one living mind: what the daemon lived through since this chat last looked."""
     mind = getattr(getattr(agent, "soul", None), "mental_state", None)
-    if mind is not None and persistence.refresh_mental_state(mind, character):
-        agent.personality_shifts = None  # the file holds the life's copy; growth says who she is
-        personality_growth.apply(agent)
+    if mind is not None:
+        persistence.refresh_mental_state(mind, character)
 
 
 def message(agent) -> None:

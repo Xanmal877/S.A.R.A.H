@@ -70,7 +70,7 @@ SCHEMA = {
     "llama_port": (_port, "a port number"),
 }
 SECTIONS = {
-    "inner_world": {"enabled": (_flag, "true or false")},
+    "inner_world": {"enabled": (_flag, "true or false; her home is on unless false")},
     "robotics": dict(zip(DEFAULT_ROBOTICS_CONFIG, (
         (_flag, "true or false"), (_one_of("sim", "hardware"), "sim or hardware"),
         (_text, "a device path"), (_count, "a number")))),

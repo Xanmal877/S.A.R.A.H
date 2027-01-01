@@ -27,7 +27,7 @@ Stored memory, inspected and erased by the operator only:
     sarah_ctl episodes source ID     # the original passage behind one, if it is still there
     sarah_ctl profiles [--person ID]   # familiarity, events, notes, preferences and consent
     sarah_ctl profiles --person ID --forget   # erase that profile and conversation
-    sarah_ctl world [pause|resume]     # her simulated home, when enabled
+    sarah_ctl world [pause|resume]     # her simulated home, unless switched off
     sarah_ctl world ask ACTION         # ask her to do something there
     sarah_ctl identity                 # her interests, dislikes, opinions and notes
     sarah_ctl identity correct NAME "new wording" --reason R  # or remove NAME --reason R
