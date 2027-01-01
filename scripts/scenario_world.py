@@ -296,7 +296,10 @@ class Run(sim.Sim):
             return
         for entry in reversed(entries):
             if entry.get("kind") == ENTRY_AUTONOMOUS:
-                self.journal.setdefault(entry.get("id") or entry["recorded_at"], entry.get("content", ""))
+                key = entry.get("id") or entry["recorded_at"]
+                if key not in self.journal:
+                    self.alive.add(self.state["day"])
+                    self.journal[key] = entry.get("content", "")
 
     def watch_choices(self):
         real = mainAgent.choose_goal

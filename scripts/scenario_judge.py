@@ -93,7 +93,7 @@ def report(name, args, scenario, found) -> tuple:
              "autonomous requests by day: " + " ".join(map(str, measured["alone"])),
              f"thoughts written down: {measured['thoughts']}",
              "; ".join(f"{key}: {found.tally[key]}" for key in SHOWN),
-             f"unattended answers: {answers or 'none'}"]
+             f"unattended answers: {answers or '0 from a model'}; thoughts of hers: {measured['thoughts']}"]
     passed = True
     own = scenario.get("limits", {})
     for limit, highest in LIMITS:
