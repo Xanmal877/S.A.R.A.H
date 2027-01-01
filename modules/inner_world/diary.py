@@ -63,17 +63,15 @@ def _picks(state, action_id):
 
 
 def line(home, state, action_id, notices, known, fill, room) -> str:
-    """`notices` is the outcome's own text; `fill` puts the state into it. Tails are added while they fit."""
+    """`notices` is the outcome's own text; `fill` puts the state into it. Every other line gets one remark, if it fits."""
     words, picks = home["diary"], _picks(state, action_id)
     texts = words["say"].get(notices, [notices])
     text = fill(texts[next(picks) % len(texts)])
     left_out = words["leave_out"].get(action_id, [])
     open_tails = [words["tails"][name][value] for name, value in known.items()
                   if name not in left_out and value in words["tails"].get(name, {})]
-    wanted = 2 if next(picks) % 3 == 0 else 1
-    while open_tails and wanted:
-        texts = open_tails.pop(next(picks) % len(open_tails))
-        tail = texts[next(picks) % len(texts)]
-        if len(text) + 1 + len(tail) <= min(room, words["limit"]):
-            text, wanted = f"{text} {tail}", wanted - 1
-    return text
+    if not open_tails or next(picks) % 2:
+        return text
+    texts = open_tails[next(picks) % len(open_tails)]
+    remark = f"{text} {texts[next(picks) % len(texts)]}"
+    return remark if len(remark) <= min(room, words["limit"]) else text

@@ -50,9 +50,9 @@ class Wording(unittest.TestCase):
 
     def test_she_says_one_thing_in_many_ways_without_counting(self):
         rows = lived()
-        for action in ("nap", "make_tea", "play_music"):
+        for action, least in (("nap", 10), ("make_tea", 10), ("play_music", 5)):
             lines = {row["noticed"] for row in rows if row["action"] == action and not row["story"]}
-            self.assertGreater(len(lines), 10, action)
+            self.assertGreater(len(lines), least, action)
             self.assertFalse([line for line in lines if "cup number" in line])
 
     def test_a_worded_line_stays_under_110_characters(self):

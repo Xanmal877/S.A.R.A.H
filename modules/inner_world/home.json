@@ -1700,78 +1700,83 @@
  "diary": {
   "limit": 109,
   "hours": [[5, "small"], [11, "morning"], [14, "noon"], [18, "afternoon"], [22, "evening"], [24, "night"]],
-  "leave_out": {"watch_weather": ["weather"], "stargaze": ["weather"]},
+  "leave_out": {
+   "watch_weather": ["weather"],
+   "stargaze": ["weather"],
+   "nap": ["weather"],
+   "make_tea": ["weather"]
+  },
   "say": {
-   "She rested and woke lighter.": ["She rested and woke lighter.", "Woke lighter. It suits her.", "A nap, expertly done.", "Lay down, got up improved.", "Slept. Nobody does it better."],
-   "The flowers were still open.": ["The flowers were still open.", "Flowers still open, as they should be for her.", "Still in bloom. Good of them.", "Inspected the flowers. Open. Approved."],
-   "The little tune played through.": ["The little tune played through.", "Music box, to the last note. Fine taste, hers.", "Wound it, heard it out.", "The same tune. Good choice, hers.", "One tune, all of it. No encore needed."],
-   "It was {weather}, so the telescope showed nothing.": ["It was {weather}, so the telescope showed nothing.", "No stars. It was {weather}. Their loss.", "Telescope useless. It was {weather}.", "Looked up. It was {weather}. Nothing.", "The sky was {weather} and rudely hid everything."],
+   "She rested and woke lighter.": ["She rested and woke lighter.", "Woke lighter. It suits her.", "A nap, expertly done.", "Slept. Nobody does it better.", "Slept. The world managed without her, barely.", "Closed her eyes and won at that too."],
+   "The flowers were still open.": ["The flowers were still open.", "Flowers still open, as they should be for her.", "Still in bloom. Good of them.", "Inspected the flowers. Approved.", "Checked on the flowers. Pretty. Not as pretty as some."],
+   "The little tune played through.": ["The little tune played through.", "Music box, to the last note. Her taste is flawless.", "Wound it and heard it out.", "The same tune. It still has nothing on her singing.", "One tune, all of it, no applause. Rude."],
+   "It was {weather}, so the telescope showed nothing.": ["It was {weather}, so the telescope showed nothing.", "No stars. It was {weather}. Their loss.", "Telescope useless. It was {weather}.", "It was {weather}, and the stars missed their chance to see her.", "The sky was {weather} and rudely hid everything."],
    "An early apple, sharp enough to close one eye.": ["An early apple, sharp enough to close one eye.", "Early apple. Sharp. One eye shut, dignity intact.", "Ate an early apple, and it bit back.", "A sour early apple. She won."],
    "Under the blossom she ate one of last year's apples, wrinkled and sweet.": ["Under the blossom she ate one of last year's apples, wrinkled and sweet.", "Last year's apple under the blossom: wrinkled, sweet.", "Blossom overhead, an old sweet apple in hand. A picture."],
-   "She ate a stored apple beside the bare tree.": ["She ate a stored apple beside the bare tree.", "Stored apple, bare tree. She supplied the colour.", "The tree is bare. Ate a stored one beside it."],
-   "The apple was crisp and sweet.": ["The apple was crisp and sweet.", "Crisp apple, sweet. Chosen well, naturally.", "Good apple. Crisp. Sweet. Hers.", "Picked the right apple. Of course."],
-   "The sky was clear.": ["The sky was clear.", "Clear sky. Nothing to argue with.", "Not a cloud worth naming."],
-   "Outside it was {weather}.": ["Outside it was {weather}.", "Window report: {weather}.", "It was {weather} out there, not in here.", "Checked the window. It was {weather}."],
-   "She had cup number {kettle.cups} of tea.": ["Tea and a biscuit.", "Made tea. Made it well.", "A cup and a biscuit, both deserved.", "Kettle on, biscuit taken.", "Tea. The biscuit did not survive."],
-   "Letter {desk.letters} is in the drawer; nothing is ever sent.": ["A letter into the drawer; nothing is ever sent.", "Wrote well. Filed it in the drawer, unsent.", "One more letter nobody gets to admire."]
+   "She ate a stored apple beside the bare tree.": ["She ate a stored apple beside the bare tree.", "Bare tree, stored apple. She supplied the colour.", "The tree is bare, so she ate last season's work beside it."],
+   "The apple was crisp and sweet.": ["The apple was crisp and sweet.", "Crisp and sweet. So was the apple.", "Good apple. Hers now.", "Picked the right apple. Of course."],
+   "The sky was clear.": ["The sky was clear.", "Clear sky. Nothing to argue with, sadly.", "Not a cloud worth insulting."],
+   "Outside it was {weather}.": ["Outside it was {weather}.", "Looked out. It was {weather}. Nobody looked back.", "It was {weather} out there, and much better in here.", "Checked the window. It was {weather}."],
+   "She had cup number {kettle.cups} of tea.": ["Tea and a biscuit.", "Made tea. Made it well.", "A cup and a biscuit, both deserved.", "Tea. The biscuit did not survive.", "Tea, hot, and all of it hers.", "Put the kettle on, since nobody else was going to."],
+   "Letter {desk.letters} is in the drawer; nothing is ever sent.": ["A letter into the drawer; nothing is ever sent.", "Wrote a letter. Into the drawer with it, unsent.", "One more letter nobody gets to admire.", "Wrote it all down, then hid it in the drawer. Nobody has earned it."]
   },
   "tails": {
    "after": {
-    "nap": ["After a nap.", "Nap first."],
-    "make_tea": ["After tea.", "Tea came first."],
-    "visit_garden": ["After the garden.", "The garden came first."],
-    "play_music": ["After the music box.", "Music first."],
-    "stargaze": ["After the telescope.", "The telescope came first."],
-    "pick_apple": ["After the apple.", "Apple first."],
-    "watch_weather": ["After the window.", "Window first."],
-    "write_letter": ["After the letter.", "Letter done first."],
-    "climb_hill": ["After the hill.", "The hill came first."],
-    "feed_birds": ["After the birds.", "Birds first."],
-    "search_pond": ["After the pond.", "Pond first."],
-    "raft_island": ["After the island.", "Raft first."],
-    "lantern_watch": ["After the lantern.", "The lantern came first."],
-    "walk_path": ["After the path.", "A walk came first."],
-    "read_book": ["After the bookshelf.", "Book first."],
-    "plant_seeds": ["After the planting.", "Seeds first."],
-    "build_clock": ["After the workbench.", "Workbench first."]
+    "nap": ["Still warm from bed."],
+    "make_tea": ["Fortified by tea."],
+    "visit_garden": ["Straight in from the garden."],
+    "play_music": ["The tune was still in her head."],
+    "stargaze": ["Straight from the telescope."],
+    "pick_apple": ["The apple was barely finished."],
+    "watch_weather": ["She had only just left the window."],
+    "write_letter": ["The letter was hardly dry."],
+    "climb_hill": ["Fresh off the hill."],
+    "feed_birds": ["The birds had their turn first."],
+    "search_pond": ["Straight from the pond."],
+    "raft_island": ["Back from the island for this."],
+    "lantern_watch": ["The lantern could look after itself."],
+    "walk_path": ["Straight off the path."],
+    "read_book": ["She put a book down for this."],
+    "plant_seeds": ["The seeds can take it from there."],
+    "build_clock": ["The clock could wait."]
    },
    "hour": {
-    "small": ["Small hours.", "Before dawn, still marvellous.", "The dead of night."],
-    "morning": ["Morning.", "A morning well spent.", "Early, and already winning."],
-    "noon": ["Middle of the day.", "Noon or near it.", "Midday, on her terms."],
-    "afternoon": ["Afternoon.", "The afternoon is hers.", "An afternoon job."],
-    "evening": ["Evening.", "Evening, done in style.", "Toward night."],
-    "night": ["Late.", "Late, and who is to stop her.", "Night."]
+    "small": ["At an hour when decent people sleep.", "Before dawn, still marvellous.", "Nobody was up to admire it."],
+    "morning": ["Early, and already winning.", "Before some people have found their socks."],
+    "noon": ["Midday, on her terms.", "In the middle of the day, because she could."],
+    "afternoon": ["The afternoon is hers.", "That took care of the afternoon."],
+    "evening": ["Evening, done in style.", "The day may end now."],
+    "night": ["Late, and who is to stop her.", "She should have been in bed. She was not."]
    },
    "weather": {
-    "clear": ["Clear out.", "Clear skies, as ordered.", "A clear one."],
-    "overcast": ["Grey out.", "Overcast. She is not.", "A dull sky, easily outshone."],
-    "raining": ["Raining.", "Rain, not her concern.", "Wet out."]
+    "clear": ["Clear skies, as ordered.", "Even the sky behaved."],
+    "overcast": ["Overcast. She is not.", "A dull sky, easily outshone."],
+    "raining": ["Rain, not her concern.", "It rained. She did not care."]
    },
    "season": {
-    "spring": ["Spring.", "Spring, showing off."],
-    "summer": ["Summer.", "Summer, and it knows it."],
-    "autumn": ["Autumn.", "Autumn, her colours."],
-    "winter": ["Winter.", "Winter, and no complaints."]
+    "spring": ["Spring is showing off. So is she.", "Spring, trying to keep up with her."],
+    "summer": ["Summer, and it knows it.", "Too hot for anyone less gorgeous."],
+    "autumn": ["Autumn, her colours.", "The leaves give up. She does not."],
+    "winter": ["Winter, and no complaints.", "Cold out. She remains hot."]
    },
    "today": {
-    "0": ["First time today.", "Opening performance of the day."],
-    "1": ["Again today.", "An encore."],
-    "3": ["She cannot leave it alone today.", "Quite the habit today."]
+    "0": ["Opening performance of the day.", "First of the day. Worth the wait."],
+    "1": ["An encore.", "Again. Once was never going to be enough."],
+    "3": ["She cannot leave it alone today.", "Yes, again. Mind your own business."]
    },
    "gap": {
-    "new": ["A first.", "Never before, now conquered."],
-    "soon": ["So soon again.", "Hardly any time since the last."],
-    "long": ["It had been over a day.", "Overdue by a day and more."]
+    "new": ["A first. Mark the day.", "Never before, now conquered."],
+    "soon": ["So soon again. So what.", "Hardly any time since the last. Jealous?"],
+    "long": ["It had been over a day. It must have missed her.", "Overdue by a day and more."]
    },
    "last": {
     "better": ["Better than last time.", "Last time failed. This did not."],
     "worse": ["It worked last time.", "Last time was kinder."],
-    "no_luck": ["No luck last time either.", "Twice running now."]
+    "no_luck": ["No luck last time either.", "Twice running now. Somebody will pay."]
    },
    "hope": {
     "sure": ["As she knew it would.", "Never in doubt."],
-    "lucky": ["She had not counted on it.", "Against her own odds."],
+    "lucky": ["She had not counted on it. She will not admit that.", "Against her own odds."],
     "let_down": ["She had expected better.", "Poor form from the world."]
    }
   }

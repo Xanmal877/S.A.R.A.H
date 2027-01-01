@@ -19,9 +19,9 @@ DAYS, STEP_S = 60, 60
 SARAH = {"energy": 70, "mind": 90, "nature": 60, "tactics": 30, "identity": 80}
 
 
-def what_is_there(row, objects):
+def what_is_there(row, objects, authored):
     """A sight or result without its counting, plus which box of books and which project it is."""
-    text = re.sub(r"\d+", "#", row["noticed"].split(" That surprised her")[0])
+    text = re.sub(r"\d+", "#", f"{authored} {row['story']}")
     box, made = objects.get("bookshelf", {}).get("box"), objects.get("workbench", {}).get("made")
     return {(row["action"], text), ("box", box), ("project", made)}
 
@@ -41,7 +41,8 @@ def sixty_days(seed=7):
         result["done"][action["id"]] += 1
         week = int(now // (7 * 86400))
         if week < len(result["weeks"]):
-            result["weeks"][week] |= what_is_there(life.state["history"][-1], life.state["objects"])
+            result["weeks"][week] |= what_is_there(life.state["history"][-1], life.state["objects"],
+                                                    life.authored(outcome))
         if outcome["succeeded"] and action.get("shapes"):
             growth.experience("sarah", action["shapes"], "test", f"home:{action['id']}",
                               now=midnight + timedelta(seconds=now))
