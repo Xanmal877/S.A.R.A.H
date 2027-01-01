@@ -1,16 +1,20 @@
 """She looks things up on the web (#186), against a fake HTTP layer only."""
 import asyncio
+import contextlib
 from datetime import datetime, timedelta
+import io
 import json
 import os
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import requests
 
+import sarah_ctl
 from modules import ollama_key, operator_stop, usage
 from modules.context import character_scope
 from modules.files import shared
@@ -348,6 +352,36 @@ class Alone(Tool):
         own_goals.settle("sarah", goal, succeeded, 1, now=NOW)
         self.assertNotEqual(get_goal_store("sarah").get_goal(goal["goal_id"])["status"], "completed")
         self.assertIsNone(answers.read_up("Error: no", [], {}))
+
+
+class Command(Web):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.object(hive_config, "CONFIG_PATH", os.path.join(self.root, "hive_config.json")))
+
+    def ctl(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(sys, "argv", ["sarah_ctl.py", *argv]), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = sarah_ctl.main()
+        return code, out.getvalue() + err.getvalue()
+
+    def test_status(self):
+        code, said = self.ctl("web", "status")
+        self.assertEqual(code, 0)
+        for line in ("Ollama key: saved", "look-ups today: 0 asked, 0 alone", "alone: on"):
+            self.assertIn(line, said)
+        self.assertNotIn(KEY, said)
+        self.assertEqual(self.sent, [])
+
+    def test_search_for_him(self):
+        code, said = self.ctl("web", "search", "newest", "blender", "version")
+        self.assertEqual(code, 0)
+        self.assertIn(PAGE["url"], said)
+        self.assertEqual(self.sent[0][1]["json"]["query"], "newest blender version")
+        operator_stop.stop("test")
+        self.assertEqual(self.ctl("web", "search", "blender")[0], 1)
+        self.assertEqual(len(self.sent), 1)
 
 
 if __name__ == "__main__":

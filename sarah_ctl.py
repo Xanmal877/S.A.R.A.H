@@ -121,6 +121,8 @@ from modules import me  # noqa: E402
 from modules.hive import config as hive_config  # noqa: E402
 from modules import snapshot  # noqa: E402
 from modules.bodies import view as body_view  # noqa: E402
+from modules.web import search as web_search  # noqa: E402
+from modules.web import tools as web_tools  # noqa: E402
 from modules.snapshot import actions as snapshot_actions  # noqa: E402
 from modules.snapshot import install as snapshot_install  # noqa: E402
 from modules.snapshot import kept as snapshot_kept  # noqa: E402
@@ -1700,6 +1702,36 @@ def _add_stop_commands(sub):
     p.set_defaults(func=cmd_screen)
 
 
+def cmd_web(args) -> int:
+    if args.action != "search":
+        print(f"Ollama key: {'saved' if ollama_key.read() else 'none (sarah_ctl.py ollama-key)'}")
+        print(f"look-ups today: {usage.searches_today('web')} asked, {usage.searches_today('web alone')} alone")
+        print(f"looking things up alone: {'on' if web_tools.alone_allowed() else 'off'}")
+        return 0
+    query = " ".join(args.words)
+    if refused := operator_stop.refusal():
+        print(refused, file=sys.stderr)
+        return 1
+    try:
+        rows = web_search.search(query)
+    except web_search.SearchError as error:
+        print(str(error).removeprefix("Error: "), file=sys.stderr)
+        return 1
+    for row in rows:
+        _say(f"{row['title']}\n  {row['url']}\n  {_indented(row['text'])}")
+    if not rows:
+        print("nothing found")
+    return 0
+
+
+def _add_web_commands(sub):
+    p = sub.add_parser("web", help="her web look-ups: status, or search yourself")
+    p.set_defaults(func=cmd_web, action="status")
+    actions = p.add_subparsers(dest="action")
+    actions.add_parser("status", help="key, look-ups today, alone on or off")
+    actions.add_parser("search", help="search the web with your key").add_argument("words", nargs="+")
+
+
 def cmd_me(args) -> int:
     try:
         lines = me.recent(args.character) if args.changes else me.page(args.character)
@@ -2358,6 +2390,7 @@ def _main() -> int:
     _add_upgrade_command(sub)
     _add_snapshot_commands(sub)
     _add_brief_commands(sub)
+    _add_web_commands(sub)
     add_service_commands(sub)
     args = ap.parse_args()
     if args.func == "run":
