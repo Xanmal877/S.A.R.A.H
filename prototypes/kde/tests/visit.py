@@ -6,8 +6,8 @@ import time
 import probe
 from frame_layer import FrameLayer, decode
 from modules.inner_world.home import load_home
-from modules.inner_world.life import InnerLife
-from modules.inner_world.store import initial_state
+from modules.inner_world.daemon import LiveWorld
+from modules.inner_world.store import saved
 from prototypes.kde.presence import ActivitySession, confirmed_walk, fixture_mind
 from prototypes.kde.rig import fixture_rig
 
@@ -33,6 +33,13 @@ class Visit:
         return False
 
     def __call__(self, op, payload):
+        try:
+            return self._receive(op, payload)
+        except Exception:
+            self.layer.clear()
+            raise
+
+    def _receive(self, op, payload):
         if self.send is None:
             self.send = self.stack.enter_context(fixture_rig(frames=True))
         reply = self.send(op, payload)
@@ -53,12 +60,12 @@ class Visit:
             self.started = time.monotonic()
         return reply
 
-    def exercise(self, session, thirsty):
+    def exercise(self, session, thirsty, tick):
         session.set_walkway(True)
         require(self.send is None and not self.layer.window.get_mapped(), 'grant caused appearance')
         if thirsty:
             for _ in range(2000):
-                session.tick(1)
+                tick(1)
                 if session.state['history']:
                     break
             require(self.send is None and session.state['history'][0]['action'] == 'make_tea', 'unexpected visit')
@@ -74,7 +81,9 @@ class Visit:
                     return True
                 if self.layer.frames:
                     self.layer.check_draw()
-                session.tick(1 / 12)
+                tick(1 / 12)
+                if self.layer.frames == 24:
+                    check_save()
                 if not self.left:
                     require(not session.state['history'], 'walk credited before departure')
                     return True
@@ -98,6 +107,38 @@ class Visit:
               round(time.monotonic() - self.started, 3), 's from first placement to departure')
 
 
+def check_save():
+    state = saved('sarah')
+    require(not {'walkway', 'support'}.intersection(state['objects']), 'saved a desktop permission')
+    require((state['activity'] or {}).get('action') != 'desktop_walk', 'saved an active visit')
+
+
+def run_visit(visit, thirsty):
+    now = 0.0
+    world = LiveWorld('sarah', load_home(), clock=lambda: now)
+    mind = fixture_mind(int(thirsty))
+    session = ActivitySession(world.life, mind, visit)
+    world.attach_session(session)
+
+    def tick(seconds):
+        nonlocal now
+        now += seconds
+        world.tick(mind)
+        require(not world.broken, 'the running home failed')
+
+    try:
+        tick(0)
+        visit.exercise(session, thirsty, tick)
+        check_save()
+    finally:
+        world.detach_session()
+        world.save()
+    restarted = LiveWorld('sarah', load_home())
+    check_save()
+    require(restarted.life.state['history'] == session.state['history'], 'outcome lost on restart')
+    print('LiveWorld restored the outcome without a desktop grant')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--kwin-pid', type=int, required=True)
@@ -111,12 +152,9 @@ def main():
     require((bounds.width, bounds.height) == (1024, 768), 'unexpected private output')
     with ExitStack() as stack:
         visit = Visit(monitor, stack)
-        home = load_home()
-        session = ActivitySession(InnerLife(home, initial_state(home)), fixture_mind(int(args.walk_thirsty)), visit)
         try:
-            visit.exercise(session, args.walk_thirsty)
+            run_visit(visit, args.walk_thirsty)
         finally:
-            session.stop()
             visit.layer.window.destroy()
 
 
