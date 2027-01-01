@@ -7,7 +7,7 @@ Owner, January 1, 2027: "Sarah isn't an assistant with a personality. She's a ch
 This is the first question for every change: **does it start from her life, or from a request?**
 
 1. **Her life is the main program.** It runs whether or not anyone talks to her. A message is something that happens to her while she is in the middle of something.
-2. **Her mind decides, the model finds the words.** Who she is, how she feels and how she takes what is said are settled by rule from her soul and mood (`modules/soul/bearing.py`) before a model is asked.
+2. **Her mind decides, the model only speaks.** No thought, choice, refusal, opinion or note of hers comes from a model. It translates his words into closed lists and says her settled answer, nothing else: [Her mind](her-mind.md).
 3. **Tools are things she can reach for.** They are not what she is for. In a talk she sees one line of them; reaching for one opens the manual.
 4. **Safety is not part of her character.** Approval, limits and the stop switch live in code outside her and hold whatever her mood is. She may refuse; she may never pretend something was done.
 5. **One life, one weighing.** What she promised him, what she wants, what she wonders about and what her home offers are weighed in one place by the same measure: who she is, how she feels, what it is worth to her. No rank for his. A promise weighs because she gave her word, and she gives it or not.
@@ -27,3 +27,4 @@ This is the first question for every change: **does it start from her life, or f
 | Unattended rounds look for work on his goals first, and her own may not even start while his wait | One weighing for everything; a request of his counts once she has accepted it; only responsibilities he configured come first | done |
 | She files "add milk to my list" for approval, though nothing requires one | What he plainly asks for and risks little is done at once | done |
 | The plan calls phase 3 "Valuable local assistant" | Renamed; every later phase gives her an ability, not a job | done |
+| The model chooses what she does in a talk, refuses for her, and writes her thoughts when she is alone | Rules decide all of it; the model is her ears' dictionary and her voice (#191) | open |

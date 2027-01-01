@@ -4,10 +4,11 @@ Owner, January 1, 2027: "Start Phase 3". Read [A character first](character-firs
 
 | Piece | What she gains | Done when | Issue |
 |---|---|---|---|
+| **First of all: her own mind** | What she thinks, wants, refuses and does is hers, not a model's | [Her mind](her-mind.md) holds, and alone she makes no model call | #191 |
 | Looking things up | Curiosity that reaches outside her home | He asks, or she wonders, and she knows it seconds later and says where from | #186 |
 | His folders | She can leave something behind | A new file on request; moves and bins with a yes and an undo; nothing overwritten | #187 |
 | Workers | Others do the boring part for her | A real job started, watched, stopped and reported from its receipt | #188 |
-| A mind of her own machine | No internet does not switch her off | Cloud gone: she goes on; cloud back: she returns; a game keeps the graphics card | #189 |
+| A spare voice | No internet does not silence her; her mind never needed it | Cloud gone: she still speaks; cloud back: she returns to her own voice; a game keeps the graphics card | #189 |
 | Memory, budgets, tests | What the plan calls essential and is still missing | Named by the independent check | #190 |
 
 Exit test of the phase, from the roadmap: a routine talk offline, real searches in folders and projects he shared with a report, a restore of an archived model that is checked, a model swapped within a resource limit, and a receipt from a real worker.
