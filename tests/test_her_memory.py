@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import sarah_ctl
+from modules.context import character_scope
 from modules.memory import local_mark
 from modules.memory.episodic_memory import _clear_episodic_store_cache, get_episodic_store
 from modules.memory.semantic_memory import _clear_semantic_store_cache, get_semantic_store
@@ -177,7 +178,7 @@ class ThirtyDays(unittest.TestCase):
         for words in ("my dog", "tomato plants", "the boss and the report", "chess"):
             found = keep.remembers("sarah", words)
             self.assertTrue(1 <= len(found) <= 4, words)
-            self.assertTrue(all(row["text"] and row["source"] for row in found))
+            self.assertTrue(all(row.text and row.source and row.source in row for row in found))
         self.assertEqual(keep.remembers("sarah", "the"), [])
         heard = [{"kind": "question about him", "about": "my dog"}]
         self.assertIn("Biscuit", str(keep.remembers("sarah", heard)))
@@ -188,14 +189,14 @@ class ThirtyDays(unittest.TestCase):
         self.assertIsNone(keep.throwback("sarah", [{"kind": "his bad news"}], now=now))
         self.assertIsNone(keep.throwback("sarah", "I want to die", now=now))
         first = keep.throwback("sarah", "chess", now=now)
-        self.assertIn("chess", first["text"])
+        self.assertIn("chess", first)
         self.assertIsNone(keep.throwback("sarah", "chess", now=now + 2 * 86400))
-        seen = [first["id"]]
+        seen = [first.id]
         for turn in range(1, 40):
             if found := keep.throwback("sarah", "", now=now + turn * 3 * 86400):
-                self.assertNotIn("failure", found["text"])
-                self.assertNotIn("lost", found["text"])
-                seen.append(found["id"])
+                self.assertNotIn("failure", found)
+                self.assertNotIn("lost", found)
+                seen.append(found.id)
         self.assertEqual(len(seen), len(set(seen)))
 
 
@@ -219,6 +220,17 @@ class Rules(unittest.TestCase):
         self.assertLessEqual(keep.MODEL_WRITES_NO_MORE, set(registry.list_tools()))
         self.assertIn("record_episode", keep.MODEL_WRITES_NO_MORE)
         self.assertNotIn("remember_said", keep.MODEL_WRITES_NO_MORE)
+
+    def test_the_talks_own_shape_is_taken(self):
+        kept = keep.after({"said": "restart the printer", "reply": "No.", "feeling": "", "at": AFTER.timestamp(),
+                           "heard": [{"kind": "request"}], "stance": "yes", "local_only": False,
+                           "deeds": [("restart_service", "failed")]})
+        self.assertEqual([row.text for row in kept],
+                         ['He said: "restart the printer" restart service: it failed.'])
+
+    def test_somebody_else_in_the_scope_leaves_nothing(self):
+        with character_scope("sarah", "discord:42"):
+            self.assertEqual(keep.after({"said": "I won the chess match", "heard": [{"kind": "his good news"}]}), [])
 
     def test_she_keeps_with_no_model_reachable(self):
         script = ("import sys, socket\n"

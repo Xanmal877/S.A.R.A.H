@@ -37,6 +37,14 @@ class Kept:
     text: str
 
 
+class Memory(str):
+    """A thing she remembers, as a talk reads it: the words and in brackets where they come from."""
+    def __new__(cls, text: str, source: str, at: str, number: int = None):
+        made = super().__new__(cls, f"{text} ({source})")
+        made.text, made.source, made.at, made.id = text, source, at, number
+        return made
+
+
 def field(entry, name: str) -> str:
     """Of a Heard entry, given as ears' object or as a dict."""
     found = entry.get(name) if isinstance(entry, dict) else getattr(entry, name, "")
@@ -203,15 +211,15 @@ def _day(stamp: str) -> str:
     return datetime.fromisoformat(stamp).strftime("%b %-d")
 
 
-def _fact(row: dict) -> dict:
-    how = (RECALL["wonder"] if row["status"] == "hypothesis"
-           else RECALL["stated"] if row["source_kind"] == "user_stated" else RECALL["known"])
-    return {"text": row["value"] if row["status"] == "hypothesis" else f"{row['topic']}: {row['value']}",
-            "source": how, "at": row["created_at"]}
+def _fact(row: dict) -> Memory:
+    if row["status"] == "hypothesis":
+        return Memory(row["value"], RECALL["wonder"], row["created_at"])
+    how = RECALL["stated"] if row["source_kind"] == "user_stated" else RECALL["known"]
+    return Memory(f"{row['topic']}: {row['value']}", how, row["created_at"])
 
 
 def remembers(character: str, heard, text: str = "") -> list:
-    """What comes to her mind for these words: at most four {text, source, at}, facts first.
+    """What comes to her mind for these words: at most four of Memory, facts among them first.
     `heard` is ears' entries or plain words; `text` is his message when the caller has it."""
     terms = recall.terms(_query(heard, text))
     if not terms:
@@ -221,8 +229,8 @@ def remembers(character: str, heard, text: str = "") -> list:
                                                    limit=most)
     episodes = get_episodic_store(character).retrieve(person_id=OWNER_PERSON_ID, terms=terms, limit=most)
     found = [_fact(row) for row in facts][:most - min(len(episodes), most // 2)]
-    found += [{"text": row["content"], "at": row["recorded_at"],
-               "source": RECALL["memory"].format(day=_day(row["recorded_at"]))} for row in episodes]
+    found += [Memory(row["content"], RECALL["memory"].format(day=_day(row["recorded_at"])), row["recorded_at"],
+                     row["id"]) for row in episodes]
     return found[:most]
 
 
@@ -254,20 +262,30 @@ def throwback(character: str, heard, text: str = "", *, hurting: bool = False, n
                                       row["metadata"]["score"], row["recorded_at"]))
     with local_mark.scope(True, False), habits.edit(character) as stored:
         habits.of(stored)["thrown"].append({"at": now, "id": best["id"]})
-    return {"text": best["content"], "source": RECALL["thrown"].format(day=_day(best["recorded_at"])),
-            "at": best["recorded_at"], "id": best["id"]}
+    return Memory(best["content"], RECALL["thrown"].format(day=_day(best["recorded_at"])), best["recorded_at"],
+                  best["id"])
+
+
+def _exchange(talk: dict) -> dict:
+    """The talk with every key, whichever of the two namings and deed shapes it came in."""
+    talk = {"character": active_character_id.get(), "person": active_person_id.get() or OWNER_PERSON_ID,
+            "heard": (), "take": "", "feeling": "", "stance": "", "deeds": (), "local_only": False, **talk}
+    talk["text"] = str(talk.get("text") or talk.get("said") or "")
+    talk["time"] = talk.get("time") or talk.get("at") or time.time()
+    talk["deeds"] = [deed[:3] if len(deed) > 2 else (deed[0], {}, deed[1]) for deed in talk["deeds"]]
+    return talk
 
 
 def after(talk: dict) -> list:
-    """Once after each attended exchange. Keys: text (his words), heard (ears' entries), take, feeling,
-    stance, deeds [(tool, args, state, result)], reply, time (epoch seconds), local_only, and optionally
-    character and person. Anybody but the owner leaves nothing. Never raises."""
-    talk = {"character": "sarah", "person": OWNER_PERSON_ID, "heard": (), "take": "", "feeling": "",
-            "stance": "", "deeds": (), "local_only": False, **talk}
+    """Once after each attended exchange. Keys: text or said (his words), heard (ears' entries), take,
+    feeling, stance, deeds [(tool, args, state, result)] or [(tool, state)], time or at (epoch seconds),
+    local_only; character and person default to the caller's. Anybody but the owner leaves nothing.
+    Never raises."""
+    talk = _exchange(talk)
     if talk["person"] != OWNER_PERSON_ID or operator_stop.refusal():
         return []
-    moment = datetime.fromtimestamp(talk.get("time") or time.time())
-    words = _own_words(str(talk.get("text", "")))
+    moment = datetime.fromtimestamp(talk["time"])
+    words = _own_words(talk["text"])
     kinds = {field(entry, "kind") for entry in talk["heard"]}
     if pain.said(words):
         kinds.add("pain")
