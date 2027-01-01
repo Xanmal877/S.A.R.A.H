@@ -1,5 +1,6 @@
 """Disposable test body: inherited pipes only, one bounded request in flight."""
-from contextlib import contextmanager
+import asyncio
+from contextlib import asynccontextmanager, contextmanager
 import json
 import os
 from pathlib import Path
@@ -30,14 +31,19 @@ def exchange(proc, op, ledge, *, limit=1024, seconds=3):
     return result
 
 
-@contextmanager
-def fixture_rig(*, frames=False):
+def _peer(frames):
     script = Path(__file__).resolve().parents[1] / 'vrm' / ('frame-body.mjs' if frames else 'fixture-body.mjs')
     env = {'PATH': '/usr/bin:/bin'}
     if frames:
         env.update({key: os.environ[key] for key in ('NODE_PATH', 'SARAH_CHROMIUM', 'HOME')})
         env['TMPDIR'] = env['HOME']
-    with subprocess.Popen(['node', str(script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    return ['node', str(script)], env
+
+
+@contextmanager
+def fixture_rig(*, frames=False):
+    argv, env = _peer(frames)
+    with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           env=env) as proc:
         first = True
 
@@ -71,3 +77,57 @@ def fixture_rig(*, frames=False):
                     proc.wait(timeout=2)
             if proc.returncode:
                 raise RuntimeError(f'rig exited with status {proc.returncode}')
+
+
+@asynccontextmanager
+async def paced_rig():
+    """Single-reader frame peer. Abandon the pipe on cancellation, never reuse stale replies."""
+    argv, env = _peer(True)
+    limit = 272 * 1024
+    proc = await asyncio.create_subprocess_exec(*argv, env=env, limit=limit,
+                                                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+    body = Body('sarah', SCREEN, real=False, holder=proc, there=lambda: proc.returncode is None)
+    busy = failed = False
+
+    async def send(op, payload):
+        nonlocal busy, failed
+        if busy or failed or not body.there():
+            raise ConnectionError('unavailable frame peer')
+        busy = failed = True
+        try:
+            line = json.dumps(dict(op=op, ledge=payload), allow_nan=False).encode() + b'\n'
+            if len(line) > 4096:
+                raise ValueError('oversized body request')
+            proc.stdin.write(line)
+            await proc.stdin.drain()
+            data = await proc.stdout.readline()
+            if len(data) > limit or not data.endswith(b'\n'):
+                raise ValueError('missing or oversized frame reply')
+            reply = json.loads(data)
+            if not isinstance(reply, dict):
+                raise ValueError('invalid body receipt')
+            failed = False
+            return reply
+        finally:
+            busy = False
+
+    try:
+        registry.claim(body)
+        send.there = lambda: body.there() and (busy or not failed)
+        yield send
+    finally:
+        registry.release(proc)
+        proc.stdin.close()
+        await _reap(proc)
+
+
+async def _reap(proc):
+    for delay, stop in ((4, proc.terminate), (3, proc.kill)):
+        try:
+            await asyncio.wait_for(proc.wait(), delay)
+            break
+        except TimeoutError:
+            if proc.returncode is None:
+                stop()
+    if await asyncio.wait_for(proc.wait(), 2):
+        raise RuntimeError(f'frame peer exited with status {proc.returncode}')

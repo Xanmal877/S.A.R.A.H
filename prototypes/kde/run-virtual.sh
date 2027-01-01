@@ -2,14 +2,16 @@
 # Run only on a lead-approved test host. Never connect to an existing session.
 set -euo pipefail
 driver=probe.py
-if (( $# == 1 )) && [[ $1 == --motion-walk || $1 == --motion-stretch || $1 == --motion-thirsty ]]; then
+if (( $# == 1 )) && [[ $1 =~ ^--paced-(walk|stretch|thirsty|revoke|stall)$ ]]; then
+    driver=paced_visit.py
+elif (( $# == 1 )) && [[ $1 == --motion-walk || $1 == --motion-stretch || $1 == --motion-thirsty ]]; then
     driver=motion_visit.py
 elif (( $# == 1 )) && [[ $1 == --walk || $1 == --walk-thirsty ]]; then
     driver=visit.py
 elif (( $# == 1 )) && [[ $1 == --ongoing || $1 == --ongoing-thirsty || $1 == --render || $1 == --render-thirsty ]]; then
     driver=ongoing.py
 elif (( $# > 1 )) || { (( $# == 1 )) && [[ $1 != --exercise && $1 != --life && $1 != --life-thirsty ]]; }; then
-    printf 'usage: bash %s [--exercise|--life|--life-thirsty|--ongoing|--ongoing-thirsty|--render|--render-thirsty|--walk|--walk-thirsty|--motion-walk|--motion-stretch|--motion-thirsty]\n' "$0" >&2
+    printf 'usage: bash %s [--exercise|--life|--life-thirsty|--ongoing|--ongoing-thirsty|--render|--render-thirsty|--walk|--walk-thirsty|--motion-walk|--motion-stretch|--motion-thirsty|--paced-walk|--paced-stretch|--paced-thirsty|--paced-revoke|--paced-stall]\n' "$0" >&2
     exit 2
 fi
 for executable in kwin_wayland dbus-daemon gdbus timeout /usr/bin/python3; do
