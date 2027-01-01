@@ -9,8 +9,8 @@
  "max_said": 4,
  "max_deeds": 40,
  "max_chars": 2000,
- "lead": "^\\W*(?:(?:please|hey|hi|ok|okay|oh|so|sarah|and|also|now|then|just|quickly|can you|could you|would you|will you)\\b\\W*)*",
- "tail": "(?:[\\s,]+(?:please|sarah|now|then|for me|today))*[\\s.!?]*$",
+ "lead": "^\\W*(?:(?:please|hey|hi|ok|okay|oh|so|sarah|and|also|now|then|just|quickly|can you|could you|would you|will you|i said|i told you to)\\b\\W*)*",
+ "tail": "(?:[\\s,]+(?:please|sarah|now|then|for me|today|just do it|do it))*[\\s.!?]*$",
  "rules": [
   ["order to be quiet", "(?:shut up|be quiet|quiet|hush|silence|stop talking)(?: for (?:a )?(?:bit|second|minute|while))?"],
   ["order to stop", "(?:stop(?: it| that)?|enough(?:,? drop it)?|drop it|leave it|cut it out|knock it off)"],

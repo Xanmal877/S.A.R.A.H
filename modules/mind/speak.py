@@ -65,9 +65,11 @@ def _pick(rows: list, text: str, day: str) -> str:
     return rows[int(hashlib.sha256(f"{day}\n{text}".encode()).hexdigest()[:8], 16) % len(rows)]
 
 
-def _opening(answer, text: str, day: str) -> list:
+def _opening(answer, results, text: str, day: str) -> list:
     if answer.asks and not answer.deeds:
         return []
+    if results and all(tool in QUIET and state == "ran" for tool, _, state, _ in results):
+        return [_pick(RULES["kind"]["kept"], text, day)]
     if answer.kind in ("request", "silly favour") or answer.wanted:
         if answer.stance == "yes" and not answer.wanted and answer.deeds:
             return [RULES["looked"]]
@@ -88,9 +90,9 @@ def _told(answer) -> list:
 
 def line(answer, results=(), text: str = "", day: str = "") -> str:
     """Her own plain words: the take, what really happened and what she knows."""
-    said = _opening(answer, text, day)
+    said = _opening(answer, results, text, day)
     for tool, _, state, result in results:
-        if tool in QUIET:
+        if tool in QUIET and state == "ran":
             continue
         if state != "ran" or tool == answer.wanted:
             said.append(RULES["states"][state])

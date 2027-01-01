@@ -21,6 +21,7 @@ _DEEDS = [(tool, re.compile(RULES["lead"] + f"(?:{pattern})" + RULES["tail"], re
           for tool, pattern in RULES["deeds"]]
 _KEEPS = re.compile(RULES["keeps"], re.IGNORECASE)
 _WORLD = re.compile(RULES["world"], re.IGNORECASE)
+_INSISTING = re.compile(r"^\W*i (?:said|told you to)\b\W*", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -43,10 +44,10 @@ class Lists:
 
 
 def lists(text: str, permitted, asks: dict, schemas: dict, names=()) -> Lists:
-    """At most max_deeds of the tools she may use for this person, those his words touch first."""
+    """The tools she may use for this person, those his words touch first; a translator sees max_deeds."""
     touched = tool_groups.matched_groups(text) - {tool_groups.CORE}
     ranked = sorted((name for name in permitted if name in asks),
-                    key=lambda name: tool_groups.group_of(name) not in touched)[:RULES["max_deeds"]]
+                    key=lambda name: tool_groups.group_of(name) not in touched)
     return Lists({name: asks[name] for name in ranked}, {name: tuple(schemas.get(name, ())) for name in ranked},
                  tuple(names))
 
@@ -111,12 +112,16 @@ def by_rule(text: str, known: Lists) -> tuple:
     return unique[:RULES["max_said"]], explained and bool(unique)
 
 
+def _offered(known: Lists) -> dict:
+    return dict(list(known.deeds.items())[:RULES["max_deeds"]])
+
+
 def prompt(text: str, known: Lists) -> str:
     return RULES["prompt"] % {
         "max": RULES["max_said"], "kinds": ", ".join(sorted(_KINDS)), "tones": ", ".join(RULES["tones"]),
         "manners": ", ".join(RULES["manners"]), "sure": ", ".join(RULES["sure"]),
         "names": ", ".join(known.names) or "none", "message": json.dumps(text[:RULES["max_chars"]]),
-        "deeds": "\n".join(f"{name} = {sentence}" for name, sentence in known.deeds.items())}
+        "deeds": "\n".join(f"{name} = {sentence}" for name, sentence in _offered(known).items())}
 
 
 def _stands(value: str, text: str, names) -> bool:
@@ -132,7 +137,7 @@ def _one_of(value, allowed, default: str) -> str:
 def _entry(row, text: str, known: Lists):
     if not isinstance(row, dict) or (kind := _one_of(row.get("kind"), _KINDS, "")) == "":
         return None
-    deed = _one_of(row.get("deed"), known.deeds, "")
+    deed = _one_of(row.get("deed"), _offered(known), "")
     given = row.get("args") if isinstance(row.get("args"), dict) else {}
     args = {key: value for key, value in given.items()
             if deed and key in known.args.get(deed, ()) and key != "proposal_id"
@@ -168,6 +173,6 @@ async def hear(text: str, known: Lists, translate=None) -> list:
         stated = [entry for entry in heard if entry.deed or entry.kind != "question about the world"]
         if found:
             heard = (stated + [entry for entry in found if entry not in stated])[:RULES["max_said"]]
-    if not asked._whole_message_is_his(text):  # pasted or quoted: what stands in it asks for nothing
+    if not asked._whole_message_is_his(_INSISTING.sub("", text)):  # pasted or quoted: what stands in it asks for nothing
         heard = [Heard(entry.kind if entry.kind != "request" else "other", about=entry.about) for entry in heard]
     return heard or [Heard("other")]

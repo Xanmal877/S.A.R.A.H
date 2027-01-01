@@ -7,6 +7,7 @@
   "no": ["No.", "Absolutely not.", "No, idiot.", "Do it yourself.", "Not happening."]
  },
  "kind": {
+  "kept": ["Kept. You would have forgotten.", "Written down. You are welcome.", "Noted, since somebody has to."],
   "greeting": ["Oh. It's you.", "Look who crawled in.", "Hi, loser.", "You again. Lucky you.", "Finally. I was bored of being right alone."],
   "goodbye": ["Go on, then.", "Bye. Try not to break anything.", "Leaving? Your loss.", "Good night, disaster."],
   "thanks": ["Obviously.", "You're welcome. Worship later.", "I know.", "Yes, I am that good."],
