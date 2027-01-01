@@ -37,14 +37,33 @@ def _about(tool, args):
     return tool, subject_of(tool, args).removesuffix(".service") or args
 
 
+def taken(info) -> str:
+    """The arguments a tool takes, for a call that did not fit."""
+    return ", ".join(name + (" (needed)" if name in info["args_schema"].get("required", ()) else "")
+                     for name in info["args_schema"]["properties"])
+
+
+def meant_arguments(info, args) -> dict:
+    """The arguments of a proposal that is run at once. One unknown text for a tool that needs exactly
+    one text is that text."""
+    parsed = _sanitize_args(args or "{}")
+    if info is None or parsed == {"raw": args}:
+        return parsed
+    schema = info["args_schema"]
+    unknown = [name for name in parsed if name not in schema["properties"]]
+    needed = schema.get("required", [])
+    if (len(unknown) == 1 and isinstance(parsed[unknown[0]], str) and len(needed) == 1
+            and needed[0] not in parsed and schema["properties"][needed[0]].get("type") == "string"):
+        parsed[needed[0]] = parsed.pop(unknown[0])
+    return parsed
+
+
 def _cannot_run(info, args) -> str:
     """What is wrong with the arguments, or "". Without it he approves a call that can only fail."""
     try:
         validate_arguments(info, args)
     except (TypeError, ValueError) as e:
-        takes = ", ".join(name + (" (needed)" if name in info["args_schema"].get("required", ()) else "")
-                          for name in info["args_schema"]["properties"])
-        return (f"Refused: these arguments do not fit, so nothing was filed: {e}. It takes: {takes}. "
+        return (f"Refused: these arguments do not fit, so nothing was filed: {e}. It takes: {taken(info)}. "
                 "Propose it again.")
     return ""
 

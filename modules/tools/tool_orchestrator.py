@@ -9,6 +9,7 @@ from modules import audit_log, observation, operator_stop
 from modules.inbox.store import OPERATOR
 from modules.soul import bearing, hearing, pain
 from modules.soul.action_proposals import claims
+from modules.soul.action_proposals.action_proposal_tools import meant_arguments, taken
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
 from modules.context import UNSEEN, bounded_text, character_scope, contained
@@ -29,7 +30,7 @@ from modules.soul.identity_state.identity_state import active_person_id
 from modules.soul.person_profiles import relationship
 from modules.system import check_machine
 from modules.tools.executor import ToolTimeout, executor
-from modules.tools import skill_catalogue, time_budget, tool_counts
+from modules.tools import on_request, skill_catalogue, time_budget, tool_counts
 from modules.tools import orders
 from modules.tools.tool_groups import SHOW_TOOLS, ToolView
 from modules.tools.tool_registry import registry, validate_arguments
@@ -333,6 +334,11 @@ class ToolOrchestrator:
         encoded = json.dumps(schema, separators=(',', ':'))
         return f'- {name}: {desc} args_schema={encoded}'
 
+    def _shown_definition(self, name, desc):
+        """What show_tools says of a tool: also that his asking is enough for it (#183)."""
+        note = " No approval when he asks for it." if name in on_request.TOOLS and self._with_him() else ""
+        return self._definition(name, desc + note)
+
     def _refresh_definitions(self, messages, shown):
         """A tool she used brings its group's definitions into the prompt; the first in a talk, the manual."""
         if self._talking():
@@ -510,6 +516,8 @@ class ToolOrchestrator:
                 "'proposal_id' argument with the exact same args you proposed. Without an approved "
                 "matching proposal the action is refused."
             )
+            if self._with_him():
+                approval += " His plain ask for music or the clipboard is approval enough."
             if remember.offered():
                 approval += remember.INSTRUCTION
         return approval
@@ -688,46 +696,67 @@ class ToolOrchestrator:
                 return self._out_of_time(decision["tool"])
             if i and i + 1 == self.max_iterations:  # she was told: nothing would read the result
                 break
-            tool_name = decision["tool"]
-            args = decision["args"]
+            tool_name, args, proposed = self._meant(decision["tool"], decision["args"])
             ran_before = len(self.tools_run)
-            result = (self._view.show(args, self._permitted_tools(), self._definition)
-                      if tool_name == SHOW_TOOLS else self._refusal(tool_name, args))
-            if result is None:
-                info = registry.get_tool(tool_name)
-                if not info:
-                    self._audit_refusal(tool_name, "unregistered")
-                    if not may_correct:
-                        return "Error: Unregistered tool."
-                    corrected = True
-                    self._append_exchange(messages, response, tool_name,
-                                          "Error: There is no tool with this name; nothing ran.")
-                    continue
-                proposal_id = args.pop("proposal_id", None)
-                try:
-                    validate_arguments(info, args)
-                except (TypeError, ValueError) as exc:
-                    self._audit_refusal(tool_name, "invalid arguments")
-                    result = self._view.explain(tool_name, self._permitted_tools(), self._definition)
-                    if result is None:
-                        if not may_correct:
-                            return "Error: Invalid tool arguments."
-                        result = (f"Error: Invalid tool arguments; nothing ran: {exc}. Do not guess a missing "
-                                  "value: find it out, ask for it, or answer without this tool.")
-                    corrected = True
-                else:
-                    self._view.used(tool_name)
-                    try:
-                        result = (self._does_not_fit(tool_name, proposal_id)
-                                  or await self._run_tool(tool_name, args, proposal_id))
-                    except Exception as exc:
-                        logger.error("Tool dispatch failed: %s", type(exc).__name__)
-                        return "Error: Tool outcome unknown. Check the action record before retrying."
+            result, mistake, then = await self._dispatch(tool_name, args, proposed, may_correct)
+            corrected = corrected or mistake
+            if then == "end":
+                return result
             if len(self.tools_run) == ran_before and registry.get_tool(tool_name):
                 self.tools_refused.append(tool_name)
             self._append_exchange(messages, response, tool_name, result)
-            shown = self._refresh_definitions(messages, shown)
+            if then == "go":
+                shown = self._refresh_definitions(messages, shown)
         return "Error: Maximum reasoning iterations reached without a final answer."
+
+    def _meant(self, tool_name, args):
+        """Proposing what needs no approval, or what he asked for, is doing it:
+        (the call that is meant, its arguments, whether it was proposed)."""
+        inner = args.get("tool")
+        if self.observe_only or tool_name != "propose_action" or not isinstance(inner, str) \
+                or inner == "propose_action":
+            return tool_name, args, False
+        meant = meant_arguments(registry.get_tool(inner), args.get("args"))
+        if get_risk_category(inner) == "approval_required" and not on_request.fits(inner, meant):
+            return tool_name, args, False
+        return inner, meant, True
+
+    async def _dispatch(self, tool_name, args, proposed, may_correct):
+        """(what she is told, whether it used up the one correction, "go" on, "stay" or "end" here)."""
+        result = (self._view.show(args, self._permitted_tools(), self._shown_definition)
+                  if tool_name == SHOW_TOOLS else self._refusal(tool_name, args))
+        if result is not None:
+            return result, False, "go"
+        info = registry.get_tool(tool_name)
+        if not info:
+            self._audit_refusal(tool_name, "unregistered")
+            if not may_correct:
+                return "Error: Unregistered tool.", False, "end"
+            return "Error: There is no tool with this name; nothing ran.", True, "stay"
+        proposal_id = args.pop("proposal_id", None)
+        try:
+            validate_arguments(info, args)
+        except (TypeError, ValueError) as exc:
+            return self._bad_arguments(info, tool_name, exc, proposed, may_correct)
+        self._view.used(tool_name)
+        try:
+            result = (self._does_not_fit(tool_name, proposal_id)
+                      or await self._run_tool(tool_name, args, proposal_id))
+        except Exception as exc:
+            logger.error("Tool dispatch failed: %s", type(exc).__name__)
+            return "Error: Tool outcome unknown. Check the action record before retrying.", False, "end"
+        return result, False, "go"
+
+    def _bad_arguments(self, info, tool_name, exc, proposed, may_correct):
+        self._audit_refusal(tool_name, "invalid arguments")
+        definition = self._view.explain(tool_name, self._permitted_tools(), self._definition)
+        if definition is not None:
+            return definition, True, "go"
+        if not may_correct:
+            return "Error: Invalid tool arguments.", False, "end"
+        takes = f" It takes: {taken(info)}." if proposed else ""
+        return (f"Error: Invalid tool arguments; nothing ran: {exc}.{takes} Do not guess a missing "
+                "value: find it out, ask for it, or answer without this tool."), True, "go"
 
     def _does_not_fit(self, tool_name, proposal_id):
         """Named once before it starts; asked for again, it starts: his request is never refused."""
@@ -816,7 +845,8 @@ class ToolOrchestrator:
         - ordinary non-destructive interactive tools: run (no proposal needed).
         - approval-required (high-risk/destructive) tools: run ONLY when a
           valid current-character, approved, unexpired, exact-match proposal id
-          is supplied, and the proposal is consumed atomically (single-use).
+          is supplied, and the proposal is consumed atomically (single-use);
+          the exception is what on_request finds in his own words (#183).
           Otherwise refuse with a clear approval-required message. The tool
           is never executed without that gate.
 
@@ -828,7 +858,7 @@ class ToolOrchestrator:
             self._audit_refusal(tool_name, "operator stop")
             return refused
         risk = get_risk_category(tool_name)
-        if risk == "approval_required":
+        if risk == "approval_required" and (proposal_id or not on_request.take(tool_name, args)):
             if not proposal_id and (added := asked.add(tool_name)):
                 self.tools_run.append(tool_name)
                 return added

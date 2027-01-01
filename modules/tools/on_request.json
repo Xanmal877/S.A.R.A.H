@@ -1,0 +1,19 @@
+{
+  "media_play_pause": [
+    "(?:pause|resume|unpause)\\s+(?:the|my|this)\\s+(?:music|song|track|playback)",
+    "(?:stop|play)\\s+(?:the|my)\\s+music"
+  ],
+  "media_next": [
+    "skip\\s+(?:this(?:\\s+(?:song|track))?|the\\s+(?:song|track))",
+    "(?:(?:play|skip\\s+to)\\s+(?:the\\s+)?)?next\\s+(?:song|track)"
+  ],
+  "media_previous": [
+    "(?:(?:play|go\\s+back\\s+to)\\s+(?:the\\s+)?)?previous\\s+(?:song|track)",
+    "go\\s+back\\s+(?:a|one)\\s+(?:song|track)"
+  ],
+  "set_clipboard": [
+    "copy\\s+(?:the (?:text|words?|phrase|number) )?(?P<what>.+?)\\s+(?:to|into|onto)\\s+(?:my|the)\\s+clipboard",
+    "put\\s+(?:the (?:text|words?|phrase|number) )?(?P<what>.+?)\\s+(?:on|in|into|onto)\\s+(?:my|the)\\s+clipboard",
+    "set\\s+(?:my|the)\\s+clipboard\\s+to\\s+(?:the (?:text|words?|phrase|number) )?(?P<what>.+?)"
+  ]
+}
