@@ -717,7 +717,8 @@ class ToolOrchestrator:
                 or inner == "propose_action":
             return tool_name, args, False
         meant = meant_arguments(registry.get_tool(inner), args.get("args"))
-        if get_risk_category(inner) == "approval_required" and not on_request.fits(inner, meant):
+        if (get_risk_category(inner) == "approval_required" and not on_request.fits(inner, meant)
+                and not (inner in asked.TOOLS and self._with_him() and asked.asked_for(self._asked))):
             return tool_name, args, False
         return inner, meant, True
 

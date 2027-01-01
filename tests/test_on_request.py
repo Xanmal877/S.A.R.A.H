@@ -11,6 +11,7 @@ from modules.context import character_scope
 from modules.inbox import store as inbox_store
 from modules.memory import remember
 from modules.soul.action_proposals import get_action_proposal_store
+from modules.soul.goals.goals import get_goal_store
 from modules.tools import on_request
 from modules.tools.init_tools import register_all_tools
 from modules.tools.tool_orchestrator import ToolOrchestrator
@@ -58,6 +59,14 @@ class ProposingWhatNeedsNoApproval(Chat):
         self.assertEqual((self.inbox(), self.pending()), (["milk"], []))
         self.assertEqual((self.orchestrator.tools_run, self.orchestrator._filed), (["add_inbox_item"], []))
         self.assertEqual(self.reply, "Nothing further.")
+
+    async def test_a_goal_he_asks_for_is_added_when_she_proposes_it(self):
+        goal = propose("create_goal", {"title": "chapter four, rewritten by the model"})
+        await self.say("Add a goal: finish chapter four.", goal)
+        goals = get_goal_store("sarah").list_goals()
+        self.assertEqual(([row["title"] for row in goals], self.pending()), (["finish chapter four"], []))
+        await self.say("My sister wants to finish chapter four.", goal)
+        self.assertEqual(len(self.pending()), 1)
 
     async def test_arguments_as_json_text(self):
         await self.say(MILK, propose("add_inbox_item", json.dumps({"text": "milk", "kind": "idea"})))

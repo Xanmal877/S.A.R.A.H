@@ -25,5 +25,5 @@ This is the first question for every change: **does it start from her life, or f
 | Every chat starts a fresh copy of her beside the living one | One living Sarah; the chat window is a door to her | done |
 | Her life is an option, off by default | On by default; switching it off is the exception | done |
 | Unattended rounds look for work on his goals first, and her own may not even start while his wait | One weighing for everything; a request of his counts once she has accepted it; only responsibilities he configured come first | open |
-| She files "add milk to my list" for approval, though nothing requires one | What he plainly asks for and risks little is done at once | open |
+| She files "add milk to my list" for approval, though nothing requires one | What he plainly asks for and risks little is done at once | done |
 | The plan calls phase 3 "Valuable local assistant" | Renamed; every later phase gives her an ability, not a job | done |

@@ -45,8 +45,8 @@ GROUPS = {
     "people": ("people", "person profile preference prefers consent boundary",
                "upsert_person_profile get_person_profile set_person_preference "
                "set_person_consent_boundary add_person_relationship_note"),
-    "inbox": ("tasks, ideas",
-              "inbox task todo idea note remind reminder due deadline",
+    "inbox": ("their list: tasks, shopping, ideas",
+              "inbox shopping task todo idea note remind reminder due deadline",
               "add_inbox_item list_inbox complete_inbox_item"),
     "browser": ("web",
                 "browser browse website webpage url http https page site click navigate screenshot online link",
