@@ -54,6 +54,19 @@ def find(job_id: str) -> dict:
     return found
 
 
+def untold() -> list:
+    """Ended jobs she has not told him of yet."""
+    return [j for j in jobs() if j["state"] not in LIVE and not (j["folder"] / "told").exists()]
+
+
+def told(ended: list) -> None:
+    for job in ended:
+        try:
+            (job["folder"] / "told").touch(mode=0o600)
+        except OSError:
+            pass  # pruned meanwhile
+
+
 def output(job: dict) -> str:
     try:
         return (job["folder"] / "out").read_bytes().decode("utf-8", errors="replace")

@@ -12,9 +12,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from modules import operator_stop
+from modules import digest, operator_stop
 from modules.hive import config as hive_config
 from modules.context import character_scope
+from modules.reflection import reasons
+from modules.soul.goals import events
 from modules.soul.action_proposals import claims, get_action_proposal_store
 from modules.tools import init_tools  # noqa: F401 - registers the tools
 from modules.tools.tool_orchestrator import ToolOrchestrator
@@ -229,6 +231,19 @@ class Talk(Workers):
         for asked, said in (("Is my nginx up?", "It's running."), ("Start the tests?", "It is not running."),
                             ("What is a daemon?", "A program that is running unseen.")):
             self.assertFalse(claims.no_job(said, asked, []), said)
+
+    def test_her_next_talk_the_digest_and_her_rounds_know_of_an_ended_job_until_told(self):
+        job = self.ended(store.start("tests"))
+        subject = f"tests {job['id']} (done)"
+        self.assertEqual(list(events.ended_jobs()), [subject])
+        news = reasons._event_news({"events": {f"job-ended|{subject}": False}})
+        self.assertIn(subject, news[f"event|job-ended|{subject}"])
+        self.assertIn(f"{job['id']} tests: done", digest.build("sarah", lambda character: []))
+        _, prompts = self.say("Good morning.", {"final_answer": "Morning."})
+        self.assertIn(view.news([job]), prompts[0])
+        _, prompts = self.say("And now?", {"final_answer": "Quiet."})
+        self.assertNotIn(view.NEWS, prompts[0])
+        self.assertEqual(events.ended_jobs(), {})
 
     def test_stop_needs_no_yes(self):
         job = store.start("slow")

@@ -29,7 +29,7 @@ from modules.soul.identity_state import her_say
 from modules.soul.identity_state.identity_state import active_person_id
 from modules.soul.person_profiles import relationship
 from modules.system import check_machine
-from modules.workers import tools as worker_tools
+from modules.workers import store as worker_store, tools as worker_tools, view as worker_view
 from modules.tools.executor import ToolTimeout, executor
 from modules.tools import on_request, skill_catalogue, time_budget, tool_counts
 from modules.tools import orders
@@ -222,6 +222,7 @@ _OBSERVE_ALLOWLIST = frozenset({
 
 # Unattended rounds keep every definition while all of them together stay this short.
 _UNATTENDED_WHOLE = 4000
+SHOWN_ENDED = 5
 
 
 class ToolOrchestrator:
@@ -389,6 +390,9 @@ class ToolOrchestrator:
             offered = None
             if person_id:
                 system_context, offered = self._with_where_we_were(system_context, person_id)
+            ended = worker_store.untold()[:SHOWN_ENDED] if self._with_him() else []
+            if ended:
+                system_context = f"{system_context}\n\n{worker_view.news(ended)}"
             view = self._her_view(user_request, person_id)
             if view:
                 system_context = f"{system_context}\n\n{view.line}"
@@ -417,6 +421,8 @@ class ToolOrchestrator:
                 self._keep_place(person_id, user_request)
             if view and not reply.startswith(("Error:", operator_stop.PREFIX)):
                 self._note_said(view)
+            if not reply.startswith(("Error:", operator_stop.PREFIX)):
+                worker_store.told(ended)
             if offered and reply.startswith("Error:"):
                 self._offer_again(person_id, offered)
             if person_id:

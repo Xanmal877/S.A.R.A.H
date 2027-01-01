@@ -13,6 +13,7 @@ from modules.soul.action_proposals import get_action_proposal_store
 from modules.soul.goals import project_events
 from modules.soul.experience import lessons
 from modules.soul.experience.postconditions import CONTRADICTED, TABLE
+from modules.workers import store as workers
 
 DISK_FLOOR = 5 * 2 ** 30
 DISK_SHARE = 0.1
@@ -92,9 +93,15 @@ def _after(entry: dict, since: datetime) -> bool:
         return False
 
 
+def ended_jobs() -> dict:
+    """Until she has told him; the names are his and the ids the runtime's."""
+    return {f"{job['worker']} {job['id']} ({job['state']})": {} for job in workers.untold()}
+
+
 def observe(character_id: str) -> dict:
     """{kind: {subject: extra goal fields}}; None for a kind that could not be looked at."""
     return {"service-failed": failed_services(), "disk-low": low_disks(),
             "backup-failed": failed_backup(),
             "action-contradicted": contradicted_actions(character_id),
-            "model-paused": paused_routes(), **project_events.recent(character_id)}
+            "model-paused": paused_routes(), **project_events.recent(character_id),
+            "job-ended": ended_jobs()}
