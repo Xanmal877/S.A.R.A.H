@@ -1,6 +1,5 @@
 """The narrow door from lived home events to an unsolicited spoken opening."""
 from functools import lru_cache
-from pathlib import Path
 from typing import NamedTuple
 
 from modules.inner_world import choice
@@ -15,7 +14,7 @@ class Story(NamedTuple):
 @lru_cache(maxsize=1)
 def _authored_home():
     # Do not take a path, text, or lookup table from the active home or its save.
-    return load_home(Path(__file__).with_name('home.json'))
+    return load_home()
 
 
 def recent(life, attempted=(), *, reserved=None):

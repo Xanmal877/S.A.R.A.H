@@ -6,8 +6,9 @@ import re
 from modules import operator_stop, quiet_hours, usage
 from modules.evals.voice import style_prompt
 from modules.hive.config import load_config
-from modules.inner_world import choice, initiative_story
+from modules.inner_world import choice
 from modules.inner_world.life import HISTORY_LIMIT
+from modules.reflection import initiative_story
 from modules.soul import bearing
 from modules.soul.goals import commitment
 

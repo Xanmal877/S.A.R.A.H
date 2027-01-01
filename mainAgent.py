@@ -208,7 +208,7 @@ class SarahStateMachine:
             return None
         try:
             if not forced and getattr(self.agent, "inner_world", None) is not None:
-                from modules.inner_world import initiative
+                from modules.reflection import initiative
                 intent = initiative.choose(self.agent)
                 if intent:
                     self._count_round(intent)
