@@ -319,6 +319,14 @@ class HerHands(Talking):
         talked = sheet.Talk("hm", turns=(("a", "imagine that"), ("b", "imagine this")))
         self.assertEqual(sheet._worn(talked), ["imagine"])
 
+    def test_what_she_did_not_understand_she_does_not_refuse(self):
+        model = Voice("Error: LLM request timed out.", "Error: LLM request timed out.")
+        with fake_tools({}):
+            hands = ToolOrchestrator(model, agent=self.agent)
+            asyncio.run(talk.answer(self.agent, hands, model, "note the morning meeting"))
+        self.assertTrue(hands.lost)
+        self.assertEqual(recent_turns("sarah", OWNER), [])
+
     def test_he_hears_once_that_a_job_ended(self):
         job = {"id": "job-1", "worker": "tests", "state": "done"}
         told = []

@@ -28,6 +28,7 @@ logger = logging.getLogger("Talk")
 MODEL_LEAST_S = 10.0
 NEWS_MOST = 3
 EVEN = 0.1
+NOT_UNDERSTOOD = ("other", "question about the world", "request")  # with no deed, and no one to translate them
 GOAL_KEPT = "The goal is kept."
 
 
@@ -224,7 +225,7 @@ async def _talked(agent, orchestrator, client, text: str, person_id: str, said_b
         said_today=_said_today(character_id), taste=_taste(character_id, mind),
         character=character_id, remembers=_remembers())
     answer = decide.answer(mind, heard, world)
-    orchestrator.understood = bool(answer.deeds) or answer.kind not in ("other", "question about the world")
+    orchestrator.understood = bool(answer.deeds or answer.wanted or answer.asks) or answer.kind not in NOT_UNDERSTOOD
     orchestrator.lost = bool(voice and voice.failed) and not orchestrator.understood
     reply, results = "", []
     try:
