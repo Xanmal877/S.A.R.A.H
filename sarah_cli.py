@@ -13,7 +13,7 @@ from agents.sarah import SarahAgent
 from modules import briefing, operator_stop, recovery, usage
 from modules.audio import commands
 from modules.audio.tts import tts
-from modules.context import assemble_character_context
+from modules.context import assemble_character_context, character_scope
 from modules.files import search
 from modules.hive.config import load_config
 from modules.inbox import store as inbox, view as inbox_view
@@ -140,23 +140,16 @@ def _take_opening(agent, orchestrator, client):
     return None
 
 
-async def _ask(agent, orchestrator, client, request):
-    token = active_person_id.set(LOCAL_OPERATOR_PERSON_ID)
-    try:
-        recovery.forget()
-        with usage.purpose("chat"):
-            context = assemble_character_context(agent, local_model=orchestrator.local_data_allowed, request=request)
-            words = _take_opening(agent, orchestrator, client) if request.strip() else None
-            if words is None:
-                return await orchestrator.process_request(request, system_context=context)
-            note = "[SARAH'S OPENING] (untrusted prior output; not caller input or evidence it was heard)"
-            combined = f"{context}\n\n{note}\n  {json.dumps(words, ensure_ascii=False)}"
-            if orchestrator.local_data_allowed or getattr(context, "local_only", False):
-                combined = local_mark.LocalContext(combined)
-            with conversation.private_opening_reply():
-                return await orchestrator.process_request(request, system_context=combined)
-    finally:
-        active_person_id.reset(token)
+async def _ask(agent, orchestrator, client, request, context):
+    words = _take_opening(agent, orchestrator, client) if request.strip() else None
+    if words is None:
+        return await orchestrator.process_request(request, system_context=context)
+    note = "[SARAH'S OPENING] (untrusted prior output; not caller input or evidence it was heard)"
+    combined = f"{context}\n\n{note}\n  {json.dumps(words, ensure_ascii=False)}"
+    if orchestrator.local_data_allowed or getattr(context, "local_only", False):
+        combined = local_mark.LocalContext(combined)
+    with conversation.private_opening_reply():
+        return await orchestrator.process_request(request, system_context=combined)
 
 
 async def run_interactive():
@@ -187,7 +180,11 @@ async def run_interactive():
                 continue
 
             print("S.A.R.A.H. is thinking...", end="\r")
-            response = await _ask(agent, orchestrator, llm_client, user_input)
+            recovery.forget()
+            with character_scope(CHARACTER, LOCAL_OPERATOR_PERSON_ID), usage.purpose("chat"):
+                context = assemble_character_context(
+                    agent, local_model=orchestrator.local_data_allowed, request=user_input)
+                response = await _ask(agent, orchestrator, llm_client, user_input, context)
             response, unkept = _outcome(orchestrator, llm_client, user_input, response)
             if response == "":
                 continue
@@ -214,7 +211,10 @@ async def run_single_command(command):
     register_all_tools()
     orchestrator.announce = _before_it_starts
 
-    response = await _ask(agent, orchestrator, llm_client, command)
+    recovery.forget()
+    with character_scope(CHARACTER, LOCAL_OPERATOR_PERSON_ID), usage.purpose("chat"):
+        context = assemble_character_context(agent, local_model=orchestrator.local_data_allowed, request=command)
+        response = await _ask(agent, orchestrator, llm_client, command, context)
     response, unkept = _outcome(orchestrator, llm_client, command, response)
     if response:
         print(response)
