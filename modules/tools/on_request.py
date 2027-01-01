@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from modules import audit_log
+from modules.files import asking
 from modules.memory import provenance, remember
 from modules.soul.action_proposals.action_proposals import ORDINARY_TOOLS
 from modules.redaction import redact
@@ -29,7 +30,7 @@ TOOLS = frozenset(_ASKS)
 
 
 # What these answer is the runtime's or her own: nothing from a page or a file.
-_BRINGS_NOTHING = ORDINARY_TOOLS | {"get_system_info", "check_machine", "write_new_file", "move_shared_file",
+_BRINGS_NOTHING = (ORDINARY_TOOLS - {"check_new_downloads"}) | {"get_system_info", "check_machine", "write_new_file", "move_shared_file",
                                     "bin_shared_file", "undo_file_change"}
 
 
@@ -39,10 +40,15 @@ def note_run(tool: str) -> None:
         request.outside = True
 
 
+_WRITES = "write_new_file"
+
+
 def _ask(sentence: str):
     """(tool, what to copy or "") when the sentence asks for exactly that."""
     for tool, patterns in _ASKS.items():
         for match in filter(None, (pattern.match(sentence) for pattern in patterns)):
+            if tool == _WRITES:  # which file and where is checked against the call
+                return None if asking.refused(sentence) else (tool, sentence)
             what = match.groupdict().get("what", "")
             if not _ELSEWHERE.match(what):
                 return tool, what
@@ -74,21 +80,31 @@ def _meaning(tool: str, args: dict):
     return (tool, args["text"]) if set(args) == {"text"} else None
 
 
-def fits(tool: str, args: dict) -> bool:
-    """Whether he asked for this call in this request and it has not had its run yet."""
+def _unused(tool: str, args: dict):
+    """The request of his that this call would be the run of, or None."""
     request = remember.request.get()
     if (tool not in TOOLS or request is None or audit_log.acting.get() == "autonomous"
             or active_person_id.get() != remember.OWNER):
-        return False
-    call = _meaning(tool, args)
+        return None
     wanted = [found for text in provenance.caller_words.get() for found in asked_for(str(text))]
-    return request.ran.count(call) < wanted.count(call)
+    if tool == _WRITES:  # never with text a page or a file could have put into her head
+        calls = [] if request.outside else [found for found in wanted
+                                            if found[0] == tool and asking.suits(found[1], args)]
+    else:
+        calls = [_meaning(tool, args)]
+    return next((call for call in calls if request.ran.count(call) < wanted.count(call)), None)
+
+
+def fits(tool: str, args: dict) -> bool:
+    """Whether he asked for this call in this request and it has not had its run yet."""
+    return _unused(tool, args) is not None
 
 
 def take(tool: str, args: dict) -> bool:
     """fits, and that run is now used up."""
-    if not fits(tool, args):
+    call = _unused(tool, args)
+    if call is None:
         return False
-    remember.request.get().ran.append(_meaning(tool, args))
+    remember.request.get().ran.append(call)
     audit_log.note("tool.asked", tool, "asked for by him")
     return True
