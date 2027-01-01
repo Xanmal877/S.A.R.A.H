@@ -65,6 +65,12 @@ function readRequest(line) {
     throw new Error('Invalid request JSON');
   }
   const { op, ledge } = request ?? {};
+  if (op === 'walk' || op === 'leave') {
+    const { id, step } = ledge ?? {};
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid visit id');
+    if (op === 'walk' && (!Number.isInteger(step) || step < 0 || step > 48)) throw new Error('Invalid step');
+    return { op, ledge: { id, step } };
+  }
   if (!['sit', 'follow', 'release'].includes(op)) throw new Error('Unknown operation');
   if (ledge === null) return { op, ledge };
   if (op === 'release' || !ledge || typeof ledge !== 'object' || Array.isArray(ledge)) {

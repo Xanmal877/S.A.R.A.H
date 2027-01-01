@@ -5,6 +5,7 @@ import {
 import { loadLocalVrm } from './local-vrm.js';
 import { seatRig } from './seat-rig.js';
 import { upperBodyRig } from './upper-body-rig.js';
+import { walkRig } from './walk-rig.js';
 
 const width = 192;
 const height = 256;
@@ -33,6 +34,12 @@ function diagnosticView(bone) {
     contactY / pixelsPerUnit, (contactY - height) / pixelsPerUnit, 0.1, 20);
   camera.position.set(3, 1.4, 5);
   camera.lookAt(0, 0, 0);
+  const side = camera.clone();
+  side.top = 224 / pixelsPerUnit;
+  side.bottom = (224 - height) / pixelsPerUnit;
+  side.position.set(-5, 0, 0);
+  side.lookAt(0, 0, 0);
+  side.updateProjectionMatrix();
   const scene = new Scene();
   const jointShape = new SphereGeometry(0.029, 12, 8);
   const segmentShape = new CylinderGeometry(0.012, 0.012, 1, 8, 1);
@@ -53,7 +60,7 @@ function diagnosticView(bone) {
   }));
   const origin = new Vector3();
   const direction = new Vector3();
-  return contact => {
+  return (contact, walking = false) => {
     // Translate the drawn bone samples, not the rig or its world-space receipt.
     origin.set(contact.x, contact.y, contact.z);
     for (const { node, marker } of joints.values()) node.getWorldPosition(marker.position).sub(origin);
@@ -64,7 +71,7 @@ function diagnosticView(bone) {
       marker.quaternion.setFromUnitVectors(up, direction.normalize());
     }
     if (context.isContextLost()) throw new Error('Diagnostic WebGL2 context lost');
-    renderer.render(scene, camera);
+    renderer.render(scene, walking ? side : camera);
     const png = canvas.toDataURL('image/png');
     if (context.isContextLost() || !png.startsWith(pngPrefix)) throw new Error('Diagnostic PNG unavailable');
     return png.slice(pngPrefix.length);
@@ -82,9 +89,34 @@ globalThis.initDiagnosticFrame = async bytes => {
   if (!upperBodyRig(body, bone)) throw new Error('Synthetic VRM has no usable arm rig');
   vrm.humanoid.update();
   const draw = diagnosticView(bone);
+  const walk = walkRig(body, bone);
+  let visit = null;
+  let seated = false;
   globalThis.diagnosticFrameRequest = ({ op, ledge }) => {
-    if (op === 'release') return seat.release();
+    if (op === 'leave') {
+      if (visit !== ledge.id) return { op, status: 'ignored' };
+      walk.reset();
+      visit = null;
+      return { op, status: 'completed', id: ledge.id };
+    }
+    if (op === 'walk') {
+      const { id, step } = ledge;
+      if (seated || (visit === null ? step !== 0 : id !== visit)) return { op, status: 'ignored' };
+      const pose = walk?.sample(step / 48);
+      if (!pose) return { op, status: 'unsupported' };
+      visit = id;
+      vrm.humanoid.update();
+      return { op, id, step, status: 'completed', distance: pose.distance, grounded: true,
+        frame: draw(pose.origin, true) };
+    }
+    if (visit !== null) return { op, status: 'ignored' };
+    if (op === 'release') {
+      seated = false;
+      return seat.release();
+    }
     const result = seat[op](ledge, ledge ? (typeof ledge.width === 'number' ? ledge.width / 2 : NaN) : undefined);
+    if (result.status === 'completed') seated = true;
+    if (result.status === 'lost-support') seated = false;
     return result.status === 'completed' ? { ...result, frame: draw(result.contact) } : result;
   };
 };
