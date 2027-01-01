@@ -30,6 +30,7 @@ OUT = {
     "voice_tasks.json": "part of the program, not state",
     "opinion_tasks.json": "part of the program, not state",
     "focus_modes.json": "part of the program, not state",
+    "on_request.json": "part of the program, not state",
     "conversations.json": "recent conversation, gone within a day anyway",
     "action_proposals.json": "proposals and approvals belong to this computer",
     "commitment.json": "which goal the current rounds are on",

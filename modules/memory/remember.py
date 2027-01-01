@@ -82,9 +82,9 @@ pasted = set()  # lines that reached this process as part of a paste
 
 
 class Request:
-    """One attended request: what it saved, and whether its model is local."""
+    """One attended request: what it saved, what ran because he asked, and whether its model is local."""
     def __init__(self, saved: list, local: bool):
-        self.saved, self.local = saved, local
+        self.saved, self.local, self.ran = saved, local, []
 
 
 request: ContextVar[Request | None] = ContextVar("remember_request", default=None)

@@ -30,7 +30,7 @@ from modules.soul.identity_state.identity_state import active_person_id
 from modules.soul.person_profiles import relationship
 from modules.system import check_machine
 from modules.tools.executor import ToolTimeout, executor
-from modules.tools import skill_catalogue, time_budget, tool_counts
+from modules.tools import on_request, skill_catalogue, time_budget, tool_counts
 from modules.tools import orders
 from modules.tools.tool_groups import SHOW_TOOLS, ToolView
 from modules.tools.tool_registry import registry, validate_arguments
@@ -703,13 +703,16 @@ class ToolOrchestrator:
         return "Error: Maximum reasoning iterations reached without a final answer."
 
     def _meant(self, tool_name, args):
-        """Proposing what needs no approval is doing it: (the call that is meant, its arguments, whether
+        """Proposing what needs no approval, or what he asked for, is doing it: (the call that is meant, its arguments, whether
         it was proposed)."""
         inner = args.get("tool")
-        if (self.observe_only or tool_name != "propose_action" or not isinstance(inner, str)
-                or inner == "propose_action" or get_risk_category(inner) == "approval_required"):
+        if self.observe_only or tool_name != "propose_action" or not isinstance(inner, str) \
+                or inner == "propose_action":
             return tool_name, args, False
-        return inner, meant_arguments(registry.get_tool(inner), args.get("args")), True
+        meant = meant_arguments(registry.get_tool(inner), args.get("args"))
+        if get_risk_category(inner) == "approval_required" and not on_request.fits(inner, meant):
+            return tool_name, args, False
+        return inner, meant, True
 
     async def _dispatch(self, tool_name, args, proposed, may_correct):
         """(what she is told, whether it used up the one correction, "go" on, "stay" or "end" here)."""
@@ -835,7 +838,8 @@ class ToolOrchestrator:
         - ordinary non-destructive interactive tools: run (no proposal needed).
         - approval-required (high-risk/destructive) tools: run ONLY when a
           valid current-character, approved, unexpired, exact-match proposal id
-          is supplied, and the proposal is consumed atomically (single-use).
+          is supplied, and the proposal is consumed atomically (single-use);
+          the exception is what on_request finds in his own words (#183).
           Otherwise refuse with a clear approval-required message. The tool
           is never executed without that gate.
 
@@ -847,7 +851,7 @@ class ToolOrchestrator:
             self._audit_refusal(tool_name, "operator stop")
             return refused
         risk = get_risk_category(tool_name)
-        if risk == "approval_required":
+        if risk == "approval_required" and (proposal_id or not on_request.take(tool_name, args)):
             if not proposal_id and (added := asked.add(tool_name)):
                 self.tools_run.append(tool_name)
                 return added
