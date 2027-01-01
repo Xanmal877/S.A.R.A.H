@@ -105,6 +105,8 @@ RUNS = (
     ("Skip the track.", NEXT), ("Play the next song.", NEXT), ("Skip to the next track.", NEXT),
     ("Previous song.", BACK), ("Play the previous track.", BACK), ("Go back to the previous song.", BACK),
     ("Go back a track.", BACK), ("Thanks. Pause the music.", PLAY),
+    ("Can you pause the music?", PLAY), ("could you pause the music", PLAY),
+    ("Hey Sarah, would you skip this song please?", NEXT),
     ("Copy lantern 42 to my clipboard.", COPY, "lantern 42"),
     ("Put lantern 42 on my clipboard.", COPY, "lantern 42"),
     ("Set my clipboard to see you at noon.", COPY, "see you at noon"),
@@ -113,7 +115,7 @@ RUNS = (
     ("Copy https://example.org/a to my clipboard.", COPY, "https://example.org/a"),
 )
 KEEPS = (
-    ("Should I pause the music?", PLAY), ("Can you pause the music?", PLAY), ("could you pause the music", PLAY),
+    ("Should I pause the music?", PLAY), ("Can I pause the music?", PLAY), ("Could you not pause the music?", PLAY),
     ("Why did you pause the music.", PLAY), ("If he calls, pause the music.", PLAY),
     ("Don't pause the music.", PLAY), ("Never pause the music.", PLAY), ("I did not say pause the music.", PLAY),
     ("Pause the music. Never mind.", PLAY), ("Pause the music, never mind.", PLAY),

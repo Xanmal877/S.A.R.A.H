@@ -16,6 +16,8 @@ _LEAD = (r"^\W*(?:(?:please|hey|ok|okay|sarah|and|also|now|then|just|quickly|i w
          r"i(?:['’]d| would) like you to)\W+)*")
 _END = r"(?:[\s,]+(?:please|thanks|thank you|sarah|now|for me))*[\s.!]*$"
 _POLITE = re.compile(r"\W*(?:(?:hey|hi|ok|okay|sarah|please|thanks|thank you)\b\W*)+", re.IGNORECASE)
+_CAN_YOU = re.compile(r"^(\W*(?:(?:please|hey|ok|okay|sarah|and|now)\W+)*)(?:can|could|would|will) you\s+(.+?)[\s?]*$",
+                      re.IGNORECASE)
 # "copy that", "copy the link": what he means is somewhere else, not in his sentence.
 _ELSEWHERE = re.compile(
     r"(?:this|that|these|those|it|them|the|an?|my|your|our|his|her|their|what\w*|which\w*|every\w*|all|some|any\w*|"
@@ -44,6 +46,7 @@ def asked_for(text: str) -> list:
         sentence = text[start:end].strip()
         if _POLITE.fullmatch(sentence):
             continue
+        sentence = _CAN_YOU.sub(r"\1\2", sentence)  # asked politely is asked
         request = _ask(sentence)
         if not request or remember._QUESTION.search(sentence) or remember._SUPPOSED.search(sentence):
             return []
