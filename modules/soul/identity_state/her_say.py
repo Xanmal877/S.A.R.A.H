@@ -12,7 +12,8 @@ from modules.soul.identity_state.identity_state import OWNER_PERSON_ID, get_iden
 
 TALK_GAP_S = 30 * 60
 TEXT_CHARS = 300
-ASK = "Say it once in a sentence, offer the other way if there is one, then do what was asked."
+ASK = ("This view is yours to weigh or express. If you choose to help, then do what was asked "
+       "within your permissions. You can also decline, defer or stay silent.")
 SILENCE = re.compile(
     r"\bjust do it\b|\bno opinions?\b|(?:^|[.,;:!?]\s*)i know(?=\s*(?:$|[.,;:!?]|but\b))",
     re.IGNORECASE | re.MULTILINE)

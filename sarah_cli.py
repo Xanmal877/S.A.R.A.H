@@ -155,6 +155,8 @@ async def run_interactive():
                         agent, local_model=orchestrator.local_data_allowed, request=user_input)
                 )
             response, unkept = _outcome(orchestrator, llm_client, user_input, response)
+            if response == "":
+                continue
             if unkept:
                 response += "\nKeep it as a note? (yes or no)"
             print(f"S.A.R.A.H.: {response}")
@@ -184,7 +186,8 @@ async def run_single_command(command):
         response = await orchestrator.process_request(command, system_context=assemble_character_context(
             agent, local_model=orchestrator.local_data_allowed, request=command))
     response, unkept = _outcome(orchestrator, llm_client, command, response)
-    print(response)
+    if response:
+        print(response)
     show_saved(orchestrator)
     if unkept:
         print("To keep it as a note: sarah_ctl.py inbox add --kind note \"your words\"")

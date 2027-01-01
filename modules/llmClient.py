@@ -19,8 +19,10 @@ logger = logging.getLogger("LLMClient")
 DECISION_SCHEMA = {"anyOf": [
     {"type": "object", "properties": {"tool": {"type": "string"}, "args": {"type": "object"}},
      "required": ["tool", "args"], "additionalProperties": False},
-    {"type": "object", "properties": {"final_answer": {"type": "string"}},
-     "required": ["final_answer"], "additionalProperties": False},
+    *({"type": "object", "properties": {key: {"type": "string"}},
+       "required": [key], "additionalProperties": False} for key in ("final_answer", "decline", "defer")),
+    {"type": "object", "properties": {"silence": {"const": True}},
+     "required": ["silence"], "additionalProperties": False},
 ]}
 
 

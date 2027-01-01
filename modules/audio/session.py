@@ -304,6 +304,8 @@ class Session:
             self.last = ""
             self.show("(answer dropped)")
             return
+        if reply == "":
+            return
         self.last = reply
         if stopped:
             self.show(f"S.A.R.A.H.: {reply}")
