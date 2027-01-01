@@ -34,7 +34,9 @@ SAVED = "saved"
 _EVENTS = {"service-failed": "the service {} has newly failed",
            "disk-low": "space has newly run short on {}",
            "backup-failed": "{} has newly failed",
-           "action-contradicted": "an approved action turned out to have no effect"}
+           "action-contradicted": "an approved action turned out to have no effect",
+           "project-problem": "the project {} has something left broken or half done",
+           "deadline-near": "a deadline is near and {} still has open work"}
 
 
 class Reason(NamedTuple):
@@ -167,8 +169,6 @@ def _remembered(state: dict) -> dict:
 def decide(character_id: str, goal_dec: Optional[dict], local: bool, now: datetime = None) -> Optional[Reason]:
     """The reason that pulls hardest of those that hold and are not resting; None means no request."""
     now = now or datetime.now()
-    if pot_empty(character_id, now):
-        return None
     state = read_state(character_id)
     memory = _thinking(state)
     items = _readable("his list", lambda: inbox.items(character_id, PERSON), [])
@@ -179,8 +179,10 @@ def decide(character_id: str, goal_dec: Optional[dict], local: bool, now: dateti
     selected = (goal_dec or {}).get("selected") or {}
     if moving := _goal(character_id, state, goal_dec, now):
         parts = selected.get("parts") or {"a goal": wants.RULES["base"]["goal"]}
-        weighed = wants.row(selected.get("kind", "hers"), moving.key, moving.text, parts)
+        weighed = wants.row(selected.get("kind", "hers"), moving.key, moving.text, parts, selected.get("must", False))
         found = [*_about(character_id, found, moving.key), (weighed, moving)]
+    if pot_empty(character_id, now):  # the day's requests are spent: only his responsibilities go on
+        found = [(row, reason) for row, reason in found if row["must"]]
     top = wants.best([row for row, _ in found])
     reason = next((reason for row, reason in found if row is top), None)
     return reason and reason._replace(seen=reason.seen or tuple(set(memory["seen"]) & present))
@@ -199,20 +201,25 @@ def outpulls(character_id: str, row: dict, drives, mind, local: bool, now: datet
     rows = [*(found for found, _ in others), *({**g, "must": False} for g in goals
                                               if g["goal_id"] not in state["resting"])]
     top = wants.best(rows)
-    return row["pull"] >= wants.RULES["threshold"] and (top is None or row["pull"] >= top["pull"])
+    return row["pull"] >= wants.RULES["threshold"] and (
+        top is None or not top["must"] and row["pull"] >= top["pull"])
 
 
 def _news(memory: dict, events: dict, due: dict, mind, now: datetime) -> list:
-    """(row, reason) for what is new among what the runtime noticed and what is due on his list."""
+    """(row, reason) for what is new among what the runtime noticed and what is due on his list.
+    A responsibility he configured is a row of its own that goes first."""
     seen, found = set(memory["seen"]), []
     resting = {k for k, until in memory["resting"].items() if until > now.isoformat()}
-    for kind, row_kind, news in (("event", "noticed", events), ("due", "due", due)):
+    urgent = {k: v for k, v in events.items() if wants.responsibility(*k.split("|")[1:])}
+    others = {k: v for k, v in events.items() if k not in urgent}
+    for kind, row_kind, news, must in (("event", "noticed", urgent, True), ("event", "noticed", others, False),
+                                       ("due", "due", due, False)):
         fresh = sorted(k for k in news if k not in seen and k not in resting)[:NAMED_AT_ONCE]
         if fresh:
             # Only what the round is told about stops being new.
             text = "; ".join(news[k] for k in fresh)
             reason = Reason(kind, fresh[0], text, (*(seen & {*events, *due}), *fresh))
-            found.append((wants.thing(row_kind, fresh[0], text, mind), reason))
+            found.append((wants.thing(row_kind, fresh[0], text, mind, must), reason))
     return found
 
 

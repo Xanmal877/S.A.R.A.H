@@ -12,6 +12,7 @@ import sys
 from modules.doctor.finding import note, ok, plain_name, problem, warning
 from modules.hive import config
 from modules.robotics.config import DEFAULT_ROBOTICS_CONFIG
+from modules.soul.goals import wants
 from modules.setup.env import BASE, FEATURES as SETUP_FEATURES, LOCKED_PYTHONS, canonical, lock_of, locked_pins
 
 MIN_PYTHON = (3, 11)
@@ -55,7 +56,13 @@ def _optional(fits):
     return lambda value: value is None or fits(value)
 
 
+def _responsibilities(value) -> bool:
+    return isinstance(value, list) and all(
+        isinstance(entry, str) and entry.split(":", 1)[0] in wants.KINDS for entry in value)
+
+
 SCHEMA = {
+    "responsibilities": (_responsibilities, f"a list of \"kind\" or \"kind:subject\"; kinds: {', '.join(wants.KINDS)}"),
     "role": (_one_of("peer", "core"), "peer or core"),
     "port": (_port, "a port number"),
     "node_name": (_optional(_text), "a name or null"),

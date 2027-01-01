@@ -97,7 +97,8 @@ def _commit(state: dict, decision: dict, goals: dict, now: datetime) -> dict:
     if not candidates:
         return decision
     focused = next((c for c in candidates if c["goal_id"] == state["focus"]), None)
-    chosen, why = ((focused, "the operator asked me to focus on this") if focused
+    chosen, why = ((candidates[0], "a responsibility he configured") if candidates[0]["must"]
+                   else (focused, "the operator asked me to focus on this") if focused
                    else _pick(state, candidates, now))
     goal_id = chosen["goal_id"]
     state["rounds"] = state["rounds"] + 1 if goal_id == state["current"] else 1

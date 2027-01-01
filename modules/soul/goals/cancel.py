@@ -2,12 +2,18 @@
 started runs to its end."""
 
 import asyncio
+import logging
+import time
 
 from modules import operator_stop, quiet_hours
+from modules.soul.goals import wants
 from modules.soul.goals.commitment import read_state
 from modules.soul.goals.goals import get_goal_store
 
+logger = logging.getLogger("Cancel")
+
 POLL_S = 0.25
+LOOK_S = 30.0  # how often a running round looks for a responsibility of his
 
 
 class RoundCancelled(Exception):
@@ -15,7 +21,7 @@ class RoundCancelled(Exception):
 
 
 class Guard:
-    def __init__(self, character_id: str, decision: dict = None):
+    def __init__(self, character_id: str, decision: dict = None, observe=None):
         self.character_id = character_id
         self.decision = decision or {}
         self.goal_id = (self.decision.get("selected") or {}).get("goal_id")
@@ -23,6 +29,23 @@ class Guard:
         self.on_late = None
         self.stopped = operator_stop.is_stopped()
         self.quiet = quiet_hours.quiet() is not None
+        self.observe, self.looked = observe, time.monotonic()
+        saved = read_state(character_id).get("events")
+        self.known = set(saved) if isinstance(saved, dict) else set()
+
+    def _responsibility(self):
+        """One of his configured responsibilities that was not there when the round started."""
+        if self.observe is None or time.monotonic() - self.looked < LOOK_S:
+            return None
+        self.looked = time.monotonic()
+        try:
+            seen = self.observe(self.character_id)
+        except Exception as e:  # noqa: BLE001 - looking must never break a round
+            logger.warning("Could not look for a responsibility: %s", type(e).__name__)
+            return None
+        new = any(wants.responsibility(kind, subject) and f"{kind}|{subject}" not in self.known
+                  for kind, subjects in seen.items() for subject in subjects or ())
+        return "a responsibility he configured came up" if new else None
 
     def _goal_reason(self):
         try:
@@ -44,6 +67,8 @@ class Guard:
             return "the operator stopped her"
         if not self.quiet and quiet_hours.quiet() is not None:
             return "quiet time started"
+        if why := self._responsibility():
+            return why
         if self.goal_id is None:
             return None
         return self._goal_reason()

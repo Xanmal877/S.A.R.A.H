@@ -6,9 +6,19 @@ from datetime import datetime
 import json
 from pathlib import Path
 
+from modules.hive.config import load_config
 from modules.soul import feelings
 
 RULES = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
+# What he may configure as a responsibility: the event kinds the runtime itself sees.
+KINDS = ("service-failed", "disk-low", "backup-failed", "action-contradicted", "project-problem", "deadline-near")
+
+
+def responsibility(kind: str, subject: str) -> bool:
+    """Whether he listed this in hive_config.json, as "kind" or "kind:subject". None by default."""
+    listed = load_config().get("responsibilities")
+    return (kind in KINDS and isinstance(listed, list)
+            and any(entry in (kind, f"{kind}:{subject}") for entry in listed))
 
 
 def row(kind: str, key: str, title: str, parts: dict, must: bool = False) -> dict:

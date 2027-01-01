@@ -341,7 +341,7 @@ class SarahStateMachine:
     async def _guarded_round(self, orchestrator, goal_dec, world_state, goal_focus, reason=None):
         """The model's answer and the step's check; None when the round was cancelled."""
         character_id = getattr(self.agent, "character_id", "sarah")
-        guard = orchestrator.guard = cancel.Guard(character_id, goal_dec)
+        guard = orchestrator.guard = cancel.Guard(character_id, goal_dec, getattr(self, "observe_events", None))
         try:
             with usage.purpose("autonomous"):
                 response = await asyncio.wait_for(

@@ -168,9 +168,9 @@ def drive_fit_for_goal(goal: dict, drives) -> dict:
 
 
 def _rank_key(item: dict) -> tuple:
-    """The highest pull first; equals by recency, then id."""
-    return (-item["pull"], -_time_ordinal(item["_updated_at"]), -_time_ordinal(item["_created_at"]),
-            item["goal_id"])
+    """A configured responsibility, then the highest pull; equals by recency, then id."""
+    return (not item["must"], -item["pull"], -_time_ordinal(item["_updated_at"]),
+            -_time_ordinal(item["_created_at"]), item["goal_id"])
 
 
 def _deadline(goal: dict):
@@ -211,6 +211,11 @@ def _no_goal_reason(candidates: list) -> str:
     )
 
 
+def _must(goal: dict) -> bool:
+    cause = goal.get("cause") or {}
+    return wants.responsibility(cause.get("kind"), cause.get("subject"))
+
+
 def _scored_goal(g: dict, drives, held: dict, around: dict) -> dict:
     gid = g.get("goal_id", "")
     fit = drive_fit_for_goal(g, drives)
@@ -218,9 +223,10 @@ def _scored_goal(g: dict, drives, held: dict, around: dict) -> dict:
     weighed = wants.goal(g, fit=fit["fit"], drives=drives, mind=around["mind"], now=now,
                          worked=around["worked"].get(gid, ""), held=gid in held, due=_due(g, now),
                          liked=bool(word.about(g, around["likes"])),
-                         disliked=bool(word.about(g, around["dislikes"])))
+                         disliked=bool(word.about(g, around["dislikes"])), must=_must(g))
     return {
         "pull": weighed["pull"], "parts": weighed["parts"], "why": weighed["why"], "kind": weighed["kind"],
+        "must": weighed["must"],
         "goal_id": gid,
         "title": g.get("title", ""),
         "rationale": g.get("rationale", ""),
