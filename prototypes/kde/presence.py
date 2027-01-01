@@ -84,6 +84,24 @@ def confirmed_stretch(receipt, visit, step):
     return True
 
 
+def confirmed_rest(receipt, visit, step):
+    """Check relative joint heights from the normalized recline rig."""
+    if type(step) is not int or not 0 <= step <= 48 or not _grounded_sample(receipt, 'rest', visit, step):
+        return False
+    floor, head_up, hip_up, epsilon = .03, 1.59, .90, 1e-6
+    head, hips = receipt.get('headHeight'), receipt.get('hipHeight')
+    # These bounds also reject NaN, infinity and oversized integers.
+    if not (type(head) in (int, float) and floor - epsilon <= head <= head_up + epsilon
+            and type(hips) in (int, float) and floor - epsilon <= hips <= hip_up + epsilon
+            and head >= hips - epsilon):
+        return False
+    if step in (0, 48):
+        return head_up - epsilon <= head and hip_up - epsilon <= hips
+    if 12 <= step <= 36 and hips > floor + epsilon:
+        return False
+    return step != 24 or head <= floor + epsilon
+
+
 def seat_action(home):
     data = json.loads(Path(__file__).with_name('seat.json').read_text(encoding='utf-8'))
     return dict(data, cell=home['start'])
@@ -158,11 +176,12 @@ class ActivitySession:
     MAX_STEP = 1.0
     VISIT_STEPS = WALK_STEPS = 48
     _visit_ids = count(1)  # Do not reuse a visit ID when reattaching in this process.
+    _motion_validators = (('walk', confirmed_walk), ('stretch', confirmed_stretch))
 
     def __init__(self, life, mind, send, *, _with_seat=True):
         seat = seat_action(life.home) if _with_seat else None
         self._motions = {}
-        for op, verify in (('walk', confirmed_walk), ('stretch', confirmed_stretch)):
+        for op, verify in self._motion_validators:
             action = json.loads(Path(__file__).with_name(f'{op}.json').read_text(encoding='utf-8'))
             self._motions[action['id']] = (op, action, verify)
         self._seat = seat['id'] if seat is not None else None
@@ -437,10 +456,11 @@ class _MotionPlayback:
             except Exception as exc:  # An already-dead host must not break the life clock.
                 logger.warning('Private motion cancellation failed: %s', type(exc).__name__)
 
-    async def run(self, op, verify, steps, send, sleep, receipt_timeout):
+    async def run(self, op, verify, steps, send, sleep, receipt_timeout, *, seconds, pause_sleep):
+        hold = max(0.0, seconds - steps * self.INTERVAL)
         completed = False
         try:
-            async with asyncio.timeout(self.DEADLINE) as deadline:
+            async with asyncio.timeout(self.DEADLINE + hold) as deadline:
                 for step in range(steps + 2):
                     if self._cancel is None or deadline.expired():
                         return False
@@ -458,6 +478,9 @@ class _MotionPlayback:
                     if not verify(receipt, self.visit, step) or 'frame' in receipt:
                         return False
                     await sleep(self.INTERVAL)  # No catch-up bursts after a slow frame.
+                    if hold and step == steps // 2:
+                        # Keep the painted midpoint; the host's frame dwell cannot pay for this hold.
+                        await pause_sleep(hold)
         except Exception:  # Timeout or transport loss is not a life outcome.
             return False
         finally:
@@ -472,20 +495,29 @@ class PacedMotionSession(ActivitySession):
     the frame (no frame bytes in the receipt) or hides the layer for leave.
     Synchronous cancel(visit_id) must hide and invalidate that ID immediately,
     including any late host work. Both hooks must be nonblocking; send and
-    injected sleep must propagate cancellation. On peer loss call disconnect()
-    on the same loop. After world.detach_session(), await session.aclose().
+    injected sleeps must propagate cancellation. sleep is the per-frame dwell;
+    pause_sleep is the extra midpoint hold, independent of render compensation.
+    On peer loss call disconnect() on the same loop. After world.detach_session(),
+    await session.aclose().
     """
 
+    _motion_validators = ActivitySession._motion_validators + (('rest', confirmed_rest),)
+
     def __init__(self, life, mind, send, *, cancel, sleep=asyncio.sleep,
-                 clock=monotonic, receipt_timeout=.5):
-        if not all(map(callable, (send, cancel, sleep, clock))):
+                 clock=monotonic, receipt_timeout=.5, pause_sleep=asyncio.sleep):
+        if not all(map(callable, (send, cancel, sleep, clock, pause_sleep))):
             raise TypeError('Private motion requires host hooks and timing callables')
         if not 0 < receipt_timeout <= _MotionPlayback.DEADLINE:
             raise ValueError('Invalid private motion receipt timeout')
         super().__init__(life, mind, send, _with_seat=False)
         self._cancel_host, self._sleep, self._clock = cancel, sleep, clock
+        self._pause_sleep = pause_sleep
         self._receipt_timeout = receipt_timeout
         self._task = None
+
+    def set_rest(self, available):
+        """Offer a private place to lie down; the same life may choose something else."""
+        self._offer('desktop_rest', available)
 
     def _begin_visit(self, activity):
         action_id = activity['action']
@@ -493,12 +525,13 @@ class PacedMotionSession(ActivitySession):
             self._offer(action_id, False)
             return
         loop = asyncio.get_running_loop()
-        op, _, verify = self._motions[action_id]
+        op, action, verify = self._motions[action_id]
         playback = _MotionPlayback(next(self._visit_ids), self._cancel_host)
         self._visit = (activity, playback, self._clock())
         activity['progress'] = 0.0  # The choosing tick predates the visit.
         self._task = loop.create_task(playback.run(op, verify, self.VISIT_STEPS,
-                                                  self._send, self._sleep, self._receipt_timeout))
+                                                  self._send, self._sleep, self._receipt_timeout,
+                                                  seconds=action['seconds'], pause_sleep=self._pause_sleep))
 
     def _tick_visit(self, seconds):
         active = self._visit
