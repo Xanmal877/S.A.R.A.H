@@ -710,8 +710,8 @@ class ToolOrchestrator:
         return "Error: Maximum reasoning iterations reached without a final answer."
 
     def _meant(self, tool_name, args):
-        """Proposing what needs no approval, or what he asked for, is doing it: (the call that is meant, its arguments, whether
-        it was proposed)."""
+        """Proposing what needs no approval, or what he asked for, is doing it:
+        (the call that is meant, its arguments, whether it was proposed)."""
         inner = args.get("tool")
         if self.observe_only or tool_name != "propose_action" or not isinstance(inner, str) \
                 or inner == "propose_action":

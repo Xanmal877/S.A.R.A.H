@@ -12,8 +12,8 @@
     "go\\s+back\\s+(?:a|one)\\s+(?:song|track)"
   ],
   "set_clipboard": [
-    "copy\\s+(?:the\\s+(?:text|words?|phrase|number)\\s+)?(?P<what>.+?)\\s+(?:to|into|onto)\\s+(?:my|the)\\s+clipboard",
-    "put\\s+(?:the\\s+(?:text|words?|phrase|number)\\s+)?(?P<what>.+?)\\s+(?:on|in|into|onto)\\s+(?:my|the)\\s+clipboard",
-    "set\\s+(?:my|the)\\s+clipboard\\s+to\\s+(?:the\\s+(?:text|words?|phrase|number)\\s+)?(?P<what>.+?)"
+    "copy\\s+(?:the (?:text|words?|phrase|number) )?(?P<what>.+?)\\s+(?:to|into|onto)\\s+(?:my|the)\\s+clipboard",
+    "put\\s+(?:the (?:text|words?|phrase|number) )?(?P<what>.+?)\\s+(?:on|in|into|onto)\\s+(?:my|the)\\s+clipboard",
+    "set\\s+(?:my|the)\\s+clipboard\\s+to\\s+(?:the (?:text|words?|phrase|number) )?(?P<what>.+?)"
   ]
 }
