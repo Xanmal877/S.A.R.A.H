@@ -41,7 +41,7 @@ class TextToSpeech:
         self._speaking = set()  # one cancel event per speech in progress
         self.player = next((p for p in _PLAYERS if shutil.which(p)), None)
         if not self.player:
-            logger.warning("No audio player found (tried paplay/aplay/ffplay) - speech will be synthesized but not played.")
+            logger.warning("No audio player found (tried paplay/aplay/ffplay) - speech will not be played.")
 
     def _load_voice(self):
         if self._voice is not None:
@@ -57,34 +57,42 @@ class TextToSpeech:
         self._voice = PiperVoice.load(model_path)
         return self._voice
 
-    def _play(self, wav_path: str, cancelled: threading.Event):
+    def _play(self, wav_path: str, cancelled: threading.Event) -> bool:
+        if cancelled.is_set():
+            return False
         process = subprocess.Popen([self.player, wav_path], stdout=subprocess.DEVNULL,
                                    stderr=subprocess.DEVNULL)
         deadline = time.monotonic() + PLAYBACK_LIMIT_S
         try:
-            while process.poll() is None and time.monotonic() < deadline:
-                if cancelled.wait(0.05):
+            while not cancelled.is_set():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
                     break
+                status = process.poll()
+                if status is not None:
+                    return status == 0 and time.monotonic() < deadline and not cancelled.is_set()
+                cancelled.wait(min(0.05, remaining))
+            return False
         finally:
             if process.poll() is None:
                 process.kill()
             process.wait()
 
-    def _speak_sync(self, text: str, cancelled: threading.Event):
-        voice = self._load_voice()
-        if voice is None:
-            return
+    def _speak_sync(self, text: str, cancelled: threading.Event) -> bool:
         wav_path = None
         try:
+            voice = self._load_voice()
+            if voice is None or not self.player or cancelled.is_set():
+                return False
             private_audio.sweep()
             wav_path = private_audio.new_file()
             with wave.open(wav_path, "wb") as wav_file:
                 voice.synthesize_wav(text, wav_file)
 
-            if self.player and not cancelled.is_set():
-                self._play(wav_path, cancelled)
+            return self._play(wav_path, cancelled)
         except Exception as e:
             logger.warning(f"TTS playback failed: {e}")
+            return False
         finally:
             if wav_path:
                 try:
@@ -97,13 +105,15 @@ class TextToSpeech:
         for cancelled in list(self._speaking):
             cancelled.set()
 
-    async def speak(self, text: str):
+    async def speak(self, text: str) -> bool:
+        """Report completed playback, not whether anyone heard it."""
         if not text or not quiet_hours.may_speak(spoken_to.get()):
-            return
+            return False
         cancelled = threading.Event()
         self._speaking.add(cancelled)
         try:
-            await asyncio.to_thread(self._speak_sync, text, cancelled)
+            played = await asyncio.to_thread(self._speak_sync, text, cancelled)
+            return played is True and not cancelled.is_set()
         finally:
             cancelled.set()
             self._speaking.discard(cancelled)
