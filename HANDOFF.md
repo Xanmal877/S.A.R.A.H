@@ -40,7 +40,15 @@ Code `eb59221`: `scripts/run_tests.py -j 4 --file-timeout 330` in a disposable H
 
 The owner's rule for the architecture is in [docs/character-first.md](docs/character-first.md), with what is done and what is open. Code `d128f51`: what he says in a talk goes through `_talk_prompt` (no manual), an order or a tool through `_system_prompt`; `modules/tools/orders.py` tells an order, `claims.sounds_done` catches a yes without a deed. Live tasks at that commit: Gemma 64 of 76; Luna 73 of 76 one commit earlier (`23f59ef`). Gemma still answers a plain question thinly now and then ("blocks the trash from getting in" for a firewall).
 
-**He walks in (#182):** `modules/soul/attended.py` runs before each attended answer (command line, voice): it reads her saved mind again, without who she is, and leaves a number and a time for the running life; `modules/inner_world/company.py` turns a whole talk into one row and lets her go back. Her home is on unless `"inner_world": {"enabled": false}`; speaking first and the desktop visit still need their own entries. Open in `docs/character-first.md`: her own wants against his goals, which needs his word. Known: she sometimes mixes up who said what in a talk.
+**He walks in (#182):** `modules/soul/attended.py` runs before each attended answer (command line, voice): it reads her saved mind again, without who she is, and leaves a number and a time for the running life; `modules/inner_world/company.py` turns a whole talk into one row and lets her go back. Her home is on unless `"inner_world": {"enabled": false}`; speaking first and the desktop visit still need their own entries.
+
+**One weighing (#184):** `modules/soul/goals/wants.py` with `wants.json` gives every round its pull; nothing in it knows whose goal it is. `word.py` is her answer to a goal of his (yes, later, no), settled by rule before the model speaks; without a yes it gets no round and stays visible. A goal he asks for is written down even when she refuses (`asked.write_down`). Only `"responsibilities"` in `hive_config.json` go first; empty by default. Alone she writes in her notebook: `alone` in `agents/sarah_style.json`.
+
+**Asked plainly, low risk: done (#183):** `modules/tools/on_request.json` lists what runs on his own words without approval. Looking something up on the web still waits: #186, first piece of Phase 3.
+
+**Luna's sign-in (#92):** OpenAI can end a token before its own date; `hermes_sign_in` then asks Hermes to renew it, once in ten minutes.
+
+**Her style has a limit of 3,100 characters** in `voice.py`; over it she loses all of it in work requests. `tests/test_her_with_him.py::Fits` says so. Live tasks at `c5bccb4`: Gemma 62 of 76, misses mostly wording; Luna 70 of 76 at `e320fd1`. Memory of the whole daemon: 61 MB.
 
 **Her home's diary (#164):** `diary` in `modules/inner_world/home.json` words each line from stored facts, `diary.py` picks; repeats over 182 days 70 percent at seeds 7 and 23 (was 93), choices unchanged. New content is counted on `InnerLife.authored`, not on the wording.
 
