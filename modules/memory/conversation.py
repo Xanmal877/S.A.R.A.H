@@ -90,11 +90,21 @@ def _discard_opening(data):
 
 
 def begin_opening(character_id, attempt):
-    """Reserve the write; a turn or clear during playback invalidates it."""
+    """Reserve delivery; owner activity or a clear can invalidate it."""
     with edit_json(_path(character_id), _empty()) as data:
         _checked(data)["opening_attempt"] = attempt
         if not _fresh_opening(data.get("opening"), now()):
             data.pop("opening", None)
+
+
+def opening_is_current(character_id, attempt):
+    """Read the last atomic commit without taking the writer lock."""
+    try:
+        data = _checked(_read_json(_path(character_id), _empty()))
+        return attempt is not None and data.get("opening_attempt") == attempt
+    except (OSError, ValueError, RuntimeError) as exc:
+        logger.warning("Could not check Sarah's opening: %s", type(exc).__name__)
+        return False
 
 
 def record_opening(character_id, attempt, words, *, local):
@@ -115,7 +125,7 @@ def _fresh_opening(row, at):
 
 
 def take_owner_cli_opening(character_id, person_id, *, model_route):
-    """Remove and return one fresh opening under the conversation file lock."""
+    """Withdraw pending delivery at CLI intake; take any eligible completed opening."""
     if character_id != "sarah" or person_id != OWNER_PERSON_ID or model_route not in ("local", "cloud"):
         return None
     try:
@@ -123,7 +133,8 @@ def take_owner_cli_opening(character_id, person_id, *, model_route):
         if not path.exists():
             return None
         with edit_json(path, _empty(), only_if_changed=True) as data:
-            row = _checked(data).get("opening")
+            _checked(data).pop("opening_attempt", None)
+            row = data.get("opening")
             if not _fresh_opening(row, now()):
                 data.pop("opening", None)
             elif row["local"] is (model_route == "local"):
