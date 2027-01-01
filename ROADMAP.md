@@ -2,7 +2,9 @@
 
 **December 30, 2026 · Phase 1 is accepted by the owner. Phase 2 has started: its first demonstration passes in the simulator (#88), and the evening sprint of December 30 (#94 to #127) built most of the rest; `docs/phase-2-acceptance.md` says row by row what is met.** Sarah's service came back by itself after a real reboot of KDXDesktop on December 25 (#16), and the owner accepted Phase 1 on December 30 with the gaps listed under "Known gaps" below. Owner ruling (#15): "Cloud is fine for chat and goals, screen stays local." Sarah on KDXDesktop reasons with Gemma 4 31B on Ollama Cloud with the owner's key (#93, his choice on December 30); Luna through Hermes (#92) remains available; with a cloud model the screen is neither looked at nor sent, and clipboard, files, logs and command output stay local. `sarah.service` is not installed there.
 
-**Next:** more for her to do in the simulated home, and learning from checked results (LR-1). She reasons with Gemma 31B on Ollama Cloud since December 30 (#93).
+**Current direction — January 1, 2027 (owner approved, #172–175).** Sarah has a life independent of the conversation. Her goals, experience and preferences inform whether she wants to help, initiate contact, do something else or remain silent. A model, a voice, a renderer and a tool are replaceable means of expression. None owns her identity. This revises the earlier AUTO-18 expectation of compliance. It does not remove the remaining Phase 2 home, learning (LR-1), or long-run work (#164, #171).
+
+**Next:** prove one self-chosen desktop activity without a chat turn, alongside the simulated home. See [the cross-phase sequence](#desktop-life-across-the-phases).
 
 This follows the December 19 master roadmap, §7. The [October roadmap](docs/roadmap-2026-10-05.md) is a historical snapshot with different phase numbers. For test conditions and deployment limits, see the [handoff](HANDOFF.md).
 
@@ -21,7 +23,27 @@ This follows the December 19 master roadmap, §7. The [October roadmap](docs/roa
 | **8 — Extended life, avatar and robotics** | Planned | Mature world/drive system, virtual body, safe existing robot simulation, optional robot adapter with owner decision. | Reproducible virtual exploration, believable state trace; simulator safety; physical movement only in supervised approved conditions. |
 | **9 — Long-term adaptation** | Planned | Learning evaluation, bounded personality evolution, skill promotions, long-run reliability and model independence. | Actual multi-day tests and skill outcomes, bounded state/compute, reviewable changes, regression and owner acceptance. |
 
-## Current milestone: one Sarah and one reliable runtime
+## Desktop life across the phases
+
+Owner: “Uvi occupies desktop space. S.A.R.A.H. should inhabit it.” “Build the means of expression, not a script pretending to be a person.”
+
+This brings a small body experiment forward into Phase 2. It does not move robotics, full desktop control or unsupervised external actions forward. The implementation [matrix](docs/SARAH_Implementation_Matrix.csv) tracks evidence, not promises. The accepted Phase 1 baseline follows below.
+
+| When | Dependency and work | How we know |
+|---|---|---|
+| 2 · Agency (#172, AUTO-18) | Keep one Soul. A request is not a commitment. Distinguish accepting, declining, deferring and intentional silence from errors. Choosing to help never confers permission. | Same permitted request can be accepted or declined. No action, approval or invented speech on silence. Stop, mute and revoke always work. Verify across reasoning routes; #171 is about her character voice, not audio. |
+| 2 · Body feasibility (#173, BODY-01) | Evaluate an isolated, licensed VRM renderer and rig mechanics against a synthetic support. Preserve Tama's Godot body. Compare host costs before choosing a production renderer. | Load an authorized rig, place and release it, report unsupported poses. No Uvi character loop, automatic affect or provider access. |
+| 2 in parallel with body · Window feasibility (#174, DESK-10) | Evaluate native KWin geometry and a non-focus-stealing, input-shaped Wayland overlay in a disposable session. Start with one synthetic window and no pixels. | Track a moved support, detach on loss, clicks outside reach the window below. Verify scale, occlusion and multiple outputs before claiming desktop readiness. |
+| 2 · First independent activity (#175, BODY-03) | Join #173 and #174 through the existing body registry and a private authenticated link. The existing life cycle, not a chat handler, considers reachable opportunities, current needs, ongoing work, history and doing nothing. | Without speech or a prompt, Sarah can choose or ignore an exposed seat. Only a body receipt proves she sat. Losing support cancels contact, not her goal. No forced response. Closing the renderer leaves her life running. |
+| 3–4 · Local awareness (DESK-01/02/10, BODY-15) | Separate local geometry, cursor observations, content vision and desktop control. Each has its own revocable scope. Budget resources while games run. | A seat needs no screenshot. Cursor movement alone never demands attention. Lock, revocation and provider switches cannot disclose local data. |
+| 5 · Voice (DESK-11/12) | Independent STT, reasoning and TTS selection. A playback clock drives lips; cancellation stops queued audio and gestures. Separate operator notices from Sarah’s words. | Switching voices preserves the decision and wording. No mic or cloud speech fallback without a grant. Silence emits neither a bubble nor audio. |
+| 6 · Work and social channels (AUTO-12/13) | Keep one tool executor, scoped skills and trusted sender identities. Bind Sarah to Discord separately from Tama/Saki, then Telegram. Track accepted commitments separately from invitations to interact. | No file sharing or approval by implication. A missed obligation has a receipt or explicit renegotiation. An opportunity to talk can pass in silence. |
+| 7 · Continuity (SOUL-12, BODY-04/13) | Travel profile first, runnable Linux USB second. Carry identity, experience and commitments with a single writer and recovery generation, not host credentials or grants. | Resume on another trusted host, without duplicate decisions or inherited permissions; restore after interrupted writeback. |
+| 8–9 · Richer activities and continuity | Expand the movement repertoire and test long-run behavior across bodies and models. Robotics remains separately authorized. | Explain behavior from her history, circumstances and actual outcomes, not a fixed script, tag, frequency quota or timer. |
+
+**Repertoire, not choreography (#175).** Include sitting on window edges, walking around the desktop, folding her arms, looking toward a cursor that attracted her attention, stretching after sitting, turning her back, lying down and occupying herself while Purple works. Impatience, boredom and time in a posture may inform her decision. None maps directly to a compulsory gesture. Posture, gaze and activity may change without speech. The body handles balance, interpolation and physical constraints; it never decides what she feels or says. Never invent a successful action from an animation request.
+
+## Phase 1 baseline: one Sarah and one reliable runtime
 
 ### Phase 1 evidence and remaining work
 

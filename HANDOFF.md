@@ -1,4 +1,8 @@
-# S.A.R.A.H. handoff | 2026-12-30 MST
+# S.A.R.A.H. handoff | 2027-01-01 MST
+
+## Current work: independent desktop life
+
+The owner approved the [cross-phase plan](ROADMAP.md#desktop-life-across-the-phases). It supersedes the old AUTO-18 compliance requirement and the question about replacing Tama. Keep Tama separate. #172 enables deliberate non-action in a request before any tool. The five isolated request-choice tests passed using supplied model decisions; this is not a live model evaluation. #173 and #174 are separate feasibility experiments; #175 requires an independent activity outside conversation and a confirmed physical outcome, not an animation on a timer. No service install, personal state, live sensor access or replacement identity. Earlier entries below describe their own revisions.
 
 ## Evening sprint, December 30 (`task/sarah-sprint-1230`): read this first
 

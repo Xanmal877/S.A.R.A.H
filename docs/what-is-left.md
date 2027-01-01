@@ -1,6 +1,6 @@
 # What Sarah can do, and what is left
 
-December 30, 2026.
+January 1, 2027.
 
 ## What she can do now
 
@@ -13,7 +13,7 @@ December 30, 2026.
 - Find and read folders you share, and say how your git projects stand.
 - Work through a goal in checked steps, stop at once when you say so, and pick it up again.
 - Move to another computer in one checked file.
-- Try a plan out in her simulated home before acting, and say what she would rather do without refusing you.
+- Try a plan in her simulated home. In isolated tests she can decline, defer or remain silent before taking a request; willingness never grants permission. [AUTO-18]
 - Hold opinions you can correct, and keep both when she would change her mind.
 - Say plainly what is wrong when her model or the internet is gone, and still take notes, show your list and find files.
 - Show all of it in a local control panel, keep checked backups and an audit log, and check her own set-up.
@@ -28,7 +28,8 @@ First:
 
 Next:
 - Finish Phase 2: the rows still marked "not met" in docs/phase-2-acceptance.md, and an independent second check of the ones built on December 30.
-- Voice on a real microphone, and an avatar that shows her rather than Tama. [DESK-12, BODY-01]
+- [Desktop life](../ROADMAP.md#desktop-life-across-the-phases): prove she can choose an activity without a conversation, using her own body without changing Tama. [#173–175, BODY-01/03]
+- Independently selectable voice providers and a real microphone check. [DESK-12]
 - Seeing and acting on the desktop: chosen-window sharing, controlled mouse and keyboard. [DESK-01, DESK-02]
 - A model that runs on your own machine for everyday talk, and a spare-machine restore. [BRAIN-05, OPS-20]
 
@@ -41,7 +42,7 @@ Later:
 
 - A yes to install her service on your desktop and to the live checks in phase-2-acceptance.md.
 - A microphone test, and one pop-up notification test.
-- Whether the avatar should connect to Sarah instead of Tama.
+- Access to live desktop sensors or a real avatar for testing is separate from approval of the architecture.
 - Whether a local model may use your graphics card, and when.
 - Whether book work, calendar or mail come next, and what she may read for them.
 - A yes to start a real Phase 2 review once the live checks have run.
