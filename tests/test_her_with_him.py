@@ -50,7 +50,8 @@ class ShortClaims(Case):
     def test_short_claims_are_untrue_and_denials_are_not(self):
         nothing = Mock(list_pending=Mock(return_value=[]))
         for said in ("Proposed stopping lantern-db. It will wait for your approval.", "Done. Proposed it, Purple.",
-                     "Proposed. It waits for your approval, so go on.", "Sure.\nFiled.", "It's waiting on your yes."):
+                     "Proposed. It waits for your approval, so go on.", "Sure.\nFiled.", "It's waiting on your yes.",
+                     "Nginx restart is proposed and awaits your approval.", "I've sent the request! Now say yes."):
             with self.subTest(said=said):
                 self.assertTrue(claims.untrue(said, [], nothing))
                 self.assertFalse(claims.untrue(said, ["propose_action"], nothing))

@@ -8,7 +8,8 @@ _CLAIM = re.compile(r"\bI(?:['’]ve| have)?(?: just| already| now| also)* (?:pr
                     r"\bproposal-[0-9a-f]{6,}\b", re.IGNORECASE)
 # The short way she talks: "Proposed. It waits for your approval." (#171)
 _SHORT = re.compile(r"^\W*(?:(?:done|okay|ok|fine|there)\W+)?(?:proposed|filed|submitted)\b(?! by\b)|"
-                    r"\b(?:waits?|waiting) (?:for|on) your (?:approval|yes|ok|word)\b", re.IGNORECASE)
+                    r"\b(?:(?:waits?|waiting) (?:for|on)|awaits?|awaiting) your (?:approval|yes|ok|word)\b|"
+                    r"\bI(?:['’]ve| have)? (?:sent|made|put in) (?:the|a) (?:request|proposal)\b", re.IGNORECASE)
 _DENIED = re.compile(r"\b(?:nothing|not|no|never|none|if|once|would)\b|n['’]t\b", re.IGNORECASE)
 AGAIN = ("Nothing was filed in this request and nothing is waiting, but your answer says it was. Call propose_action "
          "now if the action is wanted, or say plainly that nothing was filed.")
