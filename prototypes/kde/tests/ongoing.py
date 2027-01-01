@@ -1,6 +1,7 @@
 """Bounded, accelerated InnerLife ticks on the private KWin fixture."""
 import argparse
 from contextlib import ExitStack
+import sys
 import time
 import uuid
 
@@ -27,6 +28,11 @@ class Ongoing(probe.Probe):
         try:
             if not self.counts['frame']:
                 return True
+            # A vanished peer must not be kept alive by a pending paint.
+            self.trial.check_support()
+            if self.failure:
+                self.trial.tick(1)
+                return True
             # Cold browser startup may span a timer interval. Wait for GTK's
             # paint callback, not another clock tick; Probe.run owns the deadline.
             if isinstance(self.marker, FrameLayer) and self.marker.painted != self.marker.frames:
@@ -42,6 +48,8 @@ class Ongoing(probe.Probe):
             if state['world_seconds'] or self.commands:
                 return self.finish('geometry drove a decision')
             session.tick(1)
+            if self.failure:
+                return True
             self.first = (state['activity'] or {}).get('action')
             if self.first != self.expected or session.contact != (self.first == 'window_seat'):
                 return self.finish(f'unexpected initial activity or contact: {self.first}')
@@ -65,6 +73,8 @@ class Ongoing(probe.Probe):
         elif self.step == 3:
             for _ in range(120):
                 session.tick(1)
+                if self.failure:
+                    return True
                 if state['history']:
                     break
             if self.attachment.selected != session.target:
@@ -111,6 +121,17 @@ class Ongoing(probe.Probe):
                 return self.finish()
         return True
 
+    def body_failed(self, reason):
+        # Keep the private home ticking; Probe.run reports failure, not a pass.
+        if self.failure is None:
+            self.failure = reason
+            print(reason, file=sys.stderr, flush=True)
+        self.attachment.selected = None
+        if isinstance(self.marker, FrameLayer):
+            self.marker.clear()
+        else:
+            self.marker.place(None)
+
     def exercise_home(self, thirst, stack, frames):
         self.commands = []
         self.expected = 'make_tea' if thirst else 'window_seat'
@@ -122,16 +143,27 @@ class Ongoing(probe.Probe):
         def exchange(op, ledge):
             nonlocal send
             start = time.monotonic()
-            if send is None:
-                send = stack.enter_context(fixture_rig(frames=frames))
-            receipt = send(op, ledge)
+            try:
+                if send is None:
+                    send = stack.enter_context(fixture_rig(frames=frames))
+                receipt = send(op, ledge)
+                if frames:
+                    self.marker.receive(op, ledge, receipt)
+            except (OSError, ValueError) as exc:
+                self.body_failed(f'renderer transport failed during {op}: {exc}')
+                raise
             if frames:
-                self.marker.receive(op, ledge, receipt)
                 print('diagnostic:', op, round(1000 * (time.monotonic() - start)), 'ms', flush=True)
             self.commands.append(op)
             return receipt
 
-        exchange.there = lambda: send is None or send.there()
+        def there():
+            if send is None or send.there():
+                return True
+            self.body_failed('renderer peer exited while desktop support was available')
+            return False
+
+        exchange.there = there
         home = load_home()
         self.trial = ActivitySession(InnerLife(home, initial_state(home)), fixture_mind(thirst), exchange)
         try:

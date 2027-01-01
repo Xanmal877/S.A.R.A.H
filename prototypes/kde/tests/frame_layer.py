@@ -35,6 +35,10 @@ class FrameLayer(probe.Marker):
         self.window.set_default_size(WIDTH, HEIGHT)
         self.window.input_shape_combine_region(probe.cairo.Region())
 
+    def clear(self):
+        self.texture = None
+        self.place(None)
+
     def receive(self, op, ledge, receipt):
         self.texture = None
         frame = receipt.pop('frame', None)
