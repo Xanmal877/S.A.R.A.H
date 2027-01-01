@@ -132,6 +132,7 @@ class Probe:
         self.marker = Marker(monitor, lambda: self.select(False))
         self.monitor = monitor
         self.exercise = exercise
+        self.trial = None
         self.counts = dict.fromkeys(("ready", "frame", "hidden", "lost"), 0)
         self.deadline = time.monotonic() + LIFETIME
         self.failure = None
@@ -195,6 +196,9 @@ class Probe:
                     GLib.timeout_add(600, self.exercise_tick)
             elif event.kind != "ready":
                 self.attachment.update(event)
+                if self.trial:
+                    self.trial.update(event)
+                    self.attachment.selected = self.trial.target if self.trial.contact else None
                 self.render()
         except Exception as exc:
             self.finish(f"fixture or marker failed: {type(exc).__name__}")
@@ -222,6 +226,8 @@ class Probe:
 
     def exercise_tick(self):
         # Event-driven checks: each step waits for the previous source event.
+        if self.trial:
+            return self.life_tick()
         if self.step == 0 and self.counts["frame"]:
             self.select(True)
             if not self.marker.window.get_visible():
@@ -245,6 +251,39 @@ class Probe:
             if self.attachment.selected is not None or self.marker.window.get_visible():
                 return self.finish("lost target did not clear attachment")
             print("exercise: attach resize detach minimize loss (GTK state only)", flush=True)
+            return self.finish()
+        return True
+
+    def life_tick(self):
+        trial = self.trial
+        visible = self.marker.window.get_visible()
+        if visible != trial.contact:
+            return self.finish("marker disagrees with measured contact")
+        if self.step == 0 and self.counts['frame']:
+            print(f"life: choice={trial.choice} contact={trial.contact}", flush=True)
+            if trial.contact != (trial.choice == 'window_seat'):
+                return self.finish('seat choice did not produce a matching receipt')
+            self.initial_rect = self.attachment.rect
+            self.fixture.resize(480, 320)
+            self.step = 1
+        elif self.step == 1 and self.attachment.rect != self.initial_rect:
+            if trial.choice == 'window_seat' and (not trial.contact or len(trial.receipts) < 2):
+                return self.finish('missing follow receipt')
+            self.fixture.iconify()
+            self.step = 2
+        elif self.step == 2 and self.counts['hidden']:
+            if trial.contact or trial.state['history']:
+                return self.finish('interrupted rest was credited or retained')
+            self.fixture.destroy()
+            self.step = 3
+        elif self.step == 3 and self.counts['lost']:
+            if trial.choice == 'window_seat':
+                last = trial.receipts[-1]
+                if last.get('status') != 'lost-support' or last.get('ledgeId') != trial.target:
+                    return self.finish('missing loss receipt')
+            elif trial.receipts:
+                return self.finish('body acted without selection')
+            print('life: receipts=' + json.dumps(trial.receipts), flush=True)
             return self.finish()
         return True
 
@@ -279,15 +318,32 @@ class Probe:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kwin-pid", type=int, required=True)
-    parser.add_argument("--exercise", action="store_true", help="drive only the synthetic fixture")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--exercise", action="store_true", help="drive only the synthetic fixture")
+    group.add_argument("--life", dest="thirst", action="store_const", const=0)
+    group.add_argument("--life-thirsty", dest="thirst", action="store_const", const=1)
     args = parser.parse_args()
     try:
         runtime = isolated_runtime()
         nonce = uuid.uuid4().hex
         display, monitor = configure_gtk(f"org.sarah.KdeFixture.run{nonce}")
-        probe = Probe(runtime, args.kwin_pid, nonce, display, monitor, args.exercise)
+        probe = Probe(runtime, args.kwin_pid, nonce, display, monitor, args.exercise or args.thirst is not None)
         try:
-            probe.run()
+            if args.thirst is None:
+                probe.run()
+            else:
+                from prototypes.kde.presence import Trial
+                from prototypes.kde.rig import fixture_rig
+                with fixture_rig() as send:
+                    probe.trial = Trial(args.thirst, send)
+                    probe.run()
+                trial = probe.trial
+                trial.disconnect()
+                trial.life.tick(1, trial.mind)
+                after = (trial.state['activity'] or {}).get('action')
+                if trial.contact or after == 'window_seat' or trial.state['world_seconds'] <= 1:
+                    raise RuntimeError('life failed to continue independently of body')
+                print(f'life: rig closed; current activity={after}', flush=True)
         finally:
             probe.close()
     except Exception as exc:

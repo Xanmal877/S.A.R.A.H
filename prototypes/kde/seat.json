@@ -1,0 +1,9 @@
+{
+  "id": "window_seat", "short": "a window seat", "label": "sit on the window edge",
+  "object": "support", "when": {"support.available": true},
+  "drive": "rest", "eases": {"fatigue": 0.35, "boredom": 0.25}, "seconds": 600,
+  "outcomes": [
+    {"if": {"support.contact": true}, "succeeded": true, "notices": "The edge supported the body."},
+    {"if": {}, "succeeded": false, "notices": "No sustained contact with the edge."}
+  ]
+}

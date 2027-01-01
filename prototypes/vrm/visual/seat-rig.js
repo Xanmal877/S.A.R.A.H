@@ -60,9 +60,9 @@ export function seatRig(body, getBone) {
       pin = { ledgeId: ledge.id, offset };
       return place('sit', pin.ledgeId, target);
     },
-    follow(ledge) {
+    follow(ledge, offset = pin?.offset) {
       if (!pin || (ledge && ledge.id !== pin.ledgeId)) return { op: 'follow', status: 'ignored' };
-      const target = ledgeContact(ledge, pin.offset, halfWidth);
+      const target = ledgeContact(ledge, offset, halfWidth);
       if (target) return place('follow', pin.ledgeId, target);
       const { ledgeId } = pin;
       reset();

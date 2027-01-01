@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run only on a lead-approved test host. Never connect to an existing session.
 set -euo pipefail
-if (( $# > 1 )) || { (( $# == 1 )) && [[ $1 != --exercise ]]; }; then
-    printf 'usage: bash %s [--exercise]\n' "$0" >&2
+if (( $# > 1 )) || { (( $# == 1 )) && [[ $1 != --exercise && $1 != --life && $1 != --life-thirsty ]]; }; then
+    printf 'usage: bash %s [--exercise|--life|--life-thirsty]\n' "$0" >&2
     exit 2
 fi
 for executable in kwin_wayland dbus-daemon gdbus timeout /usr/bin/python3; do
@@ -66,4 +66,5 @@ kwin_pid=$!
 wait_socket "$XDG_RUNTIME_DIR/sarah-kde-probe" "$kwin_pid"
 gdbus wait --session --timeout 5 org.kde.KWin
 export WAYLAND_DISPLAY=sarah-kde-probe
+export SARAH_STATE_DIR="$root/state" PYTHONPATH="$source_dir/../..${PYTHONPATH:+:$PYTHONPATH}"
 timeout --foreground --kill-after=3s 40s /usr/bin/python3 -B "$source_dir/probe.py" --kwin-pid "$kwin_pid" "$@"

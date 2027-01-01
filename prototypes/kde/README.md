@@ -25,6 +25,23 @@ timeout --kill-after=4s 70s bash prototypes/kde/run-virtual.sh --exercise
 
 This starts a fresh private session bus, runtime and HOME, no XWayland, one 1024×768 output, no desktop shell. Only a native GTK window with that run's exact dedicated fixture app ID can be acquired. It starts detached. The exercise asks GTK to attach, resize the fixture, detach, reattach, minimize, and destroy the fixture. A completed exercise should print `exercise: attach resize detach minimize loss (GTK state only)`, counts with `ready=1 frame>=2 hidden>=1 lost>=1` (numbers, not the comparison symbols), and `temporary script unload accepted`. A timeout, unavailable dependency, missing event, or rejected unload is not success. The launcher disposes of its exact child compositor/bus and temporary files even on probe failure; the script stops emitting after its deadline. If the whole launcher is forcibly killed before its exit trap can run, clean up only the disposable processes/runtime from that run.
 
+### A decision without conversation (#175)
+
+Install only the [offline VRM preview](../vrm/README.md) dependencies locally first. From the repository root:
+
+```sh
+timeout 30s /usr/bin/python3 -B -m prototypes.kde.test_life -v
+timeout 30s /usr/bin/python3 -B -m prototypes.kde.test_disconnect -v
+timeout --kill-after=4s 70s bash prototypes/kde/run-virtual.sh --life
+timeout --kill-after=4s 70s bash prototypes/kde/run-virtual.sh --life-thirsty
+```
+
+These are two controlled trials, not two personalities. `presence.py` uses disposable home state, the authored traits and explicit test inputs. Only thirst changes between the runs. A synthetic frame makes `seat.json` available alongside the existing home activities. The normal `InnerLife` planner gets one decision, not a request. Fixture values are not runtime defaults. The activity's estimated effects are not awarded for selecting it.
+
+The screen body is registered for the experiment only. The chosen operation and a single fixture edge travel over inherited pipes to a local Node child. No listener, screenshot, chat, model, or owner state. Only a matching measured contact places the GTK marker. On resize the skeletal rig tracks the midpoint. Hiding the support must release it without recording successful rest. After the rig closes the home clock advances again. The other trial should produce no rig operations. If the planner changes, inspect its ranking instead of scripting either result.
+
+This measures synthetic skeletal contact and GTK state, not a rendered avatar on a desktop. One window, one decision, no repeated autonomous loop or runtime installation. The synchronous receipt exchange is bounded but only suitable for this probe. A production host still needs a cancellable asynchronous link, lease expiry, revocation, multi-output placement, and input and visual verification.
+
 ### Try an unauthenticated sender
 
 This command starts a separate detached run on the same isolated host. It finds the receiver only on the new private bus and submits an otherwise valid event from a different connection. Use Bash from the repository root:
