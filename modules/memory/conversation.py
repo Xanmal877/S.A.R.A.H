@@ -1,4 +1,6 @@
 """Bounded, short-lived transcript of each caller's recent conversation."""
+from contextlib import contextmanager
+from contextvars import ContextVar
 import logging
 import re
 import time
@@ -19,6 +21,7 @@ OPENING_MAX_CHARS = 280
 OWNER_CLI = "owner_cli"
 CUT_MARK = " … [cut] … "
 _SIDE_FLOOR = 200
+_private_opening_reply = ContextVar("private_opening_reply", default=False)
 # Openings that take back something said before; matched on the caller's words only.
 _CORRECTION = re.compile(
     r"^\W*(?:no\s*,|nein\s*,|actually\b|sorry\s*,|i mean\b|make that\b|scratch that\b|that(?:'s| is| was) wrong\b"
@@ -194,12 +197,24 @@ def _stored_text(text):
     return shortened(redact(text), MAX_TEXT_CHARS)
 
 
+@contextmanager
+def private_opening_reply():
+    """A reply could quote the private opening. Do not copy it into shared recall."""
+    token = _private_opening_reply.set(True)
+    try:
+        yield
+    finally:
+        _private_opening_reply.reset(token)
+
+
 def record_turn(character_id, person_id, user_text, reply, *, local=None):
     """`local`: whether a local model wrote the reply (None = unknown)."""
     with edit_json(_path(character_id), _empty()) as data:
         people = _checked(data)["people"]
         if person_id == OWNER_PERSON_ID:
             _discard_opening(data)
+            if character_id == "sarah" and _private_opening_reply.get():
+                return
         at = now()
         turn = {"at": at, "user": _stored_text(user_text), "reply": _stored_text(reply), "local": local}
         people.setdefault(person_id, []).append(local_mark.mark(turn))
