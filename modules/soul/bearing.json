@@ -1,0 +1,241 @@
+{
+ "source": "Sakilera's Guide, origin/dev: data/modules/system.cfg [Taking] and people.cfg [TemperamentKeys]; logic/people/taking.gd, temperament.gd",
+ "weights": {
+  "bravery": {
+   "risk": 0.4,
+   "energy": 0.2,
+   "challenger": 0.25,
+   "unshaken": 0.15
+  },
+  "caution": {
+   "patience": 0.4,
+   "loyalist": 0.35,
+   "unshaken": 0.25
+  },
+  "greed": {
+   "achiever": 0.4,
+   "selfish": 0.3,
+   "patience": 0.3
+  },
+  "sociability": {
+   "empathy": 0.4,
+   "energy": 0.3,
+   "helper": 0.15,
+   "peacemaker": 0.15
+  },
+  "curiosity": {
+   "mind": 0.35,
+   "enthusiast": 0.35,
+   "investigator": 0.15,
+   "risk": 0.15
+  },
+  "devotion": {
+   "empathy": 0.6,
+   "helper": 0.25,
+   "challenger": 0.15
+  }
+ },
+ "stretch": 2.0,
+ "wit": {
+  "mind": 0.4,
+  "confidence": 0.3,
+  "energy": 0.3
+ },
+ "centred": [
+  "bravery",
+  "caution",
+  "greed",
+  "sociability",
+  "curiosity",
+  "devotion",
+  "empathy",
+  "risk",
+  "patience",
+  "confidence",
+  "unshaken",
+  "energy",
+  "mind",
+  "wit"
+ ],
+ "fits": {
+  "praise": {
+   "proud": 0.45,
+   "touched": 0.4,
+   "embarrassed": 0.2,
+   "shrug": 0.3
+  },
+  "affection": {
+   "touched": 0.6,
+   "embarrassed": 0.4,
+   "wary": 0.2,
+   "shrug": 0.15
+  },
+  "flirting": {
+   "amused": 0.45,
+   "touched": 0.4,
+   "embarrassed": 0.3,
+   "shrug": 0.15
+  },
+  "worry about you": {
+   "touched": 0.4,
+   "shrug": 0.4,
+   "annoyed": 0.1,
+   "wary": 0.15
+  },
+  "criticism": {
+   "shrug": 0.4,
+   "annoyed": 0.35,
+   "hurt": 0.3,
+   "embarrassed": 0.2
+  },
+  "teasing or a playful insult": {
+   "amused": 0.5,
+   "shrug": 0.35,
+   "annoyed": 0.2,
+   "embarrassed": 0.25
+  },
+  "a harsh word": {
+   "annoyed": 0.55,
+   "hurt": 0.4,
+   "shrug": 0.25,
+   "embarrassed": 0.2
+  },
+  "his own news and troubles": {
+   "amused": 0.4,
+   "shrug": 0.4
+  }
+ },
+ "pull": {
+  "amused": {
+   "wit": 1.0,
+   "confidence": 0.4,
+   "sociability": 0.2,
+   "tired": -0.4
+  },
+  "touched": {
+   "devotion": 0.9,
+   "sociability": 0.5,
+   "wit": -0.3
+  },
+  "proud": {
+   "bravery": 0.6,
+   "confidence": 0.5,
+   "greed": 0.3,
+   "achiever": 0.3,
+   "wit": -0.2
+  },
+  "embarrassed": {
+   "sociability": -0.7,
+   "confidence": -0.9,
+   "wit": -0.3
+  },
+  "shrug": {
+   "caution": 0.2,
+   "patience": 0.5,
+   "peacemaker": 0.3,
+   "unshaken": -0.5
+  },
+  "annoyed": {
+   "patience": -0.8,
+   "confidence": 0.3,
+   "challenger": 0.3,
+   "devotion": -0.3,
+   "tired": 0.6,
+   "anger": 0.6
+  },
+  "hurt": {
+   "devotion": 0.6,
+   "unshaken": 0.7,
+   "wit": -0.6
+  },
+  "wary": {
+   "caution": 0.9,
+   "investigator": 0.2,
+   "sociability": -0.4
+  }
+ },
+ "take_words": {
+  "amused": "it amuses you",
+  "touched": "it touches you",
+  "proud": "you are proud, it is only what you are due",
+  "embarrassed": "it embarrasses you",
+  "shrug": "you shrug it off",
+  "annoyed": "it annoys you, you answer shortly",
+  "hurt": "it hurts",
+  "wary": "you are wary"
+ },
+ "person_words": {
+  "confidence": [
+   "unsure of herself",
+   "vain, certain she is the best there is"
+  ],
+  "bravery": [
+   "timid",
+   "bold"
+  ],
+  "greed": [
+   "open handed",
+   "wants everything for herself"
+  ],
+  "curiosity": [
+   "settled",
+   "curious"
+  ],
+  "wit": [
+   "earnest",
+   "quick and teasing"
+  ],
+  "energy": [
+   "quiet",
+   "lively"
+  ],
+  "patience": [
+   "short of patience",
+   "hard to rattle"
+  ],
+  "devotion": [
+   "not tender",
+   "devoted"
+  ]
+ },
+ "high": 0.65,
+ "low": 0.35,
+ "mood_words": {
+  "effort": [
+   null,
+   0.5,
+   "",
+   "worn out from work"
+  ],
+  "stress": [
+   null,
+   0.35,
+   "",
+   "on edge, things went wrong"
+  ],
+  "competence": [
+   0.35,
+   0.7,
+   "cross about her own misses",
+   "pleased with herself"
+  ],
+  "wonder": [
+   0.3,
+   0.7,
+   "bored, nothing new lately",
+   "excited about something new"
+  ],
+  "social_need": [
+   0.45,
+   0.8,
+   "content, had good company lately",
+   "wants company"
+  ],
+  "recreation": [
+   0.4,
+   0.7,
+   "had her fun",
+   "in the mood for fun"
+  ]
+ }
+}

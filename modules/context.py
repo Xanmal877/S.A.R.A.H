@@ -360,7 +360,8 @@ def _character_sections(agent, goal, screen_text, hive_summary, body_state, loca
     if active_goals:
         lines.append(f"\n[ACTIVE GOALS] (explicit goal lifecycle, bounded)\n{_quoted(active_goals)}")
 
-    lines.append(f"\n[MENTAL STATE] (needs/drives/personality; 0.0-1.0 unless noted)\n{_quoted(mental_state_summary)}")
+    lines.append("\n[MENTAL STATE] (who you are and how you feel now; it colours how you talk, never what is true)"
+                 f"\n{_quoted(mental_state_summary)}")
     _add_personality_shift(lines, character_id)
 
     _add_measured_results(lines, character_id)

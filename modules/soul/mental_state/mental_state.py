@@ -359,23 +359,17 @@ class MentalState:
         self._load_record(saved)
 
     def get_summary(self) -> str:
-        """A plain-text summary of the character's actual digital state -
-        physical needs plus the behavioral drives/personality that steer what
-        it wants to do. Replaces the legacy RPG health/mana/stamina readout in
-        the agent's world state (see modules/context.py)."""
-        n, d, p = self.needs, self.drives, self.personality()
-        lines = [
-            f"Focus: {d.focus:.2f}   Explore: {d.explore:.2f}",
-            f"Rest: {d.rest:.2f}   Social: {d.social:.2f}   Retreat: {d.retreat:.2f}",
-            f"Stress: {d.stress:.2f}   Anxiety: {d.anxiety:.2f}   Aggression: {d.aggression:.2f}",
-            f"Hunger: {n.hunger:.2f}   Thirst: {n.thirst:.2f}   Fatigue: {n.fatigue:.2f}",
-            f"Sanity: {n.sanity:.2f}   Morale: {n.morale:.2f}   Boredom: {n.boredom:.2f}   Loneliness: {n.loneliness:.2f}",
-        ]
+        """Who she is and how she feels, in words the model can speak from (modules/soul/bearing.py)."""
+        from modules.soul import bearing
+        p = self.personality()
+        d = self.drives
+        lines = [f"Mood now: {bearing.mood(self)}",
+                 f"Focus: {d.focus:.2f}   Explore: {d.explore:.2f}   Rest: {d.rest:.2f}   Stress: {d.stress:.2f}   "
+                 f"Sanity: {self.needs.sanity:.2f}"]
         if p is not None:
-            lines.append(
-                f"Personality: E{p.energy:.0f} N{p.mind:.0f} F{p.nature:.0f} P{p.tactics:.0f} "
-                f"(confidence {self.confidence():.2f}, risk tolerance {p.risk_tolerance:.2f})"
-            )
+            lines.insert(0, f"Personality: {bearing.person(self)}. E{p.energy:.0f} N{p.mind:.0f} F{p.nature:.0f} "
+                            f"P{p.tactics:.0f} {self.enneagram.type.title()} "
+                            f"(confidence {self.confidence():.2f}, risk tolerance {p.risk_tolerance:.2f})")
         return "\n".join(lines)
 
     def confidence(self) -> float:

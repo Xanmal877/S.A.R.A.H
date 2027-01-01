@@ -33,7 +33,7 @@ except ImportError:  # lets the restart test run, and fail, on code without grow
 
 ROOT = Path(__file__).resolve().parents[1]
 TRAITS = ("energy", "mind", "nature", "tactics", "identity")
-BASELINE = {"energy": 70, "mind": 90, "nature": 60, "tactics": 30, "identity": 80}
+BASELINE = {"energy": 80, "mind": 85, "nature": 15, "tactics": 25, "identity": 95}
 NOON = datetime(2027, 1, 1, 12, tzinfo=timezone.utc).astimezone()
 
 
@@ -166,9 +166,9 @@ class Applying(Case):
         self.assertEqual(json.dumps(mbti), json.dumps(BASELINE))
         self.assertEqual((mbti["mind"], agent.soul.mental_state.mbti.confidence,
                           agent.soul.mental_state.mbti.risk_tolerance,
-                          agent.personalityModule.personalityType), (90, 0.8, 0.55, "ENFJ-A"))
+                          agent.personalityModule.personalityType), (85, 0.95, 0.6, "ENTJ-A"))
         self.assertFalse(growth.path_of("sarah").parent.joinpath("personality_growth.json.lock").exists())
-        self.assertIn("E70 N90 F60 P30", agent.soul.mental_state.get_summary())
+        self.assertIn("E80 N85 F15 P25", agent.soul.mental_state.get_summary())
         self.assertNotIn("Personality shift", context.assemble_character_context(agent))
 
     def test_derived_numbers_follow_and_go_back(self):
@@ -176,8 +176,8 @@ class Applying(Case):
         self.write(shifts={"identity": 0.2})
         growth.apply(agent)
         self.assertEqual(traits_of(agent)[0], traits_of(agent)[1])
-        self.assertAlmostEqual(agent.soul.mental_state.mbti.confidence, 0.802, places=3)
-        self.assertAlmostEqual(agent.personalityModule.riskTolerance, 0.551, places=3)
+        self.assertAlmostEqual(agent.soul.mental_state.mbti.confidence, 0.952, places=3)
+        self.assertAlmostEqual(agent.personalityModule.riskTolerance, 0.601, places=3)
         growth.reset("sarah")
         growth.apply(agent)
         self.assertEqual(traits_of(agent), (BASELINE, BASELINE))
@@ -185,7 +185,7 @@ class Applying(Case):
     def test_context_shows_whole_numbers_and_one_bounded_line(self):
         self.write(shifts={"mind": -0.6, "identity": 0.09})
         text = context.assemble_character_context(SarahAgent())
-        self.assertIn("N89 ", text)
+        self.assertIn("N84 ", text)
         line = next(row for row in text.splitlines() if row.startswith("Personality shift"))
         self.assertIn("from your own experiences", line)
         self.assertIn("mind -0.6", line)
@@ -203,7 +203,7 @@ class Applying(Case):
                 patch.object(baseAgent.asyncio, "sleep", AsyncMock(side_effect=asyncio.CancelledError)), \
                 self.assertRaises(asyncio.CancelledError):
             asyncio.run(baseAgent._tick_loop(agent, Mock(status={})))
-        self.assertGreater(agent.soul.mental_state.mbti.mind, 90)
+        self.assertGreater(agent.soul.mental_state.mbti.mind, 85)
 
 
 class Damage(Case):
@@ -262,7 +262,7 @@ class Operator(Case):
         self.live(times=12)
         code, out = self.ctl()
         self.assertEqual(code, 0, out)
-        for part in ("not frozen", "baseline 90", "shift +0.12", "current 90.12", "0.01 a step",
+        for part in ("not frozen", "baseline 85", "shift +0.12", "current 85.12", "0.01 a step",
                      "0.5 a day", "5.0 in all", '"test"'):
             self.assertIn(part, out)
         self.assertEqual(sum(line.strip().split()[0].isdigit() for line in out.splitlines()), 10)
@@ -320,7 +320,7 @@ class Sources(Case):
         self.finish(agent, "build_clock", True)
         self.assertEqual(growth.read("sarah")["shifts"], {"mind": growth.STEP, "tactics": -growth.STEP})
         self.assertEqual((agent.personalityModule.mind, agent.soul.mental_state.mbti.tactics),
-                         (90 + growth.STEP, 30 - growth.STEP))
+                         (85 + growth.STEP, 25 - growth.STEP))
 
     def test_the_live_world_reports_what_she_finished(self):
         seen, now = [], [0.0]

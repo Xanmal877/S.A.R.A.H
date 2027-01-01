@@ -14,17 +14,12 @@ class SarahAgent(BaseCharacter):
         return SarahStateMachine(self)
         
     def SetupPersonality(self):
-        # S.A.R.A.H specific personality - the numeric backbone of the "chaos mind"
-        # described in agents/sarah_identity.md. High `mind` drives the
-        # pattern-driven/associative hypothesis generation; high `identity`
-        # drives the assertive "I found it, I'm fixing it" tone; low `tactics`
-        # keeps that chaos structured (methodical follow-through) rather than
-        # scattered.
-        self.personalityModule.energy = 70      # Somewhat extraverted, socially expressive
-        self.personalityModule.mind = 90        # Highly intuitive, associative, pattern-driven
-        self.personalityModule.nature = 60      # Balanced thinking/feeling
-        self.personalityModule.tactics = 30     # More judging/planning - structured underneath the chaos
-        self.personalityModule.identity = 80    # Assertive - willing to form opinions and challenge the user
+        from modules.soul import bearing
+
+        soul = bearing.load_soul("sarah")
+        for trait, value in soul["mbti"].items():
+            setattr(self.personalityModule, trait, value)
+        self.soul.mental_state.enneagram.from_dict(soul["enneagram"])
 
         self.personalityModule.DeterminePersonalityType()
         self.personalityModule.CalculateDecisionWeights()

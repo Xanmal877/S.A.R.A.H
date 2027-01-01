@@ -1,0 +1,24 @@
+{
+ "source": "Ariana's approved personality table (XT notes/heroes/02-ariana.md, ENTJ-A, 8w7). Its Nature and Tactics count the other way round, so 85 and 75 are 15 and 25 here. The owner named her as the model for S.A.R.A.H. on December 31.",
+ "mbti": {
+  "energy": 80,
+  "mind": 85,
+  "nature": 15,
+  "tactics": 25,
+  "identity": 95
+ },
+ "enneagram": {
+  "type": "CHALLENGER",
+  "values": {
+   "reformer": 0.35,
+   "helper": 0.25,
+   "achiever": 0.9,
+   "individualist": 0.55,
+   "investigator": 0.8,
+   "loyalist": 0.45,
+   "enthusiast": 0.95,
+   "challenger": 0.99,
+   "peacemaker": 0.05
+  }
+ }
+}

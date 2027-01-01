@@ -7,6 +7,7 @@ import re
 
 from modules import audit_log, observation, operator_stop
 from modules.inbox.store import OPERATOR
+from modules.soul import bearing
 from modules.soul.action_proposals import claims
 from modules.soul.action_proposals.action_proposals import get_risk_category
 from modules.soul.action_proposals.action_proposals import _active_store as _proposal_active_store
@@ -495,7 +496,8 @@ class ToolOrchestrator:
         It stands before the tools: after them, one model answered in her voice and called none (#171)."""
         if self.observe_only or active_person_id.get() != OPERATOR:
             return ""
-        return style_prompt(self.character_id, with_owner=True)
+        mind = getattr(getattr(self.agent, "soul", None), "mental_state", None)
+        return style_prompt(self.character_id, with_owner=True) + (bearing.toward_him(mind) if mind else "")
 
     def _refusal(self, tool_name, args):
         """Why this call must not run here, or None."""
