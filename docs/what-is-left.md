@@ -28,7 +28,7 @@ First:
 
 Next:
 - Finish Phase 2: the rows still marked "not met" in docs/phase-2-acceptance.md, and an independent second check of the ones built on December 30.
-- [Desktop life](../ROADMAP.md#desktop-life-across-the-phases): prove she can choose an activity without a conversation, using her own body without changing Tama. [#173–175, BODY-01/03]
+- [Desktop life](../ROADMAP.md#desktop-life-across-the-phases): she chose or ignored a test window seat without conversation. Connect the visible rig to the isolated overlay, check input and placement, and extend this from a single decision to ongoing activity without changing Tama. [#173–175, BODY-01/03]
 - Independently selectable voice providers and a real microphone check. [DESK-12]
 - Seeing and acting on the desktop: chosen-window sharing, controlled mouse and keyboard. [DESK-01, DESK-02]
 - A model that runs on your own machine for everyday talk, and a spare-machine restore. [BRAIN-05, OPS-20]

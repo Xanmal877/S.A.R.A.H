@@ -4,7 +4,9 @@
 
 **Current direction — January 1, 2027 (owner approved, #172–175).** Sarah has a life independent of the conversation. Her goals, experience and preferences inform whether she wants to help, initiate contact, do something else or remain silent. A model, a voice, a renderer and a tool are replaceable means of expression. None owns her identity. This revises the earlier AUTO-18 expectation of compliance. It does not remove the remaining Phase 2 home, learning (LR-1), or long-run work (#164, #171).
 
-**Next:** prove one self-chosen desktop activity without a chat turn, alongside the simulated home. See [the cross-phase sequence](#desktop-life-across-the-phases).
+**First demonstration:** In a private KWin session, one test state led to a window seat, another to making tea. No conversation was needed. The rig followed the seat and released it on minimize. This tested a skeletal proxy and a marker, not a visible Sarah. [Reproduce the experiment](prototypes/kde/README.md#a-decision-without-conversation-175).
+
+**Next:** put a permitted rig on the isolated surface, check visible contact, click-through and focus, and measure cost before selecting a host. Continue the existing Phase 2 work in parallel. See [the cross-phase sequence](#desktop-life-across-the-phases).
 
 This follows the December 19 master roadmap, §7. The [October roadmap](docs/roadmap-2026-10-05.md) is a historical snapshot with different phase numbers. For test conditions and deployment limits, see the [handoff](HANDOFF.md).
 

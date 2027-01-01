@@ -2,7 +2,13 @@
 
 ## Current work: independent desktop life
 
-The owner approved the [cross-phase plan](ROADMAP.md#desktop-life-across-the-phases). It supersedes the old AUTO-18 compliance requirement and the question about replacing Tama. Keep Tama separate. #172 enables deliberate non-action in a request before any tool. The five isolated request-choice tests passed using supplied model decisions; this is not a live model evaluation. #173 and #174 are separate feasibility experiments; #175 requires an independent activity outside conversation and a confirmed physical outcome, not an animation on a timer. No service install, personal state, live sensor access or replacement identity. Earlier entries below describe their own revisions.
+The owner approved the [cross-phase direction](ROADMAP.md#desktop-life-across-the-phases) and initial experiments. Keep Tama separate. #172 revises AUTO-18: permission is not willingness. The six new request tests exercise supplied decisions, including refusing without a second action attempt on an incorrect proposal claim. No live model evaluation, service install, personal state, live sensors or replacement identity.
+
+Code `2a4ec21`: `scripts/run_tests.py -j 4 --file-timeout 330` in a disposable HOME, loopback only, TMPDIR under `~/XT/tmp`: 2,239 tests, OK (6 skipped). Use the repo's per-file runner, not shared-process discovery: the untouched `e0e0bb6` also fails the latter across profile, body and machine checks. A hidden ancestor of TMPDIR invalidates folder-sharing fixtures. Earlier results below describe their own revisions.
+
+- #173: [offline WebGL preview](prototypes/vrm/README.md). Chromium loaded a synthetic VRM0, checked contact, follow, release and expression without HTTP. Uvi supplied two MIT geometry adaptations, no assets or personality.
+- #174–175: [private virtual KWin tests](prototypes/kde/README.md). Four protocol checks plus eight decision and disconnect checks. In `--life` the planner chose `window_seat`, the skeleton followed resize, support was lost on minimize and after disconnection the next activity was `nap`. In `--life-thirsty` only thirst differed: `make_tea` continued with zero rig commands. No timed emotion, speech or unearned rest.
+- Next: render an authorized rig on the isolated test surface rather than a marker. Verify input, focus, movement, scale and cost before choosing a production host. The two trials use disposable state, not the ongoing daemon. No approval for live desktop observation or installation is implied.
 
 ## Evening sprint, December 30 (`task/sarah-sprint-1230`): read this first
 
