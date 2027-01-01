@@ -11,6 +11,12 @@
     "(?:(?:play|go\\s+back\\s+to)\\s+(?:the\\s+)?)?previous\\s+(?:song|track)",
     "go\\s+back\\s+(?:a|one)\\s+(?:song|track)"
   ],
+  "write_new_file": [
+    "(?:write|jot|note|put|save)\\s+(?:down\\s+)?(?:this|that|it)(?:\\s+down)?\\s+(?:in|into|to|as)\\s+(?:(?:a|an)\\s+(?:new\\s+)?(?:(?:text|markdown|csv)\\s+)?file\\b.*|\\S+\\.(?:txt|md|csv)(?:\\s.*)?)",
+    "(?:write|jot)\\s+(?:this|that|it)\\s+down\\s+(?:in|into)\\s+my\\s+[\\w-]+(?:\\s+folder)?",
+    "(?:make|create|start|write|save)\\s+(?:me\\s+)?(?:a|another)\\s+(?:new\\s+)?(?:(?:text|markdown|csv)\\s+)?file\\b.*",
+    "(?:save|write|put|jot)\\s+(?:down\\s+)?(?:a|an|my|the)\\s+.+?\\s+(?:as|to|into|in)\\s+(?:a\\s+(?:new\\s+)?(?:(?:text|markdown|csv)\\s+)?file\\b.*|\\S+\\.(?:txt|md|csv)(?:\\s.*)?)"
+  ],
   "set_clipboard": [
     "copy\\s+(?:the (?:text|words?|phrase|number) )?(?P<what>.+?)\\s+(?:to|into|onto)\\s+(?:my|the)\\s+clipboard",
     "put\\s+(?:the (?:text|words?|phrase|number) )?(?P<what>.+?)\\s+(?:on|in|into|onto)\\s+(?:my|the)\\s+clipboard",

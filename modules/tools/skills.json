@@ -104,5 +104,9 @@
   "complete_inbox_item": {"needs": [], "example": {"item_id": 1}, "ask": "I did inbox item 1. Tick it off.", "args": {"item_id": "1"}},
   "list_projects": {"needs": [{"setting": "shared_folder"}, {"program": ["git"]}], "example": {}, "ask": "Which of my projects have unpushed or uncommitted work?"},
   "project_status": {"needs": [{"setting": "shared_folder"}, {"program": ["git"]}], "example": {"name": "app"}, "ask": "How is my project called lantern doing?", "args": {"name": "lantern"}},
-  "look_up": {"needs": [{"setting": "ollama_key"}], "example": {"query": "newest Blender version"}, "ask": "Look up what version of Blender is newest.", "args": {"query": "blender"}}
+  "look_up": {"needs": [{"setting": "ollama_key"}], "example": {"query": "newest Blender version"}, "ask": "Look up what version of Blender is newest.", "args": {"query": "blender"}},
+  "write_new_file": {"needs": [{"setting": "shared_folder"}], "example": {"folder_or_path": "notes", "name": "shopping.txt", "text": "milk\nbread\n"}, "ask": "Save a shopping list with milk and bread as shopping.txt in my notes folder.", "args": {"folder_or_path": "notes", "name": "shopping.txt", "text": "milk"}},
+  "move_shared_file": {"needs": [{"setting": "shared_folder"}], "example": {"path": "notes/draft.md", "to": "done"}, "ask": "Move draft.md into the done folder.", "args": {"path": "draft.md", "to": "done"}},
+  "bin_shared_file": {"needs": [{"setting": "shared_folder"}], "example": {"path": "notes/old.txt"}, "ask": "Put old.txt in the bin.", "args": {"path": "old.txt"}},
+  "undo_file_change": {"needs": [{"setting": "shared_folder"}], "example": {"number": 1}, "ask": "Undo file change 1.", "args": {"number": 1}}
 }

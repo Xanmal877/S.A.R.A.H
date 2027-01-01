@@ -41,6 +41,8 @@ CHANNELS = {
         "browser_clear_network_log", "browser_start_trace", "browser_stop_trace"), ()),
     "file names and contents": ("whoever sends or downloads a file", (
         "find_files", "search_files", "read_shared_file", "diff_directory", "check_new_downloads"), ()),
+    "her own file changes": ("whoever named the files", (
+        "write_new_file", "move_shared_file", "bin_shared_file", "undo_file_change"), ()),
     "clipboard": ("whatever was last copied", ("get_clipboard", "set_clipboard"), ()),
     "web look-ups": ("whoever wrote the page", ("look_up",), ()),
     "window and player titles": ("any application", (

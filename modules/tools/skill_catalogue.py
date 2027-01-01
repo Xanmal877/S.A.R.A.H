@@ -195,11 +195,12 @@ def unusable(installed=_installed) -> dict:
 
 
 def entry(name) -> dict:
+    read_back = {*postconditions.TABLE, *postconditions.FILE_CHANGES}
     info = registry.get_tool(name)
     extra = data().get(name, {})
     return {"name": name, "description": info["description"], "input": info["args_schema"],
             "output": _output(info["func"]), "from": origin(info["func"]),
             "routes": routes(name), "group": group_of(name), "permission": permissions(name),
-            "check": ("its effect is read back afterwards" if name in postconditions.TABLE
+            "check": ("its effect is read back afterwards" if name in read_back
                       else "its effect is not checked"),
             "version": version(info), "needs": needs(name), "example": extra.get("example")}

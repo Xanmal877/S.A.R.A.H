@@ -68,6 +68,7 @@ NO_STORE = {
     "pull_file_from_peer", "browser_navigate", "browser_click", "browser_type", "browser_read_page",
     "browser_screenshot", "browser_accessibility_tree", "browser_network_log",
     "browser_clear_network_log", "browser_start_trace", "browser_stop_trace",
+    "write_new_file", "move_shared_file", "bin_shared_file", "undo_file_change",
 }
 
 

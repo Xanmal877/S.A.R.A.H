@@ -32,7 +32,7 @@ GROUPS = {
             "git_status git_log git_diff git_pull git_commit"),
     "projects": ("user's projects", "project unpushed uncommitted", "list_projects project_status"),
     "files": ("directory changes", "file folder directory download document",
-              "diff_directory"),
+              "diff_directory write_new_file move_shared_file bin_shared_file undo_file_change"),
     "memory": ("facts, episodes",
                "remember forget memories memorize recall fact episode",
                "store_memory retrieve_memory record_episode retrieve_episodes get_memory_summary "
