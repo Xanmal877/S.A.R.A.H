@@ -90,7 +90,7 @@ def _machine(client):
 
 
 class OldBehaviour(_Fixture):
-    def test_ten_rounds_under_a_refusing_server_send_no_request(self):
+    def test_ten_refused_rounds_do_not_send_ten_requests(self):
         self.reply = _refused()
         machine = _machine(self.client)
 

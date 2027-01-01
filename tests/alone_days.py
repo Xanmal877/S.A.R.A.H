@@ -29,7 +29,7 @@ from modules.tools.init_tools import register_all_tools  # noqa: E402
 from modules.tools.tool_registry import registry  # noqa: E402
 
 GOALS = ("Sort my spreadsheet of expenses", "Keep an eye on the disk space", "Check that no service is failing")
-STEP = 1800
+STEP = int(os.environ.get("ALONE_STEP", 1800))
 
 
 class NoModel:

@@ -252,7 +252,7 @@ class Cancelling(Base):
     def checkpoint(self):
         return self.store.get_goal(self.goal)["checkpoint"]
 
-    async def test_every_reason_cancels_the_round(self):
+    async def test_every_reason_cancels_at_the_model_call(self):
         for how, undo in (
                 (lambda: controls.apply("sarah", "pause", self.goal), lambda: controls.apply("sarah", "resume", self.goal)),
                 (lambda: operator_stop.stop("enough"), operator_stop.resume),
