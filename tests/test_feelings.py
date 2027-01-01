@@ -1,7 +1,10 @@
 """#180: what he says to her leaves a fading feeling."""
 import unittest
 
-from modules.soul import bearing, hearing
+from modules.soul import bearing, feelings, hearing
+
+NOON = 1_800_000_000.0
+HOUR = 3600
 
 HEARD = (
     ("you're the worst", "a harsh word"), ("You are so useless.", "a harsh word"), ("you idiot", "a harsh word"),
@@ -45,6 +48,48 @@ class Hearing(unittest.TestCase):
 
     def test_every_kind_is_one_bearing_knows(self):
         self.assertLessEqual(set(hearing.RULES["kinds"]) - {"an apology"}, set(bearing.RULES["fits"]))
+
+
+class Fading(unittest.TestCase):
+    def value(self, rows, feeling, now=NOON):
+        return next((feelings.left(row, now) for row in rows if row["feeling"] == feeling), 0.0)
+
+    def test_the_same_thing_again_weighs_less_and_never_passes_the_cap(self):
+        rows, values = [], []
+        for _ in range(20):
+            rows = feelings.after(rows, "a harsh word", "annoyed", NOON)
+            values.append(self.value(rows, "annoyed"))
+        steps = [b - a for a, b in zip(values, values[1:])]
+        self.assertEqual(steps, sorted(steps, reverse=True))
+        self.assertLessEqual(values[-1], feelings.RULES["cap"])
+        self.assertEqual(len(rows), 1)
+
+    def test_it_halves_in_hours_and_is_gone_within_a_day(self):
+        rows = feelings.after([], "a harsh word", "annoyed", NOON)
+        half = NOON + feelings.RULES["half_life_h"] * HOUR
+        self.assertAlmostEqual(self.value(rows, "annoyed", half), self.value(rows, "annoyed") / 2)
+        full = [{"feeling": "hurt", "v": 1.0, "at": NOON, "times": 9}]
+        self.assertEqual(self.value(full, "hurt", NOON + 24 * HOUR), 0.0)
+        self.assertEqual(feelings.after(full, "x", "shrug", NOON + 48 * HOUR), [])
+
+    def test_a_shrug_leaves_nothing_and_an_apology_shrinks_only_what_is_sore(self):
+        self.assertEqual(feelings.after([], "criticism", "shrug", NOON), [])
+        rows = []
+        for take in ("annoyed", "hurt", "proud"):
+            rows = feelings.after(rows, "a harsh word", take, NOON)
+        eased = feelings.after(rows, "an apology", None, NOON)
+        for feeling in ("annoyed", "hurt"):
+            self.assertLess(self.value(eased, feeling), self.value(rows, feeling) / 2)
+        self.assertEqual(self.value(eased, "proud"), self.value(rows, "proud"))
+
+    def test_damaged_and_future_rows_are_ignored(self):
+        good = {"feeling": "annoyed", "v": 0.5, "at": NOON, "times": 1}
+        bad = [None, "x", {}, {**good, "feeling": "joy"}, {**good, "v": "1"}, {**good, "v": float("nan")},
+               {**good, "v": 7}, {**good, "at": NOON + HOUR}, {**good, "times": -1}, {**good, "words": "you"},
+               {**good, "feeling": []}]
+        self.assertEqual(feelings.sound(bad, NOON), [])
+        self.assertEqual(feelings.sound({"feeling": "annoyed"}, NOON), [])
+        self.assertEqual(feelings.sound(bad + [good] * 30, NOON), [good])
 
 
 if __name__ == "__main__":

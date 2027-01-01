@@ -4,6 +4,8 @@ from contextlib import contextmanager
 from datetime import datetime
 import sys
 
+from modules.soul import feelings
+
 
 def _same_kind(default, value) -> bool:
     """Numbers stay finite numbers; anything else keeps its type."""
@@ -303,6 +305,7 @@ class MentalState:
     def __init__(self):
         self.moved = {}
         self.corrected = 0
+        self.feelings = []
         self.character_id = "sarah"
         self.needs = NeedsModule()
         self.drives = DrivesModule()
@@ -324,7 +327,8 @@ class MentalState:
         self.take_corrections(saved)
 
     def take_corrections(self, saved):
-        """The owner's `mood set`, once each, from the saved file."""
+        """The owner's `mood set`, once each, and what his words left, from the saved file."""
+        self.feelings = feelings.sound(saved.get("feelings"))
         rows = saved.get("corrections")
         for row in rows if isinstance(rows, list) else []:
             name, value, seq = (row.get(k) for k in ("name", "value", "seq")) if isinstance(row, dict) else (None,) * 3
@@ -348,6 +352,7 @@ class MentalState:
             "enneagram": self.enneagram.to_dict(),
             **({"moved": dict(self.moved)} if self.moved else {}),
             **({"corrected": self.corrected} if self.corrected else {}),
+            **({"feelings": self.feelings} if self.feelings else {}),
         }
 
     def from_dict(self, saved: dict):
