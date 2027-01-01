@@ -218,5 +218,18 @@ class Asked(Chat):
         self.assertEqual((self.ran, self.orchestrator.tools_run), ([], ["list_inbox"]))
 
 
+class Told(Chat):
+    async def test_the_work_prompt_says_it_in_one_short_line(self):
+        line = " His plain ask for music or the clipboard is approval enough."
+        self.assertLessEqual(len(line), 120)
+        self.assertIn(line, (await self.say(PAUSE))[0])
+        for options in ({"person": "discord:42"}, {"person": None, "observe_only": True}):
+            self.assertNotIn(line, (await self.say(PAUSE, **options))[0])
+
+    async def test_show_tools_says_so_of_these_tools_only(self):
+        shown = (await self.say("Restart nginx.", call("show_tools", group="media")))[1].split("TOOL: ")[-1]
+        self.assertEqual(shown.count("No approval when he asks for it."), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -334,6 +334,11 @@ class ToolOrchestrator:
         encoded = json.dumps(schema, separators=(',', ':'))
         return f'- {name}: {desc} args_schema={encoded}'
 
+    def _shown_definition(self, name, desc):
+        """What show_tools says of a tool: also that his asking is enough for it (#183)."""
+        note = " No approval when he asks for it." if name in on_request.TOOLS and self._with_him() else ""
+        return self._definition(name, desc + note)
+
     def _refresh_definitions(self, messages, shown):
         """A tool she used brings its group's definitions into the prompt; the first in a talk, the manual."""
         if self._talking():
@@ -511,6 +516,8 @@ class ToolOrchestrator:
                 "'proposal_id' argument with the exact same args you proposed. Without an approved "
                 "matching proposal the action is refused."
             )
+            if self._with_him():
+                approval += " His plain ask for music or the clipboard is approval enough."
             if remember.offered():
                 approval += remember.INSTRUCTION
         return approval
@@ -716,7 +723,7 @@ class ToolOrchestrator:
 
     async def _dispatch(self, tool_name, args, proposed, may_correct):
         """(what she is told, whether it used up the one correction, "go" on, "stay" or "end" here)."""
-        result = (self._view.show(args, self._permitted_tools(), self._definition)
+        result = (self._view.show(args, self._permitted_tools(), self._shown_definition)
                   if tool_name == SHOW_TOOLS else self._refusal(tool_name, args))
         if result is not None:
             return result, False, "go"
