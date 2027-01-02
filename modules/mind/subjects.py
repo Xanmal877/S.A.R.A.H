@@ -105,7 +105,8 @@ def said(look: Look) -> list:
     found = []
     for turn in _turns(look)[::-1]:
         words = re.sub(RULES["told"], "", " ".join(turn["user"].split()).strip(" .!"), flags=re.IGNORECASE)
-        if not re.search(RULES["order"], words, re.IGNORECASE) and 2 < len(words.split()) and len(words) <= 60 and not words.endswith("?") and not pain.said(words):
+        order = re.search(RULES["order"], words, re.IGNORECASE) or words.endswith("?")
+        if not order and 2 < len(words.split()) and len(words) <= 60 and not pain.said(words):
             found.append(Subject("said", f"\"{words}\"", _known(look)))
     return found
 
