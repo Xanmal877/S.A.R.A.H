@@ -208,6 +208,8 @@ def _note_outcome(data: dict, call: Call, kind: str | None) -> None:
         pause["until"] = time.time() + max(_step(pause["strikes"]), call.retry_after)
     else:
         pause["until"] = max(pause["until"], time.time() + call.retry_after)
+    if call.retry_after:
+        pause["said"] = time.time() + call.retry_after  # the provider's own word on when
     data["pauses"][call.route] = pause
 
 
@@ -238,7 +240,7 @@ def _clean(data) -> dict:
     pauses = pauses if isinstance(pauses, dict) else {}
     return {"days": {day: {key: _clean_entry(entry) for key, entry in rows.items()}
                      for day, rows in days.items() if isinstance(rows, dict)},
-            "pauses": {route: {"strikes": pause["strikes"], "until": pause["until"]}
+            "pauses": {route: {key: pause[key] for key in ("strikes", "until", "said") if _number(pause.get(key))}
                        for route, pause in pauses.items() if isinstance(pause, dict)
                        and type(pause.get("strikes")) is int and _number(pause.get("until"))}}
 
@@ -414,11 +416,51 @@ def limit_line() -> str:
     return "limits per day: " + ", ".join(f"{name.replace('_', ' ')} {value}" for name, value in allowed.items())
 
 
+def _shares(rows: dict, label) -> str:
+    """"name N requests, M tokens" for each group of today's model requests."""
+    found = {}
+    for key, row in rows.items():
+        if key.rsplit("|", 1)[-1] not in SEARCHES:
+            found.setdefault(label(key), []).append(row)
+    return "; ".join(
+        f"{name} {sum(row['requests'] for row in group)} requests, "
+        f"{sum(row['input_tokens'] + row['output_tokens'] for row in group)} tokens"
+        for name, group in sorted(found.items()))
+
+
+def _next_limit(rows: dict) -> str:
+    """The daily limit that will be reached first, by the share of it that is left."""
+    allowed = limits()
+    if not allowed:
+        return "next limit: none of yours is set"
+    chats, own = _spent(rows), _spent(rows, "autonomous")
+    used = {"all_requests": chats[0], "autonomous_requests": own[0], "autonomous_tokens": own[1]}
+    name = min(allowed, key=lambda name: max(allowed[name] - used[name], 0) / max(allowed[name], 1))
+    return (f"next limit: {name.replace('_', ' ')}, {max(allowed[name] - used[name], 0)} of {allowed[name]} left; "
+            "it starts again at midnight")
+
+
+def _today_lines(data: dict) -> list[str]:
+    rows = data["days"].get(date.today().isoformat(), {})
+    lines = [f"today by {name}: {_shares(rows, label) or 'no model requests'}" for name, label in (
+        ("purpose", lambda key: key.rsplit("|", 1)[-1]),
+        ("provider", lambda key: key.split("|", 1)[0].replace(":", " ")))]
+    lines.append(_next_limit(rows))
+    for route, pause in sorted(data["pauses"].items()):
+        if pause.get("said", 0) > time.time():
+            lines.append(f"provider: {route.replace(':', ' ')} says to try again after "
+                         f"{datetime.fromtimestamp(pause['said']):%Y-%m-%d %H:%M}")
+        else:
+            lines.append(f"provider: {route.replace(':', ' ')} refused for its usage limit and gave no reset time "
+                         "still to come")
+    return lines
+
+
 def report(days: int = 7) -> list[str]:
     data = read()
     lines = _table(data["days"], days)
     lines.append("estimate: prompt characters / 4; input and output are what the server reported")
-    lines.append(limit_line())
+    lines += [*_today_lines(data), limit_line()]
     if refused := _over_limit(data, "autonomous"):
         lines.append(f"now: {refused.removeprefix('Error: ')}")
     for route, pause in sorted(data["pauses"].items()):
