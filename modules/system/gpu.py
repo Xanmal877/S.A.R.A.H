@@ -1,7 +1,10 @@
 """Free memory, and whether he is playing: nvidia-smi and /proc, nothing else (#189)."""
+import json
 import os
+from pathlib import Path
 import subprocess
 
+LAUNCHERS = tuple(json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))["launchers"])
 PROC = "/proc"
 SMI = ("nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits")
 TIMEOUT_S = 3
@@ -54,6 +57,8 @@ def _is_game(folder: str, names: set) -> bool:
         return True
     if any(name.startswith("gamescope") for name in called):
         return True
+    if any(name.startswith(LAUNCHERS) for name in called):
+        return False
     return any(name.startswith("godot") for name in called) and not _hers(folder, argv)
 
 

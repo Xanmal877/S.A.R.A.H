@@ -1,0 +1,4 @@
+{
+ "source": "#197: program names that only start an engine, so they are no game. The Steam client alone is none already.",
+ "launchers": ["godothub", "godot-hub", "godot_hub"]
+}
