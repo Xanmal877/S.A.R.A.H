@@ -3,6 +3,7 @@ into closed lists and says her settled answer; nothing else of the talk is its d
 import asyncio
 import hashlib
 import logging
+import os
 import re
 from dataclasses import asdict
 from datetime import datetime
@@ -13,7 +14,7 @@ from modules.context import (GENERAL_HEADING, _memory_reminder_summary, _semanti
 from modules.files import changes, shared
 from modules.inner_world.report import context_section
 from modules.memory import conversation, local_mark
-from modules.mind import decide, ears, found, keep, musing, sheet, speak, taste, who
+from modules.mind import decide, ears, found, keep, musing, report, sheet, speak, taste, who
 from modules.projects.overview import Overview
 from modules.soul import bearing, feelings, hearing, pain
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store, get_risk_category
@@ -34,6 +35,7 @@ EVEN = 0.1
 TOLD = "tell:"
 NOT_UNDERSTOOD = ("other", "question about the world", "request")  # with no deed, and no one to translate them
 GOAL_KEPT = "The goal is kept."
+_OF_REPORT = ("report", "into")
 
 
 def _safely(read, empty):
@@ -210,6 +212,21 @@ def _model(orchestrator, client):
     return reply
 
 
+def _reported(orchestrator, caller, args: dict, result: str) -> list:
+    """The search she was let do, turned into the report he asked for, and filed where he said (#193)."""
+    local = caller.him and not orchestrator.leaves_machine
+    if "into" not in args:
+        return [("search_files", args, "ran", _safely(lambda: report.build(args["text"], local), result))]
+    if not local or (refused := operator_stop.refusal()):
+        return [("search_files", args, "ran", result)]
+    done, text = report.filed(args["text"], args["into"], local)
+    said = (f"Written: {done['path']} (change {done['change']}; it can be undone)." if done["ok"]
+            else f"Error: not written: {done['error']}.")
+    name = os.path.basename(done["path"]) if done["ok"] else "the report"
+    return [("search_files", args, "ran", text),
+            ("write_new_file", {"name": name}, "ran" if done["ok"] else "failed", said)]
+
+
 async def _hands(orchestrator, caller, answer, world, kept: str) -> list:
     """(tool, args, state, result) of each deed she chose and of those its results call for."""
     results, queue = [], list(answer.deeds)
@@ -223,10 +240,13 @@ async def _hands(orchestrator, caller, answer, world, kept: str) -> list:
             results.append((tool, args, "ran", GOAL_KEPT))
             continue
         orchestrator._next_step = f"go on after {tool}"
-        state, result = await orchestrator.do(tool, args)
+        state, result = await orchestrator.do(tool, {k: v for k, v in args.items() if k not in _OF_REPORT})
         if state == "failed" and not caller.him:
             result = ""  # an error's insides are for him
-        results.append((tool, args, state, str(result)))
+        done = [(tool, args, state, str(result))]
+        if state == "ran" and "report" in args:
+            done = _reported(orchestrator, caller, args, str(result))
+        results += done
         if (then := decide.follow(answer, tool, args, result, world)) and then[0] in caller.tools:
             answer.deeds.append(then)
             queue.append(then)

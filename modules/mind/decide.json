@@ -30,6 +30,8 @@
   "pain": ["him"],
   "request": []
  },
+ "report": {"files": 8, "per_file": 4, "sentences": 20, "sentence_chars": 300,
+             "skip_words": ["the", "a", "an", "and", "or", "of", "my", "our", "about", "on", "for", "to", "in"]},
  "no_day": "You kept nothing about your day, so you have nothing to tell of it. Do not make anything up.",
  "her_day": "\\b(?:did you do|have you (?:done|been)|your day|you doing|up to|you (?:reading|making|building)|working on)\\b",
  "no_record": "Nothing in your own records says that you did that.",
