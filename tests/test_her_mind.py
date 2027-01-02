@@ -319,7 +319,8 @@ class HerHands(Talking):
         self.assertEqual(self.ran, [])
 
     def test_her_sheet_is_not_read_out_and_worn_words_are_named(self):
-        self.assertNotIn("He says goodbye for now.", self.say("good night", Voice(line="He says goodbye for now. Sleep well.")))
+        read_out = Voice(line="He says goodbye for now. Sleep well.")
+        self.assertNotIn("He says goodbye for now.", self.say("good night", read_out))
         talked = sheet.Talk("hm", turns=(("a", "imagine that"), ("b", "imagine this")))
         self.assertEqual(sheet._worn(talked), ["imagine"])
 
@@ -374,8 +375,20 @@ class HerHands(Talking):
         self.assertFalse(consequence.wonder("sarah", thing, "for", None))
         self.assertEqual(wonder._interests("sarah"), ["how clever birds are"])
 
+    def test_an_honest_done_is_kept_and_too_please_is_heard(self):
+        for text in ("Add milk to my list.", "Put bread on my list too, please."):
+            self.assertEqual(self.say(text, Voice(line="done. it's on your list.")), "done. it's on your list.")
+        self.assertEqual(self.ran, ["add_inbox_item"])
+        self.assertNotIn("wiped", self.say("Add milk to my list.", Voice(line="done. everything's wiped.")))
+
+    def test_no_day_is_made_up(self):
+        model = Voice(line="nothing you get to hear about.")
+        self.say("What did you do today?", model)
+        self.assertIn("nothing to tell", model.prompts[-1])
+        self.assertNotIn("apologises", self.say("Sorry, that was mean.", Voice(line="he apologises. about time.")))
+
     def test_what_was_done_is_not_denied(self):
-        reply = self.say("Add milk to my list.", Voice(line="sure. nothing’s done yet, you impatient little shopper."))
+        reply = self.say("Add milk to my list.", Voice(line="sure. nothing’s done yet, you impatient shopper."))
         self.assertEqual(self.ran, ["add_inbox_item"])
         self.assertNotIn("nothing", reply)
 

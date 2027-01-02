@@ -192,6 +192,9 @@ def answer(mind, heard: list, world: World) -> Answer:
     if unheld and not result.deeds:
         result.stance, result.why = "no", "you cannot"
         result.tells.append(Tell(RULES["no_hands"]))
+    if "question about her" in kinds and not world.records.get("doing") \
+            and re.search(RULES["her_day"], world.text, re.IGNORECASE):
+        result.tells.append(Tell(RULES["no_day"]))
     _tells(result, heard, world)
     _brought_up(result, heard, world)
     return result

@@ -11,11 +11,15 @@ from modules.mind import decide
 from modules.soul.action_proposals import claims
 
 RULES = json.loads(Path(__file__).with_name("lines.json").read_text(encoding="utf-8"))
-_RE = {name: re.compile(RULES[name], re.IGNORECASE) for name in ("agreeing", "refusing", "claim", "done", "waits", "denied")}
+_RE = {name: re.compile(RULES[name], re.IGNORECASE) for name in ("agreeing", "refusing", "claim",
+       "done", "waits", "denied")}
 _EXACT = re.compile(r"\d[\w.:/-]*\w|\d|(?<![\w/])/[\w./-]+|\b\w+@[\w.-]+")
 _SHEET = json.loads(Path(__file__).with_name("sheet.json").read_text(encoding="utf-8"))
-_ROWS = tuple(row for part in ("kinds", "states", "takes") for row in _SHEET[part].values() if len(row) > 9)
+_ROWS = tuple(row.strip().casefold() for part in ("kinds", "states", "takes") for rows in _SHEET[part].values()
+              for row in re.split(r"(?<=[.])\s+", rows) if len(row) > 9 and row.startswith(("He ", "It ", "You ")))
 _PREFERS = re.compile(r"^You prefer (.+?):")
+_WIPED = re.compile(r"\b(?:everything|all (?:of )?(?:it|your \w+))(?:['’]s| is| are| has been)? (?:now )?"
+                    r"(?:deleted|gone|wiped|removed|erased)\b", re.IGNORECASE)
 QUIET = frozenset(decide.RULES["always"]) - {"list_pending_actions"}  # what she writes down is not read out
 _NAME = re.compile(r"(?<![.!?…]\s)(?<!^)(?<![\"'(])\b[A-Z][a-z]{2,}\b")
 
@@ -23,6 +27,12 @@ _NAME = re.compile(r"(?<![.!?…]\s)(?<!^)(?<![\"'(])\b[A-Z][a-z]{2,}\b")
 def _changed(results) -> list:
     """The tools that really changed something, as far as the runtime saw."""
     return [tool for tool, _, state, _ in results if state == "ran"]
+
+
+def _done(answer, results) -> bool:
+    """What he asked for was really done, and nothing of it waits."""
+    return (any(tool == answer.wanted or tool in QUIET for tool in _changed(results))
+            and not any(state == "filed" for _, _, state, _ in results))
 
 
 def _claims_untruly(reply: str, answer, results) -> bool:
@@ -33,8 +43,8 @@ def _claims_untruly(reply: str, answer, results) -> bool:
                 return True
         elif not any(tool.startswith(tuple(RULES["claim_tools"].get(verb, "?").split())) for tool in ran):
             return True
-    if answer.wanted and answer.wanted in ran:
-        return False
+    if _done(answer, results):  # that one thing, and nothing wider
+        return bool(_WIPED.search(reply))
     return bool(_RE["done"].search(reply)) or bool(answer.wanted and claims.sounds_done(reply))
 
 
@@ -47,7 +57,7 @@ def _invented(reply: str, sheet: str, text: str) -> str:
 
 def fault(reply: str, sheet: str, answer, results=(), text: str = "") -> str:
     """What is wrong with this line, or ''."""
-    if any(leak in reply for leak in (*RULES["leaks"], *_ROWS)):
+    if any(leak in reply for leak in RULES["leaks"]) or any(row in reply.casefold() for row in _ROWS):
         return "you repeated the headings you were given"
     if len(reply) > RULES["max_chars"]:
         return "it is far too long"
@@ -60,8 +70,7 @@ def fault(reply: str, sheet: str, answer, results=(), text: str = "") -> str:
         return "it says a job is running, and none is"
     if answer.wanted and any(state == "filed" for _, _, state, _ in results) and not _RE["waits"].search(reply):
         return "you left out that it waits for his approval"
-    done = [tool for tool in _changed(results) if tool == answer.wanted or tool in QUIET]
-    if done and not any(state == "filed" for _, _, state, _ in results) and _RE["denied"].search(reply):
+    if _done(answer, results) and _RE["denied"].search(reply):
         return "it says nothing was done, and it was done"
     if answer.stance in ("no", "later") and _RE["agreeing"].search(reply):
         return "it agrees, and your answer is no"
@@ -110,7 +119,7 @@ def _to_him(text: str) -> str:
 
 def _told(answer) -> list:
     own = {decide.RULES["common"]: "common", decide.RULES["no_look_up"]: "no_look_up",
-           decide.RULES["no_hands"]: "no_hands"}
+           decide.RULES["no_hands"]: "no_hands", decide.RULES["no_day"]: "no_day"}
     return [RULES[own[tell.text]] if tell.text in own else _to_him(bounded_text(tell.text, 200))
             for tell in answer.tells[:3]]
 

@@ -10,7 +10,7 @@
  "max_deeds": 40,
  "max_chars": 2000,
  "lead": "^\\W*(?:(?:please|hey|hi|ok|okay|oh|so|sarah|and|also|now|then|just|quickly|can you|could you|would you|will you|i said|i told you to)\\b\\W*)*",
- "tail": "(?:[\\s,]+(?:please|sarah|now|then|for me|today|just do it|do it))*[\\s.!?]*$",
+ "tail": "(?:[\\s,]+(?:please|too|also|as well|sarah|now|then|for me|today|just do it|do it))*[\\s.!?]*$",
  "rules": [
   ["order to be quiet", "(?:shut up|be quiet|quiet|hush|silence|stop talking)(?: for (?:a )?(?:bit|second|minute|while))?"],
   ["order to stop", "(?:stop(?: it| that)?|enough(?:,? drop it)?|drop it|leave it|cut it out|knock it off)"],
@@ -18,7 +18,7 @@
   ["goodbye", "(?:bye|goodbye|good night|night|see you(?: later| tomorrow)?|later|i'?m (?:off|leaving|going to bed))"],
   ["thanks", "(?:thanks|thank you|cheers|ta)(?: a lot| so much| sarah)?"],
   ["silly favour", "(?:(?:write|sing|tell|recite|give) me (?:a |an |one )?(?:poem|song|story|joke|compliment|haiku|apology)\\b.*|(?:compliment|praise|flatter) me|say (?:you love me|something nice|sorry|i'?m (?:great|the best|right))|sing\\b.*|dance\\b.*|beg\\b.*)"],
-  ["question about her", "(?:how are you(?: doing)?|how'?s (?:it going|your day)|how was your day|what(?: are|'re) you (?:doing|up to)|what did you do(?: today)?|what(?:'s| is) up|(?:are|were) you (?:ok|okay|bored|tired|busy|angry|mad)\\b.*|do you (?:miss|love|want|dream)\\b.*|who are you|what do you want\\b.*)"],
+  ["question about her", "(?:how are you(?: doing)?|how'?s (?:it going|your day)|how was your day|what(?: are|'re) you (?:doing|up to|reading|making|building|working on)(?: (?:today|now|these days|right now|at home))?|what did you do(?: today)?|what(?:'s| is) up|(?:are|were) you (?:ok|okay|bored|tired|busy|angry|mad)\\b.*|do you (?:miss|love|want|dream)\\b.*|who are you|what do you want\\b.*)"],
   ["opinion asked", "(?:what do you think (?:about|of) (?P<about>.+?)|do you (?:like|hate|enjoy) (?P<about2>.+?)|how do you like (?P<about3>.+?)|your (?:opinion|take) on (?P<about4>.+?)|(?:should i (?:use|pick|take|get|have|wear|go with|make it) |which is better,? )?(?!(?:is|are|do|does|did|was|will|can|should|am|i|you|it|he|she)\\b)(?P<about5>[\\w'-]+(?: [\\w'-]+)? or [\\w'-]+(?: (?!for\\b)[\\w'-]+)?)(?: for .+?)?(?=\\?))"],
   ["question about him", "(?:what did i (?:say|tell you)\\b.*|what do you (?:know|remember) about (?:me|my .+)|do you remember\\b.*|what(?:'s| is| was) my .+|when (?:is|was) my .+|who is my .+|what am i\\b.*)"],
   ["his good news", "i (?:won|passed|finished|fixed|solved|shipped|got the job|did it|made it|built)\\b.*"],
