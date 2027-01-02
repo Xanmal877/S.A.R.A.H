@@ -1,14 +1,17 @@
 import logging
+import os
 import subprocess
+
+from modules.projects import git as fixed
 
 logger = logging.getLogger("GitTools")
 
 
-def _run_git(repo_path: str, args: list, timeout: int = 30):
+def _run_git(repo_path: str, args: list, timeout: int = 30, env: dict = None):
     try:
         result = subprocess.run(
             ["git", "-C", repo_path, *args],
-            capture_output=True, text=True, timeout=timeout
+            capture_output=True, text=True, timeout=timeout, env=env
         )
         output = (result.stdout + result.stderr).strip()
         if result.returncode != 0:
@@ -21,19 +24,28 @@ def _run_git(repo_path: str, args: list, timeout: int = 30):
         return f"Error: {e}"
 
 
+def _look(repo_path: str, args: list):
+    """Looking needs no yes, so it runs no program the repository's config or attributes name."""
+    listed = _run_git(repo_path, list(fixed.FILTER_NAMES))
+    if listed.startswith("Error"):
+        return listed
+    env = {**os.environ, **fixed.ENV, **fixed.without_filters(listed)}
+    return _run_git(repo_path, [*fixed.FIXED[1:], *args], env=env)
+
+
 def git_status(repo_path: str):
-    return _run_git(repo_path, ["status", "--short", "--branch"])
+    return _look(repo_path, ["status", "--short", "--branch", "--ignore-submodules=all"])
 
 
 def git_log(repo_path: str, count: int = 10):
-    return _run_git(repo_path, ["log", f"-{int(count)}", "--oneline"])
+    return _look(repo_path, ["log", f"-{int(count)}", "--oneline"])
 
 
 def git_diff(repo_path: str, staged: bool = False):
-    args = ["diff", "--stat"]
+    args = ["diff", "--stat", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all"]
     if staged:
         args.insert(1, "--staged")
-    return _run_git(repo_path, args)
+    return _look(repo_path, args)
 
 
 def git_pull(repo_path: str):

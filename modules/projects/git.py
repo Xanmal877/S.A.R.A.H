@@ -23,6 +23,21 @@ SETTINGS = ("core.fsmonitor=false", "core.hooksPath=/dev/null", "core.pager=cat"
 FIXED = ["git", "--no-pager", *(part for setting in SETTINGS for part in ("-c", setting))]
 
 
+FILTER_NAMES = ("config", "--null", "--name-only", "--list")
+
+
+def without_filters(listed: str) -> dict:
+    """The environment that blanks every filter `listed` (FILTER_NAMES' answer) defines."""
+    names = sorted({key[len("filter."):].rsplit(".", 1)[0] for key in listed.split("\0")
+                    if key.startswith("filter.") and key.count(".") >= 2})
+    settings = [(f"filter.{name}.{variable}", value) for name in names
+                for variable, value in (("clean", ""), ("smudge", ""), ("process", ""), ("required", "false"))]
+    env = {"GIT_CONFIG_COUNT": str(len(settings))} if settings else {}
+    for number, (key, value) in enumerate(settings):
+        env[f"GIT_CONFIG_KEY_{number}"], env[f"GIT_CONFIG_VALUE_{number}"] = key, value
+    return env
+
+
 class GitFailed(Exception):
     """The message is ours, never git's: its errors can quote the repository."""
 
@@ -61,14 +76,6 @@ class Git:
     def disable_filters(self) -> bool:
         """Blank every filter the repository defines, so comparing files runs none.
         True if there were any: changed counts are then taken without them."""
-        keys = self.run("config", "--null", "--name-only", "--list").split("\0")
-        names = sorted({key[len("filter."):].rsplit(".", 1)[0] for key in keys
-                        if key.startswith("filter.") and key.count(".") >= 2})
-        settings = [(f"filter.{name}.{variable}", value) for name in names
-                    for variable, value in (("clean", ""), ("smudge", ""), ("process", ""),
-                                            ("required", "false"))]
-        for number, (key, value) in enumerate(settings):
-            self.env[f"GIT_CONFIG_KEY_{number}"] = key
-            self.env[f"GIT_CONFIG_VALUE_{number}"] = value
-        self.env["GIT_CONFIG_COUNT"] = str(len(settings))
-        return bool(names)
+        settings = without_filters(self.run(*FILTER_NAMES))
+        self.env.update(settings)
+        return bool(settings)

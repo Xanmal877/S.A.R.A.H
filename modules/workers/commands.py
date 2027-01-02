@@ -1,8 +1,10 @@
 """`sarah_ctl.py workers`: his own way to a worker, with no approval to give himself."""
+import os
 import sys
 
 from modules import workers
-from modules.workers import config, view
+from modules.memory.json_file_store import state_root
+from modules.workers import config, runner, view
 
 
 def _list(args) -> str:
@@ -13,7 +15,9 @@ def _list(args) -> str:
 
 
 def _start(args) -> str:
-    return view.line(workers.start(args.worker, args.task, asked_by="sarah_ctl"))
+    if os.environ.get(runner.INSIDE) == str(state_root()):
+        raise workers.Refused("a worker job does not start workers; only he does")
+    return view.line(workers.start(args.worker, args.task, asked_by="sarah_ctl", his=True))
 
 
 def _status(args) -> str:

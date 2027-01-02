@@ -156,8 +156,9 @@ from modules.soul.person_profiles import get_person_profile_store, relationship 
 from modules.soul.person_profiles import notes as profile_notes  # noqa: E402
 from modules.soul.person_profiles import waiting as profile_waiting  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
+from modules.workers import runner as worker_runner  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
-from modules.soul.experience import postconditions  # noqa: E402
+from modules.soul.experience import postconditions, uncertain  # noqa: E402
 from modules.soul.experience import lessons  # noqa: E402
 from modules.soul.action_proposals import (  # noqa: E402
     get_action_proposal_store,
@@ -537,6 +538,8 @@ def _add_doctor_command(sub):
 
 def cmd_pending(args) -> int:
     store = _store(args.character)
+    for said in uncertain.settle(store):
+        print(said)
     pending = store.list_pending(limit=args.limit)
     interrupted = store.list_interrupted()
     if interrupted:
@@ -652,7 +655,17 @@ def _say(text, error=False) -> None:
     print(text, file=sys.stderr if error else sys.stdout, flush=error)
 
 
+def _from_a_worker(say=_say) -> bool:
+    """A job of hers may not say yes for him. A mark, not a sandbox: a worker runs as him."""
+    if os.environ.get(worker_runner.INSIDE) != str(state_root()):
+        return False
+    say("Refused: this was called from inside a worker job, and only he says yes.", error=True)
+    return True
+
+
 def cmd_approve(args, say=_say) -> int:
+    if _from_a_worker(say):
+        return 1
     store = _store(args.character)
     entry = store.get(args.proposal_id)
     if entry is None:
@@ -797,6 +810,8 @@ def cmd_stop(args) -> int:
 
 
 def cmd_resume(args) -> int:
+    if _from_a_worker():
+        return 1
     operator_stop.resume()
     return cmd_stop_status(args)
 
@@ -1605,6 +1620,8 @@ def cmd_restore(args) -> int:
 
 
 async def _run(args, say=_say) -> int:
+    if _from_a_worker(say):
+        return 1
     store = _store(args.character)
     entry = store.get(args.proposal_id)
     if entry is None:
@@ -1623,6 +1640,8 @@ async def _run(args, say=_say) -> int:
     # Atomic single-use gate: present + approved + unexpired + exact tool/args
     # match, consumed in the same locked step. A refusal here is a clear,
     # operator-facing message and nothing is executed.
+    for said in uncertain.settle(store):
+        say(said)
     consumed = store.validate_and_consume(args.proposal_id, tool, entry["args"])
     if "error" in consumed:
         say(consumed["error"], error=True)
@@ -1638,7 +1657,7 @@ async def _run(args, say=_say) -> int:
             with profile_changes.from_proposal(entry):
                 result = await executor.execute(tool, **entry["args"])
     except ToolTimeout as e:
-        store.release(args.proposal_id)
+        store.release(args.proposal_id, running=True)
         say(e, error=True)
         return 2
     except Exception as e:  # noqa: BLE001 - report any executor failure
@@ -1650,6 +1669,10 @@ async def _run(args, say=_say) -> int:
 
     result_text = result if isinstance(result, str) else str(result)
     success = not result_text.startswith(("Error", operator_stop.PREFIX))
+    if uncertain.cut_off(result_text):
+        store.release(args.proposal_id)
+        say(result_text + uncertain.LINES["cut_off"], error=True)
+        return 2
     recorded = await postconditions.record_verified(
         store, args.proposal_id, tool, entry["args"], result_text, success,
         lambda done: _interpret(done, args.character, say))

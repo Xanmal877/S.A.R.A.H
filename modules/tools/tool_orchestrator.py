@@ -24,7 +24,7 @@ from modules.memory.conversation import (
     corrects, record_turn, restore_checkpoint, save_checkpoint, take_checkpoint,
 )
 from modules.memory.json_file_store import state_dir
-from modules.soul.experience import postconditions
+from modules.soul.experience import postconditions, uncertain
 from modules.soul.goals import asked
 from modules.soul.identity_state import her_say
 from modules.soul.identity_state.identity_state import active_person_id
@@ -949,6 +949,7 @@ class ToolOrchestrator:
 
     async def _consume_and_execute(self, tool_name, args, proposal_id):
         store = _proposal_active_store()
+        uncertain.settle(store)
         consumed = store.validate_and_consume(proposal_id, tool_name, args)
         if "error" in consumed:
             self._audit_refusal(tool_name, "approval not usable")
@@ -965,7 +966,7 @@ class ToolOrchestrator:
             store.release(proposal_id)
             raise
         except ToolTimeout as e:
-            store.release(proposal_id)
+            store.release(proposal_id, running=True)
             return str(e)
         except Exception as e:  # noqa: BLE001 - report any executor failure
             logger.error("Executor raised for approved proposal %s", proposal_id)
@@ -977,12 +978,18 @@ class ToolOrchestrator:
             self._interpret_outcome(recorded)
             return err
         success = not (isinstance(result, str) and result.startswith(("Error", operator_stop.PREFIX)))
-        recorded = await postconditions.record_verified(
-            store, proposal_id, tool_name, args, result, success, self._interpret_outcome)
+        recorded, cut = None, uncertain.cut_off(result)
+        if cut:
+            store.release(proposal_id)
+        else:
+            recorded = await postconditions.record_verified(
+                store, proposal_id, tool_name, args, result, success, self._interpret_outcome)
         if reads_local_data(tool_name, args):
             local_mark.turn_on()
         if (kept or tool_name in COMMAND_TOOLS) and not self.local_data_allowed:
             result = command_output_withheld(tool_name, proposal_id, success)
+        if cut:
+            result += uncertain.LINES["cut_off"]
         return postconditions.heard(result, recorded)
 
     def _interpret_outcome(self, recorded_proposal):
