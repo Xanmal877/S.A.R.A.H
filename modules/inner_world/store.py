@@ -94,7 +94,8 @@ def clean_asked(asked, home):
         return None
     says = asked.get("says")
     return {"action": action, "seq": asked["seq"], "after": _steps(asked.get("after"), home),
-            "says": says[:300] if isinstance(says, str) else ""}
+            "says": says[:300] if isinstance(says, str) else "",
+            **({"own": True} if asked.get("own") is True else {})}
 
 
 def clean_visit(note):
@@ -150,14 +151,16 @@ def newer_request(state, stored):
         state["asked"] = stored["asked"]
 
 
-def ask(character_id, action_id, says="", after=()):
-    """Leaves the owner's request where a running life will find it. The last one wins."""
+def ask(character_id, action_id, says="", after=(), own=False):
+    """Leaves the owner's request where a running life will find it. The last one wins.
+    `own`: she planned it herself."""
     path = state_path(character_id)
     with locked_json(path):
         data = _raw(path) or {"version": VERSION}
         last = [_dict(data.get("asked")).get("seq"), data.get("answered")]
         seq = max([n for n in last if type(n) is int], default=0) + 1
-        data["asked"] = {"action": action_id, "seq": seq, "says": says, "after": list(after)}
+        data["asked"] = {"action": action_id, "seq": seq, "says": says, "after": list(after),
+                         **({"own": True} if own else {})}
         write_json_atomic(path, data)
 
 

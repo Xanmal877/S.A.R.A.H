@@ -1,0 +1,4 @@
+{
+ "verbs": {"is": "am", "has": "have", "does": "do", "remains": "remain", "takes": "take", "wants": "want"},
+ "me_before": ["a", "for", "from", "later", "off", "only", "sit", "now", "and", "to", "in", "on", "the"]
+}

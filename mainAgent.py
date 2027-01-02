@@ -245,6 +245,7 @@ class SarahStateMachine:
         thought, hands = done
         self._worked()
         self._tools_run, self._tools_refused, self._reason = hands.tools_run, hands.tools_refused, reason
+        self._turned = thought.turned
         said = thought.line or "nothing"
         with local_mark.after(hands):
             self._report_reflection(said, goal_dec)
@@ -439,6 +440,7 @@ class SarahStateMachine:
                 local=self.screen_allowed,
                 tools=getattr(self, "_tools_run", None),
                 refused=getattr(self, "_tools_refused", None),
+                turned=getattr(self, "_turned", None),
             )
         except Exception as e:  # noqa: BLE001 - journal write must never break the loop
             logger.warning("Could not persist autonomous reflection: %s", e)

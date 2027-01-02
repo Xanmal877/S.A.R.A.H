@@ -1,0 +1,43 @@
+{
+ "things": {"walk_path": "the garden path", "search_pond": "the pond", "raft_island": "the island",
+  "climb_hill": "the hill", "stargaze": "the stars", "pick_apple": "the apple tree",
+  "lantern_watch": "the lantern watch", "feed_birds": "the bird table", "visit_garden": "the garden",
+  "plant_seeds": "the garden bed", "build_clock": "the workbench", "write_letter": "my letters",
+  "watch_weather": "the window", "make_tea": "tea", "play_music": "the music box", "nap": "my nap",
+  "read_book": "the bookshelf"},
+ "made": ["walk_path", "search_pond", "raft_island", "climb_hill", "stargaze", "pick_apple", "lantern_watch",
+  "feed_birds", "visit_garden", "plant_seeds", "build_clock", "write_letter", "watch_weather"],
+ "project": "\\b(clock|birdhouse|kite|small boat)\\b",
+ "book": "book \\d+ of \\d+ from box \\d+: (?P<title>[^.?!]+[?!]?)\\. What I take from it: (?P<idea>[^.]+)\\.",
+ "pairs": [
+  ["climb_hill", "nap", "one wants my legs and the other wants them flat"],
+  ["stargaze", "nap", "both want the same night"],
+  ["read_book", "walk_path", "I cannot hold a page and watch my feet"],
+  ["make_tea", "search_pond", "the cup goes cold while I stare at water"],
+  ["build_clock", "feed_birds", "hammering clears the bird table"],
+  ["write_letter", "play_music", "the tune ends up in the letter"],
+  ["lantern_watch", "stargaze", "the lantern drowns the stars"],
+  ["visit_garden", "read_book", "mud and pages do not share hands"]
+ ],
+ "obstacles": {"glue": "the wet glue", "tired": "my own naps", "mine": "my own timetable"},
+ "projects": {"workbench": ["build_clock", "part {n} of 5 is done"],
+  "bookshelf": ["read_book", "book {n} of 12 is done"]},
+ "order": "^(?:todo|add|create|delete|show|check|stop|run|can you|could you|please)\\b",
+ "told": "^(?:remember|note) (?:that )?",
+ "like_at": 0.07, "succeeded": 0.1, "failed": -0.25, "cross": -0.2,
+ "chain_most": 3, "kept": 200, "to_tell": 5,
+ "may": {
+  "made": {"for": ["opinion", "plan", "want", "tell"], "against": ["opinion", "tell", "drop", "nothing"],
+   "flat": ["nothing", "plan"]},
+  "book": {"for": ["opinion", "tell", "plan", "nothing"], "against": ["opinion", "nothing", "tell"],
+   "flat": ["nothing", "tell"]},
+  "days": {"for": ["plan", "opinion", "nothing"], "against": ["opinion", "want", "nothing"],
+   "flat": ["want", "nothing"]},
+  "said": {"for": ["tell", "nothing"], "against": ["tell", "nothing"], "flat": ["nothing", "tell"]},
+  "grudge": {"for": ["tell", "nothing"], "against": ["tell", "nothing"], "flat": ["nothing"]},
+  "hour": {"for": ["tell", "nothing"], "against": ["nothing", "tell"], "flat": ["tell", "nothing"]},
+  "want": {"for": ["plan", "want", "tell"], "against": ["want", "nothing"], "flat": ["want", "plan"]},
+  "pair": {"for": ["want", "opinion", "nothing"], "against": ["nothing"], "flat": ["nothing", "want"]},
+  "lookup": {"for": ["opinion", "tell"], "against": ["opinion", "nothing"], "flat": ["nothing"]}
+ }
+}

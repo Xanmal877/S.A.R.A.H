@@ -1,6 +1,5 @@
 """What she does with a round that is hers (#191): her code looks, compares, files and notes it. No model."""
 import asyncio
-import hashlib
 import json
 import logging
 from typing import NamedTuple
@@ -32,6 +31,7 @@ class Thought(NamedTuple):
     answer: str = ""
     line: str = None
     local: bool = True
+    turned: dict = None  # a thought of her own: subject, source, take, consequence
 
 
 class _Round:
@@ -192,7 +192,10 @@ async def _question(turn: _Round, goal: dict, template: dict) -> Thought:
     (group, _, phrase, answer), results = await _look_all(turn, _template_calls(turn, template, cause), cause)
     if filed := await _remedy(turn, results, _cause_names(cause), goal["goal_id"]):
         return filed
-    return turn.say(group, about, phrase, answer)
+    thought = turn.say(group, about, phrase, answer)
+    if thought.line or template["id"] in own_goals.MACHINE_TEMPLATES:
+        return thought
+    return await _free(turn)  # a question of hers that found nothing leaves her with her own life
 
 
 async def _read_up(turn: _Round, goal: dict) -> Thought:
@@ -250,6 +253,8 @@ async def _goal(turn: _Round) -> Thought:
         return Thought(local=turn.hands.local)  # its words stay here: nothing to do or say
     if turn.hands.local and goal.get(local_mark.FIELD):
         turn.hands.read_local_only = True
+    if goal.get("template") == own_goals.HOME_TEMPLATE["id"]:
+        return await _free(turn)
     if goal.get("template") == wonder.TEMPLATE:
         return await _read_up(turn, goal)
     if template := own_goals.template_of(goal):
@@ -299,20 +304,14 @@ async def _said(turn: _Round) -> Thought:
 
 
 async def _free(turn: _Round) -> Thought:
-    """Something from her own records, or nothing."""
+    """Something of her own life to turn over, or nothing."""
     with local_mark.scope(turn.hands.local) as scope:
-        found = musing.facts(turn.character_id, turn.mind, turn.hands.local)
+        found = musing.muse(turn.character_id, turn.mind, turn.hands.local)
         turn.hands.read_local_only = turn.hands.read_local_only or scope.marked
-    mused = read_state(turn.character_id).get("mused") or []
-    rows = [(hashlib.sha256(json.dumps(row, sort_keys=True).encode()).hexdigest()[:16], row) for row in found]
-    fresh = min((row for row in rows if row[0] not in mused), default=None)
-    if fresh is None:
+    if found is None:
         return Thought("nothing", local=turn.hands.local)
-    mark, (group, slots) = fresh
-    with edit_state(turn.character_id) as state:
-        state["mused"] = [*mused, mark][-notes.WORDS["recent"]:]
-    slots = dict(slots)
-    return turn.say(group, slots.pop("what", group), slots.pop("found", ""), **slots)
+    return Thought(found.subject, tuple(turn.hands.tools_run), "", "", " ".join(redact(found.line).split()),
+                   turn.hands.local, found.turned)
 
 
 _BY_KIND = {"event": _event, "due": _due, "said": _said, "free": _free}

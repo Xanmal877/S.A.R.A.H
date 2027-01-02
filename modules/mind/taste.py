@@ -206,6 +206,27 @@ def of(character: str, topic: str, mind) -> Taste:
     return taste
 
 
+def lean(text: str, mind) -> float:
+    """How that kind of thing sits with her, without keeping anything."""
+    return (_by_kind(text, mind) or _unknown(text, mind)).like
+
+
+def form(character: str, topic: str, sign: int, why: str) -> bool:
+    """A thought of hers makes an opinion or moves her own one a step; his and a removed one stay."""
+    name = _name(topic)
+    with get_identity_state(character)._edit() as state:
+        held = _topic_of(state, _words(name))
+        if held is None:
+            _add(state, name, Taste(0.35 * sign, str(why)[:opinions.MAX_WHY], True))
+            return _topic_of(state, _words(name)) is not None
+        row = state["opinions"][held]
+        if row.get("basis") != OWN or row.get("by") == opinions.OWNER:
+            return False
+        before = row["like"]
+        _shift(row, 1.0 if sign > 0 else 0.0, datetime.now().date().isoformat())
+        return row["like"] != before
+
+
 def compare(character: str, topics: list, mind) -> Preferred:
     """The one she prefers of them, and why."""
     ranked = sorted(((of(character, topic, mind), topic) for topic in topics),

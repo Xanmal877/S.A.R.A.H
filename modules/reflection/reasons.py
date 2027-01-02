@@ -150,7 +150,7 @@ def _mapping(value) -> dict:
 def _thinking(state: dict) -> dict:
     """Her round memory, only what has the right type: the file may have been edited."""
     saved = _mapping(state.get("thinking"))
-    memory = {key: saved[key] for key in ("last", "heard") if type(saved.get(key)) in (int, float)}
+    memory = {key: saved[key] for key in ("last", "heard", "mused") if type(saved.get(key)) in (int, float)}
     seen = saved.get("seen")
     memory["seen"] = [k for k in seen if isinstance(k, str)] if isinstance(seen, list) else []
     memory["resting"] = {k: v for k, v in _mapping(saved.get("resting")).items() if isinstance(v, str)}
@@ -232,7 +232,8 @@ def _other(character_id: str, state: dict, memory: dict, items: list, local: boo
     if said:
         found.append((wants.thing("said", said.key, said.text, mind), said))
     rested = memory["resting"].get("free", "") <= now.isoformat()
-    if rested and (last is None or abs(now.timestamp() - last) >= FREE_GAP.total_seconds()):
+    mused = memory.get("mused", last)  # looking at the machine is not time spent on her own life
+    if rested and (mused is None or abs(now.timestamp() - mused) >= FREE_GAP.total_seconds()):
         free = Reason("free", "free", "it has been a long while: one free thought is yours")
         found.append((wants.thing("free", "free", free.text, mind), free))
     return found
@@ -260,6 +261,8 @@ def thought(character_id: str, reason: Reason, now: datetime = None, *, goal_id:
         news = reason.kind in ("event", "due")
         memory["heard"] = memory.get("heard", memory.get("last", 0.0)) if news else at
         memory["last"] = at
+        if reason.kind == "free":
+            memory["mused"] = at
         memory["seen"] = sorted(set(reason.seen))
 
 

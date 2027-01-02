@@ -83,7 +83,8 @@ class InnerLife:
             state["decision"] = {"at": now, "action": None, "reason": reason, "ranked": []}
         else:
             row = next(row for row in self.rank(mental_state) if row["id"] == action["id"])
-            reason = f"He asked her to {action['label']}. {asked['says']}".strip()
+            who = "She had it in mind to" if asked.get("own") else "He asked her to"
+            reason = f"{who} {action['label']}. {asked['says']}".strip()
             state["decision"] = {"at": now, "action": action["id"], "reason": reason, "ranked": []}
             state["plan"], state["promised"] = list(asked["after"]), bool(asked["after"])
             current, talk = state["activity"], state.get("talk")

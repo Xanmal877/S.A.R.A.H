@@ -1,82 +1,87 @@
-"""A round nobody asked for and nothing came of outside: one thing from her own records."""
-from collections import Counter
+"""What she turns over: one concrete subject, her take on it, what comes of it. All by rule."""
 from datetime import datetime
+import hashlib
+import json
 import logging
+from typing import NamedTuple
 
-from modules.inbox.store import OPERATOR
-from modules.memory import conversation, local_mark
-from modules.soul import feelings
-from modules.soul.experience import lessons
-from modules.soul.experience.postconditions import CONTRADICTED
-from modules.soul.goals import roots
-from modules.soul.reflection_log import reflection_log
+from modules.memory import local_mark
+from modules.mind import consequence, notes, subjects, taste
+from modules.mind.subjects import RULES, Subject
+from modules.soul.goals.commitment import edit_state, read_state
 
 logger = logging.getLogger("Musing")
-STREAK = 3
-HABIT_DAYS = 3
 
 
-def _home(character_id, mind, local, now):
-    lived = roots._home_of(character_id)
-    if not lived:
+class Musing(NamedTuple):
+    subject: str
+    line: str
+    turned: dict  # subject, source, take, consequence: what the journal records
+
+
+def _mark(subject: Subject) -> str:
+    return hashlib.sha256(json.dumps(subject[:3], sort_keys=True).encode()).hexdigest()[:16]
+
+
+def take(subject: Subject, mind) -> str:
+    """For, against or flat: her taste, how it came out and her mood."""
+    about = f"{subject.what} {subject.slots['found']}" if subject.source == "book" else subject.what
+    like = taste.lean(about, mind)
+    if subject.went is not None:
+        like += RULES["succeeded" if subject.went else "failed"]
+    if getattr(getattr(mind, "drives", None), "stress", 0.0) >= notes.WORDS["cross_at"]:
+        like += RULES["cross"]
+    return "for" if like > RULES["like_at"] else "against" if like < -RULES["like_at"] else "flat"
+
+
+def choose(found: list, state: dict) -> tuple:
+    """(subject, how long the chain now is) or (None, 0). What the last thought started may go on,
+    three at most; else the source she has left alone longest."""
+    mused = state.get("mused") or []
+    fresh = [s for s in found if _mark(s) not in mused]
+    chain, used = state.get("chain") or {}, state.get("mused_sources") or []
+    length = chain.get("n", RULES["chain_most"])
+    on = [s for s in fresh if s.what == chain.get("what") and s.source != chain.get("source")]
+    if on and length < RULES["chain_most"]:
+        return on[0], length + 1
+    other = [s for s in fresh if s.what != chain.get("what")] or fresh
+    if not other:
+        return None, 0
+    last = {source: number for number, source in enumerate(used)}
+    return min(other, key=lambda s: last.get(s.source, -1)), 1
+
+
+def _say(character: str, subject: Subject, how: str, came: str, mind) -> str:
+    seed = _mark(subject)
+    line = notes.line(character, f"{subject.source}_{how}", mind, seed, what=subject.what, **subject.slots)
+    if came == "nothing":
+        return line
+    tail = notes.line(character, f"then_{came}", mind, seed, what=subject.what)
+    return f"{line} {tail}" if len(line) + len(tail) < notes.WORDS["limit"] else line
+
+
+def muse(character: str, mind, local: bool, now: datetime = None):
+    """One thing turned over, or None when her records hold nothing new."""
+    found = subjects.all_of(character, mind, local, now or datetime.now(), logger)
+    state = read_state(character)
+    subject, length = choose(found, state)
+    if subject is None:
         return None
-    home, state = lived
-    day = (home["clock_start"] + state["world_seconds"]) // 86400
-    rows = [r for r in state["history"] if (home["clock_start"] + r["at"]) // 86400 == day]
-    if not rows:
-        return None
-    last = str(rows[-1].get("noticed") or "")
-    return "home", {"n": len(rows), "found": last}
+    how = take(subject, mind)
+    came = consequence.follow(character, subject, how, mind, len(state.get("mused") or []))
+    with edit_state(character) as state:
+        state["mused"] = [*(state.get("mused") or []), _mark(subject)][-RULES["kept"]:]
+        state["mused_sources"] = [*(state.get("mused_sources") or []), subject.source][-RULES["kept"]:]
+        state["chain"] = {"what": subject.what, "source": subject.source,
+                          "n": length if came != "nothing" else RULES["chain_most"]}
+    line = _say(character, subject, how, came, mind)
+    turned = {"subject": subject.what, "source": subject.source, "take": how, "consequence": came}
+    if local_mark.on():
+        turned[local_mark.FIELD] = True
+    return Musing(subject.what, line, turned)
 
 
-def _feeling(character_id, mind, local, now):
-    words = feelings.words(mind) if hasattr(mind, "feelings") else ""
-    return ("feeling", {"found": words}) if words else None
-
-
-def _talk(character_id, mind, local, now):
-    turns = conversation.recent_turns(character_id, OPERATOR, local_model=local)
-    today = [t for t in turns if datetime.fromtimestamp(t["at"]).date() == now.date()]
-    return ("talk", {"n": len(today)}) if len(today) > 1 else None
-
-
-def _lesson(character_id, mind, local, now):
-    rows = local_mark.visible(lessons.peek(character_id)["subjects"])
-    failed = Counter()
-    for row in rows:
-        failed[row["tool"].replace("_", " ")] += sum(r["verdict"] == CONTRADICTED for r in row["results"])
-    tool, count = max(failed.items(), key=lambda item: item[1], default=("", 0))
-    return ("lesson", {"what": tool, "n": count}) if count > 1 else None
-
-
-def _streak(character_id, mind, local, now):
-    entries = reflection_log.get_reflection_log_store(character_id).list()
-    outcomes = [e["outcome"] for e in local_mark.visible(entries) if e.get("outcome")]
-    run = next((n for n, outcome in enumerate(outcomes) if outcome != outcomes[0]), len(outcomes))
-    if run < STREAK:
-        return None
-    return "streak", {"n": run, "found": "well" if outcomes[0] == "success" else "wrong"}
-
-
-def _habit(character_id, mind, local, now):
-    turns = conversation.recent_turns(character_id, OPERATOR, local_model=local)
-    stamps = [datetime.fromtimestamp(t["at"]) for t in turns]
-    days = {s.date() for s in stamps if s.hour == now.hour}
-    return ("habit", {"n": now.hour}) if len(days) >= HABIT_DAYS else None
-
-
-SOURCES = (_home, _feeling, _talk, _lesson, _streak, _habit)
-
-
-def facts(character_id: str, mind, local: bool, now: datetime = None) -> list:
-    """(group, slots) of everything in her records there is to turn over now."""
-    now, found = now or datetime.now(), []
-    for source in SOURCES:
-        try:
-            fact = source(character_id, mind, local, now)
-        except (OSError, ValueError, KeyError, TypeError) as e:
-            logger.warning("Could not look back: %s", type(e).__name__)
-            continue
-        if fact:
-            found.append(fact)
-    return found
+def to_tell(character: str, local: bool = True) -> list:
+    """What she keeps to tell him, newest first: (about what, the fact)."""
+    rows = read_state(character).get("to_tell") or []
+    return [(row[0], row[1]) for row in rows[::-1] if local or not row[2]]
