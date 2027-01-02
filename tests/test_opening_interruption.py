@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 import sarah_cli
+from modules.mind import speak as her_voice
 from modules import observation
 from modules.audio.tts import tts
 from modules.evals.sandbox import fake_tools, isolated
@@ -133,9 +134,10 @@ class OpeningInterruption(unittest.IsolatedAsyncioTestCase):
                 async with self.opening() as (task, wording, playback, speak):
                     self.assertIn("opening_attempt", self.payload())
                     self.assertNotIn("opening", self.payload())
-                    decide = Gate('{"silence":true}')
+                    decide = Gate("{}")
                     client = NS(route=route, is_local=route == "local", model="fixture", api_type="ollama",
-                                generate_decision=decide)
+                                generate_response=decide)
+                    self.enterContext(patch.object(her_voice, "say", AsyncMock(return_value="")))  # she says nothing
                     request = asyncio.create_task(self.cli(client, interactive=interactive))
                     try:
                         await asyncio.wait_for(decide.entered.wait(), WAIT)

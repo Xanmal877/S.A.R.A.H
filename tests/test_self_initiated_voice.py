@@ -105,8 +105,6 @@ class FirstWord(unittest.IsolatedAsyncioTestCase):
         self.enable('true')
         await self.tick(self.driver)
         self.enable(True)
-        with patch('modules.usage.held', return_value='limit'):
-            await self.tick(self.machine())
         self.world.life.state['paused'] = True
         await self.tick(self.machine())
         self.world.life.state['paused'] = False
@@ -147,11 +145,16 @@ class FirstWord(unittest.IsolatedAsyncioTestCase):
         self.driver.find_reason.assert_not_called()
         self.assertEqual(self.mind.needs.loneliness, .9)
 
+    async def test_a_usage_pause_leaves_her_own_line_and_asks_no_model(self):
+        with patch('modules.usage.held', return_value='limit'):
+            await self.tick(self.driver)
+        self.word.assert_not_awaited()
+        self.speak.assert_awaited_once()
+
     async def test_model_failure_does_not_cause_a_retry_or_imagined_company(self):
         self.word.side_effect = TimeoutError()
         await self.tick(self.driver)
         await self.tick(self.machine())
         self.word.assert_awaited_once()
-        self.speak.assert_not_awaited()
-        self.assertEqual(self.mind.needs.loneliness, .9)
+        self.speak.assert_awaited_once()  # her own line
         self.assertFalse(self.world.life.state['history'])

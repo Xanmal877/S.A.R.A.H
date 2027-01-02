@@ -6,6 +6,7 @@ The observable answer, transcript, model calls and actions must distinguish a
 choice not to speak from a genuinely failed request.
 """
 import asyncio
+from datetime import datetime
 from contextlib import ExitStack, redirect_stdout
 import importlib
 import io
@@ -17,6 +18,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 import sarah_cli
+from modules.mind import decide, speak
 from modules import observation, operator_stop, recovery
 from modules.audio.heard import Heard
 from modules.audio.session import IDLE
@@ -28,6 +30,7 @@ from modules.soul.action_proposals.action_proposals import get_action_proposal_s
 SURFACES = ("interactive", "one-shot", "voice")
 REQUEST = "note the morning meeting"
 CHARACTER, PERSON = "sarah", "local:operator"
+HEARD = '{"said": []}'
 READ = {"tool": "list_active_goals", "args": {}}
 
 
@@ -58,9 +61,10 @@ async def one_utterance(words):
 
 
 class QuietDelivery(unittest.TestCase):
-    def deliver(self, surface, *replies, stopped=False):
-        ask = AsyncMock(side_effect=[json.dumps(reply) if isinstance(reply, dict) else reply for reply in replies])
-        client = SimpleNamespace(generate_decision=ask, is_local=True, model="fixture", route="local",
+    def deliver(self, surface, *replies, stopped=False, settled=None):
+        """`settled`: what her mind decided (#191); the model only hears, in closed lists, and words it."""
+        ask = AsyncMock(side_effect=replies)
+        client = SimpleNamespace(generate_response=ask, is_local=True, model="fixture", route="local",
                                  api_type="ollama")
         out = io.StringIO()
         with ExitStack() as stack:
@@ -73,6 +77,8 @@ class QuietDelivery(unittest.TestCase):
                                                _pasted=lambda _: False))
             stack.enter_context(patch.object(observation, "observe", return_value=()))
             speech = stack.enter_context(patch.object(sarah_cli.tts, "speak", new_callable=AsyncMock))
+            if settled:
+                stack.enter_context(patch.object(decide, "answer", lambda *_: settled))
             stack.enter_context(redirect_stdout(out))
             if stopped:
                 operator_stop.stop("fixture stop")
@@ -100,7 +106,7 @@ class QuietDelivery(unittest.TestCase):
     def test_explicit_silence_leaves_no_reply_or_action(self):
         for surface in SURFACES:
             with self.subTest(surface=surface):
-                got = self.deliver(surface, {"silence": True}, READ)
+                got = self.deliver(surface, HEARD, "Hello?", settled=decide.Answer(stance="silent"))
                 self.assertEqual(got.calls, 1)
                 self.assertEqual(got.answers, [])
                 self.assertEqual(got.spoken, [])
@@ -113,10 +119,10 @@ class QuietDelivery(unittest.TestCase):
 
     def test_decline_and_defer_are_delivered_once_without_acting(self):
         for surface in SURFACES:
-            for choice, words in (("decline", "I'd rather not."), ("defer", "Not right now.")):
+            for choice, words in (("no", "I'd rather not."), ("later", "Not right now.")):
                 with self.subTest(surface=surface, choice=choice):
-                    got = self.deliver(surface, {choice: words}, READ)
-                    self.assertEqual(got.calls, 1)
+                    got = self.deliver(surface, HEARD, words, settled=decide.Answer(stance=choice, kind="request"))
+                    self.assertEqual(got.calls, 2)
                     self.assertEqual(got.answers, [words])
                     self.assertEqual(got.spoken, [] if surface == "one-shot" else [words])
                     self.assertEqual(got.turns, [(REQUEST, words, True)])
@@ -130,22 +136,24 @@ class QuietDelivery(unittest.TestCase):
         words = "I checked your goals."
         for surface in SURFACES:
             with self.subTest(surface=surface):
-                got = self.deliver(surface, READ, {"final_answer": words})
+                got = self.deliver(surface, HEARD, words, settled=decide.Answer(
+                    kind="request", deeds=[(READ["tool"], READ["args"])]))
                 self.assertEqual(got.calls, 2)
                 self.assertEqual(got.tools, [(READ["tool"], {})])
                 self.assertEqual(got.answers, [words])
                 self.assertEqual(got.spoken, [] if surface == "one-shot" else [words])
                 self.assertEqual(got.turns, [(REQUEST, words, True)])
 
-    def test_empty_model_output_is_retried_then_reported_as_an_error(self):
-        words = "Error: Invalid structured model response."
+    def test_empty_model_output_is_answered_in_her_own_words(self):
+        settled = decide.Answer(kind="greeting")
+        words = speak.line(settled, (), REQUEST, datetime.now().date().isoformat())
         for surface in SURFACES:
             with self.subTest(surface=surface):
-                got = self.deliver(surface, "", {"final_answer": "   "})
+                got = self.deliver(surface, HEARD, "   ", settled=settled)
                 self.assertEqual(got.calls, 2)
                 self.assertEqual(got.answers, [words])
                 self.assertEqual(got.spoken, [] if surface == "one-shot" else [words])
-                self.assertEqual(got.turns, [])
+                self.assertEqual(got.turns, [(REQUEST, words, True)])
                 self.assertEqual(got.tools, [])
                 self.assertEqual(got.notes, [])
 
@@ -169,7 +177,7 @@ class QuietDelivery(unittest.TestCase):
         words = recovery.say("stopped")
         for surface in SURFACES:
             with self.subTest(surface=surface):
-                got = self.deliver(surface, {"silence": True}, stopped=True)
+                got = self.deliver(surface, HEARD, stopped=True)
                 self.assertEqual(got.calls, 0)
                 self.assertEqual(got.answers, [words])
                 self.assertEqual(got.spoken, [] if surface == "one-shot" else [words])

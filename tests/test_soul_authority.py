@@ -76,7 +76,7 @@ class SoulAuthorityTests(unittest.TestCase):
 
     def test_legacy_and_failed_writes_preserve_data(self):
         self.path.write_text(json.dumps({'interests': ['legacy'], 'unknown': {'keep': True}}))
-        from modules.memory.identity_tools import add_interest
+        add_interest = get_identity_state('audit').add_interest
         before = self.path.read_bytes()
         with patch('os.replace', side_effect=OSError('fixture write failure')):
             with self.assertRaises(OSError):
