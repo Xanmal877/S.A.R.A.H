@@ -12,6 +12,8 @@ from modules.mind import first
 from modules.soul import feelings, pain
 from modules.soul.goals import roots
 from modules.soul.goals.goals import get_goal_store
+from modules.soul.identity_state.identity_state import OWNER_PERSON_ID
+from modules.soul.person_profiles import get_person_profile_store
 
 RULES = json.loads(Path(__file__).with_name("musing.json").read_text(encoding="utf-8"))
 PART_CHARS = 90
@@ -88,6 +90,14 @@ def _turns(look: Look) -> list:
     return local_mark.visible(conversation.recent_turns(look.character, OPERATOR, local_model=look.local))
 
 
+def _known(look: Look) -> dict:
+    """{known: what her rules have noted about how he is}, or nothing."""
+    profile = get_person_profile_store(look.character).get_profile(OWNER_PERSON_ID) or {}
+    notes = [row["note"] for row in local_mark.visible(profile.get("relationship_notes", []))
+             if str(row.get("id", "")).startswith("rule-")]
+    return {"known": notes[-1]} if notes else {}
+
+
 def said(look: Look) -> list:
     """Something he told her; never pain, and nothing while he hurts."""
     if pain.still(look.character, OPERATOR, local_model=look.local):
@@ -96,7 +106,7 @@ def said(look: Look) -> list:
     for turn in _turns(look)[::-1]:
         words = re.sub(RULES["told"], "", " ".join(turn["user"].split()).strip(" .!"), flags=re.IGNORECASE)
         if not re.search(RULES["order"], words, re.IGNORECASE) and 2 < len(words.split()) and len(words) <= 60 and not words.endswith("?") and not pain.said(words):
-            found.append(Subject("said", f"\"{words}\"", {}))
+            found.append(Subject("said", f"\"{words}\"", _known(look)))
     return found
 
 

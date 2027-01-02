@@ -44,7 +44,9 @@ def choose(found: list, state: dict) -> tuple:
     on = [s for s in fresh if s.what == chain.get("what") and s.source != chain.get("source")]
     if on and length < RULES["chain_most"]:
         return on[0], length + 1
-    other = [s for s in fresh if s.what != chain.get("what")] or fresh
+    lately = (state.get("mused_whats") or [])[-RULES["apart"]:]
+    other = ([s for s in fresh if s.what not in lately]
+             or [s for s in fresh if s.what != chain.get("what")] or fresh)
     if not other:
         return None, 0
     last = {source: number for number, source in enumerate(used)}
@@ -54,6 +56,9 @@ def choose(found: list, state: dict) -> tuple:
 def _say(character: str, subject: Subject, how: str, came: str, mind) -> str:
     seed = _mark(subject)
     line = notes.line(character, f"{subject.source}_{how}", mind, seed, what=subject.what, **subject.slots)
+    known = subject.slots.get("known", "")
+    if known and len(line) + len(known) < notes.WORDS["limit"]:
+        line = f"{line} {known}"
     if came == "nothing":
         return line
     tail = notes.line(character, f"then_{came}", mind, seed, what=subject.what)
@@ -72,6 +77,7 @@ def muse(character: str, mind, local: bool, now: datetime = None):
     with edit_state(character) as state:
         state["mused"] = [*(state.get("mused") or []), _mark(subject)][-RULES["kept"]:]
         state["mused_sources"] = [*(state.get("mused_sources") or []), subject.source][-RULES["kept"]:]
+        state["mused_whats"] = [*(state.get("mused_whats") or []), subject.what][-RULES["apart"]:]
         state["chain"] = {"what": subject.what, "source": subject.source,
                           "n": length if came != "nothing" else RULES["chain_most"]}
     line = _say(character, subject, how, came, mind)

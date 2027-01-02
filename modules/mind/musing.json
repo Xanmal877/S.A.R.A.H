@@ -1,8 +1,8 @@
 {
  "things": {"walk_path": "the garden path", "search_pond": "the pond", "raft_island": "the island",
-  "climb_hill": "the hill", "stargaze": "the stars", "pick_apple": "the apple tree",
+  "climb_hill": "the hill", "stargaze": "the telescope", "pick_apple": "the apple tree",
   "lantern_watch": "the lantern watch", "feed_birds": "the bird table", "visit_garden": "the garden",
-  "plant_seeds": "the garden bed", "build_clock": "the workbench", "write_letter": "my letters",
+  "plant_seeds": "the garden bed", "build_clock": "the workbench", "write_letter": "the letter drawer",
   "watch_weather": "the window", "make_tea": "tea", "play_music": "the music box", "nap": "my nap",
   "read_book": "the bookshelf"},
  "made": ["walk_path", "search_pond", "raft_island", "climb_hill", "stargaze", "pick_apple", "lantern_watch",
@@ -25,7 +25,7 @@
  "order": "^(?:todo|add|create|delete|show|check|stop|run|can you|could you|please)\\b",
  "told": "^(?:remember|note) (?:that )?",
  "like_at": 0.07, "succeeded": 0.1, "failed": -0.25, "cross": -0.2,
- "chain_most": 3, "kept": 200, "to_tell": 5,
+ "chain_most": 3, "apart": 5, "kept": 200, "to_tell": 5,
  "may": {
   "made": {"for": ["opinion", "plan", "want", "tell"], "against": ["opinion", "tell", "drop", "nothing"],
    "flat": ["nothing", "plan"]},
