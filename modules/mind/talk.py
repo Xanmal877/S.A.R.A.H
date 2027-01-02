@@ -12,7 +12,7 @@ from modules.context import (GENERAL_HEADING, _memory_reminder_summary, _semanti
                              character_scope)
 from modules.inner_world.report import context_section
 from modules.memory import conversation, local_mark
-from modules.mind import decide, ears, keep, sheet, speak, taste
+from modules.mind import decide, ears, keep, sheet, speak, taste, who
 from modules.soul import bearing, feelings, hearing, pain
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store, get_risk_category
 from modules.soul.goals import asked, word
@@ -41,8 +41,8 @@ def _safely(read, empty):
         return empty
 
 
-def _taste(character_id: str, mind):
-    return lambda topic: _safely(lambda: taste.of(character_id, topic, mind).like, 0.0) if topic else 0.0
+def _taste(character_id: str, mind, guest: bool):
+    return lambda topic: _safely(lambda: taste.of(character_id, topic, mind, guest).like, 0.0) if topic else 0.0
 
 
 def _remembers():
@@ -60,14 +60,15 @@ def _keep_after(mind, text: str, reply: str, exchange: dict, local_only: bool) -
                                 "at": conversation.now(), "local_only": local_only, **exchange}), None)
 
 
-def _lists(orchestrator, person_id: str, text: str) -> tuple:
+def _lists(orchestrator, caller, text: str) -> tuple:
     """(what his message may point at, {tool: required arguments}, {tool: risk})."""
-    permitted = orchestrator._permitted_tools()
+    permitted = [name for name in orchestrator._permitted_tools() if name in caller.tools]
     asks = {name: row["ask"] for name, row in skill_catalogue.data().items() if "ask" in row}
     schemas = {name: registry.get_tool(name)["args_schema"] for name in permitted}
-    people = _safely(lambda: get_person_profile_store(orchestrator.character_id).list_profiles(), [])
+    people = _safely(lambda: get_person_profile_store(orchestrator.character_id).list_profiles(), []) \
+        if caller.him else []
     known = ears.lists(text, permitted, asks, {name: row["properties"] for name, row in schemas.items()},
-                       [row["display_name"] for row in people if row["person_id"] != person_id])
+                       [row["display_name"] for row in people if row["person_id"] != caller.person_id])
     return (known, {name: tuple(row.get("required", ())) for name, row in schemas.items()},
             {name: get_risk_category(name) for name in permitted})
 
@@ -77,23 +78,39 @@ def _tells(text: str, source: str, most: int = 4) -> list:
     return [decide.Tell(row, source) for row in rows if row and not row.startswith(("[", "Profile ("))][:most]
 
 
-def _records(character_id: str, person_id: str, mind, text: str, about: str, wanted: bool = False) -> dict:
-    """`wanted`: he asks for her opinion, so that she says it even when it is that she has none."""
+def _opinions(character_id: str, mind, about: str, wanted: bool, guest: bool) -> list:
+    """`wanted`: they ask for her opinion, so that she says it even when it is that she has none."""
+    sides = [side.strip() for side in re.split(r"\s+or\s+", about)] if about else []
+    if len(sides) > 1:
+        best = taste.compare(character_id, sides, mind, guest)
+        return [f"You prefer {best.topic}: {best.why}."]
+    if about and (hers := taste.of(character_id, about, mind, guest)):
+        feels = "like" if hers.like > EVEN else "cannot stand" if hers.like < -EVEN else "do not care about"
+        return [f"You {feels} {about}: {hers.why}."] if hers.known or wanted else []
+    held = {} if guest else get_identity_state(character_id).to_dict()["opinions"]
+    return [f"About {topic}: {row.get('opinion', '')}" for topic, row in held.items()
+            if about and (topic.casefold() in about.casefold() or about.casefold() in topic.casefold())
+            and not (row.get(local_mark.FIELD) and local_mark.cloud())]
+
+
+def _shared(character_id: str, caller, mind, about: str, wanted: bool) -> dict:
+    """What anybody may have of her, and what she keeps about this person where nobody else reads."""
+    opinions = _safely(lambda: _opinions(character_id, mind, about, wanted, not caller.him), [])
+    profile = "" if caller.public else _safely(
+        lambda: get_person_profile_store(character_id).summary(caller.person_id), "")
+    source = "what you keep about him" if caller.him else "what you keep about them"
+    return {"mood": [decide.Tell(f"You are {bearing.mood(mind)}.", "your mood")],
+            "him": _tells(profile, source),
+            "opinion": [decide.Tell(row, "your opinion") for row in opinions[:2]]}
+
+
+def _records(character_id: str, caller, mind, text: str, about: str, wanted: bool = False) -> dict:
+    shared = _shared(character_id, caller, mind, about, wanted)
+    if not caller.him:
+        return {**shared, "memory": _safely(lambda: who.theirs(character_id, caller, text), [])}
+
     def own_goals():
         return [g["title"] for g in get_goal_store(character_id).list_active(limit=None) if g.get("origin") == "self"]
-
-    def opinions():
-        sides = [side.strip() for side in re.split(r"\s+or\s+", about)] if about else []
-        if len(sides) > 1:
-            best = taste.compare(character_id, sides, mind)
-            return [f"You prefer {best.topic}: {best.why}."]
-        if about and (hers := taste.of(character_id, about, mind)):
-            feels = "like" if hers.like > EVEN else "cannot stand" if hers.like < -EVEN else "do not care about"
-            return [f"You {feels} {about}: {hers.why}."] if hers.known or wanted else []
-        held = get_identity_state(character_id).to_dict()["opinions"]
-        return [f"About {topic}: {row.get('opinion', '')}" for topic, row in held.items()
-                if about and (topic.casefold() in about.casefold() or about.casefold() in topic.casefold())
-                and not (row.get(local_mark.FIELD) and local_mark.cloud())]
 
     def pending():
         rows = get_action_proposal_store(character_id).list_pending()
@@ -102,16 +119,13 @@ def _records(character_id: str, person_id: str, mind, text: str, about: str, wan
                 for row in rows if any(str(value).casefold() in said for value in row["args"].values() if value)]
         return rows or ([decide.RULES["no_record"]] if ears.did_she(text) else [])
 
-    profile = _safely(lambda: get_person_profile_store(character_id).summary(person_id), "")
     memory = [*_tells(_semantic_fact_summary(text, character_id, text), "a fact you keep"),
               *[tell for tell in _tells(_memory_reminder_summary(text, character_id, text), "what you remember")
                 if not pain.said(tell.text)]]
-    return {"mood": [decide.Tell(f"You are {bearing.mood(mind)}.", "your mood")],
+    return {**shared, "memory": memory,
             "doing": _tells(_safely(lambda: context_section(character_id), ""), "your own day at home", 3),
             "goals": [decide.Tell(f"You are after: {title}.", "your goals") for title in _safely(own_goals, [])[:2]],
-            "him": _tells(profile, "what you keep about him"),
-            "memory": memory, "pending": [decide.Tell(row, "your own records") for row in _safely(pending, [])[:2]],
-            "opinion": [decide.Tell(row, "your opinion") for row in _safely(opinions, [])[:2]]}
+            "pending": [decide.Tell(row, "your own records") for row in _safely(pending, [])[:2]]}
 
 
 def _key(kind: str, text: str) -> str:
@@ -176,7 +190,7 @@ def _model(orchestrator, client):
     return reply
 
 
-async def _hands(orchestrator, answer, world, kept: str) -> list:
+async def _hands(orchestrator, caller, answer, world, kept: str) -> list:
     """(tool, args, state, result) of each deed she chose and of those its results call for."""
     results, queue = [], list(answer.deeds)
     if kept and not any(tool in asked.TOOLS for tool, _ in queue):
@@ -190,8 +204,10 @@ async def _hands(orchestrator, answer, world, kept: str) -> list:
             continue
         orchestrator._next_step = f"go on after {tool}"
         state, result = await orchestrator.do(tool, args)
+        if state == "failed" and not caller.him:
+            result = ""  # an error's insides are for him
         results.append((tool, args, state, str(result)))
-        if then := decide.follow(answer, tool, args, result, world):
+        if (then := decide.follow(answer, tool, args, result, world)) and then[0] in caller.tools:
             answer.deeds.append(then)
             queue.append(then)
     return results
@@ -202,42 +218,51 @@ def _mind_of(agent, character_id: str):
     return mind if mind is not None and mind.personality() is not None else word.mind_of(character_id)
 
 
-async def _talked(agent, orchestrator, client, text: str, person_id: str, said_before: str) -> str:
-    character_id, local = orchestrator.character_id, orchestrator.local_data_allowed
+def _world(character_id: str, caller, mind, text: str, heard: list, cut_off, ended: list, **known) -> decide.World:
+    """All her mind may read. Her life with him, his records and his news only when it is him."""
+    about = next((h.about for h in heard if h.about), "")
+    records = _records(character_id, caller, mind, text, about, any(h.kind == "opinion asked" for h in heard))
+    world = decide.World(
+        text=text, day=datetime.fromtimestamp(conversation.now()).date().isoformat(), records=records,
+        orders_today=sum(map(orders.given, known["earlier"])), taste=_taste(character_id, mind, not caller.him),
+        character=character_id, **known)
+    if caller.him:
+        world.news = tuple(decide.Tell(f"The {job['worker']} job you started has ended: {job['state']}.",
+                                       "your own records") for job in ended)
+        world.mentions = tuple(_mentions(character_id, caller.person_id, mind, text, records, cut_off,
+                                         _throwback(character_id, heard, text, world.hurting)))
+        world.said_today, world.remembers = _said_today(character_id), _remembers()
+    return world
+
+
+async def _talked(agent, orchestrator, client, text: str, caller, said_before: str) -> str:
+    character_id, local, person_id = orchestrator.character_id, orchestrator.local_data_allowed, caller.person_id
     hurting = _safely(lambda: pain.said(text) or pain.still(character_id, person_id, local_model=local), False)
     kept = asked.write_down()
     hearing.hear(agent, person_id, text)
     mind = _mind_of(agent, character_id)
-    known, required, risk = _lists(orchestrator, person_id, text)
+    known, required, risk = _lists(orchestrator, caller, text)
     voice = _model(orchestrator, client)
-    heard = await ears.hear(text, known, voice)
+    heard = who.heard_by(caller, await ears.hear(text, known, voice))
     turns, earlier = _today(character_id, person_id, local)
-    records = _records(character_id, person_id, mind, text, next((h.about for h in heard if h.about), ""),
-                       any(h.kind == "opinion asked" for h in heard))
-    ended = _safely(jobs.untold, [])[:NEWS_MOST]
-    cut_off = conversation.take_checkpoint(character_id, person_id, local_model=local)
-    world = decide.World(
-        text=text, day=datetime.fromtimestamp(conversation.now()).date().isoformat(), hurting=hurting,
-        records=records, required=required, risk=risk, earlier=earlier,
-        orders_today=sum(map(orders.given, earlier)),
-        news=tuple(decide.Tell(f"The {job['worker']} job you started has ended: {job['state']}.", "your own records")
-                   for job in ended),
-        mentions=tuple(_mentions(character_id, person_id, mind, text, records, cut_off,
-                                 _throwback(character_id, heard, text, hurting))),
-        said_today=_said_today(character_id), taste=_taste(character_id, mind),
-        character=character_id, remembers=_remembers())
+    ended = _safely(jobs.untold, [])[:NEWS_MOST] if caller.him else []
+    cut_off = None if caller.public else conversation.take_checkpoint(character_id, person_id, local_model=local)
+    world = _world(character_id, caller, mind, text, heard, cut_off, ended,
+                   hurting=hurting, required=required, risk=risk, earlier=earlier)
     answer = decide.answer(mind, heard, world)
+    who.may_tell(caller, answer)
     orchestrator.understood = bool(answer.deeds or answer.wanted or answer.asks) or answer.kind not in NOT_UNDERSTOOD
     orchestrator.lost = bool(voice and voice.failed) and not orchestrator.understood
     reply, results = "", []
     try:
-        results = await _hands(orchestrator, answer, world, kept)
+        results = await _hands(orchestrator, caller, answer, world, kept)
         if refused := operator_stop.refusal():
             orchestrator._keep_place(person_id, text)
             return refused
         orchestrator.exchange = {"heard": [asdict(entry) for entry in heard], "take": answer.take,
                                  "stance": answer.stance, "deeds": list(results)}
-        talk = sheet.Talk(text, character_id, tuple(turns), said_before)
+        talk = sheet.Talk(text, character_id, () if caller.public else tuple(turns), said_before,
+                          other=not caller.owner, public=caller.public)
         reply = await speak.say(sheet.of(answer, results, mind, talk), voice, answer, results, text, world.day)
     finally:
         if reply and not answer.hurting:
@@ -250,8 +275,9 @@ async def _talked(agent, orchestrator, client, text: str, person_id: str, said_b
     return reply
 
 
-async def answer(agent, orchestrator, client, text: str, context: str = "", said_before: str = "") -> str:
-    """Her reply to the owner at this computer; "" when she says nothing."""
+async def answer(agent, orchestrator, client, text: str, context: str = "", said_before: str = "",
+                 public: bool = False) -> str:
+    """Her reply to whoever the application bound; "" when she says nothing. `public`: others can read it."""
     text = str(text)
     orchestrator.understood = orchestrator.lost = False
     orchestrator.exchange = None
@@ -262,8 +288,10 @@ async def answer(agent, orchestrator, client, text: str, context: str = "", said
                 local_mark.scope(orchestrator.local_data_allowed, seen) as scope:
             if refused := operator_stop.refusal():
                 return refused
+            caller = who.speaker(person_id, orchestrator._permitted_tools(), public)
             try:
-                reply = await _talked(agent, orchestrator, client, text, person_id, said_before)
+                reply = await _talked(agent, orchestrator, client, text, caller,
+                                      said_before if caller.him else "")
             except asyncio.CancelledError:
                 orchestrator._keep_place(person_id, text)
                 raise

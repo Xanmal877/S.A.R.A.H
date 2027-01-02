@@ -1,0 +1,5 @@
+{
+ "source": "#191: what somebody who is not him, or anybody where others can read, may have of her. Not listed is absent.",
+ "tools": ["avatar_move_to", "avatar_say", "avatar_play"],
+ "sources": ["your mood", "your opinion", "common knowledge", "what you keep about them", "what you remember of them"]
+}
