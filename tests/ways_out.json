@@ -1,0 +1,132 @@
+{
+ "names": "requests\\.(Session|get|post|put|request)|urllib\\.request\\.(urlopen|urlretrieve|Request)|aiohttp\\.ClientSession|socket\\.(socket|create_connection|create_server)|asyncio\\.(open_connection|start_server|create_subprocess_exec|create_subprocess_shell)|zeroconf\\.(asyncio\\.)?(AsyncZeroconf|AsyncServiceBrowser|Zeroconf|ServiceBrowser)|subprocess\\.(run|Popen|call|check_call|check_output|getoutput)|os\\.(system|popen|execv[a-z]*|execl[a-z]*|spawn[a-z]*|posix_spawn[a-z]*)|webbrowser\\.open[a-z_]*|(smtplib|ftplib|telnetlib|xmlrpc|http\\.client|websockets)\\..+|ollama\\.[a-z_]+",
+ "methods": [
+  "goto",
+  "async_register_service",
+  "async_request"
+ ],
+ "discord_methods": [
+  "send",
+  "send_message",
+  "edit_message",
+  "edit",
+  "reply",
+  "change_presence"
+ ],
+ "needs_yes": [
+  "run_command",
+  "run_remote_command",
+  "push_file_to_peer",
+  "pull_file_from_peer",
+  "browser_navigate",
+  "browser_click",
+  "browser_type",
+  "git_pull",
+  "install_package",
+  "update_system"
+ ],
+ "gates": {
+  "model": {
+   "what": "a model's endpoint: what is sent was put together for that route (local_mark); a request put together for this computer stays on it",
+   "proof": "Models.test_a_cloud_model_gets_none"
+  },
+  "web-search": {
+   "what": "leaves.refusal before every search",
+   "proof": "Web.test_a_search_cannot_carry_one"
+  },
+  "discord": {
+   "what": "leaves_machine: a reply on Discord is put together as for a cloud reader; the cogs read no memory",
+   "proof": "Discord.test_to_him_in_private_even_with_a_local_model"
+  },
+  "peers": {
+   "what": "paired peers: three fixed read-only questions, no stored row; mDNS announces the node only",
+   "proof": "Peers.test_a_peer_is_served_no_stored_row"
+  },
+  "his-yes": {
+   "what": "the words of the command are hers, so it waits for his approval",
+   "proof": "Commands.test_what_takes_words_of_hers_off_the_machine_waits_for_his_yes"
+  },
+  "local-command": {
+   "what": "a program or socket on this computer, or the operator's own command; takes nothing from the memory stores",
+   "proof": "Commands.test_no_fixed_command_reads_a_memory"
+  },
+  "public-fetch": {
+   "what": "reaches out with a fixed request that holds nothing of his",
+   "proof": "Commands.test_no_fixed_command_reads_a_memory"
+  },
+  "own-child": {
+   "what": "her own python on a copy of the state, on this computer; imports nothing that sends",
+   "proof": "Commands.test_her_own_checks_send_nothing"
+  },
+  "shut-first": {
+   "what": "a developer's measurement on made-up state; it shuts every socket first",
+   "proof": "Commands.test_the_measurement_shuts_its_sockets"
+  }
+ },
+ "sites": {
+  "discord/Cogs/ModerationCog.py::*": "discord",
+  "discord/Cogs/MusicCog.py::*": "discord",
+  "discord/Cogs/QuizCog.py::*": "discord",
+  "discord/Cogs/RPGCog.py::*": "discord",
+  "discord/main.py::EchoBot._handle_app_command_error": "discord",
+  "discord/main.py::SetActivity": "discord",
+  "discord/main.py::_check_ffmpeg": "local-command",
+  "discord/main.py::_check_ollama": "local-command",
+  "discord/main.py::_ensure_ollama_model": "local-command",
+  "discord/main.py::_offer_open": "public-fetch",
+  "discord/main.py::send_reply": "discord",
+  "modules/audio/tts.py::TextToSpeech._play": "local-command",
+  "modules/avatar/avatar_bridge.py::AvatarBridge.start": "local-command",
+  "modules/browser/browser_controller.py::BrowserController.navigate": "his-yes",
+  "modules/doctor/files.py::stores": "own-child",
+  "modules/doctor/reach.py::_git": "local-command",
+  "modules/hermes_sign_in.py::_run": "public-fetch",
+  "modules/hive/config.py::init_tls_cert": "local-command",
+  "modules/hive/core.py::HiveCore._query": "peers",
+  "modules/hive/discovery.py::HiveDiscovery._handle_change": "peers",
+  "modules/hive/discovery.py::HiveDiscovery._verify_peer": "peers",
+  "modules/hive/discovery.py::HiveDiscovery.start": "peers",
+  "modules/hive/discovery.py::_local_ip": "public-fetch",
+  "modules/hive/server.py::HiveServer.start": "peers",
+  "modules/llmClient.py::LLMClient._codex_lines": "model",
+  "modules/llmClient.py::LLMClient._request_local": "model",
+  "modules/llmClient.py::LLMClient._request_ollama_cloud": "model",
+  "modules/llm_server/llama_server_manager.py::LlamaServerManager._is_up": "local-command",
+  "modules/llm_server/llama_server_manager.py::LlamaServerManager.ensure_running": "local-command",
+  "modules/panel/__init__.py::run": "local-command",
+  "modules/perception/screen_watcher.py::ScreenWatcher._capture_and_encode_sync": "local-command",
+  "modules/perception/screen_watcher.py::_spectacle_instance_running": "local-command",
+  "modules/projects/git.py::Git.run": "local-command",
+  "modules/restore_drill.py::run": "own-child",
+  "modules/setup/system.py::run": "local-command",
+  "modules/snapshot/check.py::run": "own-child",
+  "modules/soul/action_proposals/tryout.py::_sealed_run": "local-command",
+  "modules/soul/experience/postconditions.py::_run": "local-command",
+  "modules/soul/goals/events.py::failed_services": "local-command",
+  "modules/soul/goals/events.py::running": "local-command",
+  "modules/system/check_machine.py::_run": "local-command",
+  "modules/system/clipboard.py::get_clipboard": "local-command",
+  "modules/system/clipboard.py::set_clipboard": "local-command",
+  "modules/system/containers.py::_run": "local-command",
+  "modules/system/git_tools.py::_run_git": "his-yes",
+  "modules/system/gpu.py::free_mb": "local-command",
+  "modules/system/journal.py::get_recent_logs": "local-command",
+  "modules/system/media.py::_playerctl": "local-command",
+  "modules/system/notifications.py::_deliver": "local-command",
+  "modules/system/remote_files.py::_rsync": "his-yes",
+  "modules/system/remote_shell.py::run_remote_command": "his-yes",
+  "modules/system/shell.py::SystemShell.run_argv": "his-yes",
+  "modules/system/shell.py::SystemShell.run_command": "his-yes",
+  "modules/system/windows.py::_command": "local-command",
+  "modules/system/windows.py::_wmctrl_windows": "local-command",
+  "modules/web/search.py::_post": "web-search",
+  "modules/workers/runner.py::_launch": "his-yes",
+  "modules/workers/store.py::_spawn": "his-yes",
+  "scripts/inner_world_demo.py::run_child": "local-command",
+  "scripts/lock_requirements.py::resolve": "public-fetch",
+  "scripts/measure_speed.py::guard": "shut-first",
+  "scripts/measure_speed.py::isolated": "shut-first",
+  "scripts/run_tests.py::_child": "local-command",
+  "scripts/scenario_run.py::main": "local-command"
+ }
+}
