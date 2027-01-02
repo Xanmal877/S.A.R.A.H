@@ -273,5 +273,43 @@ class OtherKinds(Case):
         self.assertIsNone(get_person_profile_store("sarah").get_profile("discord:7"))
 
 
+class OneTruth(Case):
+    def two_sides(self):
+        store = get_semantic_store("sarah")
+        store.add_fact("dentist", "The dentist is on Monday.", person_id=OWNER, source_kind="user_stated")
+        store.assert_fact("dentist", "The dentist is on Tuesday.", person_id=OWNER, source_kind="inferred",
+                          keep_stated=True)
+        self.assertEqual(len(store.contradictions()), 1)
+
+    def test_a_contradiction_is_one_row_with_both_and_his_word_first(self):
+        self.two_sides()
+        found = keep.remembers("sarah", "dentist")
+        self.assertEqual(len(found), 1, found)
+        self.assertLess(found[0].index("Monday"), found[0].index("Tuesday"))
+        self.assertIn("he said so", found[0])
+        self.assertIn("unconfirmed", found[0])
+        self.assertIn(found[0].sides[1].at[:4], found[0].sides[1].at)
+        self.assertIn(keep._day(found[0].sides[1].at), found[0])
+
+    def test_she_asks_only_when_a_deed_hangs_on_it(self):
+        self.two_sides()
+        found = keep.remembers("sarah", "dentist")
+        asked = keep.which_to_ask("create_goal", {"title": "remind him of the dentist"}, found)
+        self.assertIn("Monday, or", asked)
+        self.assertIn("Tuesday", asked)
+        self.assertEqual(keep.which_to_ask("create_goal", {"title": "water the plants"}, found), "")
+        self.assertEqual(keep.which_to_ask("list_goals", {"about": "dentist"}, found), "")
+
+    def test_the_same_thing_comes_back_once(self):
+        store = get_semantic_store("sarah")
+        store.add_fact("cat", SAID, person_id=OWNER, source_kind="user_stated")
+        get_episodic_store("sarah").record("conversation", f'He said: "{SAID}"', source="his words",
+                                           person_id=OWNER, metadata={"words": SAID, "pain": False})
+        store.wonder(f"about him: {WORD}", f"he keeps talking about {WORD.lower()}", person_id=OWNER, source_note="x",
+                     metadata={"words": [WORD.lower()]}, created_at="2026-12-30T10:00:00")
+        found = keep.remembers("sarah", f"my cat {WORD}")
+        self.assertEqual(len(found), 1, found)
+
+
 if __name__ == "__main__":
     unittest.main()
