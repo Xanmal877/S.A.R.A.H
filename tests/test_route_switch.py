@@ -90,7 +90,7 @@ class RouteSwitch(unittest.TestCase):
                     found += 1
                     with self.subTest(file=name, line=node.lineno):
                         self.assertIn("local_model", [k.arg for k in node.keywords])
-        self.assertEqual(found, 5)
+        self.assertEqual(found, 4)  # Discord builds no model context: her mind answers there
 
 
 if __name__ == "__main__":
