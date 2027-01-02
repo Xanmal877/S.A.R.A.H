@@ -35,13 +35,15 @@ def deed(tool: str, args: dict) -> str:
 def _rows(answer, results) -> list:
     rows = [RULES["kinds"].get(answer.kind, RULES["kinds"]["other"])]
     settled = False
-    for tool, args, state, _ in results:
+    for tool, args, state, result in results:
         if tool == answer.wanted and not settled:
             settled = True
             rows.append(f"He asked you to {deed(tool, args)}. {RULES['stances'][answer.stance]} "
                         f"{RULES['states'][state]}")
         else:
             rows.append(RULES["looked"][state].format(deed=deed(tool, args)))
+        if tool in speak.SHOWN and state in ("ran", "failed"):
+            rows.append(RULES["printed"] % len(speak.under([(tool, args, state, result)]).splitlines()))
     if not settled and (answer.wanted or answer.kind in ("request", "silly favour")):
         rows.append(f"{RULES['stances'].get(answer.stance, '')} Nothing was done.")
     if answer.why:
@@ -59,7 +61,8 @@ def _facts(answer, results) -> list:
             for tell in answer.tells]
     rows += [f"- (what it found, {RULES['untrusted']}) "
              f"{json.dumps(bounded_text(result, RULES['fact_chars']), ensure_ascii=False)}"
-             for tool, _, state, result in results if state in ("ran", "failed") and tool not in speak.QUIET]
+             for tool, _, state, result in results
+             if state in ("ran", "failed") and tool not in speak.QUIET | speak.SHOWN]
     return rows
 
 

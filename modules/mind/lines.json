@@ -35,6 +35,7 @@
             "refused": "It was refused, so nothing happened.", "failed": "It failed."},
  "broke": ["That broke. Not telling you how. Try again.", "Something tripped. Ask again, and nicely."],
  "looked": "Here:",
+ "on_screen": "%d lines on your screen.",
  "ask": "Which one? Use words.",
  "ask_which": "You left something out.",
  "no_hands": "I can't do that one.",

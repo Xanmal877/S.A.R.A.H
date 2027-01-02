@@ -79,9 +79,20 @@ def _own_names(character_id: str) -> dict:
             "change": undone[-1] if undone else None}
 
 
+def _for_him(orchestrator, caller) -> list:
+    """The readings she can do for him with any voice, because only he gets to see what they find (#193)."""
+    if not caller.him or orchestrator.leaves_machine:
+        return []
+    allowed = orchestrator._effective_allowlist
+    return [name for name in decide.RULES["shown"]
+            if registry.get_tool(name) and get_risk_category(name) == "readonly"
+            and (allowed is None or name in allowed)]
+
+
 def _lists(orchestrator, caller, text: str) -> tuple:
     """(what his message may point at, {tool: required arguments}, {tool: risk})."""
     permitted = [name for name in orchestrator._permitted_tools() if name in caller.tools]
+    permitted += [name for name in _for_him(orchestrator, caller) if name not in permitted]
     asks = {name: row["ask"] for name, row in skill_catalogue.data().items() if "ask" in row}
     schemas = {name: registry.get_tool(name)["args_schema"] for name in permitted}
     people = _safely(lambda: get_person_profile_store(orchestrator.character_id).list_profiles(), []) \
@@ -240,7 +251,8 @@ async def _hands(orchestrator, caller, answer, world, kept: str) -> list:
             results.append((tool, args, "ran", GOAL_KEPT))
             continue
         orchestrator._next_step = f"go on after {tool}"
-        state, result = await orchestrator.do(tool, {k: v for k, v in args.items() if k not in _OF_REPORT})
+        state, result = await orchestrator.do(tool, {k: v for k, v in args.items() if k not in _OF_REPORT},
+                                              his_eyes=tool in _for_him(orchestrator, caller))
         if state == "failed" and not caller.him:
             result = ""  # an error's insides are for him
         done = [(tool, args, state, str(result))]
@@ -304,10 +316,13 @@ async def _talked(agent, orchestrator, client, text: str, caller, said_before: s
             orchestrator._keep_place(person_id, text)
             return refused
         orchestrator.exchange = {"heard": [asdict(entry) for entry in heard], "take": answer.take,
-                                 "stance": answer.stance, "deeds": list(results)}
+                                 "stance": answer.stance, "deeds": [
+                                     (tool, args, state, "" if tool in decide.RULES["shown"] else result)
+                                     for tool, args, state, result in results]}
         talk = sheet.Talk(text, character_id, () if caller.public else tuple(turns), said_before,
                           other=not caller.owner, public=caller.public)
         reply = await speak.say(sheet.of(answer, results, mind, talk), voice, answer, results, text, world.day)
+        orchestrator.under = speak.under(results) if caller.him and reply else ""
     finally:
         if reply and not answer.hurting:
             _safely(lambda: jobs.told(ended), None)
@@ -322,12 +337,22 @@ async def _talked(agent, orchestrator, client, text: str, caller, said_before: s
     return reply
 
 
+def _with_rows(orchestrator, line: str) -> str:
+    """Her line with what was found printed under it. Only the line is kept and spoken: the rows can hold
+    what never leaves this computer. `aloud` is what a voice reads instead of the whole."""
+    if not orchestrator.under:
+        return line
+    orchestrator.aloud = f"{line} {speak.RULES['on_screen'] % len(orchestrator.under.splitlines())}"
+    return f"{line}\n{orchestrator.under}"
+
+
 async def answer(agent, orchestrator, client, text: str, context: str = "", said_before: str = "",
                  public: bool = False) -> str:
     """Her reply to whoever the application bound; "" when she says nothing. `public`: others can read it."""
     text = str(text)
     orchestrator.understood = orchestrator.lost = False
-    orchestrator.exchange = None
+    orchestrator.exchange = orchestrator.aloud = None
+    orchestrator.under = ""
     with orchestrator.attended(text) as person_id:
         seen = (getattr(context, local_mark.FIELD, False) is True
                 or bool(said_before) and orchestrator.local_data_allowed)
@@ -352,4 +377,4 @@ async def answer(agent, orchestrator, client, text: str, context: str = "", said
             if orchestrator.exchange:
                 _keep_after(_mind_of(agent, orchestrator.character_id), text, reply, orchestrator.exchange,
                             scope.marked)
-            return reply
+            return _with_rows(orchestrator, reply)

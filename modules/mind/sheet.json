@@ -34,6 +34,7 @@
             "refused": "It was refused: nothing happened.", "failed": "It failed."},
  "looked": {"ran": "You looked: {deed}.", "filed": "You want to {deed}; it waits for his approval.",
             "refused": "You could not {deed}.", "failed": "You tried to {deed} and it failed."},
+ "printed": "What it found is printed under your line for him, %d lines. You did not see them: do not guess or list them.",
  "takes": {"amused": "It amuses you.", "touched": "It touches you, and you hide that badly.", "proud": "It is only what you are due.",
            "embarrassed": "It embarrasses you.", "shrug": "You shrug it off.", "annoyed": "It annoys you.", "hurt": "It stings.",
            "wary": "You are wary of it."},
