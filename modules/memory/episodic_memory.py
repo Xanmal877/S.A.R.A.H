@@ -130,8 +130,9 @@ project_name = project_scope.name_of
 
 
 _UNLINK = "origin_ref=NULL, origin_sha256=NULL"
-# Another memory of the same passage (or the same file) must not lead back to it either.
-_SAME_PASSAGE = (f"UPDATE episodes SET origin_kind='forgotten', {_UNLINK} "
+# Another memory of the same passage (or the same file) must not lead back to it either,
+# and the project was read out of those words.
+_SAME_PASSAGE = (f"UPDATE episodes SET origin_kind='forgotten', project=NULL, {_UNLINK} "
                  "WHERE character_id=? AND origin_kind=? AND (origin_sha256=? OR (origin_kind='file' "
                  "AND json_extract(origin_ref, '$.path')=json_extract(?, '$.path')))")
 
@@ -366,7 +367,7 @@ class EpisodicMemoryStore:
         try:
             conn.execute("PRAGMA secure_delete=ON")
             with conn:
-                conn.executemany(f"UPDATE episodes SET origin_kind='forgotten', {_UNLINK} WHERE id=?",
+                conn.executemany(f"UPDATE episodes SET origin_kind='forgotten', project=NULL, {_UNLINK} WHERE id=?",
                                  [(number,) for number in episode_ids])
                 conn.execute(passages.DROP_UNPOINTED)
             compact_after_erase(conn)
