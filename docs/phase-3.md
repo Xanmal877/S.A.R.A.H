@@ -10,6 +10,12 @@ Owner, January 1, 2027: "Start Phase 3". Read [A character first](character-firs
 | Workers | Others do the boring part for her | A real job started, watched, stopped and reported from its receipt | #188 |
 | A spare voice | No internet does not silence her; her mind never needed it | Cloud gone: she still speaks; cloud back: she returns to her own voice; a game keeps the graphics card | #189 |
 | Memory, budgets, tests | What the plan calls essential and is still missing | Named by the independent check | #190 |
+| Offline | Without internet she still finds, reads and reports | A whole day with every socket refused, then a real one | #193 |
+| Forgetting | What she was told to forget stays forgotten | An old backup restored, and it is in no file | #194 |
+| Apart | One project's things stay in it; every way out is guarded | No wrong-project memory in the measured set | #195 |
+| Sure | She looks before she tries again | A cut-off action is checked, never simply repeated | #196 |
+| Measured | How well a model hears and speaks for her | Ears and voice scored with time and tokens | #197 |
+| More at home | A life that does not run dry | No object fills a tenth of her thoughts | #198, open |
 
 Exit test of the phase, from the roadmap: a routine talk offline, real searches in folders and projects he shared with a report, a restore of an archived model that is checked, a model swapped within a resource limit, and a receipt from a real worker.
 

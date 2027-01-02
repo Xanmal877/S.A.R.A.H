@@ -40,3 +40,7 @@ The pattern is Sakilera's Guide (`logic/people/translator.gd`, `hearing.gd`, `ta
 | Discord (`discord/main.py`) | yes | the same mind; anybody but him, and everybody in a server channel, gets only what `modules/mind/who.json` lists |
 | Her opening words (`reflection/initiative.py`) | no, she has already chosen | voice |
 | Describing the screen (`perception/screen_watcher.py`, local only) | no, it is an eye | stays; what she makes of it is hers |
+- Results of files, projects and workers are printed by code under her line and never given to the voice.
+- `keep.which_to_ask(tool, args, memories) -> str`: what she holds two ways is asked before a deed that depends on it.
+- A memory of one of his projects says which (`project`), and a question that names a project never gets another one's.
+- An action that was cut off is "nobody can tell yet" until its check has looked (`modules/soul/experience/uncertain.py`).
