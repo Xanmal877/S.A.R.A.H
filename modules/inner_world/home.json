@@ -8,6 +8,7 @@
  "start": [2, 3],
  "clock_start": 72000,
  "weather": {"period_seconds": 3600, "kinds": ["clear", "overcast", "raining"], "wet": ["raining"]},
+ "moods": [["tired", "fatigue", 0.35], ["restless", "boredom", 0.45], ["restless", "loneliness", 0.45]],
  "lists": {
        "flower": {
               "by": "garden.sowings",
@@ -696,8 +697,28 @@
                   "looked over", "measured and cut the wood for", "sanded every edge of", "glued and clamped",
                   "fitted the fiddly part of", "finished"
                  ]
-           }
-      },
+           },
+      "outfit": {"by": "wardrobe.outfits", "items": ["a red coat", "a cape with opinions", "gold sleeves", "a black waistcoat", "a hat far too large", "a purple sash", "a coat of patches", "boots with buttons", "a collar like a sail", "a velvet jacket"]},
+      "outfit_worn": {"by": "wardrobe.outfits", "items": ["a velvet jacket", "the red coat", "the cape with opinions", "the gold sleeves", "the black waistcoat", "the hat far too large", "the purple sash", "the coat of patches", "the boots with buttons", "the collar like a sail"]},
+      "cloth": {"by": "day", "items": ["red felt", "black velvet", "striped ticking", "gold lining", "an old curtain", "purple scraps", "sailcloth"], "days": 14},
+      "pose": {"by": "day", "items": ["a raised eyebrow", "the long stare", "a three-quarter smirk", "a queen's chin", "a wounded genius", "one hand on a hip", "a slow turn", "a villain's grin"], "days": 10},
+      "game": {"by": "day", "items": ["patience", "clock solitaire", "pyramid", "a memory spread", "forty thieves", "a house of cards"], "days": 14},
+      "exile": {"by": "day", "items": ["the far wall", "the compost", "a flowerpot island", "the other side of the path", "an upturned bucket", "under the hedge"], "days": 14},
+      "sweet": {"by": "day", "items": ["sherbet drops", "sour twists", "lemon chews", "crystal shards", "boiled sours", "sugared peel"], "days": 14},
+      "radio_step": {"by": "radio.parts", "items": ["unscrewed the back of", "drew a map of the wires in", "scraped the green off", "rewound the coil of", "polished the dial of"]},
+      "station": {"by": "day", "items": ["a brass band", "something with a great many drums", "a shouting match set to music", "the loudest waltz ever made", "a choir going flat out", "one long electric guitar"], "days": 14},
+      "far_voice": {"by": "day", "items": ["a shipping forecast", "a man reading numbers", "a dance band from somewhere hot", "two people arguing about cheese", "a clock striking the wrong hour", "a language of clicks", "a very long poem", "someone tuning a fiddle"], "days": 10},
+      "curio": {"by": "day", "items": ["the blue jay feather", "a stone with a hole in it", "a snail shell wound the wrong way", "a brass key to nothing", "the shed dragonfly skin", "a lump of green glass", "one enormous acorn", "a cog from the first clock"], "days": 8},
+      "culprit": {"by": "day", "items": ["the snail", "the wind", "the inventor of lids that stick", "the fox", "Tuesday", "a cloud shaped better than her", "whoever named the dunnock", "the squeaking floorboard", "the moth that sat on her", "the hill, for being steep"], "days": 8},
+      "wreck": {"by": "salvage.done", "items": ["a wind-up mouse", "a toaster", "a pocket torch", "a barometer", "a typewriter key row", "a kitchen timer", "a padlock", "a hand whisk", "a camera shutter", "a cuckoo with no clock", "a bicycle bell", "an egg timer"]},
+      "marble": {"by": "day", "items": ["red", "cat's-eye", "black", "gold-flecked", "chipped", "green", "milk-white"], "days": 14},
+      "number": {"by": "day", "items": ["a tap dance", "a dramatic reading", "the disappearing spoon", "a very high note", "a sword fight with a ladle", "an acceptance speech", "a juggle of three socks"], "days": 14},
+      "audience": {"by": "day", "items": ["two sparrows and the moon", "a toad", "the kettle", "one robin", "the whole garden", "a beetle", "her own reflection"], "days": 14},
+      "rhythm": {"by": "day", "items": ["a marching beat", "a gallop", "a roll that lasted a minute", "five against four", "a thunder crash", "the beat of the kettle lid"], "days": 14},
+      "guise": {"by": "easel.hung", "items": ["a pirate queen", "a thundercloud", "an astronomer", "a victorious general", "a fox", "a lemon with a crown", "a judge", "a lighthouse", "a highwaywoman"]},
+      "treasure": {"by": "chest.opened", "items": ["a bag of brass buttons", "a folded paper crown", "a magnifying glass", "a smaller locked box, the cheek", "a tin whistle", "a map of somewhere dull", "a mirror no wider than a coin", "three glass beads", "a medal for nothing", "a bundle of ribbon"]},
+      "trophy": {"by": "trophies.cups", "items": ["the Golden Thimble", "the Order of the Sour Face", "a cup for Being Right", "the Marble Crown", "a ribbon for Loudest", "the Snail Medal", "the Grand Spoon", "a plaque to herself", "the Iron Biscuit", "a rosette for cheek"]}
+     },
  "facts": {
        "sky": {"says": "the sky was {value}", "holds": 3600, "fades": 3600},
        "shelf": {"says": "the bookshelf is {value}", "holds": null, "fades": 1209600},
@@ -709,8 +730,29 @@
        "flowers": {"says": "the flowers were {value}", "holds": 3600, "fades": 3600},
        "reading": {"says": "the last book is {value}", "holds": 151200, "fades": 151200},
        "glue": {"says": "the glue on the workbench is {value}", "holds": 216000, "fades": 216000},
-       "kettle": {"says": "the kettle was {value}", "holds": 7200, "fades": 7200}
-      },
+       "kettle": {"says": "the kettle was {value}", "holds": 7200, "fades": 7200},
+      "mirror": {"says": "the mirror was {value}", "holds": 21600, "fades": 21600},
+      "sewing": {"says": "the sewing was {value}", "holds": 21600, "fades": 21600},
+      "cards": {"says": "the card table was {value}", "holds": 21600, "fades": 21600},
+      "snail": {"says": "the snail front was {value}", "holds": 21600, "fades": 21600},
+      "pan": {"says": "the sweet pan was {value}", "holds": 43200, "fades": 43200},
+      "jar": {"says": "the sweet jar was {value}", "holds": 21600, "fades": 21600},
+      "radio": {"says": "the radio's insides was {value}", "holds": 43200, "fades": 43200},
+      "noise": {"says": "the loud radio was {value}", "holds": 21600, "fades": 21600},
+      "airwaves": {"says": "the far stations was {value}", "holds": 86400, "fades": 86400},
+      "cabinet": {"says": "the cabinet was {value}", "holds": 21600, "fades": 21600},
+      "complaint": {"says": "the complaint box was {value}", "holds": 43200, "fades": 43200},
+      "crate": {"says": "the salvage crate was {value}", "holds": 28800, "fades": 28800},
+      "marbles": {"says": "the marble run was {value}", "holds": 21600, "fades": 21600},
+      "prix": {"says": "the grand prix was {value}", "holds": 259200, "fades": 259200},
+      "stage": {"says": "the stage was {value}", "holds": 21600, "fades": 21600},
+      "curtain": {"says": "the grand curtain was {value}", "holds": 259200, "fades": 259200},
+      "drum": {"says": "the drum was {value}", "holds": 21600, "fades": 21600},
+      "paint": {"says": "the easel was {value}", "holds": 21600, "fades": 21600},
+      "gallery": {"says": "the gallery was {value}", "holds": 259200, "fades": 259200},
+      "lock": {"says": "the sea chest was {value}", "holds": 21600, "fades": 21600},
+      "trophy": {"says": "the trophy shelf was {value}", "holds": 129600, "fades": 129600}
+     },
  "objects": [
          {
           "id": "bookshelf",
@@ -1160,7 +1202,7 @@
                             {
                              "if": {},
                              "succeeded": true,
-                             "notices": "In the pond she found {pond_find}.",
+                             "notices": "In the pond she found {pond_find}.", "changes": {"cabinet.new": {"add": 1}},
                              "learns": {"pond": "searched for now"}
                             }
                            ]
@@ -1186,7 +1228,7 @@
                             {
                              "if": {},
                              "succeeded": true,
-                             "notices": "On the island she found {island_find}.",
+                             "notices": "On the island she found {island_find}.", "changes": {"cabinet.new": {"add": 1}},
                              "learns": {"pond": "searched for now"}
                             }
                            ]
@@ -1227,7 +1269,7 @@
                             {
                              "if": {},
                              "succeeded": true,
-                             "notices": "From the hill: {hill_find}.",
+                             "notices": "From the hill: {hill_find}.", "changes": {"cabinet.new": {"add": 1}},
                              "learns": {"hill": "explored for now"}
                             }
                            ]
@@ -1339,8 +1381,1863 @@
                    "outcomes": [{"if": {}, "succeeded": true, "notices": "By the lantern: {night_visitor}."}]
                   }
                  ]
-         }
-        ],
+         },
+  {
+   "id": "wardrobe",
+   "name": "wardrobe and mirror",
+   "cell": [
+    1,
+    1
+   ],
+   "state": {
+    "parts": 0,
+    "outfits": 0,
+    "looks": 0
+   },
+   "project": {
+    "action": "sew_outfit",
+    "field": "parts",
+    "of": 4,
+    "far": "{n} of 4 parts sewn."
+   },
+   "actions": [
+    {
+     "id": "pose_mirror",
+     "short": "the mirror",
+     "thing": "the mirror",
+     "label": "try a look at the mirror",
+     "drive": "social",
+     "eases": {
+      "loneliness": 0.8,
+      "boredom": 0.3
+     },
+     "suits": {
+      "energy": 0.4,
+      "identity": 0.4
+     },
+     "seconds": 420,
+     "when": {
+      "day": {
+       "at_least": 7
+      }
+     },
+     "futile_while": {
+      "mirror": "left alone for now"
+     },
+     "outcomes": [
+      {
+       "if": {
+        "wardrobe.outfits": {
+         "at_least": 1
+        }
+       },
+       "succeeded": true,
+       "notices": "She tried {pose} in {outfit_worn}. Devastating.",
+       "changes": {
+        "wardrobe.looks": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "mirror": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "wet": true,
+        "season": "winter"
+       },
+       "succeeded": false,
+       "notices": "The mirror fogged in the wet and hid her. An outrage.",
+       "learns": {
+        "mirror": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "mood": "tired"
+       },
+       "succeeded": false,
+       "notices": "She tried {pose} and looked tired doing it. She blamed the glass.",
+       "learns": {
+        "mirror": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She tried {pose} at the mirror and approved of herself.",
+       "changes": {
+        "wardrobe.looks": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "mirror": "left alone for now"
+       }
+      }
+     ]
+    },
+    {
+     "id": "sew_outfit",
+     "short": "the sewing",
+     "thing": "the sewing",
+     "label": "sew the next piece of an outfit",
+     "drive": "focus",
+     "eases": {
+      "boredom": 1.1
+     },
+     "suits": {
+      "tactics": -0.4,
+      "identity": 0.4
+     },
+     "seconds": 900,
+     "when": {
+      "day": {
+       "at_least": 30
+      }
+     },
+     "futile_while": {
+      "sewing": "left alone for now"
+     },
+     "costs": {
+      "fatigue": 0.05
+     },
+     "outcomes": [
+      {
+       "if": {
+        "wardrobe.parts": 3
+       },
+       "succeeded": true,
+       "notices": "She sewed the last button on {outfit}. Nobody will cope.",
+       "changes": {
+        "wardrobe.parts": 0,
+        "wardrobe.outfits": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "sewing": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "mood": "restless"
+       },
+       "succeeded": false,
+       "notices": "She pricked a finger and blamed the needle. The sewing waited.",
+       "learns": {
+        "sewing": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "wardrobe.parts": 0,
+        "night": false
+       },
+       "succeeded": true,
+       "notices": "By daylight she cut the {cloth} for {outfit}.",
+       "changes": {
+        "wardrobe.parts": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "sewing": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She stitched the next seam without looking: part {wardrobe.parts} of 4.",
+       "changes": {
+        "wardrobe.parts": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "sewing": "left alone for now"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cards",
+   "name": "card table",
+   "cell": [
+    3,
+    2
+   ],
+   "state": {
+    "wins": 0,
+    "hands": 0
+   },
+   "actions": [
+    {
+     "id": "play_patience",
+     "short": "the card table",
+     "thing": "the card table",
+     "label": "play a hand against her own record",
+     "drive": "focus",
+     "eases": {
+      "boredom": 1.0,
+      "loneliness": 0.2
+     },
+     "suits": {
+      "mind": 0.3,
+      "identity": 0.4
+     },
+     "seconds": 600,
+     "when": {
+      "day": {
+       "at_least": 8
+      }
+     },
+     "futile_while": {
+      "cards": "left alone for now"
+     },
+     "outcomes": [
+      {
+       "if": {
+        "mood": "bright"
+       },
+       "succeeded": true,
+       "notices": "She beat her record at {game}: {cards.wins} wins now.",
+       "changes": {
+        "cards.wins": {
+         "add": 1
+        },
+        "cards.hands": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "cards": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "mood": "restless"
+       },
+       "succeeded": false,
+       "notices": "She played {game} in a temper and lost to yesterday.",
+       "changes": {
+        "cards.hands": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "cards": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "mood": "tired"
+       },
+       "succeeded": false,
+       "notices": "She nodded over {game} and lost. It does not count.",
+       "changes": {
+        "cards.hands": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "cards": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "cards.hands": {
+         "at_least": 30
+        }
+       },
+       "succeeded": true,
+       "notices": "Another go at {game}: she held her own record to a draw.",
+       "changes": {
+        "cards.hands": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "cards": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She won a hand of {game} and wrote the score down large.",
+       "changes": {
+        "cards.wins": {
+         "add": 1
+        },
+        "cards.hands": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "cards": "left alone for now"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rhubarb",
+   "name": "rhubarb bed",
+   "cell": [
+    14,
+    3
+   ],
+   "state": {
+    "stalks": 0,
+    "hers": 0,
+    "snail": 0
+   },
+   "actions": [
+    {
+     "id": "fight_snail",
+     "short": "the snail",
+     "thing": "the snail",
+     "label": "defend the rhubarb from the snail",
+     "drive": "explore",
+     "eases": {
+      "boredom": 0.7
+     },
+     "suits": {
+      "nature": 0.3,
+      "energy": 0.3
+     },
+     "seconds": 480,
+     "when": {
+      "day": {
+       "at_least": 9
+      },
+      "night": false
+     },
+     "futile_while": {
+      "snail": "left alone for now"
+     },
+     "costs": {
+      "fatigue": 0.04
+     },
+     "outcomes": [
+      {
+       "if": {
+        "wet": true
+       },
+       "succeeded": false,
+       "notices": "The snail was there first and had the best leaf. One to the snail.",
+       "changes": {
+        "rhubarb.snail": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "snail": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "season": "winter"
+       },
+       "succeeded": false,
+       "notices": "Nothing to fight over: the rhubarb sleeps in winter. So does he.",
+       "learns": {
+        "snail": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "season": "spring"
+       },
+       "succeeded": true,
+       "notices": "She moved the snail to {exile} and cut a pink stalk.",
+       "changes": {
+        "rhubarb.stalks": {
+         "add": 1
+        },
+        "rhubarb.hers": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "snail": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "weather": "overcast"
+       },
+       "succeeded": false,
+       "notices": "The snail came back from {exile}. He had eaten well meanwhile.",
+       "changes": {
+        "rhubarb.snail": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "snail": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She out-waited the snail and cut a stalk: her {rhubarb.hers} to his {rhubarb.snail}.",
+       "changes": {
+        "rhubarb.stalks": {
+         "add": 1
+        },
+        "rhubarb.hers": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "snail": "left alone for now"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "kitchen",
+   "name": "sweet shelf",
+   "cell": [
+    1,
+    4
+   ],
+   "state": {
+    "jars": 0
+   },
+   "actions": [
+    {
+     "id": "make_sweets",
+     "short": "the sweet making",
+     "thing": "the sweet making",
+     "label": "boil up a batch of sour sweets",
+     "drive": "focus",
+     "eases": {
+      "boredom": 1.0
+     },
+     "suits": {
+      "tactics": -0.3,
+      "energy": 0.2
+     },
+     "seconds": 900,
+     "when": {
+      "day": {
+       "at_least": 11
+      }
+     },
+     "futile_while": {
+      "pan": "left alone for now"
+     },
+     "costs": {
+      "fatigue": 0.05
+     },
+     "outcomes": [
+      {
+       "if": {
+        "rhubarb.stalks": {
+         "at_least": 2
+        }
+       },
+       "succeeded": true,
+       "notices": "She boiled her own rhubarb into {sweet}. Sour enough to hurt.",
+       "changes": {
+        "rhubarb.stalks": {
+         "add": -2
+        },
+        "kitchen.jars": {
+         "add": 2
+        }
+       },
+       "learns": {
+        "pan": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "mood": "tired"
+       },
+       "succeeded": false,
+       "notices": "The sugar caught and the pan smoked. The pan started it.",
+       "learns": {
+        "pan": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "wet": true,
+        "season": "autumn"
+       },
+       "succeeded": false,
+       "notices": "In the damp her {sweet} would not set. Sticky defeat.",
+       "learns": {
+        "pan": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "With no rhubarb to hand she made {sweet} from lemons.",
+       "changes": {
+        "kitchen.jars": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "pan": "left alone for now"
+       }
+      }
+     ]
+    },
+    {
+     "id": "eat_sweets",
+     "short": "the sweet jar",
+     "thing": "the sweet jar",
+     "label": "raid the jar of sour sweets",
+     "drive": "rest",
+     "eases": {
+      "hunger": 0.9,
+      "boredom": 0.2
+     },
+     "suits": {
+      "energy": 0.2
+     },
+     "seconds": 240,
+     "when": {
+      "day": {
+       "at_least": 37
+      },
+      "kitchen.jars": {
+       "at_least": 1
+      }
+     },
+     "futile_while": {
+      "jar": "left alone for now"
+     },
+     "outcomes": [
+      {
+       "if": {
+        "kitchen.jars": {
+         "at_least": 3
+        }
+       },
+       "succeeded": true,
+       "notices": "She ate {sweet} until her eyes watered, and took one more.",
+       "changes": {
+        "kitchen.jars": {
+         "add": -1
+        }
+       },
+       "learns": {
+        "jar": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "kitchen.jars": 0
+       },
+       "succeeded": false,
+       "notices": "She reached into the jar and found only sugar dust. Theft, by her.",
+       "learns": {
+        "jar": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She ate the last good pieces of {sweet} and licked the lid.",
+       "changes": {
+        "kitchen.jars": {
+         "add": -1
+        }
+       },
+       "learns": {
+        "jar": "left alone for now"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "radio",
+   "name": "old radio",
+   "cell": [
+    6,
+    0
+   ],
+   "state": {
+    "parts": 0,
+    "mended": 0,
+    "played": 0,
+    "caught": 0
+   },
+   "project": {
+    "action": "mend_radio",
+    "field": "parts",
+    "of": 5,
+    "far": "{n} of 5 stages mended."
+   },
+   "actions": [
+    {
+     "id": "mend_radio",
+     "short": "the radio repair",
+     "thing": "the radio repair",
+     "label": "take the next step mending the radio",
+     "drive": "focus",
+     "eases": {
+      "boredom": 1.1
+     },
+     "suits": {
+      "tactics": -0.5,
+      "mind": 0.2
+     },
+     "seconds": 900,
+     "when": {
+      "day": {
+       "at_least": 12
+      }
+     },
+     "futile_while": {
+      "radio": "left alone for now"
+     },
+     "costs": {
+      "fatigue": 0.05
+     },
+     "outcomes": [
+      {
+       "if": {
+        "radio.parts": 4
+       },
+       "succeeded": true,
+       "notices": "She fitted the last valve and the radio shouted at her. Victory.",
+       "changes": {
+        "radio.parts": 0,
+        "radio.mended": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "radio": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "mood": "restless"
+       },
+       "succeeded": false,
+       "notices": "A screw rolled under the floor. She declared it unnecessary.",
+       "learns": {
+        "radio": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "season": "winter",
+        "weather": "overcast"
+       },
+       "succeeded": false,
+       "notices": "The solder would not take in the cold. She will remember this.",
+       "learns": {
+        "radio": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She {radio_step} the radio: stage {radio.parts} of 5.",
+       "changes": {
+        "radio.parts": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "radio": "left alone for now"
+       }
+      }
+     ]
+    },
+    {
+     "id": "play_radio",
+     "short": "the loud radio",
+     "thing": "the loud radio",
+     "label": "turn the radio right up",
+     "drive": "social",
+     "eases": {
+      "loneliness": 0.9,
+      "boredom": 0.4
+     },
+     "suits": {
+      "energy": 0.5
+     },
+     "seconds": 420,
+     "when": {
+      "day": {
+       "at_least": 45
+      },
+      "radio.mended": {
+       "at_least": 1
+      }
+     },
+     "futile_while": {
+      "noise": "left alone for now"
+     },
+     "outcomes": [
+      {
+       "if": {
+        "wet": false
+       },
+       "succeeded": true,
+       "notices": "She turned {station} right up. The windows complained.",
+       "changes": {
+        "radio.played": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "noise": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "weather": "raining",
+        "night": true
+       },
+       "succeeded": false,
+       "notices": "Only static, thanks to the storm. She shouted back at it.",
+       "learns": {
+        "noise": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "Rain drummed and she turned {station} up louder than the rain.",
+       "changes": {
+        "radio.played": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "noise": "left alone for now"
+       }
+      }
+     ]
+    },
+    {
+     "id": "long_wave",
+     "short": "the far stations",
+     "thing": "the far stations",
+     "label": "hunt far stations after dark",
+     "drive": "explore",
+     "eases": {
+      "boredom": 0.8
+     },
+     "suits": {
+      "mind": 0.5
+     },
+     "seconds": 900,
+     "when": {
+      "day": {
+       "at_least": 120
+      },
+      "radio.mended": {
+       "at_least": 1
+      },
+      "night": true
+     },
+     "futile_while": {
+      "airwaves": "left alone for now"
+     },
+     "outcomes": [
+      {
+       "if": {
+        "weather": "clear"
+       },
+       "succeeded": true,
+       "notices": "Late on the radio she caught {far_voice} and pretended to understand.",
+       "changes": {
+        "radio.caught": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "airwaves": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "wet": true
+       },
+       "succeeded": false,
+       "notices": "Nothing but hiss tonight. The far places are being shy of her.",
+       "learns": {
+        "airwaves": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "Through the cloud came {far_voice}, thin and rude.",
+       "changes": {
+        "radio.caught": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "airwaves": "left alone for now"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cabinet",
+   "name": "cabinet of curiosities",
+   "cell": [
+    7,
+    2
+   ],
+   "state": {
+    "new": 0,
+    "kept": 0,
+    "polished": 0
+   },
+   "actions": [
+    {
+     "id": "arrange_cabinet",
+     "short": "the curiosity cabinet",
+     "thing": "the curiosity cabinet",
+     "label": "arrange the cabinet of curiosities",
+     "drive": "explore",
+     "eases": {
+      "boredom": 0.7
+     },
+     "suits": {
+      "mind": 0.4
+     },
+     "seconds": 480,
+     "when": {
+      "day": {
+       "at_least": 13
+      }
+     },
+     "futile_while": {
+      "cabinet": "left alone for now"
+     },
+     "outcomes": [
+      {
+       "if": {
+        "cabinet.new": {
+         "at_least": 1
+        }
+       },
+       "succeeded": true,
+       "notices": "She labelled {curio} and gave it the middle shelf.",
+       "changes": {
+        "cabinet.new": {
+         "add": -1
+        },
+        "cabinet.kept": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "cabinet": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "mood": "restless"
+       },
+       "succeeded": false,
+       "notices": "Nothing new to show off. She moved {curio} about and sulked.",
+       "learns": {
+        "cabinet": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She dusted {curio}, strictly because it is hers.",
+       "changes": {
+        "cabinet.polished": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "cabinet": "left alone for now"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "grievances",
+   "name": "complaint box",
+   "cell": [
+    3,
+    5
+   ],
+   "state": {
+    "letters": 0
+   },
+   "actions": [
+    {
+     "id": "write_complaint",
+     "short": "the complaint box",
+     "thing": "the complaint box",
+     "label": "write a complaint nobody will get",
+     "drive": "social",
+     "eases": {
+      "loneliness": 0.7,
+      "boredom": 0.4
+     },
+     "suits": {
+      "identity": 0.4,
+      "nature": -0.3
+     },
+     "seconds": 480,
+     "when": {
+      "day": {
+       "at_least": 14
+      }
+     },
+     "futile_while": {
+      "complaint": "left alone for now"
+     },
+     "outcomes": [
+      {
+       "if": {
+        "mood": "restless"
+       },
+       "succeeded": true,
+       "notices": "She told {culprit} exactly what she thought, and never sent it.",
+       "changes": {
+        "grievances.letters": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "complaint": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "mood": "bright",
+        "weather": "clear"
+       },
+       "succeeded": false,
+       "notices": "She could not stay angry at {culprit} long enough. Disappointing.",
+       "learns": {
+        "complaint": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "Complaint {grievances.letters}, to {culprit}: filed and gloriously unfair.",
+       "changes": {
+        "grievances.letters": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "complaint": "left alone for now"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "salvage",
+   "name": "salvage crate",
+   "cell": [
+    5,
+    1
+   ],
+   "state": {
+    "parts": 0,
+    "done": 0
+   },
+   "project": {
+    "action": "take_apart",
+    "field": "parts",
+    "of": 3,
+    "far": "{n} of 3 steps in."
+   },
+   "actions": [
+    {
+     "id": "take_apart",
+     "short": "the salvage crate",
+     "thing": "the salvage crate",
+     "label": "take something from the crate apart",
+     "drive": "explore",
+     "eases": {
+      "boredom": 0.9
+     },
+     "suits": {
+      "mind": 0.5,
+      "tactics": -0.4
+     },
+     "seconds": 900,
+     "when": {
+      "day": {
+       "at_least": 15
+      }
+     },
+     "futile_while": {
+      "crate": "left alone for now"
+     },
+     "costs": {
+      "fatigue": 0.05
+     },
+     "outcomes": [
+      {
+       "if": {
+        "salvage.parts": 2
+       },
+       "succeeded": true,
+       "notices": "She rebuilt {wreck} and kept one screw as her prize.",
+       "changes": {
+        "salvage.parts": 0,
+        "salvage.done": {
+         "add": 1
+        },
+        "marbles.track": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "crate": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "mood": "tired"
+       },
+       "succeeded": false,
+       "notices": "A spring left the crate at speed. She has not forgiven it.",
+       "learns": {
+        "crate": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "salvage.parts": 0
+       },
+       "succeeded": true,
+       "notices": "She opened up {wreck}: somebody had glued it. Barbarians.",
+       "changes": {
+        "salvage.parts": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "crate": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She laid the insides out in rows and admired her rows.",
+       "changes": {
+        "salvage.parts": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "crate": "left alone for now"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "marbles",
+   "name": "marble run",
+   "cell": [
+    7,
+    5
+   ],
+   "state": {
+    "track": 0,
+    "races": 0,
+    "records": 0,
+    "prix": 0
+   },
+   "actions": [
+    {
+     "id": "race_marbles",
+     "short": "the marble run",
+     "thing": "the marble run",
+     "label": "race marbles against the record",
+     "drive": "explore",
+     "eases": {
+      "boredom": 0.7
+     },
+     "suits": {
+      "identity": 0.3,
+      "energy": 0.3
+     },
+     "seconds": 420,
+     "when": {
+      "day": {
+       "at_least": 17
+      }
+     },
+     "futile_while": {
+      "marbles": "left alone for now"
+     },
+     "outcomes": [
+      {
+       "if": {
+        "marbles.track": {
+         "at_least": 2
+        },
+        "mood": "bright"
+       },
+       "succeeded": true,
+       "notices": "The {marble} marble broke her record on the new track.",
+       "changes": {
+        "marbles.races": {
+         "add": 1
+        },
+        "marbles.records": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "marbles": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "wet": true
+       },
+       "succeeded": false,
+       "notices": "The {marble} marble jumped the bend. She called it cheating.",
+       "changes": {
+        "marbles.races": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "marbles": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "marbles.track": {
+         "at_least": 1
+        }
+       },
+       "succeeded": true,
+       "notices": "The {marble} marble beat all the others. She had backed it, naturally.",
+       "changes": {
+        "marbles.races": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "marbles": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She raced the {marble} marble down two books and a gutter pipe.",
+       "changes": {
+        "marbles.races": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "marbles": "left alone for now"
+       }
+      }
+     ]
+    },
+    {
+     "id": "grand_prix",
+     "short": "the marble grand prix",
+     "thing": "the marble grand prix",
+     "label": "hold a marble grand prix",
+     "drive": "social",
+     "eases": {
+      "loneliness": 0.9,
+      "boredom": 0.5
+     },
+     "suits": {
+      "identity": 0.4,
+      "energy": 0.4
+     },
+     "seconds": 900,
+     "when": {
+      "day": {
+       "at_least": 105
+      },
+      "marbles.races": {
+       "at_least": 5
+      }
+     },
+     "futile_while": {
+      "prix": "left alone for now"
+     },
+     "outcomes": [
+      {
+       "if": {
+        "marbles.track": {
+         "at_least": 4
+        },
+        "wet": false
+       },
+       "succeeded": true,
+       "notices": "Grand prix day: the {marble} marble took all three heats.",
+       "changes": {
+        "marbles.prix": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "prix": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "mood": "restless"
+       },
+       "succeeded": false,
+       "notices": "Grand prix abandoned: the {marble} marble rolled under the bed.",
+       "learns": {
+        "prix": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She ran a grand prix with a rule book, then broke rule two herself.",
+       "changes": {
+        "marbles.prix": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "prix": "left alone for now"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "stage",
+   "name": "little stage",
+   "cell": [
+    10,
+    1
+   ],
+   "state": {
+    "shows": 0,
+    "grand": 0
+   },
+   "actions": [
+    {
+     "id": "put_on_show",
+     "short": "the little stage",
+     "thing": "the little stage",
+     "label": "put on a show for whoever is looking",
+     "drive": "social",
+     "eases": {
+      "loneliness": 1.0,
+      "boredom": 0.3
+     },
+     "suits": {
+      "energy": 0.6,
+      "identity": 0.4
+     },
+     "seconds": 600,
+     "when": {
+      "day": {
+       "at_least": 18
+      }
+     },
+     "futile_while": {
+      "stage": "left alone for now"
+     },
+     "costs": {
+      "fatigue": 0.05
+     },
+     "outcomes": [
+      {
+       "if": {
+        "wardrobe.outfits": {
+         "at_least": 1
+        },
+        "wet": false
+       },
+       "succeeded": true,
+       "notices": "She did {number} in {outfit_worn} to a full house: {audience}.",
+       "changes": {
+        "stage.shows": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "stage": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "wet": true
+       },
+       "succeeded": false,
+       "notices": "Rain kept the audience away. She performed at them anyway and lost.",
+       "learns": {
+        "stage": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She did {number} for {audience}. They did not clap. Animals.",
+       "changes": {
+        "stage.shows": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "stage": "left alone for now"
+       }
+      }
+     ]
+    },
+    {
+     "id": "grand_show",
+     "short": "the grand show",
+     "thing": "the grand show",
+     "label": "stage a grand show",
+     "drive": "social",
+     "eases": {
+      "loneliness": 1.1,
+      "boredom": 0.5
+     },
+     "suits": {
+      "energy": 0.6,
+      "identity": 0.4
+     },
+     "seconds": 1200,
+     "when": {
+      "day": {
+       "at_least": 90
+      },
+      "wardrobe.outfits": {
+       "at_least": 2
+      }
+     },
+     "futile_while": {
+      "curtain": "left alone for now"
+     },
+     "costs": {
+      "fatigue": 0.08
+     },
+     "outcomes": [
+      {
+       "if": {
+        "stage.shows": {
+         "at_least": 10
+        },
+        "night": false
+       },
+       "succeeded": true,
+       "notices": "The grand show: {number}, {outfit_worn}, two curtain calls, both hers.",
+       "changes": {
+        "stage.grand": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "curtain": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "By night she did {number} by one lamp. Very dramatic. Mostly shadow.",
+       "changes": {
+        "stage.grand": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "curtain": "left alone for now"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "drum",
+   "name": "tin drum",
+   "cell": [
+    1,
+    6
+   ],
+   "state": {
+    "beats": 0
+   },
+   "actions": [
+    {
+     "id": "beat_drum",
+     "short": "the drum",
+     "thing": "the drum",
+     "label": "beat the drum far too loudly",
+     "drive": "social",
+     "eases": {
+      "loneliness": 0.7,
+      "boredom": 0.6
+     },
+     "suits": {
+      "energy": 0.5
+     },
+     "seconds": 360,
+     "when": {
+      "day": {
+       "at_least": 19
+      }
+     },
+     "futile_while": {
+      "drum": "left alone for now"
+     },
+     "costs": {
+      "fatigue": 0.04
+     },
+     "outcomes": [
+      {
+       "if": {
+        "radio.mended": {
+         "at_least": 1
+        },
+        "mood": "restless"
+       },
+       "succeeded": true,
+       "notices": "She drummed along to the radio and won. It stopped first.",
+       "changes": {
+        "drum.beats": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "drum": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "mood": "tired"
+       },
+       "succeeded": false,
+       "notices": "She lost the beat and hit the biscuit tin instead. Worse. Better.",
+       "learns": {
+        "drum": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She got {rhythm} right, at a volume nobody could ignore.",
+       "changes": {
+        "drum.beats": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "drum": "left alone for now"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "easel",
+   "name": "easel",
+   "cell": [
+    12,
+    2
+   ],
+   "state": {
+    "parts": 0,
+    "hung": 0,
+    "openings": 0
+   },
+   "project": {
+    "action": "paint_self",
+    "field": "parts",
+    "of": 4,
+    "far": "{n} of 4 sittings painted."
+   },
+   "actions": [
+    {
+     "id": "paint_self",
+     "short": "the portrait",
+     "thing": "the portrait",
+     "label": "paint the next sitting of a self-portrait",
+     "drive": "focus",
+     "eases": {
+      "boredom": 1.0,
+      "loneliness": 0.2
+     },
+     "suits": {
+      "identity": 0.6,
+      "nature": -0.2
+     },
+     "seconds": 900,
+     "when": {
+      "day": {
+       "at_least": 20
+      }
+     },
+     "futile_while": {
+      "paint": "left alone for now"
+     },
+     "costs": {
+      "fatigue": 0.04
+     },
+     "outcomes": [
+      {
+       "if": {
+        "easel.parts": 3
+       },
+       "succeeded": true,
+       "notices": "She finished a portrait of herself as {guise} and hung it high.",
+       "changes": {
+        "easel.parts": 0,
+        "easel.hung": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "paint": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "mood": "restless"
+       },
+       "succeeded": false,
+       "notices": "The nose went wrong. She turned it to face the wall.",
+       "learns": {
+        "paint": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "rhubarb.hers": {
+         "at_least": 3
+        },
+        "easel.parts": 2
+       },
+       "succeeded": true,
+       "notices": "She painted the sour pink of her own rhubarb into the sky.",
+       "changes": {
+        "easel.parts": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "paint": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She painted herself from her good side: sitting {easel.parts} of 4.",
+       "changes": {
+        "easel.parts": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "paint": "left alone for now"
+       }
+      }
+     ]
+    },
+    {
+     "id": "open_gallery",
+     "short": "the gallery",
+     "thing": "the gallery",
+     "label": "open a gallery of herself",
+     "drive": "social",
+     "eases": {
+      "loneliness": 1.0,
+      "boredom": 0.4
+     },
+     "suits": {
+      "identity": 0.6,
+      "energy": 0.4
+     },
+     "seconds": 900,
+     "when": {
+      "day": {
+       "at_least": 135
+      },
+      "easel.hung": {
+       "at_least": 1
+      }
+     },
+     "futile_while": {
+      "gallery": "left alone for now"
+     },
+     "outcomes": [
+      {
+       "if": {
+        "easel.hung": {
+         "at_least": 3
+        },
+        "mood": "bright"
+       },
+       "succeeded": true,
+       "notices": "She opened a gallery of {easel.hung} portraits, all of one excellent subject.",
+       "changes": {
+        "easel.openings": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "gallery": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She rehung the portraits so the best one meets the door.",
+       "changes": {
+        "easel.openings": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "gallery": "left alone for now"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "chest",
+   "name": "locked sea chest",
+   "cell": [
+    15,
+    2
+   ],
+   "state": {
+    "pins": 0,
+    "opened": 0
+   },
+   "project": {
+    "action": "pick_chest",
+    "field": "pins",
+    "of": 4,
+    "far": "{n} of 4 pins felt out."
+   },
+   "actions": [
+    {
+     "id": "pick_chest",
+     "short": "the sea chest",
+     "thing": "the sea chest",
+     "label": "pick at the lock of the sea chest",
+     "drive": "explore",
+     "eases": {
+      "boredom": 0.8
+     },
+     "suits": {
+      "mind": 0.4,
+      "tactics": -0.3
+     },
+     "seconds": 600,
+     "when": {
+      "day": {
+       "at_least": 22
+      }
+     },
+     "futile_while": {
+      "lock": "left alone for now"
+     },
+     "costs": {
+      "fatigue": 0.04
+     },
+     "outcomes": [
+      {
+       "if": {
+        "chest.pins": 3
+       },
+       "succeeded": true,
+       "notices": "The chest gave up its last lock. Inside: {treasure}.",
+       "changes": {
+        "chest.pins": 0,
+        "chest.opened": {
+         "add": 1
+        },
+        "cabinet.new": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "lock": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "mood": "restless"
+       },
+       "succeeded": false,
+       "notices": "Her pick snapped in the lock. The chest is gloating.",
+       "learns": {
+        "lock": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "season": "winter"
+       },
+       "succeeded": false,
+       "notices": "Cold fingers, stiff lock, no progress. She kicked the chest politely.",
+       "learns": {
+        "lock": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "One more pin gave way: {chest.pins} of 4 felt out.",
+       "changes": {
+        "chest.pins": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "lock": "left alone for now"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "trophies",
+   "name": "trophy shelf",
+   "cell": [
+    5,
+    4
+   ],
+   "state": {
+    "cups": 0
+   },
+   "actions": [
+    {
+     "id": "award_trophy",
+     "short": "the trophy shelf",
+     "thing": "the trophy shelf",
+     "label": "award herself a trophy",
+     "drive": "social",
+     "eases": {
+      "loneliness": 0.8,
+      "boredom": 0.3
+     },
+     "suits": {
+      "identity": 0.7
+     },
+     "seconds": 360,
+     "when": {
+      "day": {
+       "at_least": 23
+      }
+     },
+     "futile_while": {
+      "trophy": "left alone for now"
+     },
+     "outcomes": [
+      {
+       "if": {
+        "cards.wins": {
+         "at_least": 20
+        },
+        "trophies.cups": {
+         "below": 4
+        }
+       },
+       "succeeded": true,
+       "notices": "She awarded herself a cup for the card table. Deserved.",
+       "changes": {
+        "trophies.cups": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "trophy": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "marbles.records": {
+         "at_least": 2
+        },
+        "trophies.cups": {
+         "below": 8
+        }
+       },
+       "succeeded": true,
+       "notices": "She awarded herself a cup for the marble record. Deserved.",
+       "changes": {
+        "trophies.cups": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "trophy": "left alone for now"
+       }
+      },
+      {
+       "if": {
+        "mood": "tired"
+       },
+       "succeeded": false,
+       "notices": "Nothing won lately that earns a trophy. She eyed the shelf coldly.",
+       "learns": {
+        "trophy": "left alone for now"
+       }
+      },
+      {
+       "if": {},
+       "succeeded": true,
+       "notices": "She made {trophy} out of foil and shelved it at the front.",
+       "changes": {
+        "trophies.cups": {
+         "add": 1
+        }
+       },
+       "learns": {
+        "trophy": "left alone for now"
+       }
+      }
+     ]
+    }
+   ]
+  }
+       ],
  "seasons": {"days": 28, "names": ["spring", "summer", "autumn", "winter"]},
  "stories": [
          {
@@ -1695,8 +3592,179 @@
      "says": "The whole tune played, the mended note a little brighter than the rest."
     }
    ]
+  },
+  {
+   "id": "snail_war",
+   "on": [
+    "fight_snail"
+   ],
+   "keeps": "The snail signed nothing, but the war has rules now.",
+   "stages": [
+    {
+     "after": 40,
+     "says": "The snail has a chip in his shell. Now he is Sir Chip, the enemy."
+    },
+    {
+     "after": 12,
+     "says": "She drew a border in chalk. Sir Chip crossed it while she admired it."
+    },
+    {
+     "after": 14,
+     "says": "Sir Chip brought a second snail. This is escalation."
+    },
+    {
+     "after": 16,
+     "says": "She gave him one leaf of his own, as a treaty. He took two."
+    },
+    {
+     "after": 60,
+     "says": "Sir Chip has retired to the dock leaves. She will miss winning against him."
+    }
+   ]
+  },
+  {
+   "id": "voice",
+   "on": [
+    "play_radio"
+   ],
+   "keeps": "She found the programme that argues, and argues back.",
+   "stages": [
+    {
+     "after": 60,
+     "says": "A voice on the radio was wrong about birds. She told it."
+    },
+    {
+     "after": 14,
+     "says": "Same voice, wrong about the moon. She has started a tally."
+    },
+    {
+     "after": 20,
+     "says": "The tally stands at nine errors and one lucky guess."
+    },
+    {
+     "after": 55,
+     "says": "The voice said it did not know something. She was briefly moved to respect."
+    }
+   ]
+  },
+  {
+   "id": "cabinet_card",
+   "on": [
+    "arrange_cabinet"
+   ],
+   "keeps": "Her cabinet has a catalogue, numbered and boastful.",
+   "stages": [
+    {
+     "after": 45,
+     "says": "She began a catalogue card for every curiosity."
+    },
+    {
+     "after": 14,
+     "says": "Card twelve admits she has no idea what the object is."
+    },
+    {
+     "after": 18,
+     "says": "She invented a history for the brass key. It involves her, heroically."
+    },
+    {
+     "after": 45,
+     "says": "The catalogue is finished, with a foreword praising the curator."
+    }
+   ]
+  },
+  {
+   "id": "shuffle",
+   "on": [
+    "play_patience"
+   ],
+   "keeps": "She learned a shuffle that looks like cheating and is not.",
+   "stages": [
+    {
+     "after": 36,
+     "says": "She started practising a one-handed shuffle."
+    },
+    {
+     "after": 16,
+     "says": "Cards everywhere. The shuffle is winning."
+    },
+    {
+     "after": 18,
+     "says": "Half a one-handed shuffle, executed with great dignity."
+    },
+    {
+     "after": 30,
+     "says": "The whole shuffle, clean. She did it nine times for the window."
+    }
+   ]
+  },
+  {
+   "id": "critic",
+   "on": [
+    "put_on_show"
+   ],
+   "keeps": "The toad attends her shows, and that counts as a following.",
+   "stages": [
+    {
+     "after": 52,
+     "says": "The toad sat through a whole show without leaving. A fan."
+    },
+    {
+     "after": 18,
+     "says": "She reserved him a saucer in the front row."
+    },
+    {
+     "after": 20,
+     "says": "He left during the high note. Critics."
+    },
+    {
+     "after": 30,
+     "says": "The toad is back in his saucer. All is forgiven."
+    }
+   ]
+  },
+  {
+   "id": "late_seeds",
+   "on": [
+    "fight_snail"
+   ],
+   "keeps": "The lemon pip she planted is a tree the height of her thumb.",
+   "stages": [
+    {
+     "after": 100,
+     "says": "She pushed a lemon pip into a pot and dared it to grow."
+    },
+    {
+     "after": 14,
+     "says": "The pip put up two leaves. She took all the credit."
+    },
+    {
+     "after": 16,
+     "says": "Her lemon tree has a smell already. Sour by nature. Good."
+    }
+   ]
+  },
+  {
+   "id": "late_letter",
+   "on": [
+    "write_complaint"
+   ],
+   "keeps": "A complaint answered itself, and she won the argument.",
+   "stages": [
+    {
+     "after": 95,
+     "says": "She reread complaint one. Still right."
+    },
+    {
+     "after": 20,
+     "says": "She wrote the reply the snail would send, and rebutted it."
+    },
+    {
+     "after": 20,
+     "says": "The correspondence is closed. She had the last word, twice."
+    }
+   ]
   }
-        ],
+       ],
  "diary": {
   "talk": {
    "long_after": 600,

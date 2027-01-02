@@ -11,7 +11,7 @@ NEEDS = ("hunger", "thirst", "fatigue", "bladder", "pain", "boredom", "lonelines
 DRIVES = ("explore", "rest", "social", "focus")
 TRAITS = ("energy", "mind", "nature", "tactics", "identity")
 OPERATORS = ("below", "at_least", "older", "younger")
-AROUND = ("night", "weather", "wet", "day", "season")
+AROUND = ("night", "weather", "wet", "day", "season", "mood")
 
 
 class HomeError(ValueError):

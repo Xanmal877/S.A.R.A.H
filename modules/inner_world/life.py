@@ -4,7 +4,7 @@ import time
 from modules.inner_world import asking, company, diary, experience, plan, stories
 from modules.inner_world.store import clean_asked
 from modules.inner_world.choice import THRESHOLD, WALK_SECONDS, chosen, learn_ways, rank_actions
-from modules.inner_world.world import apply_changes, fill, holds, renew, surroundings
+from modules.inner_world.world import apply_changes, fill, holds, mood_of, renew, surroundings
 
 DECIDE_EVERY = 60.0
 HISTORY_LIMIT = 200
@@ -179,7 +179,7 @@ class InnerLife:
         """The outcome is judged against the world as it is now, not as she expected it."""
         state, now = self.state, self.state["world_seconds"]
         action = self.home["actions"][activity["action"]]
-        around = self._around()
+        around = {**self._around(), "mood": mood_of(self.home, mental_state.needs.to_dict())}
         outcome = next(o for o in action["outcomes"] if holds(o["if"], state["objects"], around, now))
         apply_changes(state["objects"], outcome.get("changes", {}), now, around)
         experience.feel(mental_state, action, outcome["succeeded"])

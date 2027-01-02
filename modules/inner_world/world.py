@@ -33,7 +33,7 @@ def surroundings(home, seed, objects, world_seconds) -> dict:
     weather = weather_at(home, seed, world_seconds)
     day = int((home["clock_start"] + world_seconds) // 86400)
     around = {"weather": weather, "wet": weather in home["weather"].get("wet", []),
-              "night": is_night(home, world_seconds), "day": day}
+              "night": is_night(home, world_seconds), "day": day, "mood": "bright"}
     seasons = home.get("seasons")
     if seasons:
         around["season"] = season_of(home, day)
@@ -50,6 +50,11 @@ def surroundings(home, seed, objects, world_seconds) -> dict:
             items = (rule.get("then", {}) if later else {}).get(around["season"]) or items[around["season"]]
         around[name] = items[index % len(items)]
     return around
+
+
+def mood_of(home, needs) -> str:
+    """How she is, by the first need that has reached its mark in `moods`."""
+    return next((name for name, need, mark in home.get("moods", []) if needs[need] >= mark), "bright")
 
 
 def _lookup(objects, key, around):
