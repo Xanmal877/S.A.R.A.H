@@ -39,7 +39,8 @@
  "became": {"proposed": "This still waits for his approval and has not happened",
             "approved": "He said yes to this, and it has not run yet", "executed": "This is done",
             "rejected": "He said no to this, and it was not done", "failed": "This was tried and it failed",
-            "expired": "His yes never came, and this was not done"},
+            "expired": "His yes never came, and this was not done",
+            "unknown": "This was cut off, and nobody can tell yet whether it happened"},
  "no_record": "Nothing in your own records says that you did that.",
  "mention_on": ["greeting", "goodbye", "thanks", "joke", "his small news", "his good news", "other", "yes", "a harsh word", "teasing or a playful insult"],
  "follow": [

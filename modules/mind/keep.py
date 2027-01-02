@@ -277,11 +277,16 @@ def _day(stamp: str) -> str:
     return datetime.fromisoformat(stamp).strftime("%b %-d")
 
 
+def of_project(row: dict) -> str:
+    """Whose it is, for what belongs to one of his projects (#195)."""
+    return f" (project {row['project']})" if row.get("project") else ""
+
+
 def _fact(row: dict) -> Memory:
     if row["status"] == "hypothesis":
         return Memory(row["value"], RECALL["wonder"], row["created_at"])
     how = RECALL["stated"] if row["source_kind"] == "user_stated" else RECALL["known"]
-    return Memory(f"{row['topic']}: {row['value']}", how, row["created_at"])
+    return Memory(f"{row['topic']}: {row['value']}{of_project(row)}", how, row["created_at"])
 
 
 def remembers(character: str, heard, text: str = "") -> list:
@@ -302,8 +307,8 @@ def remembers(character: str, heard, text: str = "") -> list:
         episodes = [row for row in episodes if not (row["metadata"].get("pain") or pain.said(row["content"]))]
     known, episodes = _once(_facts_once(facts, _two_sides(store)), episodes)
     found = known[:most - min(len(episodes), most // 2)]
-    found += [Memory(row["content"], RECALL["memory"].format(day=_day(row["recorded_at"])), row["recorded_at"],
-                     row["id"]) for row in episodes]
+    found += [Memory(row["content"] + of_project(row), RECALL["memory"].format(day=_day(row["recorded_at"])),
+                     row["recorded_at"], row["id"]) for row in episodes]
     return found[:most]
 
 

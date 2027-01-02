@@ -44,7 +44,8 @@ def _rows(answer, results) -> list:
             rows.append(RULES["looked"][state].format(deed=deed(tool, args)))
         if tool in speak.SHOWN and state in ("ran", "failed"):
             rows.append(RULES["printed"] % len(speak.under([(tool, args, state, result)]).splitlines()))
-    if not settled and (answer.wanted or answer.kind in ("request", "silly favour")):
+    ran = any(state == "ran" for _, _, state, _ in results)
+    if not settled and not ran and (answer.wanted or answer.kind in ("request", "silly favour")):
         rows.append(f"{RULES['stances'].get(answer.stance, '')} Nothing was done.")
     if answer.why:
         rows.append(f"Why: {answer.why}.")

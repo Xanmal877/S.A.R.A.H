@@ -7,7 +7,7 @@ from pathlib import Path
 from modules.memory import recall
 from modules.memory.episodic_memory import get_episodic_store
 from modules.memory.semantic_memory import get_semantic_store
-from modules.mind import decide
+from modules.mind import decide, keep
 from modules.soul import pain
 from modules.soul.identity_state.identity_state import OWNER_PERSON_ID
 
@@ -64,7 +64,8 @@ def theirs(character_id: str, who: Speaker, text: str) -> list:
         return []
     facts = get_semantic_store(character_id).retrieve(person_id=who.person_id, terms=terms, limit=MOST)
     episodes = get_episodic_store(character_id).retrieve(person_id=who.person_id, terms=terms, limit=MOST)
-    rows = [f"{row['topic']}: {row['value']}" for row in facts if row["person_id"] == who.person_id]
-    rows += [row["content"] for row in episodes
+    rows = [f"{row['topic']}: {row['value']}{keep.of_project(row)}"
+            for row in facts if row["person_id"] == who.person_id]
+    rows += [row["content"] + keep.of_project(row) for row in episodes
              if row["person_id"] == who.person_id and not pain.said(row["content"])]
     return [decide.Tell(row, "what you remember of them") for row in rows[:MOST]]

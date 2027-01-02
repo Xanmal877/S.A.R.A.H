@@ -37,6 +37,7 @@ class World:
     records: dict = field(default_factory=dict)  # key: [Tell]
     required: dict = field(default_factory=dict)  # tool: argument names it cannot do without
     risk: dict = field(default_factory=dict)  # tool: risk category
+    which: object = staticmethod(lambda _tool, _args, _memories: "")  # keep.which_to_ask
     earlier: tuple = ()  # what he said earlier today
     orders_today: int = 0
     news: tuple = ()  # Tells he has not heard yet: a job of hers that ended
@@ -133,6 +134,9 @@ def _deeds(answer: Answer, terms: dict, heard: list, world: World) -> None:
             answer.stance, answer.why, answer.wanted = stance, why, answer.wanted or tool
             if stance in ("later", "no"):
                 continue
+        if asks := world.which(tool, entry.args, world.remembers(world.character, heard, world.text)):
+            answer.asks = asks  # she holds it two ways, and the deed depends on it
+            continue
         if (tool, entry.args) not in answer.deeds and len(answer.deeds) < RULES["max_deeds"]:
             answer.deeds.append((tool, dict(entry.args)))
 

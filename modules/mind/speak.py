@@ -97,7 +97,7 @@ def fault(reply: str, sheet: str, answer, results=(), text: str = "") -> str:
     if answer.hurting and _RE["insults"].search(reply):
         return "he is hurting: no insults now"
     if ears.did_she(text) and not any(_DONE_BEFORE.search(tell.text) for tell in answer.tells) \
-            and _RE["did_it"].search(reply) and not _RE["waits"].search(reply):
+            and _RE["did_it"].search(reply) and not (_RE["waits"].search(reply) or _RE["refusing"].search(reply)):
         return "you have not done it"
     if answer.kind == "question about him" and not _uses_memory(reply, answer):
         return "you did not say what you remember"

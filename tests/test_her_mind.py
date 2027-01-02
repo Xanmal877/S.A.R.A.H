@@ -203,7 +203,8 @@ class HeardAndDecided(Talking):
 
 class WhatSheKeeps(Talking):
     def keeper(self, **functions):
-        quiet = {"remembers": lambda *_: [], "throwback": lambda *_, **__: None, "after": lambda _: None}
+        quiet = {"remembers": lambda *_: [], "throwback": lambda *_, **__: None, "after": lambda _: None,
+                 "which_to_ask": lambda *_: ""}
         self.enterContext(patch.object(talk, "keep", SimpleNamespace(**{**quiet, **functions})))
 
     def test_she_is_told_of_each_exchange_once(self):
@@ -444,7 +445,7 @@ class HerHands(Talking):
         self.assertNotIn("idiot", self.say(hurt, Voice(line="I'm not useless, idiot. What did you break?")))
         kind = "You're not useless. You broke something, and I'm still here."
         self.assertEqual(self.say(hurt, Voice(line=kind)), kind)
-        kept = SimpleNamespace(throwback=lambda *_, **__: None, after=lambda _: None,
+        kept = SimpleNamespace(throwback=lambda *_, **__: None, after=lambda _: None, which_to_ask=lambda *_: "",
                                remembers=lambda *_: ['He said: "I spilled coffee."'])
         asked = "Do you remember what I spilled?"
         with patch.object(pain, "still", lambda *_, **__: False), patch.object(talk, "keep", kept):
@@ -468,8 +469,22 @@ class HerHands(Talking):
         self.assertIn("waits for your approval", self.say(asked, lie))
         for status, heard in (("approved", "You said yes"), ("rejected", "You said no"), ("executed", "Yea, I did.")):
             with self.subTest(status=status), patch.object(store, "list", lambda **_: [
-                    {"tool": "restart_service", "args": {"service": "nginx"}, "created_at": "1", "status": status}]):
+                    {"id": "p", "tool": "restart_service", "args": {"service": "nginx"}, "created_at": "1",
+                     "status": status}]):
                 self.assertIn(heard, self.say(asked, lie))
+
+    def test_an_action_cut_off_is_not_called_done(self):
+        store = get_action_proposal_store("sarah")
+        row = {"id": "p", "tool": "restart_service", "args": {"service": "nginx"}, "created_at": "1",
+               "status": "executed"}
+        with patch.object(store, "list", lambda **_: [row]), patch.object(store, "list_interrupted", lambda: [row]):
+            self.assertIn("nobody can tell", self.say("Did you restart nginx?", Voice(line="Yea, I did.")))
+
+    def test_what_she_holds_two_ways_is_asked_before_the_deed(self):
+        world = decide.World(text="x", risk={"add_inbox_item": "ordinary"}, which=lambda *_: "Friday or Monday?")
+        answer = decide.answer(self.agent.soul.mental_state, [
+            ears.Heard("request", "add_inbox_item", {"text": "call Ana on her day"}, "call Ana")], world)
+        self.assertEqual((answer.asks, answer.deeds), ("Friday or Monday?", []))
 
     def test_what_was_done_is_not_denied(self):
         reply = self.say("Add milk to my list.", Voice(line="sure. nothing’s done yet, you impatient shopper."))

@@ -149,10 +149,12 @@ def _records(character_id: str, caller, mind, text: str, about: str, wanted: boo
 
     def asked_after():
         """What her own records say of the deed he names, the newest of each."""
-        said, rows = text.casefold(), {}
-        for row in sorted(get_action_proposal_store(character_id).list(limit=100), key=lambda row: row["created_at"]):
+        said, rows, store = text.casefold(), {}, get_action_proposal_store(character_id)
+        unknown = {row["id"] for row in store.list_interrupted()}
+        for row in sorted(store.list(limit=100), key=lambda row: row["created_at"]):
             if any(str(value).casefold() in said for value in row["args"].values() if value):
-                rows[sheet.deed(row["tool"], row["args"])] = decide.RULES["became"].get(row["status"])
+                rows[sheet.deed(row["tool"], row["args"])] = decide.RULES["became"].get(
+                    "unknown" if row["id"] in unknown else row["status"])
         known = [f"{became}: {deed}." for deed, became in rows.items() if became]
         return known or ([decide.RULES["no_record"]] if ears.did_she(text) else [])
 
@@ -293,6 +295,7 @@ def _world(character_id: str, caller, mind, text: str, heard: list, cut_off, end
         world.mentions = tuple(_mentions(character_id, caller.person_id, mind, text, records, cut_off,
                                          _throwback(character_id, heard, text, world.hurting)))
         world.said_today, world.remembers = _said_today(character_id), _remembers()
+        world.which = keep.which_to_ask
     return world
 
 
