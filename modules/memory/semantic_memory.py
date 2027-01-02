@@ -209,7 +209,7 @@ def _slot(fact: dict) -> tuple:
     return fact["person_id"], fact["topic"], fact.get("project", "")
 
 
-def _attach_hypotheses(facts: list) -> list:
+def _attach_hypotheses(facts: list, *, hypothesis_details: bool = False) -> list:
     standing = {_slot(f): f for f in facts if f["status"] == "active"}
     merged = []
     for fact in facts:
@@ -217,6 +217,8 @@ def _attach_hypotheses(facts: list) -> list:
         if fact["status"] == "hypothesis" and base:
             base["hypothesis"] = fact["value"]
             base[local_mark.FIELD] = base.get(local_mark.FIELD) or fact.get(local_mark.FIELD)
+            if hypothesis_details:
+                base["hypothesis_detail"] = fact
         else:
             merged.append(fact)
     return merged
@@ -547,7 +549,8 @@ class SemanticMemoryStore:
                  query: str = None, active_only: bool = True,
                  limit: int = RELEVANT_FACT_LIMIT, strict: bool = False,
                  include_forgotten: bool = False, max_limit: int = 50,
-                 terms: list = None, hypotheses: bool = False, scope: set = None) -> list:
+                 terms: list = None, hypotheses: bool = False, scope: set = None,
+                 hypothesis_details: bool = False) -> list:
         """Return facts for this character matching the given filters.
 
         Args:
@@ -568,6 +571,8 @@ class SemanticMemoryStore:
                 the "hypothesis" of their standing fact, or alone when it is gone.
             scope: projects asked about (default: those the terms' message names).
                 Their facts and unscoped ones are returned, no other project's.
+            hypothesis_details: with hypotheses, also return the paired row as
+                "hypothesis_detail", only when both sides are visible in this read.
         """
         limit = max(1, min(int(limit), max_limit))
         where = ["character_id = ?"]
@@ -613,7 +618,7 @@ class SemanticMemoryStore:
             facts = local_mark.visible(facts)
             kept = facts.kept
         if hypotheses:
-            facts = _attach_hypotheses(facts)
+            facts = _attach_hypotheses(facts, hypothesis_details=hypothesis_details)
         if terms is not None:
             facts = recall.rank(facts, terms, _fact_text, limit)
         return local_mark.Kept(local_mark.visible(facts[:limit]), kept)

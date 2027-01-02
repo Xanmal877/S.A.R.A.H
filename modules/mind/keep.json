@@ -57,7 +57,7 @@
     "throw_every_days": 3, "throw_age_h": 20, "wonder": "you wonder, unconfirmed",
             "two": "{one} ({source}, {day}); not settled, the other side: {other}, {other_day}",
             "which": "Which is it: {one}, or {other}? I am not doing it on a guess.",
-            "stated": "he said so", "known": "a fact you keep", "memory": "what you remember from {day}",
+            "stated": "he said so", "receipt": "tool receipt", "memory": "what you remember from {day}; {source}",
             "thrown": "an earlier talk, {day}"},
  "model_writes_no_more": ["store_memory", "record_change", "record_episode", "consolidate_episode",
                           "add_semantic_fact", "retract_semantic_fact", "add_relationship_note",

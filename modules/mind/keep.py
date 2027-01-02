@@ -11,7 +11,7 @@ from datetime import datetime
 from modules import operator_stop
 from modules.memory import local_mark, provenance, recall, remember
 from modules.memory.episodic_memory import get_episodic_store
-from modules.memory.semantic_memory import get_semantic_store
+from modules.memory.semantic_memory import get_semantic_store, source_kind_label
 from modules.mind import habits
 from modules.mind.rules import RULES
 from modules.redaction import redact
@@ -200,18 +200,6 @@ def _say(row: dict) -> str:
     return " ".join(re.findall(r"\w+", str(row).casefold()))
 
 
-def _two_sides(store) -> dict:
-    """{fact id: (the side that holds, the other)} of his contradicted facts. His own word holds
-    over anything inferred, and of two of a kind the newer."""
-    found = {}
-    for standing, guess in store.contradictions():
-        if standing["person_id"] == OWNER_PERSON_ID:
-            pair = sorted((standing, guess), reverse=True,
-                          key=lambda row: (row["source_kind"] == "user_stated", row["created_at"]))
-            found[standing["fact_id"]] = found[guess["fact_id"]] = tuple(pair)
-    return found
-
-
 def _both(one: dict, other: dict) -> Memory:
     first, second = _fact(one), _fact(other)
     made = Memory(RECALL["two"].format(one=first.text, source=first.source, day=_day(first.at),
@@ -222,14 +210,17 @@ def _both(one: dict, other: dict) -> Memory:
     return made
 
 
-def _facts_once(facts: list, sides: dict) -> list:
-    """(row, what she remembers) of each fact; two sides of one thing are one row."""
-    found, seen = [], set()
+def _facts_once(facts: list) -> list:
+    """His visible conflict takes one row; his statement leads, otherwise the newer side does."""
+    found = []
     for row in facts:
-        pair = sides.get(row["fact_id"])
-        if row["fact_id"] not in seen:
-            found.append((pair[0], _both(*pair)) if pair else (row, _fact(row)))
-            seen.update(side["fact_id"] for side in pair or (row,))
+        guess = row.get("hypothesis_detail")
+        if guess and row["person_id"] == OWNER_PERSON_ID:
+            one, other = sorted((row, guess), reverse=True,
+                                key=lambda side: (side["source_kind"] == "user_stated", side["created_at"]))
+            found.append((one, _both(one, other)))
+        else:
+            found.append((row, _fact(row)))
     return found
 
 
@@ -282,11 +273,29 @@ def of_project(row: dict) -> str:
     return f" (project {row['project']})" if row.get("project") else ""
 
 
+def _evidence(kind: str) -> str:
+    return RECALL["stated"] if kind == "user_stated" else source_kind_label(kind)
+
+
 def _fact(row: dict) -> Memory:
+    how = _evidence(row.get("source_kind"))
     if row["status"] == "hypothesis":
-        return Memory(row["value"], RECALL["wonder"], row["created_at"])
-    how = RECALL["stated"] if row["source_kind"] == "user_stated" else RECALL["known"]
+        return Memory(row["value"], f"{RECALL['wonder']}; {how}", row["created_at"])
     return Memory(f"{row['topic']}: {row['value']}{of_project(row)}", how, row["created_at"])
+
+
+def _episode(row: dict) -> Memory:
+    at, kind = row["recorded_at"], row.get("source_kind")
+    own = row.get("source") in OURS
+    has_deeds = own and (row.get("metadata") or {}).get("tools")
+    how = _evidence(kind)
+    if kind == "tool_evidence":
+        # Her own moments without quoted words can also be tool-free conversations.
+        how = source_kind_label(None) if own and not has_deeds else RECALL["receipt"]
+    elif kind == "user_stated" and has_deeds:
+        how = f"{how}; {RECALL['receipt']}"
+    return Memory(row["content"] + of_project(row), RECALL["memory"].format(day=_day(at), source=how),
+                  at, row["id"])
 
 
 def remembers(character: str, heard, text: str = "") -> list:
@@ -301,14 +310,14 @@ def remembers(character: str, heard, text: str = "") -> list:
         return []
     most = RECALL["most"]
     store = get_semantic_store(character)
-    facts = store.retrieve(person_id=OWNER_PERSON_ID, terms=terms, hypotheses=True, limit=most)
+    facts = store.retrieve(person_id=OWNER_PERSON_ID, terms=terms, hypotheses=True, limit=most,
+                           hypothesis_details=True)
     episodes = get_episodic_store(character).retrieve(person_id=OWNER_PERSON_ID, terms=terms, limit=most)
     if not asks:  # what hurt him comes up when he asks for it, never by a shared word
         episodes = [row for row in episodes if not (row["metadata"].get("pain") or pain.said(row["content"]))]
-    known, episodes = _once(_facts_once(facts, _two_sides(store)), episodes)
+    known, episodes = _once(_facts_once(facts), episodes)
     found = known[:most - min(len(episodes), most // 2)]
-    found += [Memory(row["content"] + of_project(row), RECALL["memory"].format(day=_day(row["recorded_at"])),
-                     row["recorded_at"], row["id"]) for row in episodes]
+    found += [_episode(row) for row in episodes]
     return found[:most]
 
 
