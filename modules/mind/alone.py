@@ -44,7 +44,9 @@ class _Round:
         about = " ".join(redact(about).split())[:ABOUT_CHARS]
         if found.startswith("it is "):
             found = f"{about} is {found[6:]}"
-        line = notes.line(self.character_id, group, self.mind, about, **{"what": about, "found": found, **slots})
+        line = None
+        if notes.worth_writing(group, answer):
+            line = notes.line(self.character_id, group, self.mind, about, **{"what": about, "found": found, **slots})
         return Thought(about, tuple(self.hands.tools_run), found, answer, line, self.hands.local)
 
     def known(self) -> dict:
@@ -292,8 +294,8 @@ async def _said(turn: _Round) -> Thought:
     calls = means.find(words, turn.known()) if words else None
     if not calls:
         return Thought("what he said", local=turn.hands.local)
-    (_, about, phrase, answer), _ = await _look_all(turn, calls)
-    return turn.say("followed", about, phrase, answer)
+    (group, about, phrase, answer), _ = await _look_all(turn, calls)
+    return turn.say(group, about, phrase, answer)
 
 
 async def _free(turn: _Round) -> Thought:

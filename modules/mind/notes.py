@@ -11,8 +11,15 @@ from modules.soul.goals.commitment import edit_state
 from modules.soul.goals.word import ASKED
 
 WORDS = json.loads(Path(__file__).with_name("notebook.json").read_text(encoding="utf-8"))
-_CHECKS = ("nothing", "expected", "same", "surprised", "trouble", "step_passed")
+_CHECKS = ("surprised", "trouble", "step_passed")
 logger = logging.getLogger("Notebook")
+
+
+def worth_writing(group: str, answer: str) -> bool:
+    """A check that found nothing wrong and nothing new that matters is counted, not thought."""
+    if group == "surprised":
+        return answer in WORDS["matters"]
+    return group not in WORDS["quiet"]
 
 
 def _tone(mind, group: str):
@@ -22,7 +29,7 @@ def _tone(mind, group: str):
         return "cross"
     if getattr(drives, "effort", 0.0) >= WORDS["tired_at"]:
         return "tired"
-    asked = group in ("followed", "due") and hasattr(mind, "enneagram")
+    asked = group == "due" and hasattr(mind, "enneagram")
     return "cross" if asked and bearing.take(bearing._terms(mind), ASKED) == "reluctant" else None
 
 
