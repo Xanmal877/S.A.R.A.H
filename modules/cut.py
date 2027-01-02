@@ -3,12 +3,11 @@ the next request works. Cancelling the caller cuts it; so do the operator's stop
 import asyncio
 from contextlib import contextmanager
 from contextvars import ContextVar
+from functools import cache
 import socket
 import threading
 
 import requests
-from urllib3.connection import HTTPConnection, HTTPSConnection
-from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
 
 from modules import operator_stop
 
@@ -51,26 +50,18 @@ class _Known:
             cut.add(self.sock)
 
 
-class _Plain(_Known, HTTPConnection):
-    pass
-
-
-class _Secure(_Known, HTTPSConnection):
-    pass
-
-
-class _PlainPool(HTTPConnectionPool):
-    ConnectionCls = _Plain
-
-
-class _SecurePool(HTTPSConnectionPool):
-    ConnectionCls = _Secure
+@cache
+def _known(pool):
+    """The pool class requests uses, with connections that name their socket to the running Cut."""
+    connection = type("KnownConnection", (_Known, pool.ConnectionCls), {})
+    return type("KnownPool", (pool,), {"ConnectionCls": connection})
 
 
 class _Adapter(requests.adapters.HTTPAdapter):
     def init_poolmanager(self, *args, **kwargs):
         super().init_poolmanager(*args, **kwargs)
-        self.poolmanager.pool_classes_by_scheme = {"http": _PlainPool, "https": _SecurePool}
+        pools = self.poolmanager.pool_classes_by_scheme
+        self.poolmanager.pool_classes_by_scheme = {scheme: _known(pool) for scheme, pool in pools.items()}
 
 
 def session() -> requests.Session:
