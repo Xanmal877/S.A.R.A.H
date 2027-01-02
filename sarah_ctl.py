@@ -156,6 +156,7 @@ from modules.soul.person_profiles import get_person_profile_store, relationship 
 from modules.soul.person_profiles import notes as profile_notes  # noqa: E402
 from modules.soul.person_profiles import waiting as profile_waiting  # noqa: E402
 from modules.perception import screen_exclusions, screen_grant  # noqa: E402
+from modules.workers import runner as worker_runner  # noqa: E402
 from modules.memory.sqlite_reader import read_rows  # noqa: E402
 from modules.soul.experience import postconditions, uncertain  # noqa: E402
 from modules.soul.experience import lessons  # noqa: E402
@@ -654,7 +655,17 @@ def _say(text, error=False) -> None:
     print(text, file=sys.stderr if error else sys.stdout, flush=error)
 
 
+def _from_a_worker(say=_say) -> bool:
+    """A job of hers may not say yes for him. A mark, not a sandbox: a worker runs as him."""
+    if os.environ.get(worker_runner.INSIDE) != str(state_root()):
+        return False
+    say("Refused: this was called from inside a worker job, and only he says yes.", error=True)
+    return True
+
+
 def cmd_approve(args, say=_say) -> int:
+    if _from_a_worker(say):
+        return 1
     store = _store(args.character)
     entry = store.get(args.proposal_id)
     if entry is None:
@@ -799,6 +810,8 @@ def cmd_stop(args) -> int:
 
 
 def cmd_resume(args) -> int:
+    if _from_a_worker():
+        return 1
     operator_stop.resume()
     return cmd_stop_status(args)
 
@@ -1607,6 +1620,8 @@ def cmd_restore(args) -> int:
 
 
 async def _run(args, say=_say) -> int:
+    if _from_a_worker(say):
+        return 1
     store = _store(args.character)
     entry = store.get(args.proposal_id)
     if entry is None:

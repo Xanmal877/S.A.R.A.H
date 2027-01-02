@@ -22,6 +22,7 @@ BIRTH_S = 15.0
 TICK_S = 0.2
 NICENESS = 10
 OUT_OF_TIME = "it ran out of time"
+INSIDE = "SARAH_WORKER"  # the state root of the job a process descends from
 PR_SET_CHILD_SUBREAPER = 36
 
 
@@ -244,6 +245,7 @@ def _launch(folder: Path, job: dict):
     task = job.get("stdin")
     child = subprocess.Popen(job["argv"], cwd=job["cwd"], start_new_session=True, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT,
+                             env={**os.environ, INSIDE: os.path.dirname(job["stop_file"])},
                              stdin=subprocess.DEVNULL if task is None else subprocess.PIPE)
     write(folder / "child.json", {**identity(child.pid), "started": time.time(), "cgroup": _own_scope(folder)})
     if task is not None:
