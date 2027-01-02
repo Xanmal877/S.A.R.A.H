@@ -165,7 +165,8 @@ def _offline(state: str, result) -> bool:
 
 def line(answer, results=(), text: str = "", day: str = "") -> str:
     """Her own plain words: the take, what really happened and what she knows."""
-    said = _opening(answer, results, text, day)
+    offline = any(_offline(state, result) for _, _, state, result in results)
+    said = [] if offline else _opening(answer, results, text, day)
     for tool, _, state, result in results:
         if tool in QUIET and state == "ran":
             continue

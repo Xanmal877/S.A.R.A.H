@@ -41,6 +41,7 @@
   ["remember_said", "remember (?:that )?(?P<words>.+?)"],
   ["retract_semantic_fact", "forget (?:the )?(?:fact|memory) (?:number )?(?P<fact_id>\\d+)"]
  ],
+ "undo_of": {"move": "moved", "rename": "moved", "deletion": "binned"},
  "file_clause": "(?:,? and (?:then )?(?:put|save|write) (?:it|that|this|a summary|the summary|a report)(?: down)? (?:in|into|to) (?P<into>a (?:new )?file|(?:a (?:new )?file in )?(?:my |the )?[\\w-]+(?: folder)?))?",
  "own": [
   ["report", "what do my (?:notes|files|documents|docs) say (?:about|on) (?P<topic>.+?){file}"],
@@ -56,8 +57,8 @@
   ["move_shared_file", "rename (?:the )?(?:file )?(?P<path>[\\w~./-]+\\.\\w{1,5}) (?:to|as) (?P<to>[\\w./-]*\\w)"],
   ["move_shared_file", "put (?:the )?(?:file )?(?P<path>[\\w~./-]+\\.\\w{1,5}) (?:in|into) (?:the |my )?(?P<to>{folder}) folder"],
   ["undo_file_change", "(?:undo|revert|take back) (?:the )?(?:file )?change(?: number)? (?P<number>\\d+)"],
-  ["undo_file_change", "(?:undo|revert|take back) (?:the |that |your )?(?:last )?(?:file )?(?:change|move|rename|deletion)"],
-  ["undo_file_change", "take (?:that|the) (?:last )?(?:file )?(?:change|move|rename) back"],
+  ["undo_file_change", "(?:undo|revert|take back) (?:the |that |your )?(?:last )?(?:file )?(?P<of>change|move|rename|deletion)"],
+  ["undo_file_change", "take (?:that|the) (?:last )?(?:file )?(?P<of>change|move|rename) back"],
   ["undo_file_change", "put (?:that|the) file back(?: where it was)?"],
   ["stop_worker", "(?:stop|kill|cancel|end) (?:the |my )?(?P<worker>{worker}) (?:job|worker)"],
   ["stop_worker", "(?:stop|kill|cancel|end) (?:the |my )?(?:job|worker)(?: (?P<worker>{worker}))?"],

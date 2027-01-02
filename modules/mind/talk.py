@@ -71,12 +71,16 @@ def _own_names(character_id: str) -> dict:
     running = _safely(jobs.jobs, [])
     live = [job["id"] for job in running if job["state"] in jobs.LIVE]
     latest = {job["worker"]: job["id"] for job in reversed(running)}
-    undone = [row["number"] for row in _safely(changes.rows, []) if not row.get("undone")]
+    undone = {}
+    for row in _safely(changes.rows, []):
+        if not row.get("undone"):
+            undone[row["what"]] = undone[""] = row["number"]
     return {"folder": [path.name for path in _safely(shared.load, {})],
             "project": _safely(lambda: list(Overview(True, character_id).names.values()), []),
             "worker": {**{name: latest.get(name, "") for name in _safely(workers_config.workers, {})},
                        "": live[0] if len(live) == 1 else ""},
-            "change": undone[-1] if undone else None}
+            "live": live,
+            "change": undone}
 
 
 def _for_him(orchestrator, caller) -> list:

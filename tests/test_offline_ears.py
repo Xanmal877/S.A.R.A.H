@@ -8,7 +8,9 @@ TOOLS = ("find_files", "search_files", "read_shared_file", "list_projects", "pro
          "undo_file_change", "service_status", "stop_service", "start_service")
 KNOWN = ears.Lists({tool: tool for tool in TOOLS}, own={
     "folder": ["notes", "work"], "project": ["lantern", "boat"],
-    "worker": {"tests": "job-aaaaaa", "backup": "", "": "job-aaaaaa"}, "change": 7})
+    "worker": {"tests": "job-aaaaaa", "backup": "", "": "job-aaaaaa"},
+    "live": ["job-aaaaaa", "job-0123ab"],
+    "change": {"": 7, "moved": 5}})
 
 HEARD = {
     ("find_files", "name"): (
@@ -97,7 +99,8 @@ class ByRule(unittest.TestCase):
         for text, args in (
                 ("read the report of the tests job", {"job": "job-aaaaaa"}),
                 ("cancel the job", {"job": "job-aaaaaa"}),
-                ("undo the last move", {"number": 7}),
+                ("undo the last move", {"number": 5}),
+                ("undo the last change", {"number": 7}),
                 ("list my md files", {"name": "*.md"}),
                 ("what's new in my files?", {"name": "*", "folder": "*"}),
                 ("what do my notes say about the boiler?", {"text": "the boiler", "report": "yes"}),
@@ -106,6 +109,10 @@ class ByRule(unittest.TestCase):
                  {"text": "Ada", "report": "yes", "into": "work"})):
             with self.subTest(text=text):
                 self.assertEqual(heard(text)[0].args, args)
+
+    def test_a_job_that_ended_is_not_said_to_be_stopped(self):
+        ended = ears.Lists(KNOWN.deeds, own={**KNOWN.own, "live": []})
+        self.assertEqual(heard("stop the tests job", ended)[0].deed, "worker_status")
 
     def test_a_worker_that_never_ran_has_only_a_status(self):
         self.assertEqual(heard("read the backup report")[0].deed, "worker_status")

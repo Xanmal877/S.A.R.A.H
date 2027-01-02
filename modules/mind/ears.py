@@ -41,7 +41,8 @@ class Heard:
 class Lists:
     """What a message may point at: {tool: sentence that asks for it}, {tool: argument names}, known names.
     `own` is what only the rules see, never a translator: "folder" and "project" names, "worker" as
-    {name: its job} with "" for the one live job, and "change", the last file change not yet undone."""
+    {name: its job} with "" for the one live job, "live" jobs, and "change", {"moved", "binned" or "" for any: the last
+    such file change not yet undone}."""
     deeds: dict = field(default_factory=dict)
     args: dict = field(default_factory=dict)
     names: tuple = ()
@@ -79,6 +80,8 @@ def _job_of(tool: str, name: str, known: Lists) -> tuple:
     """The job he means; without one there is only the status to tell."""
     jobs = {key.casefold(): job for key, job in known.own.get("worker", {}).items()}
     job = name if name.startswith("job-") else jobs.get(name.casefold(), "")
+    if tool == "stop_worker" and job not in known.own.get("live", ()):
+        job = ""  # nothing of it runs, so there is nothing she could stop
     return (tool, {"job": job}) if job else ("worker_status", {})
 
 
@@ -91,7 +94,7 @@ def _own_args(tool: str, found: dict, known: Lists) -> tuple:
         return "search_files", {"text": found["topic"].strip(" \"'"), "report": "yes",
                                 **({} if into is None else {"into": into})}
     if tool == "undo_file_change":
-        number = found.get("number") or known.own.get("change")
+        number = found.get("number") or known.own.get("change", {}).get(RULES["undo_of"].get(found.get("of", ""), ""))
         return tool, {"number": int(number)} if number else {}
     if "ext" in found:
         return tool, {"name": f"*.{found['ext']}"}
