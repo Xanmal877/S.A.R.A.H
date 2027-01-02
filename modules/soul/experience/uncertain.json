@@ -1,0 +1,30 @@
+{
+  "default": "what that tool touches; sarah_ctl.py show has the exact arguments",
+  "look": {
+    "run_command": "whatever that command changes",
+    "run_remote_command": "the other machine",
+    "push_file_to_peer": "the file on both machines",
+    "pull_file_from_peer": "the file on both machines",
+    "git_commit": "git log in that repository",
+    "git_pull": "git status and git log in that repository",
+    "update_system": "the package manager's log",
+    "start_service": "systemctl status of that unit",
+    "start_container": "the container list",
+    "stop_service": "systemctl status of that unit",
+    "stop_container": "the container list",
+    "restart_service": "when that unit last started",
+    "restart_container": "when that container last started",
+    "install_package": "the installed packages",
+    "remove_package": "the installed packages",
+    "write_new_file": "the folder, and sarah_ctl.py files changes",
+    "move_shared_file": "both places, and sarah_ctl.py files changes",
+    "bin_shared_file": "the bin, and sarah_ctl.py files changes",
+    "undo_file_change": "sarah_ctl.py files changes",
+    "start_worker": "sarah_ctl.py workers status"
+  },
+  "happened": "Checked {id} ({tool}): it did happen. Recorded as done; nothing was run again.",
+  "did_not": "Checked {id} ({tool}): it did not happen. Nothing was run again; you may be asked once more.",
+  "cut_off": " It was cut off, so whether it happened is checked before anything is repeated.",
+  "waits": "Refused: {id} was cut off and it is not known whether it happened. It stays with him.",
+  "twice": "Refused: this was cut off twice and did not happen either time. It stays with him."
+}

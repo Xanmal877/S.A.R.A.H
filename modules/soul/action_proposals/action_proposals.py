@@ -714,24 +714,39 @@ class ActionProposalStore:
             return [dict(entry, status="interrupted, outcome unknown") for entry in self._proposals.values()
                     if _interrupted(entry) and self._visible_to_active_person(entry)]
 
-    def release(self, proposal_id: str) -> None:
-        """This process stopped waiting for a spent action without learning its outcome."""
+    def release(self, proposal_id: str, running: bool = False) -> None:
+        """This process stopped waiting for a spent action without learning its outcome.
+        `running`: what it started may still go on inside this process."""
         with self._transaction():
             entry = self._proposals.get(proposal_id)
             if entry is not None and entry.pop("runner", None):
+                if running:
+                    entry["may_still_run"] = _process_identity(os.getpid())
                 self._save()
 
-    def resolve(self, proposal_id: str, success: bool, note: str = "", actor: str = "operator") -> "Optional[dict]":
-        """Record what the operator found out about an interrupted action. Never runs it."""
+    def looked(self, proposal_id: str, look_at: str) -> None:
+        """Its check could not tell: what he can look at stays on it."""
+        with self._transaction():
+            entry = self._proposals.get(proposal_id)
+            if entry is not None and entry.get("look") != look_at:
+                entry["look"] = look_at
+                self._save()
+
+    def resolve(self, proposal_id: str, success: bool, note: str = "", actor: str = "operator",
+                verification: str = None, found: str = None) -> "Optional[dict]":
+        """Record what the operator or a check found out about an interrupted action. Never runs it."""
         with self._transaction():
             entry = self._proposals.get(proposal_id)
             if entry is None or not _interrupted(entry) or self._person_access_error_locked(entry):
                 return None
             entry["history"].append({"at": _now_iso(), "action": "resolve", "note": redact(note) if note else None,
                                      "actor": actor})
+            if found:
+                entry["found"] = found
             self._save()
         verdict = "succeeded" if success else "failed"
-        return self.record_outcome(proposal_id, f"Interrupted; {actor} confirmed it {verdict}. {note}".strip(), success)
+        return self.record_outcome(proposal_id, f"Interrupted; {actor} confirmed it {verdict}. {note}".strip(),
+                                   success, verification)
 
     def record_outcome(self, proposal_id: str, result: str, success: bool,
                        verification: str = None) -> "Optional[dict]":
@@ -928,6 +943,8 @@ def _experience_notes(proposal: dict, expected: bool) -> list:
     notes = [lessons.describe(found)] if expected and "expectation" in proposal else []
     if isinstance(found, dict) and found.get("failing"):
         notes.append(lessons.FAILING_NOTE)
+    if proposal.get("look") and str(proposal.get("status")).startswith("interrupted"):
+        notes.append(f"cannot tell whether it happened, look at {proposal['look']}")
     return notes
 
 

@@ -116,7 +116,10 @@ def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
         return "Refused: propose the tool you want to run, not propose_action."
     if added := asked.add(tool):
         return added
+    from modules.soul.experience import uncertain  # it reads proposals
+
     store = _active_store()
+    uncertain.settle(store)
     args, notes = _sanitize_args(args or "{}"), []
     info = registry.get_tool(tool)
     asking = audit_log.acting.get() == "autonomous" or remember.request.get() is not None
@@ -133,6 +136,8 @@ def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
             _show(row["id"])
             return (f"Already {row['status']} as id={row['id']} and waiting for the operator. "
                     "Do not propose it again.")
+    if audit_log.acting.get() == "autonomous" and (why := uncertain.held(store, tool, args)):
+        return why
     if audit_log.acting.get() == "autonomous" and (day := _said_no(store, tool, args)):
         return f"Refused: the operator said no to this on {day}. Leave it, unless he asks for it himself."
     risk = get_risk_category(tool)
@@ -169,9 +174,12 @@ def propose_action(tool: str, args: dict | str = "{}", rationale: str = "",
 def list_pending_actions(limit: int = PROPOSAL_LIST_LIMIT):
     """List this character's proposals still awaiting an operator decision,
     and any interrupted action whose outcome is unknown (read-only, bounded, no raw args in output). Args: limit (int, optional)."""
+    from modules.soul.experience import uncertain  # it reads proposals
+
     store = _active_store()
+    checked = uncertain.settle(store)
     rendered = render_proposals(store.list_interrupted() + store.list_pending(limit=limit))
-    return rendered if rendered else "No action proposals awaiting approval."
+    return "\n".join([*checked, rendered or "No action proposals awaiting approval."])
 
 
 def approve_action(proposal_id: str, decision: str = ""):
