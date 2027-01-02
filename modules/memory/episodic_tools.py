@@ -19,7 +19,7 @@ store: a caller never retrieves another person's private episodes.
 import json
 
 from modules.files.tools import local_caller
-from modules.memory import episode_source, local_mark, provenance
+from modules.memory import episode_source, local_mark, project_scope, provenance
 from modules.memory.episodic_memory import (
     RELEVANT_MEMORY_LIMIT,
     _active_store,
@@ -39,6 +39,10 @@ def _known_project(name: str, character: str) -> str:
     from modules.projects.overview import Overview
 
     return word if Overview(local_caller.get(), character).named(word) else ""
+
+
+def _caller_text() -> str:
+    return " ".join(map(str, provenance.caller_words.get()))
 
 
 def record_episode(kind: str, content: str, source: str = "local",
@@ -70,14 +74,15 @@ def record_episode(kind: str, content: str, source: str = "local",
         return "Refused: the current caller identity cannot be overridden."
     person = active_person if active_person is not None else person_id
     known = _known_project(project, store.character_id) if project else ""
+    named = project_scope.about(_caller_text(), store.character_id)
     row_id = store.record(
         kind, content, source=source, person_id=person,
         confidence=confidence, salience=salience, goal_id=goal_id, metadata=meta,
-        source_kind=source_kind, project=known, origin=episode_source.current(),
+        source_kind=source_kind, project=named or known, origin=episode_source.current(),
     )
     if row_id is None:
         return "Failed to record episode (storage error)."
-    if project and not known:
+    if project and not (known or named):
         return (f"Recorded episode #{row_id}. No project was saved: that is neither a known "
                 "project nor a word the user used.")
     return f"Recorded episode #{row_id}."
@@ -108,6 +113,7 @@ def retrieve_episodes(query: str = "", kinds: str = None, limit: int = RELEVANT_
             query=query or None, person_id=active_person, kinds=kind_list,
             limit=limit, rank=rank, since=since, until=until, goal_id=goal_id,
             project=project,
+            scope=project_scope.asked(f"{_caller_text()} {query or ''} {project}", store.character_id),
         )
     except ValueError as e:
         return f"Nothing retrieved: {e}. Dates are YYYY-MM-DD."
@@ -120,4 +126,6 @@ def retrieve_episodes(query: str = "", kinds: str = None, limit: int = RELEVANT_
 def get_memory_summary():
     """Return the character's current most-relevant episodic memory summary
     (used to surface context without raw person ids)."""
-    return _active_store().summary(person_id=active_person_id.get())
+    store = _active_store()
+    return store.summary(person_id=active_person_id.get(),
+                         scope=project_scope.asked(_caller_text(), store.character_id))

@@ -96,8 +96,9 @@ def period(text, today: date = None):
 
 
 class Terms(list):
-    """A message's search words, with the period it asks about."""
+    """A message's search words, with the period it asks about and the message itself."""
     period = None
+    text = ""
 
 
 class PeriodAnswer(list):
@@ -112,7 +113,7 @@ def terms(text) -> list:
     kept = (word for word in _words(text)
             if word not in _STOPWORDS and (len(word) >= 3 or word.isdigit()))
     wanted = Terms(list(dict.fromkeys(kept))[:MAX_TERMS])
-    wanted.period = period(text)
+    wanted.period, wanted.text = period(text), str(text)
     return wanted
 
 

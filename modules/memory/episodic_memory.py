@@ -36,7 +36,7 @@ import sqlite3
 from contextlib import closing
 from datetime import date, datetime, timedelta
 
-from modules.memory import local_mark, passages, recall
+from modules.memory import local_mark, passages, project_scope, recall
 from modules.memory.semantic_memory import (
     add_column,
     add_local_only_column,
@@ -107,7 +107,10 @@ _RANKED_COLUMNS = "id, kind, content, salience, recorded_at"
 
 
 def _episode_text(episode) -> str:
-    return f"{episode['kind']} {episode['content']}"
+    return f"{episode['kind']} {episode['content']} {episode.get('project') or ''}"
+
+
+_HAS_PROJECT = "SELECT 1 FROM pragma_table_info('episodes') WHERE name = 'project'"
 
 
 _LINK_COLUMNS = ("project", "origin_kind", "origin_ref", "origin_sha256")
@@ -123,8 +126,7 @@ def add_link_columns(conn) -> None:
         conn.execute(_PROJECT_INDEX)
 
 
-def project_name(text) -> str:
-    return " ".join(str(text or "").split()).casefold()
+project_name = project_scope.name_of
 
 
 _UNLINK = "origin_ref=NULL, origin_sha256=NULL"
@@ -376,7 +378,7 @@ class EpisodicMemoryStore:
                  kinds=None, limit: int = 20, rank: str = "salience", strict: bool = False,
                  max_limit: int = 200, terms: list = None, since: str = None,
                  until: str = None, goal_id: str = None, about: str = None,
-                 project: str = None) -> list:
+                 project: str = None, scope: set = None) -> list:
         """Return episodes for this character matching the given filters.
 
         Args:
@@ -394,16 +396,20 @@ class EpisodicMemoryStore:
             since, until: local days (YYYY-MM-DD), both included. ValueError if not.
             goal_id, about: only that goal's, or only that person's, episodes.
             project: only that project's episodes (ignoring case).
+            scope: projects asked about (default: those the terms' message names).
+                Their episodes and unscoped ones are returned, no other project's.
 
         When the terms name a period, the result is that period's episodes,
         matches first (recall.PeriodAnswer), and nothing from outside it.
         """
         limit = max(1, min(int(limit), max_limit))
+        if scope is None and terms is not None:
+            scope = project_scope.asked(getattr(terms, "text", ""), self.character_id)
         asked = getattr(terms, "period", None)
         if asked and not (since or until):
             return self._period_answer(terms, asked, limit, person_id=person_id, kinds=kinds,
                                        goal_id=goal_id, about=about, project=project,
-                                       strict=strict)
+                                       strict=strict, scope=scope)
         where = ["character_id = ?", _NOT_FORGOTTEN]
         params: list = [self.character_id]
 
@@ -417,10 +423,17 @@ class EpisodicMemoryStore:
             where.append("(content LIKE ? OR kind LIKE ?)")
             params.extend([f"%{query}%", f"%{query}%"])
 
+        linked = bool(terms is not None or scope) and bool(
+            read_rows(self.storage_path, _HAS_PROJECT, [], strict=strict))
         if terms is not None:
-            clause, like_params = recall.like_clause(terms, ("content", "kind"))
+            columns = ("content", "kind", "project") if linked else ("content", "kind")
+            clause, like_params = recall.like_clause(terms, columns)
             where.append(clause)
             params.extend(like_params)
+
+        if scope and linked:
+            where.append(f"(project IS NULL OR project IN ({', '.join('?' for _ in scope)}))")
+            params.extend(sorted(scope))
 
         if project and os.path.exists(self.storage_path):
             self._connect().close()  # an older database gets the column before it is searched
@@ -436,7 +449,7 @@ class EpisodicMemoryStore:
 
         marks = local_mark.cloud() and bool(read_rows(self.storage_path, _HAS_MARK, [], strict=strict))
         if terms is not None:
-            episodes, kept = self._ranked(where, params, terms, limit, marks, strict)
+            episodes, kept = self._ranked(where, params, terms, limit, marks, strict, linked)
         else:
             where, kept = self._without_held_back(where, params, marks, strict)
             order = ("recorded_at DESC, id DESC" if rank == "recency"
@@ -455,9 +468,10 @@ class EpisodicMemoryStore:
         return [*where, _UNMARKED], int(held[0]["n"]) if held else 0
 
     def _ranked(self, where: list, params: list, terms: list, limit: int, marks: bool,
-                strict: bool) -> tuple:
+                strict: bool, linked: bool) -> tuple:
         """Ranks what ranking needs of every candidate, then reads only the winners whole."""
         columns = f"{_RANKED_COLUMNS}, {local_mark.FIELD}" if marks else _RANKED_COLUMNS
+        columns += ", project" if linked else ""
         rows = read_rows(self.storage_path, f"SELECT {columns} FROM episodes "
                          f"WHERE {' AND '.join(where)}", params, strict=strict)
         light, kept = [dict(r) for r in rows], 0
@@ -515,13 +529,13 @@ class EpisodicMemoryStore:
 
     def summary(self, *, person_id: str = None, query: str = None,
                 kinds=None, limit: int = RELEVANT_MEMORY_LIMIT,
-                rank: str = "salience") -> str:
+                rank: str = "salience", scope: set = None) -> str:
         """Human/LLM-readable summary of this character's most relevant
         episodes, with raw stable person ids omitted (labeled by display name
         only when a profile is available)."""
         episodes = self.retrieve(
             query=query, person_id=person_id, kinds=kinds,
-            limit=limit, rank=rank,
+            limit=limit, rank=rank, scope=scope,
         )
         return render_episodes(self.character_id, episodes)
 
