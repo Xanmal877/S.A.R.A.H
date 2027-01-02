@@ -175,6 +175,9 @@ def change(character, action, name, *, field="opinion", text="", reason="", kind
             state, action, field, name, text if action == "correct" else "", reason, kind)
     if refused:
         return False, refused
+    if action == "remove":
+        from modules.memory import forget_record  # the memory stores import this package
+        forget_record.note(character, "identity", [name], field)
     subject = "waiting change" if action in ("accept", "decline") else field
     audit_log.note("identity.changed", subject, action, "operator")
     return True, DONE[action] + was

@@ -227,7 +227,8 @@ def count(name: str, data) -> int:
     if name == "inbox.json":
         return sum(len(box["items"]) for box in data["people"].values())
     keys = {"mental_state.json": "needs", "person_profiles.json": "people", "reflection_log.json": "entries",
-            "lessons.json": "subjects", "goals.json": "goals", "inner_world.json": "history"}
+            "lessons.json": "subjects", "goals.json": "goals", "inner_world.json": "history",
+            "forgotten.json": "entries"}
     if name in keys:
         return len(data.get(keys[name], ()))
     return len(data["history"] if isinstance(data, dict) and "shifts" in data else data)

@@ -1,21 +1,21 @@
 """Take a checked snapshot into this state root. state/ is exchanged in one step, so an
 interruption leaves the old state or the new one, never a mix."""
-import ctypes
 from datetime import datetime, timezone
 import json
 import os
 
 from modules import audit_log, backup, upgrade
+from modules.backup import exchange as _exchange
+from modules.memory import forget_record, forget_replay
 from modules.memory.json_file_store import daemon_lock, private_dirs, state_root, write_json_atomic
 from modules.snapshot import Refused, actions, content, form
 from modules.soul.goals.goals import NON_TERMINAL_STATUSES
 from modules.soul.goals.own_goals import SELF
 
-_AT_FDCWD, _RENAME_EXCHANGE = -100, 2
-
 
 def install(path, growth, *, replace: bool = False) -> dict:
-    """{"backup": path or None, "previous": where the old state went or None}."""
+    """{"backup": path or None, "previous": where the old state went or None, "forgotten": how many
+    recorded forgettings were applied to what came in}."""
     with actions.opened(path, growth) as (manifest, scratch):
         stores = [form.stored(entry["path"]) for entry in manifest["files"]
                   if not entry["path"].endswith(content.PASSAGES)]  # inside episodes.sqlite
@@ -24,10 +24,21 @@ def install(path, growth, *, replace: bool = False) -> dict:
                 _pause_own_goals(scratch / path_in)
         root = state_root()
         with daemon_lock():
+            forgotten = _forget_again(root, scratch, stores)
             made = _prepare(root, replace)
             previous = _swap(root, scratch, stores)
     audit_log.note("state.imported", "snapshot", "replaced" if made else "into a clean state", "operator")
-    return {"backup": made, "previous": previous}
+    return {"backup": made, "previous": previous, "forgotten": forgotten}
+
+
+def _forget_again(root, scratch, stores) -> int:
+    """The record of this installation goes with the new state, and forgets there too (#194)."""
+    for live in (root / "state").glob(f"*/{forget_record.FILE}"):
+        private_dirs(scratch / "state" / live.parent.name)
+        forget_record.merge(live, scratch / "state" / live.parent.name / live.name)
+        if (name := live.relative_to(root).as_posix()) not in stores:
+            stores.append(name)
+    return forget_replay.apply(scratch)
 
 
 def _pause_own_goals(path):
@@ -98,14 +109,6 @@ def _stage(root, staging, scratch, paths):
         _write_synced(staging / upgrade.WRITTEN_BY, record.read_bytes())
     for folder, _, _ in os.walk(staging):
         _sync_folder(folder)
-
-
-def _exchange(new, old):
-    """Swap two directories atomically (Linux renameat2)."""
-    libc = ctypes.CDLL(None, use_errno=True)
-    if libc.renameat2(_AT_FDCWD, os.fsencode(new), _AT_FDCWD, os.fsencode(old), _RENAME_EXCHANGE):
-        error = ctypes.get_errno()
-        raise OSError(error, f"this disk cannot swap the state in one step: {os.strerror(error)}")
 
 
 def _swap(root, scratch, paths):

@@ -317,13 +317,14 @@ def erase_turns_where(character_id, doomed):
     return removed
 
 
-def forget_conversation(character_id, person_id=None):
+def forget_conversation(character_id, person_id=None, before=None):
     """Erase one person's turns, or everyone's, and the words kept for their memories (#157);
-    returns how many turns were removed."""
+    returns how many turns were removed. With `before` (epoch seconds) later talk stays."""
     from modules.memory import passages
     from modules.memory.episodic_memory import get_episodic_store
 
-    passages.forget(get_episodic_store(character_id), person_id)
+    if before is None:
+        passages.forget(get_episodic_store(character_id), person_id)
     path = _path(character_id)
     if not path.exists():
         return 0
@@ -332,8 +333,14 @@ def forget_conversation(character_id, person_id=None):
         if person_id in (None, OWNER_PERSON_ID):
             _discard_opening(data)
         doomed = list(people) if person_id is None else [person_id]
-        removed = sum(len(people.pop(person, [])) for person in doomed)
-        for person in list(data.get("checkpoints", {})):
-            if person_id in (None, person):
+        removed = 0
+        for person in doomed:
+            turns = people.pop(person, [])
+            later = [turn for turn in turns if before is not None and turn["at"] > before]
+            removed += len(turns) - len(later)
+            if later:
+                people[person] = later
+        for person, row in list(data.get("checkpoints", {}).items()):
+            if person_id in (None, person) and (before is None or row["at"] <= before):
                 del data["checkpoints"][person]
     return removed

@@ -1,6 +1,7 @@
 """Private backup, verify and restore of the state root. Secrets and bulky data never go in."""
 from contextlib import closing, contextmanager, nullcontext, suppress
 from datetime import datetime, timezone
+import ctypes
 import hashlib
 import json
 import os
@@ -10,6 +11,7 @@ import shutil
 import sqlite3
 
 from modules import audit_log
+from modules.memory import forget_record, forget_replay
 from modules.memory.json_file_store import locked_json, open_private_sqlite, private_dirs, state_root
 
 MANIFEST = "MANIFEST.json"
@@ -17,6 +19,8 @@ TOP_FILES = ("operator_stop.json", "hive_config.json", "usage.json", "usage_limi
              "quiet_hours.json", "remember.json", "tool_counts.json", "place.json", "kept_models.json")
 EXCLUDED = ("ollama_api_key", "hive_secret", "hive_key.pem", "hive_cert.pem", "browser_profile",
             "heartbeat.json", "daemon.pid", "watch")
+_UNFINISHED = ".unfinished"  # a staging folder that may still hold forgotten words
+_AT_FDCWD, _RENAME_EXCHANGE = -100, 2
 _SQLITE = (".sqlite", ".sqlite3", ".db")
 _TRANSIENT = re.compile(r"(.*(\.lock|\.tmp|-wal|-shm|-journal)|tmp[a-z0-9_]{8}|\.heartbeat-.*)")
 
@@ -95,7 +99,7 @@ def verify_backup(path) -> list[str]:
     return problems + [f"extra file: {name}" for name in sorted(extra)]
 
 
-def restore_backup(path, *, now=None) -> Path:
+def restore_backup(path, *, now=None, say=None) -> Path:
     backup = Path(path).expanduser().resolve()
     if problems := verify_backup(backup):
         raise ValueError("Backup failed verification: " + "; ".join(problems))
@@ -108,16 +112,38 @@ def restore_backup(path, *, now=None) -> Path:
     if logs:  # the whole current log steps aside, so the restored chain is the only one
         top += sorted({*logs, *audit_log.names(root)})
     moves = {name: root / f"{name}.before-restore-{stamp}" for name in ["state", *top]}
+    _remove_unfinished(root)
     if taken := [str(p) for p in [staging, *moves.values()] if os.path.lexists(p)]:
         raise FileExistsError(f"Already exists: {', '.join(taken)}")
     try:
+        private_dirs(staging)
+        (staging / _UNFINISHED).touch()
         _stage(backup, staging, names)
+        applied = _forget_again(root, staging)
+        (staging / _UNFINISHED).unlink()
         with audit_log.locked(root) if logs else nullcontext():
             _swap_in(root, staging, moves)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     audit_log.note("state.restored", "backup", "with its log" if logs else "log kept", "operator")
+    if applied and say:
+        say(f"Applied {applied} forgetting(s) made since that backup: what you told her to forget stays forgotten.")
     return moves["state"]
+
+
+def _remove_unfinished(root):
+    """What a killed restore left before its forgettings were applied."""
+    for staging in root.glob("state.restoring-*"):
+        if (staging / _UNFINISHED).is_file():
+            shutil.rmtree(staging)
+
+
+def _forget_again(root, staging) -> int:
+    """The restored state keeps both records and forgets what either holds (#194)."""
+    for live in (root / "state").glob(f"*/{forget_record.FILE}"):
+        private_dirs(staging / "state" / live.parent.name)
+        forget_record.merge(live, staging / "state" / live.parent.name / live.name)
+    return forget_replay.apply(staging)
 
 
 def _stage(backup, staging, names):
@@ -129,11 +155,17 @@ def _stage(backup, staging, names):
 
 def _swap_in(root, staging, moves):
     """Move the live files aside and the staged ones in; on any failure, undo
-    every rename so the previous state is live again."""
+    every rename so the previous state is live again. state/ changes in one step."""
     private_dirs(root / "state")
-    done = []
+    done, new = [], staging / "state"
     try:
         for name, aside in moves.items():
+            if name == "state":
+                exchange(new, root / name)
+                done.append((None, new))
+                os.rename(new, aside)
+                done.append((new, aside))
+                continue
             if os.path.lexists(root / name):
                 os.rename(root / name, aside)
                 done.append((root / name, aside))
@@ -142,8 +174,19 @@ def _swap_in(root, staging, moves):
                 done.append((staging / name, root / name))
     except OSError:
         for back, now in reversed(done):
-            os.rename(now, back)
+            if back is None:
+                exchange(now, root / "state")
+            else:
+                os.rename(now, back)
         raise
+
+
+def exchange(new, old):
+    """Swap two directories atomically (Linux renameat2)."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.renameat2(_AT_FDCWD, os.fsencode(new), _AT_FDCWD, os.fsencode(old), _RENAME_EXCHANGE):
+        error = ctypes.get_errno()
+        raise OSError(error, f"this disk cannot swap the state in one step: {os.strerror(error)}")
 
 
 _STAMPED = re.compile(r"\d{8}T\d{6}Z")

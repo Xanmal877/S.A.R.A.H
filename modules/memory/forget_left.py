@@ -12,6 +12,7 @@ import sqlite3
 
 from modules import audit_log
 from modules.inbox import store as inbox_store
+from modules.memory import forget_record
 from modules.memory.episodic_memory import get_episodic_store
 from modules.memory.forget_quotes import FORGOTTEN, quoting, scrubbed, sentence_blank
 from modules.memory.json_file_store import state_root
@@ -168,6 +169,7 @@ def rewrite(character, texts) -> str:
     for number in items:
         inbox_store.rewrite(character, inbox_store.OPERATOR, number,
                             lambda record: record.update(scrubbed(record, blank)))
+    forget_record.note(character, "rewrite", texts)
     audit_log.note("memory.rewritten", "goals and inbox", f"goals={len(goals)} items={len(items)}",
                    "operator")
     return f"Rewrote {len(goals)} goal(s) and {len(items)} inbox item(s) of yours."
@@ -190,6 +192,7 @@ def erase_goal(character, goal_id) -> str:
     if goal["status"] not in _ENDED:
         controls.apply(character, "drop", goal_id, "erased by the operator")
     store.rewrite(goal_id, _blank_goal)
+    forget_record.note(character, "goal", ident=goal_id)
     audit_log.note("memory.rewritten", goal_id, "erased", "operator")
     return f"Erased the text of {goal_id}. Backups keep theirs."
 
@@ -206,5 +209,6 @@ def erase_item(character, person, number) -> str:
     inbox_store.rewrite(character, person, number, lambda item: item.update(
         text=FORGOTTEN, next_step="", project="",
         history=[{**row, "changes": {}} for row in item["history"]]))
+    forget_record.note(character, "item", ident=f"{person}#{number}")
     audit_log.note("memory.rewritten", "inbox item", "erased", "operator")
     return f"Erased the text of item #{number}. Backups keep theirs."

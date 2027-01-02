@@ -15,6 +15,7 @@ from modules.memory.conversation import erase_turns_where
 from modules.memory.episodic_memory import get_episodic_store
 from modules.memory.persistent_memory import PersistentMemory
 from modules.mind import habits
+from modules.soul.goals.commitment import edit_state, read_state
 from modules.soul.action_proposals import get_action_proposal_store
 from modules.soul.goals import get_goal_store
 from modules.soul.identity_state.identity_state import get_identity_state
@@ -124,6 +125,21 @@ def _unlink_quoting(character_id, quoted, retells) -> None:
         raise ValueError("the memories' sources could not be checked") from None
 
 
+def _unkeep(character_id, quoted) -> None:
+    """What she kept to tell him, and what she last turned over, lose the words too."""
+    def stays(row):
+        return not any(quoted(text) for text in (row if isinstance(row, list) else [row]))
+
+    names = ("to_tell", "mused_facts", "mused_whats")
+    state = read_state(character_id)
+    if all(map(stays, [row for name in names for row in state.get(name) or []])):
+        return
+    with edit_state(character_id) as state:
+        for name in names:
+            if name in state:
+                state[name] = list(filter(stays, state[name]))
+
+
 def erase_quotes(character_id, texts) -> dict:
     """Erase copies of `texts`; returns how many records each place lost or changed."""
     quoted = quoting(texts)
@@ -144,6 +160,7 @@ def erase_quotes(character_id, texts) -> dict:
     erased["goals"] = get_goal_store(character_id).erase_checkpoints(quoted)
     get_person_profile_store(character_id).erase_where(quoted)
     habits.forget_quoting(character_id, texts)
+    _unkeep(character_id, quoted)
     _unlink_quoting(character_id, quoted, retells)
     PersistentMemory(character_id=character_id).erase_where(quoted)
     ChangeHistory(character_id=character_id).erase_where(quoted)
