@@ -85,7 +85,7 @@ def days(look: Look) -> list:
         part = _first_part(row["noticed"])
         before, went = seen.get((row["action"], day - 1), ("", None))
         differs = went != row["succeeded"] or re.findall(r"\d+", before) != re.findall(r"\d+", part)
-        if day == today and part and before and before != part and differs and _thing(row):  # more than other words for it
+        if day == today and part and before and before != part and differs and _thing(row):
             found.append(Subject("days", _thing(row), {"before": _short(before), "found": _short(part)}, row["action"],
                                  row["succeeded"]))
         if part:

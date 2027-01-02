@@ -101,7 +101,8 @@ def nothing(character: str, subject: Subject, take: str, mind) -> bool:
     return True
 
 
-_DOES = {"opinion": opinion, "want": want, "drop": drop, "plan": plan, "tell": tell, "wonder": wonder, "nothing": nothing}
+_DOES = {"opinion": opinion, "want": want, "drop": drop, "plan": plan, "tell": tell, "wonder": wonder,
+         "nothing": nothing}
 
 
 def follow(character: str, subject: Subject, take: str, mind, turn: int) -> str:

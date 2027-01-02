@@ -11,10 +11,11 @@ from modules import operator_stop
 from modules.context import character_scope
 from modules.evals.sandbox import fake_tools
 from modules.memory.conversation import recent_turns
-from modules.mind import decide, ears, keep as real_keep, sheet, speak, talk
+from modules.mind import consequence, decide, ears, keep as real_keep, musing, sheet, speak, subjects, talk
 from modules.soul import pain
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store
 from modules.tools.tool_orchestrator import ToolOrchestrator
+from modules.web import wonder
 from test_lean_prompt import Case
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -211,7 +212,8 @@ class WhatSheKeeps(Talking):
         self.assertEqual(set(talked), {"said", "heard", "take", "feeling", "stance", "deeds", "reply", "at",
                                        "local_only"})
         self.assertEqual((talked["said"], talked["reply"], talked["deeds"]),
-                         ("restart nginx", reply, [("restart_service", {"service": "nginx"}, "filed", talked["deeds"][0][3])]))
+                         ("restart nginx", reply,
+                          [("restart_service", {"service": "nginx"}, "filed", talked["deeds"][0][3])]))
 
     def test_what_she_remembers_reaches_her_answer(self):
         self.keeper(remembers=lambda character, heard, text: ["His bike is red."] if "know" in text else [],
@@ -353,6 +355,24 @@ class HerHands(Talking):
     def test_she_says_i_of_herself(self):
         reply = self.say("Red or blue?")
         self.assertNotRegex(reply, r"\b(?:she|her|hers)\b")
+
+    def test_what_she_kept_for_him_reaches_him_once(self):
+        thing = subjects.Subject("book", "Crows Who Count", {"found": "they keep score, so be polite"}, "read_book")
+        self.assertTrue(consequence.tell("sarah", thing, "for", None))
+        sheets = []
+        for text in ("hi", "hello"):
+            model = Voice(line="hey.")
+            self.say(text, model)
+            sheets.append(model.prompts[-1])
+        self.assertIn("they keep score", sheets[0])
+        self.assertNotIn("You kept this to tell him", sheets[1])
+        self.assertEqual(musing.to_tell("sarah"), [])
+
+    def test_a_thought_gives_her_an_interest_she_can_read_up_on(self):
+        thing = subjects.Subject("book", "Crows Who Count", {"found": "they keep score"}, "read_book")
+        self.assertTrue(consequence.wonder("sarah", thing, "for", None))
+        self.assertFalse(consequence.wonder("sarah", thing, "for", None))
+        self.assertEqual(wonder._interests("sarah"), ["how clever birds are"])
 
     def test_he_hears_once_that_a_job_ended(self):
         job = {"id": "job-1", "worker": "tests", "state": "done"}
