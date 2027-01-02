@@ -81,8 +81,11 @@ def _new(character: str, found: list, state: dict, mind, repeats) -> tuple:
         subject, length = choose(left, state)
         if subject is None:
             return None, 0, "", ""
-        how = take(subject, mind)
-        line = _say(character, subject, how, mind)
+        if subject.source == 'lookup':
+            how, line = 'flat', 'One page is an unverified report. I need independent evidence.'
+        else:
+            how = take(subject, mind)
+            line = _say(character, subject, how, mind)
         if not repeats(line):
             return subject, length, how, line
         left.remove(subject)
@@ -138,6 +141,11 @@ def muse(character: str, mind, local: bool, now: datetime = None, repeats=lambda
                           "n": length if came != "nothing" else RULES["chain_most"]}
     line = _and_then(character, subject, line, came, mind, repeats)
     turned = {"subject": subject.what, "source": subject.source, "take": how, "consequence": came}
+    if subject.source == 'lookup':
+        turned['evidence'] = [subject.slots['ref']]
+        if subject.slots['local']:
+            local_mark.turn_on()
+            turned[local_mark.FIELD] = True
     if local_mark.on():
         turned[local_mark.FIELD] = True
     return Musing(subject.what, line, turned)

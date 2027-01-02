@@ -1,6 +1,7 @@
 """Evidence paths for attention and reflection, independent of the voice and translator."""
 from collections import defaultdict, deque
 from dataclasses import dataclass
+import re
 
 from modules.memory import local_mark, recall
 from modules.mind import relations
@@ -92,11 +93,11 @@ def _walk(graph, roots):
             queue.append(((*nodes, end), (*steps, verb), (*path, (edge, group))))
 
 
-def _conflict(choices):
+def _conflict(choices, path=()):
     sides = sorted(choices, key=lambda edge: edge.weight, reverse=True)[:2]
     a, b = sides
     return Finding('conflict', f'I am not sure about {a.left}: the evidence differs ({a.right} or {b.right}).',
-                   tuple(sides), 0.0)
+                   tuple(e for _, group in path for e in group) + tuple(sides), 0.0)
 
 
 def _episodes(episodes, graph, roots, exclude):
@@ -126,6 +127,10 @@ def find(character, text, *, exclude=(), focus=(), idle=False, project=''):
     """One best reason and one related experience at most. The original words, not model tags, give roots."""
     if not idle and not set(recall.terms(text)) - relations.SKIP - {character}:
         return []
+    query = text[:1000].casefold()
+    if re.search(r'\b(?:price|cost|buy|sell|expensive|cheap|brand|much|many|spell|translate)\b', query):
+        return []
+    fitting = idle or '?' not in query or re.search(r'\b(?:wear\w*|fit\w*|put on|accommodate|room)\b', query)
     links, episodes = relations.landscape(character, project)
     usable, conflicts = relations.assess(links)
     graph = _graph(usable)
@@ -137,13 +142,18 @@ def find(character, text, *, exclude=(), focus=(), idle=False, project=''):
         seeds = sorted(names & graph.keys(), key=lambda name: (-len(name), name))
     roots = list(dict.fromkeys(seeds))[:ROOTS]
     conclusions = [_conflict(group) for group in conflicts if idle or group[0].left in names]
+    uncertain = {group[0].left: group for group in conflicts if group[0].verb == 'in'}
     if not roots:
         return conclusions[:1]
     memories = []
     by_name = {} if idle else _episodes(episodes, graph, roots, exclude)
     for root, end, steps, path in _walk(graph, roots):
+        if not idle and end in uncertain and all(step == 'in' for step in steps):
+            conclusions.append(_conflict(uncertain[end], path))
+            continue
         if result := _conclusion(character, root, end, steps, path):
-            conclusions.append(result)
+            if result.rule != 'fit' or fitting:
+                conclusions.append(result)
         if len(path) > 3 or end in (character, 'owner') or any(s.startswith('<') and s != '<related' for s in steps):
             continue
         for row in by_name.get(end, ())[:FANOUT]:

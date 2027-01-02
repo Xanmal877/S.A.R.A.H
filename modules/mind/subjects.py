@@ -173,9 +173,12 @@ def pair(look: Look) -> list:
 
 
 def lookup(look: Look) -> list:
-    facts = get_semantic_store(look.character).retrieve(limit=RECENT)
-    return [Subject("lookup", fact["key"][len("read up on "):], {"found": _first_part(str(fact["value"]))})
-            for fact in local_mark.visible(facts) if str(fact.get("key", "")).startswith("read up on ")]
+    with local_mark.scope(look.local and not local_mark.cloud()):
+        facts = get_semantic_store(look.character).retrieve(limit=RECENT, scope=set(), hypotheses=True)
+    return [Subject('lookup', 'a web report', {'ref': f"f{fact['fact_id']}", 'local': fact.get(local_mark.FIELD)})
+            for fact in facts if fact['person_id'] is None and fact['source_note'] == 'web'
+            and fact['topic'].startswith('read up on ') and fact['source_kind'] == 'inferred'
+            and fact['status'] == 'active' and 'hypothesis' not in fact and not fact.get('project')]
 
 
 SOURCES = (made, book, days, said, grudge, hour, want, pair, lookup)
