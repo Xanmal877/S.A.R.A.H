@@ -23,6 +23,8 @@ IN = {
     "goals.json": "goals",
     "inbox.json": "inbox",
     "inner_world.json": "home",
+    # Hashes of what she was told to forget (#194); goes in whatever is left out.
+    "forgotten.json": "facts",
 }
 
 OUT = {

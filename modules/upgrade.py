@@ -35,6 +35,7 @@ CHARACTER_FILES = (
     ("commitment.json", "version", 1, dict),
     ("conversations.json", "version", 1, dict),
     ("episodes.sqlite", "user_version", 0, None),
+    ("forgotten.json", "version", 1, dict),
     ("goals.json", "version", GOALS_VERSION, dict),
     ("history.json", None, None, list),
     ("identity_state.json", "schema_version", 1, dict),

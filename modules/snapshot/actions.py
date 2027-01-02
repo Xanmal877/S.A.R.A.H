@@ -11,6 +11,7 @@ import stat
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from modules import upgrade
+from modules.memory import forget_record
 from modules.memory.json_file_store import private_dirs, state_root
 from modules.snapshot import Refused, archive, check, content, form, parts
 
@@ -40,7 +41,7 @@ def _collect(root, left, growth) -> tuple:
     for folder in _characters(root):
         for name, part in parts.table(growth).items():
             path = folder / name
-            if part in left or not os.path.lexists(path):
+            if part in left and name != forget_record.FILE or not os.path.lexists(path):
                 continue
             if not stat.S_ISREG(path.lstat().st_mode):
                 raise Refused(f"{name} of {folder.name} is not a plain file")
@@ -235,7 +236,7 @@ def described(manifest) -> list:
     """What a checked snapshot holds, in plain words."""
     totals = {}
     for entry in manifest["files"]:
-        if not entry["path"].endswith((".local_only", content.PASSAGES)):
+        if not entry["path"].endswith((".local_only", content.PASSAGES, forget_record.FILE)):
             totals[entry["part"]] = totals.get(entry["part"], 0) + entry["records"]
     who = sorted({entry["path"].split("/")[1] for entry in manifest["files"]})
     lines = [f"A snapshot of {', '.join(who)}, made {manifest['at']} by code {manifest['commit']} "

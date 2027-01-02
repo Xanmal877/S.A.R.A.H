@@ -81,5 +81,56 @@
   "salience",
   "status",
   "created_at"
- ]
+ ],
+ "$defs": {
+  "forgotten.json": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "version",
+    "entries"
+   ],
+   "properties": {
+    "version": {
+     "type": "integer"
+    },
+    "entries": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "kind",
+       "at",
+       "salt",
+       "hashes"
+      ],
+      "properties": {
+       "kind": {
+        "type": "string"
+       },
+       "id": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "at": {
+        "type": "string"
+       },
+       "salt": {
+        "type": "string"
+       },
+       "hashes": {
+        "type": "array",
+        "items": {
+         "type": "array"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
 }

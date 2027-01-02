@@ -196,7 +196,11 @@ class PersonProfileStore:
     def change_note(self, number: str, text: str = None, expect: int = None, seen: tuple = None):
         """The operator corrects one note, or removes it when `text` is None."""
         with edit_json(self.storage_path, _empty()) as state:
-            return notes.change(state["people"], number, text, expect, seen)
+            found = notes.change(state["people"], number, text, expect, seen)
+        if found and text is None:
+            from modules.memory import forget_record  # the memory stores import this package
+            forget_record.note(self.character_id, "note", ident=number)
+        return found
 
     # ── preferences / consent boundaries ─────────────────────────────
     def set_preference(

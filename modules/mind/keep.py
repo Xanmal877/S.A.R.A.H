@@ -196,6 +196,72 @@ def consolidate(character: str, now: datetime = None) -> int:
     return gone
 
 
+def _say(row: dict) -> str:
+    return " ".join(re.findall(r"\w+", str(row).casefold()))
+
+
+def _two_sides(store) -> dict:
+    """{fact id: (the side that holds, the other)} of his contradicted facts. His own word holds
+    over anything inferred, and of two of a kind the newer."""
+    found = {}
+    for standing, guess in store.contradictions():
+        if standing["person_id"] == OWNER_PERSON_ID:
+            pair = sorted((standing, guess), reverse=True,
+                          key=lambda row: (row["source_kind"] == "user_stated", row["created_at"]))
+            found[standing["fact_id"]] = found[guess["fact_id"]] = tuple(pair)
+    return found
+
+
+def _both(one: dict, other: dict) -> Memory:
+    first, second = _fact(one), _fact(other)
+    made = Memory(RECALL["two"].format(one=first.text, source=first.source, day=_day(first.at),
+                                       other=second.text, other_day=_day(second.at)),
+                  second.source, one["created_at"])
+    made.topic, made.sides = one["topic"], (first, second)
+    made.values = (one["value"], other["value"])
+    return made
+
+
+def _facts_once(facts: list, sides: dict) -> list:
+    """(row, what she remembers) of each fact; two sides of one thing are one row."""
+    found, seen = [], set()
+    for row in facts:
+        pair = sides.get(row["fact_id"])
+        if row["fact_id"] not in seen:
+            found.append((pair[0], _both(*pair)) if pair else (row, _fact(row)))
+            seen.update(side["fact_id"] for side in pair or (row,))
+    return found
+
+
+def _once(facts: list, episodes: list) -> tuple:
+    """The same thing in a fact, a memory and an open question of hers comes back once."""
+    said = {_say(row["value"]) for row, _ in facts}
+    episodes = [row for row in episodes
+                if _say((row["metadata"] or {}).get("words") or row["content"]) not in said]
+    held = set(" ".join([*(_say(row["value"]) for row, _ in facts if row["status"] == "active"),
+                         *(_say(row["content"]) for row in episodes)]).split())
+    facts = [(row, memory) for row, memory in facts
+             if not (row["status"] == "hypothesis" and (words := (row["metadata"] or {}).get("words"))
+                     and set(words) <= held)]
+    return [memory for _, memory in facts], episodes
+
+
+def which_to_ask(tool: str, args: dict, memories: list) -> str:
+    """Her question, when a deed she is about to do hangs on something she holds two ways; else ''."""
+    if get_risk_category(tool) == "readonly":
+        return ""
+    wanted = set(recall.terms(" ".join(map(str, (args or {}).values()))))
+    for memory in memories:
+        if not getattr(memory, "sides", None):
+            continue
+        one, other = (set(recall.terms(value)) for value in memory.values)
+        topic = set(recall.terms(memory.topic))
+        if topic and topic <= wanted or wanted & (one ^ other):
+            first, second = (value.rstrip(".") for value in memory.values)
+            return RECALL["which"].format(one=first, other=second)
+    return ""
+
+
 def _query(heard, text: str) -> str:
     entries = [heard] if isinstance(heard, str) else heard or []
     parts = [text]
@@ -229,12 +295,13 @@ def remembers(character: str, heard, text: str = "") -> list:
     if not terms and not (asks and terms.period):
         return []
     most = RECALL["most"]
-    facts = get_semantic_store(character).retrieve(person_id=OWNER_PERSON_ID, terms=terms, hypotheses=True,
-                                                   limit=most)
+    store = get_semantic_store(character)
+    facts = store.retrieve(person_id=OWNER_PERSON_ID, terms=terms, hypotheses=True, limit=most)
     episodes = get_episodic_store(character).retrieve(person_id=OWNER_PERSON_ID, terms=terms, limit=most)
     if not asks:  # what hurt him comes up when he asks for it, never by a shared word
         episodes = [row for row in episodes if not (row["metadata"].get("pain") or pain.said(row["content"]))]
-    found = [_fact(row) for row in facts][:most - min(len(episodes), most // 2)]
+    known, episodes = _once(_facts_once(facts, _two_sides(store)), episodes)
+    found = known[:most - min(len(episodes), most // 2)]
     found += [Memory(row["content"], RECALL["memory"].format(day=_day(row["recorded_at"])), row["recorded_at"],
                      row["id"]) for row in episodes]
     return found[:most]
