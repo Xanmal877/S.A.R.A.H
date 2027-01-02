@@ -50,7 +50,7 @@ def _rows(answer, results) -> list:
         rows.append(RULES["takes"][answer.take])
     if answer.asks:
         rows.append(f"Ask him: {answer.asks}")
-    return rows
+    return rows + [RULES["news"] % contained(tell.text) for tell in answer.tells if speak._news(tell)]
 
 
 def _facts(answer, results) -> list:

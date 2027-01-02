@@ -84,8 +84,6 @@ def fault(reply: str, sheet: str, answer, results=(), text: str = "") -> str:
         return "it is far too long"
     if _claims_untruly(reply, answer, results):
         return "it says something was done that was not"
-    if left_out := next((news for news in map(_news, answer.tells) if news and not _says(reply, news)), ""):
-        return f"you left out what he has not heard yet: {left_out}"
     if _made_up_day(reply, answer, text):
         return "your day was not that: tell only what your own day at home says"
     for tell in answer.tells:
@@ -198,6 +196,7 @@ async def say(sheet: str, voice, answer, results=(), text: str = "", day: str = 
         if not reply:
             break
         if not (wrong := fault(reply, sheet, answer, results, text)):
-            return reply
+            return " ".join([reply, *(_to_him(tell.text) for tell in answer.tells
+                                      if (news := _news(tell)) and not _says(reply, news))])
         asked = sheet + RULES["retry"] % wrong
     return line(answer, results, text, day)
