@@ -114,12 +114,14 @@ def _records(character_id: str, caller, mind, text: str, about: str, wanted: boo
     def own_goals():
         return [g["title"] for g in get_goal_store(character_id).list_active(limit=None) if g.get("origin") == "self"]
 
-    def pending():
-        rows = get_action_proposal_store(character_id).list_pending()
-        said = text.casefold()
-        rows = [f"This still waits for his approval and has not happened: {sheet.deed(row['tool'], row['args'])}."
-                for row in rows if any(str(value).casefold() in said for value in row["args"].values() if value)]
-        return rows or ([decide.RULES["no_record"]] if ears.did_she(text) else [])
+    def asked_after():
+        """What her own records say of the deed he names, the newest of each."""
+        said, rows = text.casefold(), {}
+        for row in sorted(get_action_proposal_store(character_id).list(limit=100), key=lambda row: row["created_at"]):
+            if any(str(value).casefold() in said for value in row["args"].values() if value):
+                rows[sheet.deed(row["tool"], row["args"])] = decide.RULES["became"].get(row["status"])
+        known = [f"{became}: {deed}." for deed, became in rows.items() if became]
+        return known or ([decide.RULES["no_record"]] if ears.did_she(text) else [])
 
     memory = [*_tells(_semantic_fact_summary(text, character_id, text), "a fact you keep"),
               *[tell for tell in _tells(_memory_reminder_summary(text, character_id, text), "what you remember")
@@ -127,7 +129,7 @@ def _records(character_id: str, caller, mind, text: str, about: str, wanted: boo
     return {**shared, "memory": memory,
             "doing": _tells(_safely(lambda: context_section(character_id), ""), "your own day at home", 3),
             "goals": [decide.Tell(f"You are after: {title}.", "your goals") for title in _safely(own_goals, [])[:2]],
-            "pending": [decide.Tell(row, "your own records") for row in _safely(pending, [])[:2]]}
+            "pending": [decide.Tell(row, "your own records") for row in _safely(asked_after, [])[:2]]}
 
 
 def _key(kind: str, text: str) -> str:

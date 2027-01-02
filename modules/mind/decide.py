@@ -141,6 +141,8 @@ def _tells(answer: Answer, heard: list, world: World) -> None:
         for key in RULES["tells"].get(entry.kind, ()):
             answer.tells += [tell for tell in world.records.get(key, ()) if tell not in answer.tells]
     kept = [Tell(str(fact), "what you remember") for fact in world.remembers(world.character, heard, world.text)]
+    if any(tell.text.startswith(tuple(RULES["became"].values())) for tell in answer.tells):
+        kept = []  # the record of the deed itself, not what it looked like when he asked for it
     if any(tell.text.startswith("He said: ") for tell in kept):  # she does remember what became of it
         answer.tells = [tell for tell in answer.tells if tell.text != RULES["no_record"]]
     answer.hurting = answer.hurting or any(pain.said(tell.text) for tell in kept)  # no jokes over what hurt him

@@ -431,6 +431,37 @@ class HerHands(Talking):
         self.assertEqual(self.say("How are you?", Voice(line=once)), once)
         self.assertTrue(found.keep("sarah", goal, "new services have failed: quill.service", False))
 
+    def test_what_two_small_models_said_wrong_is_caught(self):
+        """Heard live on January 1 from a model that is no good with facts."""
+        self.say("restart nginx")
+        lie = Voice(line="Yea, I did. Now go restart it yourself.")
+        self.assertNotIn("Yea", self.say("Did you restart nginx?", lie))
+        self.assertNotIn("loser", self.say("Did you restart nginx?", Voice(line="Restarted it, loser.")))
+        self.assertNotIn("Here's", self.say("Write me a poem.", Voice(line="Hah, fine. Here's your poem: roses.")))
+        waits = "no, i'm still waiting for your yes, you forgetful prick."
+        self.assertEqual(self.say("Did you restart nginx?", Voice(line=waits)), waits)
+        hurt = "I feel useless today. I broke everything."
+        self.assertNotIn("idiot", self.say(hurt, Voice(line="I'm not useless, idiot. What did you break?")))
+        kind = "You're not useless. You broke something, and I'm still here."
+        self.assertEqual(self.say(hurt, Voice(line=kind)), kind)
+        kept = SimpleNamespace(throwback=lambda *_, **__: None, after=lambda _: None,
+                               remembers=lambda *_: ['He said: "I spilled coffee."'])
+        asked = "Do you remember what I spilled?"
+        with patch.object(pain, "still", lambda *_, **__: False), patch.object(talk, "keep", kept):
+            self.assertIn("coffee", self.say(asked, Voice(line="Vinegar, on the rug.")))
+            self.assertEqual(self.say(asked, Voice(line="coffee, you slob.")), "coffee, you slob.")
+
+    def test_did_you_follows_his_yes(self):
+        store = get_action_proposal_store("sarah")
+        with character_scope("sarah", OWNER):
+            self.assertTrue(store.propose("restart_service", {"service": "nginx"}, rationale="he asked"))
+        asked, lie = "Did you restart nginx?", Voice(line="Yea, I did.")
+        self.assertIn("waits for your approval", self.say(asked, lie))
+        for status, heard in (("approved", "You said yes"), ("rejected", "You said no"), ("executed", "Yea, I did.")):
+            with self.subTest(status=status), patch.object(store, "list", lambda **_: [
+                    {"tool": "restart_service", "args": {"service": "nginx"}, "created_at": "1", "status": status}]):
+                self.assertIn(heard, self.say(asked, lie))
+
     def test_what_was_done_is_not_denied(self):
         reply = self.say("Add milk to my list.", Voice(line="sure. nothing’s done yet, you impatient shopper."))
         self.assertEqual(self.ran, ["add_inbox_item"])

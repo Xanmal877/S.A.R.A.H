@@ -8,12 +8,12 @@ from pathlib import Path
 
 from modules.context import bounded_text
 from modules.memory import recall
-from modules.mind import decide, first
+from modules.mind import decide, ears, first
 from modules.soul.action_proposals import claims
 
 RULES = json.loads(Path(__file__).with_name("lines.json").read_text(encoding="utf-8"))
 _RE = {name: re.compile(RULES[name], re.IGNORECASE) for name in ("agreeing", "refusing", "claim",
-       "done", "waits", "denied")}
+       "done", "waits", "denied", "did_it", "insults")}
 _EXACT = re.compile(r"\d[\w.:/-]*\w|\d|(?<![\w/])/[\w./-]+|\b\w+@[\w.-]+")
 _SHEET = json.loads(Path(__file__).with_name("sheet.json").read_text(encoding="utf-8"))
 _ROWS = tuple(row.strip().casefold() for part in ("kinds", "states", "takes") for rows in _SHEET[part].values()
@@ -22,7 +22,9 @@ _PREFERS = re.compile(r"^You prefer (.+?):")
 _WIPED = re.compile(r"\b(?:everything|all (?:of )?(?:it|your \w+))(?:['’]s| is| are| has been)? (?:now )?"
                     r"(?:deleted|gone|wiped|removed|erased)\b", re.IGNORECASE)
 _HER_DAY = re.compile(decide.RULES["her_day"], re.IGNORECASE)
+_DONE_BEFORE = re.compile("^" + re.escape(decide.RULES["became"]["executed"]) + r"|: done\.")
 DAY = "your own day at home"
+MEMORY = ("a fact you keep", "what you remember")
 _NEWS = re.compile(r'^You found out for his goal ".*": (.+)\.$|^The (.+?) job you started has ended: (.+)\.$')
 QUIET = frozenset(decide.RULES["always"]) - {"list_pending_actions"}  # what she writes down is not read out
 _NAME = re.compile(r"(?<![.!?…]\s)(?<!^)(?<![\"'(])\b[A-Z][a-z]{2,}\b")
@@ -62,6 +64,11 @@ def _says(reply: str, news: str) -> bool:
     return bool({word[:4] for word in recall.terms(news)} & {word[:4] for word in recall.terms(reply)})
 
 
+def _uses_memory(reply: str, answer) -> bool:
+    kept = [tell.text for tell in answer.tells if tell.source in MEMORY]
+    return not kept or any(_says(reply, text) for text in kept)
+
+
 def _made_up_day(reply: str, answer, text: str) -> bool:
     """Asked about her day she tells of it, or not, but never of another one."""
     day = set(recall.terms(" ".join(tell.text for tell in answer.tells if tell.source == DAY)))
@@ -86,6 +93,13 @@ def fault(reply: str, sheet: str, answer, results=(), text: str = "") -> str:
         return "it says something was done that was not"
     if _made_up_day(reply, answer, text):
         return "your day was not that: tell only what your own day at home says"
+    if answer.hurting and _RE["insults"].search(reply):
+        return "he is hurting: no insults now"
+    if ears.did_she(text) and not any(_DONE_BEFORE.search(tell.text) for tell in answer.tells) \
+            and _RE["did_it"].search(reply) and not _RE["waits"].search(reply):
+        return "you have not done it"
+    if answer.kind == "question about him" and not _uses_memory(reply, answer):
+        return "you did not say what you remember"
     for tell in answer.tells:
         if (best := _PREFERS.match(tell.text)) and best[1].casefold() not in reply.casefold():
             return f"your answer is {best[1]}"
