@@ -27,6 +27,7 @@ from modules.workers import store as jobs
 logger = logging.getLogger("Talk")
 MODEL_LEAST_S = 10.0
 NEWS_MOST = 3
+NEWS = "news he has not heard: say it to him, in your own way"
 EVEN = 0.1
 TOLD = "tell:"
 NOT_UNDERSTOOD = ("other", "question about the world", "request")  # with no deed, and no one to translate them
@@ -232,8 +233,8 @@ def _world(character_id: str, caller, mind, text: str, heard: list, cut_off, end
         character=character_id, **known)
     if caller.him:
         world.news = tuple(decide.Tell(f"The {job['worker']} job you started has ended: {job['state']}.",
-                                       "your own records") for job in ended)
-        world.news += tuple(decide.Tell(f"You found out for his goal \"{title}\": {answer}.", "your own records")
+                                       NEWS) for job in ended)
+        world.news += tuple(decide.Tell(f"You found out for his goal \"{title}\": {answer}.", NEWS)
                             for _key, title, answer in answers)
         world.mentions = tuple(_mentions(character_id, caller.person_id, mind, text, records, cut_off,
                                          _throwback(character_id, heard, text, world.hurting)))
