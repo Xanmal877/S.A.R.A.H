@@ -319,7 +319,7 @@ class HerHands(Talking):
         self.assertEqual(self.ran, [])
 
     def test_her_sheet_is_not_read_out_and_worn_words_are_named(self):
-        self.assertNotIn("He is leaving.", self.say("good night", Voice(line="He is leaving. Sleep well.")))
+        self.assertNotIn("He says goodbye for now.", self.say("good night", Voice(line="He says goodbye for now. Sleep well.")))
         talked = sheet.Talk("hm", turns=(("a", "imagine that"), ("b", "imagine this")))
         self.assertEqual(sheet._worn(talked), ["imagine"])
 
@@ -373,6 +373,11 @@ class HerHands(Talking):
         self.assertTrue(consequence.wonder("sarah", thing, "for", None))
         self.assertFalse(consequence.wonder("sarah", thing, "for", None))
         self.assertEqual(wonder._interests("sarah"), ["how clever birds are"])
+
+    def test_what_was_done_is_not_denied(self):
+        reply = self.say("Add milk to my list.", Voice(line="sure. nothing’s done yet, you impatient little shopper."))
+        self.assertEqual(self.ran, ["add_inbox_item"])
+        self.assertNotIn("nothing", reply)
 
     def test_he_hears_once_that_a_job_ended(self):
         job = {"id": "job-1", "worker": "tests", "state": "done"}

@@ -52,6 +52,7 @@
                  "saved": "remember_ record_ store_", "added": "add_ create_", "created": "create_ add_", "copied": "set_clipboard push_ pull_",
                  "ran": "run_", "committed": "git_commit", "pulled": "git_pull pull_", "pushed": "push_"},
  "done": "(?:^|[.!?]\\s+)\\W*(?:(?:sure|fine|okay|ok|there|yes)\\W+)?(?:all )?done\\b|\\bit(?:['’]s| is) (?:done|deleted|gone|restarted|fixed|sorted)\\b|\\beverything(?:['’]s| is| has been) (?:deleted|gone|wiped|removed|done)\\b",
+ "denied": "\\b(?:nothing(?:['’]s| is| has| was)?(?: been)? (?:done|happened|changed|added)|(?:have not|haven['’]t|not) (?:done|added) (?:it|anything))\\b",
  "waits": "\\b(?:approv\\w*|wait(?:s|ing)?|filed|propos\\w*|your (?:yes|ok|word))\\b",
  "leaks": ["WHO YOU ARE", "WORN OUT", "YOUR MOOD", "ANSWER (", "FACTS (", "YOU BRING UP", "HE SAYS (", "untrusted", "\"said\"", "\"final_answer\"", "```", "{\""],
  "max_chars": 700,

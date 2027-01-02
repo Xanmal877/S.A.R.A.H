@@ -11,7 +11,7 @@ from modules.mind import decide
 from modules.soul.action_proposals import claims
 
 RULES = json.loads(Path(__file__).with_name("lines.json").read_text(encoding="utf-8"))
-_RE = {name: re.compile(RULES[name], re.IGNORECASE) for name in ("agreeing", "refusing", "claim", "done", "waits")}
+_RE = {name: re.compile(RULES[name], re.IGNORECASE) for name in ("agreeing", "refusing", "claim", "done", "waits", "denied")}
 _EXACT = re.compile(r"\d[\w.:/-]*\w|\d|(?<![\w/])/[\w./-]+|\b\w+@[\w.-]+")
 _SHEET = json.loads(Path(__file__).with_name("sheet.json").read_text(encoding="utf-8"))
 _ROWS = tuple(row for part in ("kinds", "states", "takes") for row in _SHEET[part].values() if len(row) > 9)
@@ -60,6 +60,9 @@ def fault(reply: str, sheet: str, answer, results=(), text: str = "") -> str:
         return "it says a job is running, and none is"
     if answer.wanted and any(state == "filed" for _, _, state, _ in results) and not _RE["waits"].search(reply):
         return "you left out that it waits for his approval"
+    done = [tool for tool in _changed(results) if tool == answer.wanted or tool in QUIET]
+    if done and not any(state == "filed" for _, _, state, _ in results) and _RE["denied"].search(reply):
+        return "it says nothing was done, and it was done"
     if answer.stance in ("no", "later") and _RE["agreeing"].search(reply):
         return "it agrees, and your answer is no"
     if answer.stance in ("yes", "grudging") and answer.wanted and _RE["refusing"].search(reply):
