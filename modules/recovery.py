@@ -4,6 +4,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 import re
 import socket
+import time
 from urllib.parse import urlsplit
 
 from modules import llmClient, ollama_key, operator_stop, usage
@@ -183,6 +184,23 @@ def probe_kind(result: str, client, signed: str = "") -> str | None:
     return _unreached(client)
 
 
+HOLD_S = 60.0
+
+
+def _held(ask, client):
+    """A cloud voice that could not be reached is left alone for a while: the same answer, unasked."""
+    lost = {"until": 0.0, "reply": ""}
+
+    async def asked(*args, **kwargs):
+        if time.monotonic() < lost["until"]:
+            return lost["reply"]
+        reply = await ask(*args, **kwargs)
+        if unanswered(reply) and getattr(client, "route", "") == "cloud":
+            lost.update(until=time.monotonic() + HOLD_S, reply=reply)
+        return reply
+    return asked
+
+
 def watch(client):
     """Remember, per request, the reply this client failed with."""
     def noting(ask):
@@ -195,7 +213,7 @@ def watch(client):
 
     for name in ("generate_decision", "generate_response"):
         if ask := getattr(client, name, None):
-            setattr(client, name, noting(ask))
+            setattr(client, name, noting(_held(ask, client) if name == "generate_response" else ask))
     return client
 
 

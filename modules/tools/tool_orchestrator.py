@@ -400,9 +400,24 @@ class ToolOrchestrator:
         with self.attended(user_request) as person_id:
             return await self._process_in_scope(user_request, system_context, person_id)
 
-    async def do(self, tool_name, args):
+    @contextmanager
+    def _for_his_eyes(self, tool_name):
+        """A reading whose result is only printed for him runs as on this computer, whatever words her
+        line (#193). Never where the reply leaves the machine, and never anything that changes something."""
+        was = getattr(self, "_local", None)
+        if get_risk_category(tool_name) == "readonly":
+            self._local = True
+        try:
+            yield
+        finally:
+            self._local = was
+
+    async def do(self, tool_name, args, his_eyes=False):
         """One call her mind chose, through the same gate as any other:
         (ran, filed, refused or failed; the result)."""
+        if his_eyes:
+            with self._for_his_eyes(tool_name):
+                return await self.do(tool_name, args)
         if self.guard:
             self.guard.check()
         args = dict(args)

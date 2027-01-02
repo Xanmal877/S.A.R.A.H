@@ -30,6 +30,10 @@
   "pain": ["him"],
   "request": []
  },
+ "shown": ["find_files", "search_files", "read_shared_file", "list_projects", "project_status",
+           "worker_status", "worker_report", "write_new_file"],
+ "report": {"files": 8, "per_file": 4, "sentences": 20, "sentence_chars": 300,
+             "skip_words": ["the", "a", "an", "and", "or", "of", "my", "our", "about", "on", "for", "to", "in"]},
  "no_day": "You kept nothing about your day, so you have nothing to tell of it. Do not make anything up.",
  "her_day": "\\b(?:did you do|have you (?:done|been)|your day|you doing|up to|you (?:reading|making|building)|working on)\\b",
  "became": {"proposed": "This still waits for his approval and has not happened",

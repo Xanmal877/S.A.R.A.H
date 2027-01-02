@@ -27,6 +27,7 @@ DAY = "your own day at home"
 MEMORY = ("a fact you keep", "what you remember")
 _NEWS = re.compile(r'^You found out for his goal ".*": (.+)\.$|^The (.+?) job you started has ended: (.+)\.$')
 QUIET = frozenset(decide.RULES["always"]) - {"list_pending_actions"}  # what she writes down is not read out
+SHOWN = frozenset(decide.RULES["shown"])  # what these find is printed under her line, never worded by a voice
 _NAME = re.compile(r"(?<![.!?…]\s)(?<!^)(?<![\"'(])\b[A-Z][a-z]{2,}\b")
 
 
@@ -173,15 +174,24 @@ def _told(answer) -> list:
             for tell in answer.tells[:3]]
 
 
+def _offline(state: str, result) -> bool:
+    """It needed the internet and there is none; nothing else says anything about it."""
+    return state == "failed" and RULES["offline_mark"] in str(result)
+
+
 def line(answer, results=(), text: str = "", day: str = "") -> str:
     """Her own plain words: the take, what really happened and what she knows."""
-    said = _opening(answer, results, text, day)
+    offline = any(_offline(state, result) for _, _, state, result in results)
+    said = [] if offline else _opening(answer, results, text, day)
     for tool, _, state, result in results:
         if tool in QUIET and state == "ran":
             continue
+        if _offline(state, result):
+            said.append(RULES["offline"])
+            continue
         if state != "ran" or tool == answer.wanted:
             said.append(RULES["states"][state])
-        if state in ("ran", "failed") and tool != answer.wanted:
+        if state in ("ran", "failed") and tool != answer.wanted and tool not in SHOWN:
             said.append(bounded_text(result, 500))
     said += _told(answer)
     said += [_to_him(text) for _, text in answer.mentions]
@@ -190,6 +200,12 @@ def line(answer, results=(), text: str = "", day: str = "") -> str:
     if answer.hurting and re.search(RULES["crisis_words"], text, re.IGNORECASE):
         said.append(RULES["crisis"])
     return " ".join(said)
+
+
+def under(results) -> str:
+    """The rows as code prints them, whatever the voice says."""
+    return "\n".join(line for tool, _, state, result in results if tool in SHOWN and state in ("ran", "failed")
+                     for line in str(result).strip().splitlines() if line.strip())
 
 
 async def _voiced(voice, sheet: str) -> str:
@@ -212,7 +228,9 @@ async def say(sheet: str, voice, answer, results=(), text: str = "", day: str = 
         if not reply:
             break
         if not (wrong := fault(reply, sheet, answer, results, text)):
-            return " ".join([reply, *(_to_him(tell.text) for tell in answer.tells
+            offline = any(_offline(state, result) for _, _, state, result in results)
+            named = [RULES["offline"]] if offline and "internet" not in reply.casefold() else []
+            return " ".join([reply, *named, *(_to_him(tell.text) for tell in answer.tells
                                       if (news := _news(tell)) and not _says(reply, news))])
         asked = sheet + RULES["retry"] % wrong
     return line(answer, results, text, day)

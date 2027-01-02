@@ -51,6 +51,9 @@ def build_session() -> Session:
                 agent, orchestrator, llm_client, text, assemble_character_context(
                     agent, local_model=orchestrator.local_data_allowed, request=text))
         show_saved(orchestrator)
+        if under := getattr(orchestrator, "under", ""):
+            print(under)
+            reply = orchestrator.aloud
         if reply and getattr(orchestrator, "lost", False) is not True and not reply.startswith(operator_stop.PREFIX):
             return reply
         return recovery.explain(llm_client, reply=reply) or reply

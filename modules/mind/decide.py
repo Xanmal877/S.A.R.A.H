@@ -141,7 +141,9 @@ def _tells(answer: Answer, heard: list, world: World) -> None:
     for entry in heard:
         for key in RULES["tells"].get(entry.kind, ()):
             answer.tells += [tell for tell in world.records.get(key, ()) if tell not in answer.tells]
-    kept = [Tell(str(fact), "what you remember") for fact in world.remembers(world.character, heard, world.text)]
+    ordered = all(entry.deed for entry in heard)  # he asked for something to be done, not for her memories
+    remembered = [] if ordered else world.remembers(world.character, heard, world.text)
+    kept = [Tell(str(fact), "what you remember") for fact in remembered]
     if not kept and any(entry.kind == "question about him" for entry in heard):
         asked = recall.terms(world.text)  # what he said a moment ago is in no store yet
         kept = [Tell(f'He said: "{said}"', "what you remember") for said in reversed(world.earlier)
