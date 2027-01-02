@@ -46,9 +46,10 @@ def _finding(rule, text, path, episode=None):
 def _conclusion(character, root, end, steps, path):
     if len(steps) < 2 or all(e.source == 'general' for e, _ in path):
         return None
-    if steps[-1] == '<has' and end == character:
-        verbs = [s for s in steps if s not in ('is_a', '<is_a')]
-        if verbs == ['worn_on', '<on', '<has']:
+    if steps[-1] == '<has' and end == character and 'worn_on' in steps:
+        site = steps.index('worn_on')
+        if (all(s == 'is_a' for s in steps[:site]) and steps[site+1] == '<on'
+                and all(s == '<is_a' for s in steps[site+2:-1])):
             part = path[-1][0].right
             place = next(e.right for e, _ in path if e.verb == 'worn_on')
             return _finding('fit', f'a {root} may need room for my {part} at the {place}', path)
@@ -125,12 +126,12 @@ def _score(finding, focus):
 
 def find(character, text, *, exclude=(), focus=(), idle=False, project=''):
     """One best reason and one related experience at most. The original words, not model tags, give roots."""
-    if not idle and not set(recall.terms(text)) - relations.SKIP - {character}:
-        return []
     query = text[:1000].casefold()
-    if re.search(r'\b(?:price|cost|buy|sell|expensive|cheap|brand|much|many|spell|translate)\b', query):
+    if not idle and not set(recall.terms(query)) - relations.SKIP - {character}:
         return []
     fitting = idle or '?' not in query or re.search(r'\b(?:wear\w*|fit\w*|put on|accommodate|room)\b', query)
+    if not fitting and not re.search(r'\b(?:where|inside|cause\w*|why|type|kind|made|color|remember|recall|about)\b', query):
+        return []
     links, episodes = relations.landscape(character, project)
     usable, conflicts = relations.assess(links)
     graph = _graph(usable)

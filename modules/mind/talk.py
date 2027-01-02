@@ -309,9 +309,10 @@ async def _talked(agent, orchestrator, client, text: str, caller, said_before: s
     mind = _mind_of(agent, character_id)
     known, required, risk = _lists(orchestrator, caller, text)
     voice = _model(orchestrator, client)
-    heard = who.heard_by(caller, await ears.hear(text, known, voice))
     # A translation may point at a request, not award a memory emotional weight.
-    witnessed = ears.by_rule(text.strip(), known)[0] if orchestrator._model_calls else heard
+    ruled = ears.by_rule(text.strip(), known)
+    heard = who.heard_by(caller, await ears.hear(text, known, voice, ruled=ruled))
+    witnessed = heard if ruled[1] else who.heard_by(caller, ruled[0]) or [ears.Heard('other')]
     turns, earlier = _today(character_id, person_id, local)
     ended = _safely(jobs.untold, [])[:NEWS_MOST] if caller.him else []
     answers = _safely(lambda: found.untold(character_id, not local_mark.cloud()), [])[:NEWS_MOST] if caller.him else []
@@ -336,7 +337,7 @@ async def _talked(agent, orchestrator, client, text: str, caller, said_before: s
         talk = sheet.Talk(text, character_id, () if caller.public else tuple(turns), said_before,
                           other=not caller.owner, public=caller.public)
         reply = await speak.say(sheet.of(answer, results, mind, talk), voice, answer, results, text, world.day)
-        orchestrator.derived_reply = any(t.source == 'my reasoning' for t in answer.tells)
+        orchestrator.derived_reply = any(t.source in ('my reasoning', 'unsettled evidence') for t in answer.tells)
         orchestrator.under = speak.under(results) if caller.him and reply else ""
         reply = _voice_down(orchestrator, client, voice, reply)
     finally:
@@ -404,7 +405,7 @@ async def answer(agent, orchestrator, client, text: str, context: str = "", said
                 reply = "\n".join([reply, *(f"(Named before starting: {n})" for n in orchestrator._named.values())])
             if reply and not orchestrator.lost:
                 # A derived answer might not quote its sources and so evade their erasure.
-                logged = '[reasoned from memory]' if getattr(orchestrator, 'derived_reply', False) else reply
+                logged = '[reasoned from memory]' if orchestrator.derived_reply else reply
                 orchestrator._remember_turn(person_id, text, logged)
                 orchestrator.read_local_only = scope.marked
             if orchestrator.exchange:

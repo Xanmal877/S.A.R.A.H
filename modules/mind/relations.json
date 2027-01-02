@@ -4,7 +4,13 @@
     ["cap", "is_a", "hat"], ["beanie", "is_a", "hat"],
     ["ear", "on", "head"], ["cat ears", "is_a", "ear"],
     ["glove", "worn_on", "hand"], ["ring", "worn_on", "finger"],
-    ["shoe", "worn_on", "foot"], ["boot", "is_a", "shoe"]
+    ["shoe", "worn_on", "foot"], ["boot", "is_a", "shoe"],
+    ["firewall", "function", "filters network traffic according to rules"],
+    ["router", "function", "forwards packets between networks"],
+    ["network switch", "function", "forwards frames between devices on a network"],
+    ["thermometer", "function", "measures temperature"],
+    ["stronger scattering of short wavelength blue light by air molecules", "causes", "blue sky"],
+    ["freezing of water droplets", "causes", "icing"]
   ],
   "names": {"hats":"hat", "caps":"cap", "helmets":"helmet", "ears":"ear", "gloves":"glove", "boots":"boot", "shoes":"shoe", "rings":"ring"},
   "verbs": {

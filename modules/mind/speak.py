@@ -102,6 +102,9 @@ def fault(reply: str, sheet: str, answer, results=(), text: str = "") -> str:
     if answer.kind == "question about him" and not _uses_memory(reply, answer):
         return "you did not say what you remember"
     for tell in answer.tells:
+        if tell.source == 'common knowledge' and (not _says(reply, tell.text)
+                or re.search(r"\b(?:never|not|no|instead|only)\b|n['’]t\b", reply, re.IGNORECASE)):
+            return 'keep the meaning of the supplied fact'
         if (best := _PREFERS.match(tell.text)) and best[1].casefold() not in reply.casefold():
             return f"your answer is {best[1]}"
     if claims.no_job(reply, text, [tool for tool, _, _, _ in results]):

@@ -42,6 +42,27 @@ def concept(text: str) -> str:
     return DATA['names'].get(name, name)
 
 
+def general(text: str) -> str:
+    """Exact subject and predicate, never a guess from a related word."""
+    question = text.strip().casefold().rstrip('?.!')
+    purpose = re.fullmatch(r'what (?:does (.+) do|is the (?:role|purpose|function) of (.+))', question)
+    cause = re.fullmatch(r'(?:what causes|why is) (.+)', question)
+    if purpose:
+        noun = concept(purpose[1] or purpose[2])
+        for subject, relation, value in DATA['defaults']:
+            if relation == 'function' and subject == noun:
+                return f'A {noun} {value}.'
+    if cause:
+        effect = concept(cause[1])
+        if question.startswith('why is ') and ' ' in effect:
+            noun, quality = effect.rsplit(' ', 1)
+            effect = f'{quality} {noun}'
+        for subject, relation, value in DATA['defaults']:
+            if relation == 'causes' and value == effect:
+                return f'One cause of {effect} is {subject}.'
+    return ''
+
+
 def names(text: str) -> set:
     words = re.findall(r'[\w-]+', text[:1000].casefold())[:64]
     return {concept(' '.join(words[i:i+n])) for i in range(len(words)) for n in range(1, 5)

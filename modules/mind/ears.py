@@ -277,9 +277,9 @@ def checked(reply, text: str, known: Lists) -> list:
     return [entry for row in said[:RULES["max_said"]] if (entry := _entry(row, text, known))]
 
 
-async def hear(text: str, known: Lists, translate=None) -> list:
+async def hear(text: str, known: Lists, translate=None, *, ruled=None) -> list:
     text = str(text).strip()
-    heard, explained = by_rule(text, known)
+    heard, explained = ruled if ruled is not None else by_rule(text, known)
     if not explained and translate is not None:
         reply = translate(prompt(text, known))
         if inspect.isawaitable(reply):

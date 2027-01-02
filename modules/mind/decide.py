@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from modules.memory import recall
+from modules.mind import relations
 from modules.soul import bearing, pain
 
 RULES = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
@@ -151,8 +152,8 @@ def _tells(answer: Answer, heard: list, world: World) -> None:
     for memory in remembered:
         finding = getattr(memory, 'finding', None)
         content = str(memory)
-        if len(content) > recall.RECORD_LIMIT:
-            content = recall.bounded([(memory.text, f' ({memory.source})')]) if hasattr(memory, 'source') else content[:recall.RECORD_LIMIT]
+        if len(content) > recall.RECORD_LIMIT and hasattr(memory, 'source'):
+            content = recall.bounded([(memory.text, f' ({memory.source})')])
         if finding and not finding.episode:
             kept.append(Tell(finding.text, 'my reasoning'))
         elif getattr(memory, 'sides', None):
@@ -175,7 +176,9 @@ def _tells(answer: Answer, heard: list, world: World) -> None:
         if entry.kind != "question about the world" or entry.deed or world.records.get("memory") or kept:
             continue
         look_up = RULES["look_up"]
-        if not _WORDS["current"].search(world.text):
+        if knowledge := relations.general(world.text):
+            answer.tells.append(Tell(knowledge, 'common knowledge'))
+        elif not _WORDS["current"].search(world.text):
             answer.tells.append(Tell(RULES["common"], "insufficient evidence"))
         elif look_up["tool"] in world.risk:
             answer.deeds.append((look_up["tool"], {look_up["arg"]: entry.about or world.text}))
