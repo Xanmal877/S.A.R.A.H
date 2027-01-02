@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 from modules.memory import conversation, local_mark
 from modules.redaction import redact
-from modules.mind import means, musing, notes
+from modules.mind import found, means, musing, notes
 from modules.reflection import reasons
 from modules.soul.goals import answers, own_goals, step_rounds
 from modules.soul.goals.commitment import edit_state, need_mark, read_state
@@ -244,6 +244,12 @@ async def _free_words(turn: _Round, goal: dict, text: str) -> Thought:
     names = [name for _, name in means.named(text, known)] if keep else []
     if filed := await _remedy(turn, results, names, goal["goal_id"]):
         return filed
+    if goal.get("origin") == "user" and group not in ("could_not", "looked"):
+        names = sorted({name for tool, _, result in results if tool == "list_failed_services"
+                        for name in answers._SERVICE.findall(str(result))})[:3]
+        phrase = f"{phrase}: {', '.join(names)}" if names else phrase
+        if found.keep(turn.character_id, goal, phrase, turn.hands.read_local_only):
+            return turn.say("for_him", goal["title"], phrase, answer)
     return turn.say(group, about, phrase, answer)
 
 

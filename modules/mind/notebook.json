@@ -398,6 +398,13 @@
    "{what} is still on my list. {way}",
    "No rush about {what}. It knows where I live.",
    "I keep meaning to get to {what}. {way}"
+  ],
+  "for_him": [
+   "You wanted to know: \"{what}\". {found}. You're welcome.",
+   "\"{what}\": {found}. I'll tell you when you show your face.",
+   "Did the thing you asked. {found}. Worship later.",
+   "\"{what}\", you said. {found}. That took me a second.",
+   "{found}. That was your question. Mine are better."
   ]
  },
  "cross": {

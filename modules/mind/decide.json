@@ -31,7 +31,7 @@
   "request": []
  },
  "no_day": "You kept nothing about your day, so you have nothing to tell of it. Do not make anything up.",
- "her_day": "\\b(?:did you do|your day|you doing|up to|you (?:reading|making|building)|working on)\\b",
+ "her_day": "\\b(?:did you do|have you (?:done|been)|your day|you doing|up to|you (?:reading|making|building)|working on)\\b",
  "no_record": "Nothing in your own records says that you did that.",
  "mention_on": ["greeting", "goodbye", "thanks", "joke", "his small news", "his good news", "other", "yes", "a harsh word", "teasing or a playful insult"],
  "follow": [

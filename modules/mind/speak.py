@@ -7,7 +7,8 @@ import re
 from pathlib import Path
 
 from modules.context import bounded_text
-from modules.mind import decide
+from modules.memory import recall
+from modules.mind import decide, first
 from modules.soul.action_proposals import claims
 
 RULES = json.loads(Path(__file__).with_name("lines.json").read_text(encoding="utf-8"))
@@ -20,6 +21,8 @@ _ROWS = tuple(row.strip().casefold() for part in ("kinds", "states", "takes") fo
 _PREFERS = re.compile(r"^You prefer (.+?):")
 _WIPED = re.compile(r"\b(?:everything|all (?:of )?(?:it|your \w+))(?:['’]s| is| are| has been)? (?:now )?"
                     r"(?:deleted|gone|wiped|removed|erased)\b", re.IGNORECASE)
+_HER_DAY = re.compile(decide.RULES["her_day"], re.IGNORECASE)
+DAY = "your own day at home"
 QUIET = frozenset(decide.RULES["always"]) - {"list_pending_actions"}  # what she writes down is not read out
 _NAME = re.compile(r"(?<![.!?…]\s)(?<!^)(?<![\"'(])\b[A-Z][a-z]{2,}\b")
 
@@ -48,6 +51,13 @@ def _claims_untruly(reply: str, answer, results) -> bool:
     return bool(_RE["done"].search(reply)) or bool(answer.wanted and claims.sounds_done(reply))
 
 
+def _made_up_day(reply: str, answer, text: str) -> bool:
+    """Asked about her day she tells of it, or not, but never of another one."""
+    day = set(recall.terms(" ".join(tell.text for tell in answer.tells if tell.source == DAY)))
+    return bool(day and answer.kind == "question about her" and _HER_DAY.search(text)
+                and not day & set(recall.terms(reply)))
+
+
 def _invented(reply: str, sheet: str, text: str) -> str:
     """A number, path, address or name that is neither on the sheet nor in his words."""
     known = f"{sheet}\n{text}".casefold()
@@ -63,6 +73,8 @@ def fault(reply: str, sheet: str, answer, results=(), text: str = "") -> str:
         return "it is far too long"
     if _claims_untruly(reply, answer, results):
         return "it says something was done that was not"
+    if _made_up_day(reply, answer, text):
+        return "your day was not that: tell only what your own day at home says"
     for tell in answer.tells:
         if (best := _PREFERS.match(tell.text)) and best[1].casefold() not in reply.casefold():
             return f"your answer is {best[1]}"
@@ -117,10 +129,20 @@ def _to_him(text: str) -> str:
     return text
 
 
+def _of_day(text: str) -> str:
+    """A diary row, which is about her, in her own mouth."""
+    text = re.sub(r"^(?:Now(?: \(paused\))?|Why|She keeps|She knows): |^[\d: ]+, [^:]+: ", "", text)
+    for pattern, put in RULES["day_to_him"]:
+        text = re.sub(pattern, put, text)
+    text = first.person(text)
+    return text[:1].upper() + text[1:]
+
+
 def _told(answer) -> list:
     own = {decide.RULES["common"]: "common", decide.RULES["no_look_up"]: "no_look_up",
            decide.RULES["no_hands"]: "no_hands", decide.RULES["no_day"]: "no_day"}
-    return [RULES[own[tell.text]] if tell.text in own else _to_him(bounded_text(tell.text, 200))
+    return [RULES[own[tell.text]] if tell.text in own else _of_day(bounded_text(tell.text, 200))
+            if tell.source == DAY else _to_him(bounded_text(tell.text, 200))
             for tell in answer.tells[:3]]
 
 

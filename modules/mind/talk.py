@@ -12,7 +12,7 @@ from modules.context import (GENERAL_HEADING, _memory_reminder_summary, _semanti
                              character_scope)
 from modules.inner_world.report import context_section
 from modules.memory import conversation, local_mark
-from modules.mind import decide, ears, keep, musing, sheet, speak, taste, who
+from modules.mind import decide, ears, found, keep, musing, sheet, speak, taste, who
 from modules.soul import bearing, feelings, hearing, pain
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store, get_risk_category
 from modules.soul.goals import asked, word
@@ -221,7 +221,8 @@ def _mind_of(agent, character_id: str):
     return mind if mind is not None and mind.personality() is not None else word.mind_of(character_id)
 
 
-def _world(character_id: str, caller, mind, text: str, heard: list, cut_off, ended: list, **known) -> decide.World:
+def _world(character_id: str, caller, mind, text: str, heard: list, cut_off, ended: list, answers: list,
+           **known) -> decide.World:
     """All her mind may read. Her life with him, his records and his news only when it is him."""
     about = next((h.about for h in heard if h.about), "")
     records = _records(character_id, caller, mind, text, about, any(h.kind == "opinion asked" for h in heard))
@@ -232,6 +233,8 @@ def _world(character_id: str, caller, mind, text: str, heard: list, cut_off, end
     if caller.him:
         world.news = tuple(decide.Tell(f"The {job['worker']} job you started has ended: {job['state']}.",
                                        "your own records") for job in ended)
+        world.news += tuple(decide.Tell(f"You found out for his goal \"{title}\": {answer}.", "your own records")
+                            for _key, title, answer in answers)
         world.mentions = tuple(_mentions(character_id, caller.person_id, mind, text, records, cut_off,
                                          _throwback(character_id, heard, text, world.hurting)))
         world.said_today, world.remembers = _said_today(character_id), _remembers()
@@ -249,8 +252,9 @@ async def _talked(agent, orchestrator, client, text: str, caller, said_before: s
     heard = who.heard_by(caller, await ears.hear(text, known, voice))
     turns, earlier = _today(character_id, person_id, local)
     ended = _safely(jobs.untold, [])[:NEWS_MOST] if caller.him else []
+    answers = _safely(lambda: found.untold(character_id, not local_mark.cloud()), [])[:NEWS_MOST] if caller.him else []
     cut_off = None if caller.public else conversation.take_checkpoint(character_id, person_id, local_model=local)
-    world = _world(character_id, caller, mind, text, heard, cut_off, ended,
+    world = _world(character_id, caller, mind, text, heard, cut_off, ended, answers,
                    hurting=hurting, required=required, risk=risk, earlier=earlier)
     answer = decide.answer(mind, heard, world)
     who.may_tell(caller, answer)
@@ -270,6 +274,7 @@ async def _talked(agent, orchestrator, client, text: str, caller, said_before: s
     finally:
         if reply and not answer.hurting:
             _safely(lambda: jobs.told(ended), None)
+            _safely(lambda: found.told(character_id, [key for key, _, _ in answers]), None)
         brought = [key for key, _ in answer.mentions] if reply else []
         if cut_off and not any(key.startswith("unfinished") for key in brought):
             orchestrator._offer_again(person_id, cut_off)

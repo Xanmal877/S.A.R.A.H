@@ -11,7 +11,7 @@ from modules import operator_stop
 from modules.context import character_scope
 from modules.evals.sandbox import fake_tools
 from modules.memory.conversation import recent_turns
-from modules.mind import consequence, decide, ears, keep as real_keep, musing, sheet, speak, subjects, talk
+from modules.mind import consequence, decide, ears, found, keep as real_keep, musing, sheet, speak, subjects, talk
 from modules.soul import pain
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store
 from modules.tools.tool_orchestrator import ToolOrchestrator
@@ -386,6 +386,27 @@ class HerHands(Talking):
         self.say("What did you do today?", model)
         self.assertIn("nothing to tell", model.prompts[-1])
         self.assertNotIn("apologises", self.say("Sorry, that was mean.", Voice(line="he apologises. about time.")))
+
+    def test_her_day_is_told_and_not_invented(self):
+        rows = [decide.Tell("Now: making tea.", speak.DAY), decide.Tell("Why: She had it in mind.", speak.DAY)]
+        answer = decide.Answer(kind="question about her", tells=rows)
+        asked = "What did you do while I was gone, and why that?"
+        said = asyncio.run(speak.say("s", lambda _: "stared at my hair in the mirror for an hour.", answer, (), asked))
+        self.assertIn("aking tea", said)
+        self.assertNotRegex(said, r"mirror|\bShe\b")
+        self.assertEqual(asyncio.run(speak.say("s", lambda _: "tea, obviously.", answer, (), asked)), "tea, obviously.")
+
+    def test_what_she_found_out_for_him_is_told_once(self):
+        goal = {"goal_id": "goal-1", "title": "find out which of my services failed"}
+        self.assertTrue(found.keep("sarah", goal, "no service has failed", False))
+        sheets = []
+        for text in ("hi", "hello"):
+            model = Voice(line="hey.")
+            self.say(text, model)
+            sheets.append("no service has failed" in model.prompts[-1])
+        self.assertEqual(sheets, [True, False])
+        self.assertFalse(found.keep("sarah", goal, "no service has failed", False))
+        self.assertTrue(found.keep("sarah", goal, "new services have failed: quill.service", False))
 
     def test_what_was_done_is_not_denied(self):
         reply = self.say("Add milk to my list.", Voice(line="sure. nothing’s done yet, you impatient shopper."))
