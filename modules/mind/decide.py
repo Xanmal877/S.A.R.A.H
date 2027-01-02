@@ -146,7 +146,7 @@ def _tells(answer: Answer, heard: list, world: World) -> None:
     answer.hurting = answer.hurting or any(pain.said(tell.text) for tell in kept)  # no jokes over what hurt him
     answer.tells = [*kept, *(tell for tell in answer.tells if tell not in kept)][:RULES["max_tells"]]
     if not answer.hurting:
-        answer.tells += world.news
+        answer.tells = [*world.news, *answer.tells]  # he has not heard these, so they come first
     for entry in heard:
         if entry.kind != "question about the world" or entry.deed or world.records.get("memory") or kept:
             continue

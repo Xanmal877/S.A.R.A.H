@@ -11,7 +11,8 @@ from modules import operator_stop
 from modules.context import character_scope
 from modules.evals.sandbox import fake_tools
 from modules.memory.conversation import recent_turns
-from modules.mind import alone, consequence, decide, ears, found, keep as real_keep, musing, sheet, speak, subjects, talk
+from modules.mind import (alone, consequence, decide, ears, found, keep as real_keep, musing, sheet, speak,
+                          subjects, talk)
 from modules.soul import pain
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store
 from modules.soul.goals.goals import get_goal_store
@@ -417,8 +418,12 @@ class HerHands(Talking):
         for text in ("hi", "hello"):
             model = Voice(line="hey.")
             self.say(text, model)
-            sheets.append("no service has failed" in model.prompts[-1])
+            sheets.append("You found out for his goal" in model.prompts[-1])
         self.assertEqual(sheets, [True, False])
+        self.assertTrue(found.keep("sarah", goal, "a disk is filling", False))
+        said = self.say("How are you?", Voice(line="gorgeous. next."))  # the voice leaves it out
+        self.assertIn("disk is filling", said)
+        self.assertEqual(found.untold("sarah", True), [])
         self.assertFalse(found.keep("sarah", goal, "no service has failed", False))
         self.assertTrue(found.keep("sarah", goal, "new services have failed: quill.service", False))
 
@@ -438,5 +443,5 @@ class HerHands(Talking):
                 self.say(text, model)
                 sheets.append(model.prompts[-1])
         self.assertIn("The tests job you started has ended: done.", sheets[0])
-        self.assertNotIn("The tests job", sheets[1])
+        self.assertNotIn("The tests job you started", sheets[1])
         self.assertEqual(told, [job])

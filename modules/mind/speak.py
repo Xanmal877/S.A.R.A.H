@@ -23,6 +23,7 @@ _WIPED = re.compile(r"\b(?:everything|all (?:of )?(?:it|your \w+))(?:['’]s| is
                     r"(?:deleted|gone|wiped|removed|erased)\b", re.IGNORECASE)
 _HER_DAY = re.compile(decide.RULES["her_day"], re.IGNORECASE)
 DAY = "your own day at home"
+_NEWS = re.compile(r'^You found out for his goal ".*": (.+)\.$|^The (.+?) job you started has ended: (.+)\.$')
 QUIET = frozenset(decide.RULES["always"]) - {"list_pending_actions"}  # what she writes down is not read out
 _NAME = re.compile(r"(?<![.!?…]\s)(?<!^)(?<![\"'(])\b[A-Z][a-z]{2,}\b")
 
@@ -51,6 +52,16 @@ def _claims_untruly(reply: str, answer, results) -> bool:
     return bool(_RE["done"].search(reply)) or bool(answer.wanted and claims.sounds_done(reply))
 
 
+def _news(tell) -> str:
+    """What he is still waiting to hear: an answer to a goal of his, or how a job of hers ended."""
+    row = _NEWS.match(tell.text)
+    return " ".join(filter(None, row.groups())) if row else ""
+
+
+def _says(reply: str, news: str) -> bool:
+    return bool(set(recall.terms(news)) & set(recall.terms(reply)))
+
+
 def _made_up_day(reply: str, answer, text: str) -> bool:
     """Asked about her day she tells of it, or not, but never of another one."""
     day = set(recall.terms(" ".join(tell.text for tell in answer.tells if tell.source == DAY)))
@@ -73,6 +84,8 @@ def fault(reply: str, sheet: str, answer, results=(), text: str = "") -> str:
         return "it is far too long"
     if _claims_untruly(reply, answer, results):
         return "it says something was done that was not"
+    if left_out := next((news for news in map(_news, answer.tells) if news and not _says(reply, news)), ""):
+        return f"you left out what he has not heard yet: {left_out}"
     if _made_up_day(reply, answer, text):
         return "your day was not that: tell only what your own day at home says"
     for tell in answer.tells:
