@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from modules.memory import recall
 from modules.soul import bearing, pain
 
 RULES = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
@@ -141,6 +142,10 @@ def _tells(answer: Answer, heard: list, world: World) -> None:
         for key in RULES["tells"].get(entry.kind, ()):
             answer.tells += [tell for tell in world.records.get(key, ()) if tell not in answer.tells]
     kept = [Tell(str(fact), "what you remember") for fact in world.remembers(world.character, heard, world.text)]
+    if not kept and any(entry.kind == "question about him" for entry in heard):
+        asked = recall.terms(world.text)  # what he said a moment ago is in no store yet
+        kept = [Tell(f'He said: "{said}"', "what you remember") for said in reversed(world.earlier)
+                if set(asked) & set(recall.terms(said)) and "?" not in said][:1]
     if any(tell.text.startswith(tuple(RULES["became"].values())) for tell in answer.tells):
         kept = []  # the record of the deed itself, not what it looked like when he asked for it
     if any(tell.text.startswith("He said: ") for tell in kept):  # she does remember what became of it

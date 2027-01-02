@@ -164,6 +164,8 @@ def _of_day(text: str) -> str:
 
 
 def _told(answer) -> list:
+    if answer.kind == "pain":  # she is there; nothing of her notes belongs here
+        return []
     own = {decide.RULES["common"]: "common", decide.RULES["no_look_up"]: "no_look_up",
            decide.RULES["no_hands"]: "no_hands", decide.RULES["no_day"]: "no_day"}
     return [RULES[own[tell.text]] if tell.text in own else _of_day(bounded_text(tell.text, 200))

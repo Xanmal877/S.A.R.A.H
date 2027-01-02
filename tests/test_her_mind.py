@@ -451,6 +451,15 @@ class HerHands(Talking):
             self.assertIn("coffee", self.say(asked, Voice(line="Vinegar, on the rug.")))
             self.assertEqual(self.say(asked, Voice(line="coffee, you slob.")), "coffee, you slob.")
 
+    def test_a_moment_ago_is_remembered_without_the_voice(self):
+        self.say("I spilled coffee on my keyboard.")
+        self.assertIn("coffee", self.say("Do you remember what I spilled?", Voice(line="Red wine, idiot.")))
+
+    def test_nothing_of_her_notes_is_read_out_when_he_hurts(self):
+        note = decide.Tell("Recent relationship note: He comes late. (confidence 0.9, I inferred)", "x")
+        self.assertNotIn("He comes", speak.line(decide.Answer(kind="pain", hurting=True, tells=[note])))
+        self.assertNotIn("confidence", speak.line(decide.Answer(kind="question about him", tells=[note])))
+
     def test_did_you_follows_his_yes(self):
         store = get_action_proposal_store("sarah")
         with character_scope("sarah", OWNER):
