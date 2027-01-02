@@ -298,7 +298,7 @@ class OneTruth(Case):
         self.assertIn("Monday, or", asked)
         self.assertIn("Tuesday", asked)
         self.assertEqual(keep.which_to_ask("create_goal", {"title": "water the plants"}, found), "")
-        self.assertEqual(keep.which_to_ask("list_goals", {"about": "dentist"}, found), "")
+        self.assertEqual(keep.which_to_ask("retrieve_facts", {"about": "dentist"}, found), "")
 
     def test_the_same_thing_comes_back_once(self):
         store = get_semantic_store("sarah")
