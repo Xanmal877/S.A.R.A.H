@@ -40,7 +40,8 @@ class Slow:
                 if "prompt" not in body and "messages" not in body and "input" not in body:
                     return self.reply(b"{}")
                 server.started.set()
-                while server.slow and not server.release.is_set():
+                until = time.monotonic() + 4  # code that cannot cut still ends, and fails
+                while server.slow and not server.release.is_set() and time.monotonic() < until:
                     if select.select([self.connection], [], [], 0.02)[0] and not self.connection.recv(1):
                         server.hung_up.set()
                         return None
