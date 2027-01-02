@@ -55,6 +55,16 @@ CODEX_URL = "https://chatgpt.com/backend-api/codex"
 # Owner, 2026-12-30: Gemma 31B on Ollama Cloud with his key, which only ever goes here.
 
 
+def _first_ms(body) -> int | None:
+    """When the first word came, as the server itself timed it: loading the model and reading the prompt."""
+    try:
+        if "timings" in body:  # llama-server loaded at its start, so this is the prompt alone
+            return round(body["timings"]["prompt_ms"])
+        return round((body["load_duration"] + body["prompt_eval_duration"]) / 1e6)
+    except (KeyError, TypeError):
+        return None
+
+
 def _http_error(error, unauthorized=UNAUTHORIZED) -> str:
     known = {401: unauthorized, 429: USAGE_LIMIT}
     status = getattr(error.response, "status_code", None)
@@ -181,6 +191,7 @@ class LLMClient:
         # often than that refills forever, leaving a model on the GPU that
         # nobody is using. See modules/perception/screen_watcher.py.
         self.keep_alive = keep_alive
+        self.first_ms = None  # of the last local reply
 
     @classmethod
     def from_node_config(cls) -> "LLMClient":
@@ -506,6 +517,7 @@ class LLMClient:
                 body = self._request_local("POST", url, payload=payload, timeout=120)
                 usage.note_tokens(body, "prompt_eval_count", "eval_count")
                 text = body.get("response", "")
+                self.first_ms = _first_ms(body)
             elif self.api_type == "openai":
                 url = f"{base}/v1/chat/completions"
                 # max_tokens is generous on purpose: a "thinking" model (see
@@ -518,6 +530,7 @@ class LLMClient:
                 body = self._request_local("POST", url, payload=payload, timeout=120)
                 usage.note_tokens(body.get("usage"), "prompt_tokens", "completion_tokens")
                 message = body["choices"][0]["message"]
+                self.first_ms = _first_ms(body)
                 text = message.get("content") or (
                     "" if reasoning == "think_tags" else message.get("reasoning_content", ""))
             else:

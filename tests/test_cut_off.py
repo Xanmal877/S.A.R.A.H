@@ -11,7 +11,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from modules import llmClient, operator_stop, spare_voice, usage
+from modules import audit_log, llmClient, operator_stop, spare_voice, usage
 from modules.hive import config as hive_config
 from modules.llmClient import LLMClient
 from modules.system import gpu
@@ -176,6 +176,129 @@ class GameStarts(Stubbed):
         rows = [row for day in usage.read()["days"].values() for row in day.values()]
         self.assertEqual(sum(row["requests"] for row in rows), 1, "the main model was asked after the cut")
         self.assertEqual(self.answers(client), "fresh")
+
+
+class Card:
+    """Two stub spares on one card: what each holds leaves less free."""
+    def __init__(self, case, names, card=12000):
+        self.card, self.servers = card, {}
+        for name in names:
+            self.servers[name] = case.enterContext(Model(name))
+
+    def free(self):
+        return self.card - sum(server.held for server in self.servers.values())
+
+
+class Model:
+    def __init__(self, name):
+        self.name, self.held, self.asked = name, 0, []
+        server = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                rows = [{"name": server.name, "size": server.held << 20, "size_vram": server.held << 20}]
+                if self.path == "/api/tags":
+                    rows = [{"name": server.name, "size": 4000 << 20}]
+                self.reply({"models": rows if server.held or self.path == "/api/tags" else []})
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                server.asked.append((self.path, body))
+                if self.path == "/api/show":
+                    return self.reply({"model_info": {
+                        "general.architecture": "x", "x.block_count": 40, "x.embedding_length": 4096,
+                        "x.attention.head_count": 32, "x.attention.head_count_kv": 8}})
+                if "prompt" in body:
+                    server.held = 5200
+                    return self.reply({"response": f"from {server.name}", "done": True,
+                                       "load_duration": 3_000_000_000, "prompt_eval_duration": 100_000_000})
+                server.held = 0 if body.get("keep_alive") == 0 else server.held
+                return self.reply({})
+
+            def reply(self, found):
+                data = json.dumps(found).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def __enter__(self):
+        threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
+        return self
+
+    def __exit__(self, *error):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class Loads(unittest.TestCase):
+    def setUp(self):
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, SARAH_STATE_DIR=root))
+        self.enterContext(patch.object(hive_config, "CONFIG_PATH", os.path.join(root, "hive_config.json")))
+        self.cloud = Slow()
+        self.addCleanup(self.cloud.close)
+        self.cloud.slow = False
+        self.card = Card(self, ("small", "other"))
+        for name, value in (("game_running", lambda yield_to=(): False),
+                            ("free_mb", self.card.free), ("ram_free_mb", lambda: 30000)):
+            self.enterContext(patch.object(gpu, name, value))
+        spare_voice._state.update(until=0.0, speaker="main", loaded=None, watch=None)
+        self.addCleanup(spare_voice._state.update, loaded=None)
+        self.configure("small")
+
+    def configure(self, name, use="spare", **more):
+        spare = {"model": name, "api_type": "ollama", "base_url": self.card.servers[name].url, "use": use, **more}
+        Path(hive_config.CONFIG_PATH).write_text(json.dumps(
+            {"model": "big:cloud", "base_url": self.cloud.url, "spare_voice": spare}), encoding="utf-8")
+
+    def ask(self):
+        return asyncio.run(LLMClient.from_node_config().generate_response("hello"))
+
+    def held(self):
+        return {name for name, server in self.card.servers.items() if server.held}
+
+    def test_a_load_is_written_down_once_and_shown(self):
+        self.ask()
+        self.ask()
+        rows = [row["result"] for row in audit_log.records() if row["event"] == "voice.loaded"]
+        self.assertEqual(rows, ["card=5200 ram=0 ms=3100 ctx=None"], "no load was measured")
+        said = "\n".join(spare_voice.status_lines())
+        self.assertIn("(needs 6000 MB, loading it took 5200 MB)", said)
+        self.assertIn("first word after 3100 ms", said)
+
+    def test_a_context_that_would_not_fit_is_refused_before_loading(self):
+        self.configure("small", num_ctx=131072)
+        self.assertEqual(self.ask(), llmClient.SPARE_MEMORY)
+        self.assertEqual(self.held(), set())
+        self.assertNotIn("/api/generate", [path for path, _ in self.card.servers["small"].asked])
+        self.configure("small", num_ctx=8192)
+        self.assertEqual(self.ask(), "from small")
+        body = self.card.servers["small"].asked[-1][1]
+        self.assertEqual(body["options"], {"num_ctx": 8192})
+
+    def test_never_two_models_loaded(self):
+        self.configure("small", use="auto")
+        spare_voice._state["until"] = spare_voice.clock() + 60
+        self.configure("small")
+        self.assertEqual(self.ask(), "from small")
+        self.configure("other")
+        self.assertEqual(self.ask(), "from other")
+        self.assertEqual(self.held(), {"other"}, "the old spare stayed loaded")
+        self.configure("other", use="main")
+        self.assertEqual(self.ask(), "fresh")
+        self.assertEqual(self.held(), set())
+        self.configure("small")
+        self.ask()
+        self.configure("other")
+        self.assertFalse(spare_voice.look(), "a change of the spare left the old one")
+        self.assertEqual(self.held(), set())
 
 
 class Launchers(unittest.TestCase):
