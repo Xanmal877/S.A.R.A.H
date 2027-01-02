@@ -95,7 +95,7 @@ load_dotenv(ENV_PATH)
 # Sarah's own daemon uses, rather than talking to Ollama directly with no
 # identity/tools at all.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from modules import usage
+from modules import operator_stop, usage
 from modules.llmClient import LLMClient
 from modules.redaction import install_log_redaction
 install_log_redaction()
@@ -107,7 +107,8 @@ from modules.memory.identity_tools import (
     get_identity_summary,
     get_opinion,
 )
-from modules.context import assemble_character_context, character_scope
+from modules.context import character_scope
+from modules.mind import speak, talk
 from modules.soul.person_profiles import get_person_profile_store
 from modules.tools.tool_orchestrator import ToolOrchestrator
 from modules.tools.tool_registry import registry
@@ -305,21 +306,16 @@ reply_budget = ReplyBudget(
 # ── Utility: Generate AI response via the real S.A.R.A.H brain ────────
 async def GenerateResponse(message, personality_id: str, model_name: str):
     """
-    Routes the message through this character's actual identity/tools
-    (modules/soul/identity_state, the gated tool registry - see
-    DISCORD_ALLOWED_TOOLS) instead of a bare, prompt-less ollama.chat call.
-    personality_id becomes the character_id ToolOrchestrator resolves
-    identity/avatar state through, so "tama" and "saki" get their own
-    opinions/goals/avatar, not a shared/generic response.
+    This character's own mind (modules/mind) hears the message, decides and acts
+    through the gated tool registry (see DISCORD_ALLOWED_TOOLS); the model only
+    translates and speaks. personality_id is the character_id, so "tama" and
+    "saki" keep their own mood and records.
 
-    The *caller's* identity (active_person_id) is bound from
-    message.author.id (trusted application boundary) as the stable id
-    "discord:{message.author.id}" before context assembly. The LLM never
-    selects this id. message.author.display_name is used only as
-    non-authoritative presentation metadata for the person's display name,
-    never as an identity key, so changing display_name can't rebind the
-    person. Note: only the display name is read here - writing profiles is
-    not exposed to Discord (see DISCORD_ALLOWED_TOOLS).
+    The *caller's* identity (active_person_id) is bound from message.author.id
+    (trusted application boundary) as "discord:{message.author.id}". The model
+    never selects it, and message.author.display_name is presentation metadata
+    only, never an identity key. A message in a server is public: nothing is
+    told there that is kept about a person.
     """
     author = getattr(message, "author", None)
     author_id = getattr(author, "id", None)
@@ -347,14 +343,12 @@ async def GenerateResponse(message, personality_id: str, model_name: str):
                     )
                 except (OSError, ValueError):
                     logger.warning("Could not save the caller's profile; replying without it")
-            system_context = assemble_character_context(
-                agent=None, local_model=orchestrator.local_data_allowed,
-                request=message.content)
-            reply = await orchestrator.process_request(message.content, system_context=system_context)
-            return recovery.explain(llm_client, False, reply) or reply
+            reply = await talk.answer(None, orchestrator, llm_client, message.content, public=guild is not None)
+        # The stop's reason is the operator's own text and stays with him.
+        return recovery.say("stopped", False) if reply.startswith(operator_stop.PREFIX) else reply
     except Exception:
         logger.exception("Error in GenerateResponse")
-        return None
+        return random.choice(speak.RULES["broke"])
     finally:
         reply_budget.release()
 

@@ -183,8 +183,16 @@ def _name(topic) -> str:
     return re.sub(r"^(?:the|a|an) ", "", words)
 
 
-def of(character: str, topic: str, mind) -> Taste:
-    """What she holds on it, else what she has lived, else what kind of thing it is."""
+def _her_own(state) -> dict:
+    """Only what her rules made: no opinion or reason that came from somebody's words."""
+    own = {topic: row for topic, row in state["opinions"].items()
+           if row.get("basis") == OWN and row.get("by") != opinions.OWNER}
+    return {**state, "opinions": own, "interests": [], "dislikes": []}
+
+
+def of(character: str, topic: str, mind, guest: bool = False) -> Taste:
+    """What she holds on it, else what she has lived, else what kind of thing it is.
+    For a `guest` nothing of it is written down."""
     name = _name(topic)
     words = _words(name)
     if not words or len(words) > TOPIC_WORDS or len(name) > TOPIC_CHARS:
@@ -195,12 +203,14 @@ def of(character: str, topic: str, mind) -> Taste:
     state = identity.to_dict()
     if _hidden(state, words):
         return _by_kind(name, mind) or _unknown(name, mind)
-    held = _held(state, name, mind)
+    held = _held(_her_own(state) if guest else state, name, mind)
     if held:
         return held
     taste = _lived(character, name) or _by_kind(name, mind)
     if taste is None:
         return _unknown(name, mind)
+    if guest:
+        return taste
     with identity._edit() as state:
         _add(state, name, taste)
     return taste
@@ -233,9 +243,9 @@ def form(character: str, topic: str, sign: int, why: str) -> bool:
         return row["like"] != before
 
 
-def compare(character: str, topics: list, mind) -> Preferred:
+def compare(character: str, topics: list, mind, guest: bool = False) -> Preferred:
     """The one she prefers of them, and why."""
-    ranked = sorted(((of(character, topic, mind), topic) for topic in topics),
+    ranked = sorted(((of(character, topic, mind, guest), topic) for topic in topics),
                     key=lambda row: (row[0].like, row[0].known, _number(row[1], mind)), reverse=True)
     best, topic = ranked[0]
     if not any(taste.known for taste, _topic in ranked):

@@ -14,6 +14,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from modules import operator_stop
+from modules.mind import speak
+
 SOURCE = (Path(__file__).resolve().parents[1] / "discord" / "main.py").read_text(encoding="utf-8")
 TREE = ast.parse(SOURCE)
 NAMES = {"ReplyBudget", "_positive_env", "reply_budget", "GenerateResponse", "reply_chunks", "send_reply"}
@@ -33,19 +36,13 @@ class Quota(unittest.TestCase):
         self.gate, self.failure = None, None
         test = self
 
-        class Orchestrator:
-            local_data_allowed = False
-
-            def __init__(self, *args, **kwargs):
-                pass
-
-            async def process_request(self, content, system_context):
-                test.calls.append(content)
-                if test.gate:
-                    await test.gate.wait()
-                if test.failure:
-                    raise test.failure
-                return f"reply to {content}"
+        async def answer(agent, orchestrator, client, content, public):
+            test.calls.append(content)
+            if test.gate:
+                await test.gate.wait()
+            if test.failure:
+                raise test.failure
+            return f"reply to {content}"
 
         def log(template, *args):
             self.logs.append(template % args)
@@ -57,12 +54,13 @@ class Quota(unittest.TestCase):
             "logger": SimpleNamespace(info=log, warning=log, error=log, exception=lambda *a: None,
                                       debug=log, level=logging.INFO),
             "discord": SimpleNamespace(AllowedMentions=SimpleNamespace(none=lambda: NO_PINGS)),
-            "reply_client": lambda model: None, "ToolOrchestrator": Orchestrator,
+            "reply_client": lambda model: None, "ToolOrchestrator": lambda *a, **kw: None,
+            "talk": SimpleNamespace(answer=answer), "operator_stop": operator_stop,
+            "random": SimpleNamespace(randrange=lambda a, b: 0, choice=lambda rows: rows[0]),
+            "speak": speak,
             "DISCORD_ALLOWED_TOOLS": set(), "get_person_profile_store": lambda character: store,
             "character_scope": lambda *a: contextlib.nullcontext(),
-            "assemble_character_context": lambda **kwargs: "",
             "PERSONALITIES": {"sarah": {"names": ["sarah"], "model": None}},
-            "random": SimpleNamespace(randrange=lambda a, b: 0),
         }
         bot_class = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == "EchoBot")
         stand_in = ast.ClassDef(name="Bot", bases=[], keywords=[], decorator_list=[], type_params=[],

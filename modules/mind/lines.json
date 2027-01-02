@@ -33,6 +33,7 @@
  },
  "states": {"ran": "Did it.", "filed": "It waits for your approval. Nothing has happened yet.",
             "refused": "It was refused, so nothing happened.", "failed": "It failed."},
+ "broke": ["That broke. Not telling you how. Try again.", "Something tripped. Ask again, and nicely."],
  "looked": "Here:",
  "ask": "Which one? Use words.",
  "ask_which": "You left something out.",

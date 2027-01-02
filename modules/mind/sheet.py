@@ -20,6 +20,8 @@ class Talk:
     character_id: str = "sarah"
     turns: tuple = ()  # (his words, her reply)
     said_before: str = ""  # what she said unprompted, before he wrote
+    other: bool = False  # somebody who is not the owner
+    public: bool = False  # others can read the reply
 
 
 def deed(tool: str, args: dict) -> str:
@@ -68,10 +70,20 @@ def _worn(talk: Talk) -> list:
     return sorted(word for word, times in count.items() if times > 1 and word not in talk.text.casefold())[:8]
 
 
+def _who(answer, mind, talk: Talk) -> str:
+    """Who she is is the same with everybody; how she is with him is for him alone."""
+    alone = not (talk.other or talk.public)
+    rows = [] if alone else [RULES["name"] % talk.character_id.capitalize()]
+    rows.append(bearing.person(mind) if mind.personality() else "")
+    rows.append(style_prompt(talk.character_id, with_owner=alone, hurting=answer.hurting and alone,
+                             work=False).strip())
+    rows += [RULES[row] for row, holds in (("other", talk.other), ("public", talk.public)) if holds]
+    return "\n".join(rows)
+
+
 def of(answer, results, mind, talk: Talk) -> str:
     """`results`: (tool, args, state, result) of what ran."""
-    who = style_prompt(talk.character_id, with_owner=True, hurting=answer.hurting, work=False).strip()
-    parts = [f"{RULES['who']}\n{bearing.person(mind) if mind.personality() else ''}\n{who}",
+    parts = [f"{RULES['who']}\n{_who(answer, mind, talk)}",
              f"{RULES['mood']}\n{bearing.mood(mind)}",
              "\n".join([RULES["answer"], *_rows(answer, results)])]
     if facts := _facts(answer, results):
