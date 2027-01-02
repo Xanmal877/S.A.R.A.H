@@ -426,6 +426,9 @@ class HerHands(Talking):
         self.assertEqual(found.untold("sarah", True), [])
         self.assertFalse(found.keep("sarah", goal, "a disk is filling", False))
         self.assertNotIn("I wanted", said)
+        found.keep("sarah", goal, "no service has failed", False)
+        once = "your services didn't actually fail."
+        self.assertEqual(self.say("How are you?", Voice(line=once)), once)
         self.assertTrue(found.keep("sarah", goal, "new services have failed: quill.service", False))
 
     def test_what_was_done_is_not_denied(self):

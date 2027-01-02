@@ -59,7 +59,7 @@ def _news(tell) -> str:
 
 
 def _says(reply: str, news: str) -> bool:
-    return bool(set(recall.terms(news)) & set(recall.terms(reply)))
+    return bool({word[:4] for word in recall.terms(news)} & {word[:4] for word in recall.terms(reply)})
 
 
 def _made_up_day(reply: str, answer, text: str) -> bool:
