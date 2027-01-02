@@ -7,7 +7,9 @@ from modules.files import changes, hands, search, shared
 local_caller = ContextVar("shared_files_local_caller", default=False)
 
 
-def find_files(name: str):
+def find_files(name: str, folder: str = ""):
+    if folder:
+        return search.newest(folder, local=local_caller.get())
     return search.find(name, local=local_caller.get())
 
 

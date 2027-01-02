@@ -10,9 +10,11 @@ from datetime import datetime
 from modules import operator_stop
 from modules.context import (GENERAL_HEADING, _memory_reminder_summary, _semantic_fact_summary, bounded_text,
                              character_scope)
+from modules.files import changes, shared
 from modules.inner_world.report import context_section
 from modules.memory import conversation, local_mark
 from modules.mind import decide, ears, found, keep, musing, sheet, speak, taste, who
+from modules.projects.overview import Overview
 from modules.soul import bearing, feelings, hearing, pain
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store, get_risk_category
 from modules.soul.goals import asked, word
@@ -22,7 +24,7 @@ from modules.soul.identity_state.identity_state import get_identity_state
 from modules.soul.person_profiles import get_person_profile_store
 from modules.tools import orders, skill_catalogue, time_budget
 from modules.tools.tool_registry import registry
-from modules.workers import store as jobs
+from modules.workers import config as workers_config, store as jobs
 
 logger = logging.getLogger("Talk")
 MODEL_LEAST_S = 10.0
@@ -62,6 +64,19 @@ def _keep_after(mind, text: str, reply: str, exchange: dict, local_only: bool) -
                                 "at": conversation.now(), "local_only": local_only, **exchange}), None)
 
 
+def _own_names(character_id: str) -> dict:
+    """What of his the rules may know by name (#193); it never reaches a translator."""
+    running = _safely(jobs.jobs, [])
+    live = [job["id"] for job in running if job["state"] in jobs.LIVE]
+    latest = {job["worker"]: job["id"] for job in reversed(running)}
+    undone = [row["number"] for row in _safely(changes.rows, []) if not row.get("undone")]
+    return {"folder": [path.name for path in _safely(shared.load, {})],
+            "project": _safely(lambda: list(Overview(True, character_id).names.values()), []),
+            "worker": {**{name: latest.get(name, "") for name in _safely(workers_config.workers, {})},
+                       "": live[0] if len(live) == 1 else ""},
+            "change": undone[-1] if undone else None}
+
+
 def _lists(orchestrator, caller, text: str) -> tuple:
     """(what his message may point at, {tool: required arguments}, {tool: risk})."""
     permitted = [name for name in orchestrator._permitted_tools() if name in caller.tools]
@@ -70,7 +85,8 @@ def _lists(orchestrator, caller, text: str) -> tuple:
     people = _safely(lambda: get_person_profile_store(orchestrator.character_id).list_profiles(), []) \
         if caller.him else []
     known = ears.lists(text, permitted, asks, {name: row["properties"] for name, row in schemas.items()},
-                       [row["display_name"] for row in people if row["person_id"] != caller.person_id])
+                       [row["display_name"] for row in people if row["person_id"] != caller.person_id],
+                       _own_names(orchestrator.character_id) if caller.him else {})
     return (known, {name: tuple(row.get("required", ())) for name, row in schemas.items()},
             {name: get_risk_category(name) for name in permitted})
 

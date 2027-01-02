@@ -14,6 +14,7 @@ from modules.redaction import redact
 MAX_FILES = 20_000
 MAX_SECONDS = 5.0
 MAX_RESULTS = 30
+MAX_NEWEST = 10
 MAX_HIT = 400
 MAX_LINES = 200
 MAX_CHARS = 12_000
@@ -146,6 +147,23 @@ class _Scan:
         if not self.local:
             lines.append("(only folders marked cloud were searched)")
         return "\n".join(lines)
+
+
+def newest(folder: str, local: bool = True) -> str:
+    """The files last written in one shared folder, or in all of them for "*"."""
+    scan = _Scan(local)
+    if folder != "*":
+        scan.roots = [root for root in scan.roots if root.name.casefold() == folder.casefold()]
+        if not scan.roots:
+            return "No shared folder of that name."
+    found = []
+    for fd, path in scan.files():
+        try:
+            found.append((os.stat(path.name, dir_fd=fd, follow_symlinks=False).st_mtime, str(path)))
+        except OSError:
+            continue
+    return scan.report([f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(at))}  {shown(path)}"
+                        for at, path in sorted(found, reverse=True)[:MAX_NEWEST]])
 
 
 def find(name: str, local: bool = True) -> str:

@@ -39,26 +39,82 @@ class Heard:
 
 @dataclass(frozen=True)
 class Lists:
-    """What a message may point at: {tool: sentence that asks for it}, {tool: argument names}, known names."""
+    """What a message may point at: {tool: sentence that asks for it}, {tool: argument names}, known names.
+    `own` is what only the rules see, never a translator: "folder" and "project" names, "worker" as
+    {name: its job} with "" for the one live job, and "change", the last file change not yet undone."""
     deeds: dict = field(default_factory=dict)
     args: dict = field(default_factory=dict)
     names: tuple = ()
+    own: dict = field(default_factory=dict)
 
 
-def lists(text: str, permitted, asks: dict, schemas: dict, names=()) -> Lists:
+def lists(text: str, permitted, asks: dict, schemas: dict, names=(), own=None) -> Lists:
     """The tools she may use for this person, those his words touch first; a translator sees max_deeds."""
     touched = tool_groups.matched_groups(text) - {tool_groups.CORE}
     ranked = sorted((name for name in permitted if name in asks),
                     key=lambda name: tool_groups.group_of(name) not in touched)
     return Lists({name: asks[name] for name in ranked}, {name: tuple(schemas.get(name, ())) for name in ranked},
-                 tuple(names))
+                 tuple(names), dict(own or {}))
 
 
 def _sentences(text: str) -> list:
     return [part.strip() for part in re.split(r"(?<=[.!?])\s+", text.strip()) if part.strip()]
 
 
+def _named(kind: str, known: Lists) -> str:
+    """The names of one list as a pattern; an empty list matches nothing."""
+    names = [re.escape(name) for name in sorted(filter(None, known.own.get(kind, ())), key=len, reverse=True)]
+    names += [r"job-[0-9a-f]{6}"] if kind == "worker" else []
+    return "|".join(names) or "(?!)"
+
+
+def _compiled(pattern: str, known: Lists):
+    pattern = pattern.replace("{file}", RULES["file_clause"])
+    for kind in ("folder", "project", "worker"):
+        pattern = pattern.replace("{%s}" % kind, _named(kind, known))
+    return re.compile(RULES["lead"] + f"(?:{pattern})" + RULES["tail"], re.IGNORECASE)
+
+
+def _job_of(tool: str, name: str, known: Lists) -> tuple:
+    """The job he means; without one there is only the status to tell."""
+    jobs = {key.casefold(): job for key, job in known.own.get("worker", {}).items()}
+    job = name if name.startswith("job-") else jobs.get(name.casefold(), "")
+    return (tool, {"job": job}) if job else ("worker_status", {})
+
+
+def _own_args(tool: str, found: dict, known: Lists) -> tuple:
+    if tool in ("worker_report", "stop_worker"):
+        return _job_of(tool, found.get("worker", ""), known)
+    if tool == "report":
+        into = found.get("into")
+        into = None if into is None else re.sub(r"^(?:a (?:new )?file(?: in )?)?(?:my |the )?| folder$", "", into)
+        return "search_files", {"text": found["topic"].strip(" \"'"), "report": "yes",
+                                **({} if into is None else {"into": into})}
+    if tool == "undo_file_change":
+        number = found.get("number") or known.own.get("change")
+        return tool, {"number": int(number)} if number else {}
+    if "ext" in found:
+        return tool, {"name": f"*.{found['ext']}"}
+    if "folder" in found or "every" in found:
+        return tool, {"name": "*", "folder": found.get("folder", "*")}
+    return tool, found
+
+
+def _own(sentence: str, known: Lists):
+    """His files, projects and workers (#193)."""
+    for tool, pattern in RULES["own"]:
+        if ("search_files" if tool == "report" else tool) not in known.deeds:
+            continue
+        if found := _compiled(pattern, known).match(sentence):
+            groups = {key.rstrip("0123456789"): value for key, value in found.groupdict().items() if value}
+            tool, args = _own_args(tool, groups, known)
+            return Heard("request", tool, args, str(next(iter(args.values()), ""))) if tool in known.deeds else None
+    return None
+
+
 def _matched(sentence: str, known: Lists):
+    if found := _own(sentence, known):
+        return found
     for tool, pattern in _DEEDS:
         if (found := pattern.match(sentence)) and tool in known.deeds:
             args = {RULES["words_of"].get(k, k): v for k, v in found.groupdict().items() if v}
@@ -131,6 +187,9 @@ def by_rule(text: str, known: Lists) -> tuple:
         return [Heard("yes" if plain in commands.YES else "no")], True
     if pain.said(text):
         return [Heard("pain", tone="sad")], True
+    owned = [_own(sentence, known) for sentence in _sentences(text)]
+    if owned and all(owned):
+        return owned[:RULES["max_said"]], True
     if found := _asked_for(text, known):
         return found, True
     if did_she(text):
