@@ -1,4 +1,10 @@
-# S.A.R.A.H. handoff | 2027-01-01 MST, late evening
+# S.A.R.A.H. handoff | 2027-01-02 MST
+
+## Evidence and associative recall (#199, #200)
+
+From `7acc1f2`: the private chat and idle paths now share bounded inference over existing facts and episodes. [Audit, supported rules, privacy and reproduction](docs/associative-memory.md). The old unrestricted conflict read was unsafe for cloud recall. The optional translator no longer supplies importance labels for saved experiences. A request for a favor gets the same daily choice regardless of punctuation or capitalization. No personality, Soul, personal state, service or desktop install changes. The offline model substitutions are not a live speech trial.
+
+## Previous handoff · January 1
 
 Stopped for cleanup on the owner's word. Phase 3 of 10 is **not finished**. The previous, longer handoff: `git show 60f9983:HANDOFF.md`.
 
