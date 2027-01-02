@@ -11,9 +11,10 @@ from modules import operator_stop
 from modules.context import character_scope
 from modules.evals.sandbox import fake_tools
 from modules.memory.conversation import recent_turns
-from modules.mind import consequence, decide, ears, found, keep as real_keep, musing, sheet, speak, subjects, talk
+from modules.mind import alone, consequence, decide, ears, found, keep as real_keep, musing, sheet, speak, subjects, talk
 from modules.soul import pain
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store
+from modules.soul.goals.goals import get_goal_store
 from modules.tools.tool_orchestrator import ToolOrchestrator
 from modules.web import wonder
 from test_lean_prompt import Case
@@ -397,8 +398,21 @@ class HerHands(Talking):
         self.assertEqual(asyncio.run(speak.say("s", lambda _: "tea, obviously.", answer, (), asked)), "tea, obviously.")
 
     def test_what_she_found_out_for_him_is_told_once(self):
-        goal = {"goal_id": "goal-1", "title": "find out which of my services failed"}
-        self.assertTrue(found.keep("sarah", goal, "no service has failed", False))
+        """From his goal, through a round of her own, to the next thing she says to him."""
+        store = get_goal_store("sarah")
+        made = store.create_goal("find out which of my services failed", status="active")
+        goal = store.get_goal(made if isinstance(made, str) else made["goal_id"])
+
+        class Hands:
+            tools_run, local, read_local_only = [], False, False
+
+            async def __call__(self, tool, _args):
+                self.tools_run.append(tool)
+                return "UNIT LOAD ACTIVE SUB DESCRIPTION\n\n0 loaded units listed."
+
+        want = alone.Want(None, {"selected": {"goal_id": goal["goal_id"]}})
+        self.assertIn("o service has failed", asyncio.run(alone.round(self.agent, want, Hands())).line)
+        self.assertIsNone(asyncio.run(alone.round(self.agent, want, Hands())).line)
         sheets = []
         for text in ("hi", "hello"):
             model = Voice(line="hey.")

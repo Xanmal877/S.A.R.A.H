@@ -244,7 +244,7 @@ async def _free_words(turn: _Round, goal: dict, text: str) -> Thought:
     names = [name for _, name in means.named(text, known)] if keep else []
     if filed := await _remedy(turn, results, names, goal["goal_id"]):
         return filed
-    if goal.get("origin") == "user" and group not in ("could_not", "looked"):
+    if goal.get("origin") != own_goals.SELF and group not in ("could_not", "looked"):
         names = sorted({name for tool, _, result in results if tool == "list_failed_services"
                         for name in answers._SERVICE.findall(str(result))})[:3]
         phrase = f"{phrase}: {', '.join(names)}" if names else phrase
