@@ -7,15 +7,18 @@ from modules.workers import store
 from modules.workers.store import Refused
 
 __all__ = ["Refused", "named_in", "receipt", "start", "state", "stop"]
-_STATE = ("id", "worker", "task", "who", "state", "why", "code", "late", "began", "ended")
+_STATE = ("id", "worker", "task", "who", "state", "why", "code", "late", "began", "ended", "strays", "left")
 
 
 def _state(job: dict) -> dict:
     return {key: job[key] for key in _STATE}
 
 
-def start(name: str, task: str = "", asked_by: str = "") -> dict:
-    """The new job's state: running, or queued behind others."""
+def start(name: str, task: str = "", asked_by: str = "", his: bool = False) -> dict:
+    """The new job's state: running, or queued behind others. `his`: he asked for it himself,
+    so earlier failures do not stand in the way."""
+    if not his and (why := store.repeating(name, task)):
+        raise Refused(why)
     return _state(store.start(name, task, who=asked_by))
 
 

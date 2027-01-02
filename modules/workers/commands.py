@@ -13,7 +13,7 @@ def _list(args) -> str:
 
 
 def _start(args) -> str:
-    return view.line(workers.start(args.worker, args.task, asked_by="sarah_ctl"))
+    return view.line(workers.start(args.worker, args.task, asked_by="sarah_ctl", his=True))
 
 
 def _status(args) -> str:

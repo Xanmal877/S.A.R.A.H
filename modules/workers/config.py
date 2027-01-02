@@ -9,7 +9,7 @@ TASK_CHARS = 2000
 AT_ONCE_MOST = 3
 MINUTES_MOST = 1440
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
-_KEYS = {"run", "in", "minutes", "what", "changes", "cloud", "task"}
+_KEYS = {"run", "in", "minutes", "what", "changes", "cloud", "task", "instead"}
 
 
 def _argv(run):
@@ -45,6 +45,7 @@ _RULES = (
     (lambda s: isinstance(s.get("what"), str) and bool(s["what"].strip()), '"what" is one sentence'),
     (lambda s: all(type(s.get(key, False)) is bool for key in ("changes", "cloud")),
      '"changes" and "cloud" are true or false'),
+    (lambda s: isinstance(s.get("instead", ""), str), '"instead" is the name of another worker'),
 )
 
 
@@ -86,6 +87,12 @@ def takes_task(spec) -> bool:
 def changes_nothing(name) -> bool:
     """He marked it "changes": false; without that it counts as changing things."""
     return workers().get(name, {}).get("changes") is False
+
+
+def instead(name) -> str:
+    """The other configured worker he says can do the same; "" when he names none."""
+    other = workers().get(name, {}).get("instead", "")
+    return other if other != name and other in workers() else ""
 
 
 def cloud(name) -> bool:

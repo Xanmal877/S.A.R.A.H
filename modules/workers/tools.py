@@ -1,4 +1,5 @@
 """Her four ways to a worker. Approval, limits and the stop switch are decided outside her."""
+from modules.memory import provenance
 from modules.soul.identity_state.identity_state import active_person_id
 from modules import workers
 from modules.workers import config, store, view
@@ -16,9 +17,14 @@ def any_cloud_worker() -> bool:
     return any(spec.get("cloud") is True for spec in config.workers().values())
 
 
+def _he_asked(worker: str, task: str) -> bool:
+    return any(workers.named_in(str(text)) == (worker, task) for text in provenance.caller_words.get())
+
+
 def start_worker(worker: str, task: str = ""):
     try:
-        return view.line(workers.start(worker, task, asked_by=active_person_id.get() or "unattended"))
+        return view.line(workers.start(worker, task, asked_by=active_person_id.get() or "unattended",
+                                       his=_he_asked(worker, task)))
     except workers.Refused as e:
         return f"Error: {e}"
 

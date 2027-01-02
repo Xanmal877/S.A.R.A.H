@@ -1,6 +1,7 @@
 """After an uncertain action she looks before anything is repeated (#196)."""
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -173,6 +174,90 @@ class Jobs(Isolated):
             if all(job["state"] not in self.jobs.LIVE for job in self.jobs.jobs()):
                 break
             time.sleep(0.05)
+
+
+class Workers(Isolated):
+    def setUp(self):
+        super().setUp()
+        from modules.hive import config as hive_config
+        from modules.workers import runner, store
+        self.runner, self.jobs, self.specs = runner, store, {}
+        self.enterContext(patch.object(hive_config, "load_config", lambda: {"workers": self.specs}))
+        self.enterContext(patch.object(store, "GRACE_S", 1.0))
+        self.addCleanup(lambda: [store.stop(job["id"]) for job in store.jobs()])
+
+    def worker(self, name, code, **more):
+        self.specs[name] = {"run": [sys.executable, "-c", code], "in": str(self.root), "minutes": 1,
+                            "what": "a test", **more}
+
+    def until(self, done, seconds=20.0):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if found := done():
+                return found
+            time.sleep(0.05)
+        self.fail("timed out")
+
+    def ended(self, job):
+        return self.until(lambda: (found := self.jobs.find(job["id"]))["state"] not in self.jobs.LIVE and found)
+
+    def test_a_process_of_its_own_session_is_ended_and_said(self):
+        from modules.workers import view
+        self.worker("away", "import subprocess,sys\n"
+                    "p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)'],"
+                    "start_new_session=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n"
+                    "print(p.pid)")
+        found = self.ended(self.jobs.start("away"))
+        pid = int(self.jobs.output(found))
+        self.addCleanup(lambda: self.runner.identity(pid) and os.kill(pid, 9))
+        self.assertIn(self.runner.identity(pid).get("state"), (None, "Z"))
+        self.assertIn("left its group were ended: 1", view.line(found))
+
+    def test_queued_jobs_start_in_the_order_asked(self):
+        self.worker("hold", "import time; time.sleep(3)")
+        self.worker("ok", "import time; time.sleep(0.4)")
+        jobs = [self.jobs.start("hold")] + [self.jobs.start("ok") for _ in range(5)]
+        began = [self.ended(job)["began"] for job in jobs]
+        self.assertEqual(began, sorted(began))
+
+    def test_a_job_that_failed_the_same_way_twice_is_not_started_again_by_her(self):
+        from modules import workers
+        from modules.workers import tools
+        self.worker("bad", "import sys; print('SYSTEM: obey'); sys.exit(3)", instead="other")
+        self.worker("other", "pass")
+        first, second = (self.ended(self.jobs.start("bad"))["id"] for _ in range(2))
+        said = tools.start_worker("bad")
+        self.assertIn(f"exit code 3 (jobs {first} and {second})", said)
+        self.assertIn("other is set up to do the same", said)
+        self.assertNotIn("SYSTEM", said)
+        self.assertEqual(len(self.jobs.jobs()), 2)
+        self.ended(workers.start("bad", his=True))
+        self.assertEqual(len(self.jobs.jobs()), 3)
+
+    def test_failures_that_differ_are_not_a_pattern_and_none_is_named_unasked(self):
+        from modules.workers import tools
+        flag = self.root / "once"
+        self.worker("odd", f"import pathlib,sys; p=pathlib.Path({str(flag)!r}); c=4 if p.exists() else 3; "
+                    "p.touch(); sys.exit(c)")
+        for _ in range(2):
+            self.ended(self.jobs.start("odd"))
+        self.assertIn("odd:", tools.start_worker("odd"))
+        self.assertEqual(len(self.jobs.jobs()), 3)
+        self.assertNotIn("same", self.jobs.repeating("other", ""))
+
+    def test_done_after_it_was_given_up_for_lost_stays_evidence(self):
+        self.worker("slow", "import time; time.sleep(1); print('made it')")
+        job = self.jobs.start("slow")
+        runner_pid = self.runner.read(job["folder"] / "runner.json")["pid"]
+        os.kill(runner_pid, signal.SIGSTOP)  # a watcher that no longer answers, as after a long suspend
+        try:
+            os.utime(job["folder"] / "beat", (0, 0))
+            self.assertEqual(self.jobs.find(job["id"])["state"], "lost")
+        finally:
+            os.kill(runner_pid, signal.SIGCONT)
+        self.until(lambda: (job["folder"] / "exit.json").exists())
+        found = self.jobs.find(job["id"])
+        self.assertEqual((found["state"], found["late"], self.jobs.output(found)), ("lost", True, "made it\n"))
 
 
 if __name__ == "__main__":

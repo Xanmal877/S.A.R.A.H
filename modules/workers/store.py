@@ -1,4 +1,5 @@
 """Starting, reading and stopping jobs. Kept under <state root>/workers: the newest 50 finished ones."""
+import json
 import os
 import secrets
 import shutil
@@ -17,6 +18,7 @@ GRACE_S = 10.0
 START_WAIT_S = 5.0
 MEMORY_MAX = "4G"
 LIVE = ("queued", "running")
+LINES = json.loads(Path(__file__).with_name("lines.json").read_text(encoding="utf-8"))
 _RUNNERS = []  # kept so a finished one is collected, not left a zombie
 
 
@@ -34,10 +36,15 @@ def _job(folder: Path) -> dict:
         return {}
     state = runner.state(folder)
     child, ended = runner.read(folder / "child.json"), runner.read(folder / "exit.json")
-    if state == "lost" and child and not runner.alive(runner.read(folder / "runner.json")):
-        runner.end_group(child, job["grace"])  # nobody watches it, so nothing of it may go on
+    if state == "lost":
+        (folder / "fenced").touch(mode=0o600)  # whatever still arrives is evidence, never "done"
+        if child and not runner.alive(runner.read(folder / "runner.json")):
+            runner.end_group(child, job["grace"])  # nobody watches it, so nothing of it may go on
+            runner.end_scope(folder, child.get("cgroup"))
+    late = ended.get("late") or (state == "lost" and ended.get("end") == "done")
     return {**job, "state": state, "began": child.get("started"), "ended": ended.get("ended"),
-            **{key: ended.get(key) for key in ("code", "why", "late", "sha256", "bytes")}, "folder": folder}
+            **{key: ended.get(key) for key in ("code", "why", "sha256", "bytes", "strays", "left")},
+            "late": late, "folder": folder}
 
 
 def jobs() -> list:
@@ -86,13 +93,26 @@ def _spec(worker: str, task: str) -> dict:
     return spec
 
 
+def repeating(worker: str, task: str) -> str:
+    """Why she does not start it again by herself: the last two runs of it failed the same way."""
+    ended = [j for j in jobs() if (j["worker"], j["task"]) == (worker, task) and j["state"] in ("done", "failed")]
+    last = ended[:2]
+    if len(last) < 2 or any((j["state"], j["code"], j["why"]) != ("failed", last[0]["code"], last[0]["why"])
+                            for j in last):
+        return ""
+    how = last[0]["why"] or f"exit code {last[0]['code']}"
+    said = LINES["repeating"].format(worker=worker, how=how, jobs=f"{last[1]['id']} and {last[0]['id']}")
+    other = config.instead(worker)
+    return said + (LINES["instead"].format(other=other) if other else "")
+
+
 def _command(folder: Path) -> list:
     """In a scope of its own where systemd offers one: limited in memory, and a daemon restart leaves it."""
     command = [sys.executable, "-I", "-B", runner.__file__, str(folder)]
     session = os.environ.get("XDG_RUNTIME_DIR")
     if shutil.which("systemd-run") and session and os.path.exists(os.path.join(session, "bus")):
-        return ["systemd-run", "--user", "--scope", "--quiet", "--collect", "-p", f"MemoryMax={MEMORY_MAX}",
-                "--", *command]
+        return ["systemd-run", "--user", "--scope", "--quiet", "--collect", f"--unit={runner.unit(folder)}",
+                "-p", f"MemoryMax={MEMORY_MAX}", "--", *command]
     return command
 
 
@@ -146,7 +166,7 @@ def start(worker: str, task: str = "", who: str = "") -> dict:
         raise Refused(f"{QUEUE_MOST} jobs already wait their turn.")
     folder = _new_folder()
     runner.write(folder / "job.json", _record(folder, worker, spec, task, who))
-    free = sum(j["state"] == "running" for j in jobs()) < config.at_once()
+    free = sum(j["state"] in LIVE and j["id"] != folder.name for j in jobs()) < config.at_once()
     process = _spawn(folder)
     _wait(lambda: (folder / ("child.json" if free else "runner.json")).exists()
           or (folder / "exit.json").exists() or process.poll() is not None, START_WAIT_S)

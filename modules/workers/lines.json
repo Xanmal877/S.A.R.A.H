@@ -1,0 +1,6 @@
+{
+  "strays": "; processes that had left its group were ended: {strays}",
+  "left": "; still running, end them yourself: pid {left}",
+  "repeating": "Not started: {worker} failed the same way twice, {how} (jobs {jobs}). I'm not doing it a third time on my own.",
+  "instead": " {other} is set up to do the same."
+}
