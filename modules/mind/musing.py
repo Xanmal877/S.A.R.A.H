@@ -58,25 +58,33 @@ def _group(subject: Subject) -> str:
     return "want_new" if subject.source == "want" and not subject.slots["found"] else subject.source
 
 
-def _say(character: str, subject: Subject, how: str, came: str, mind) -> str:
-    seed = _mark(subject)
-    line = notes.line(character, f"{_group(subject)}_{how}", mind, seed, what=subject.what, **subject.slots)
+def _say(character: str, subject: Subject, how: str, mind) -> str:
+    line = notes.line(character, f"{_group(subject)}_{how}", mind, _mark(subject), what=subject.what, **subject.slots)
     known = subject.slots.get("known", "")
-    if known and len(line) + len(known) < notes.WORDS["limit"]:
-        line = f"{line} {known}"
+    return f"{line} {known}" if known and len(line) + len(known) < notes.WORDS["limit"] else line
+
+
+def _and_then(character: str, subject: Subject, line: str, came: str, mind, repeats) -> str:
     if came == "nothing":
         return line
-    tail = notes.line(character, f"then_{came}", mind, seed, what=subject.what, topic=consequence.wonders(subject))
-    return f"{line} {tail}" if len(line) + len(tail) < notes.WORDS["limit"] else line
+    tail = notes.line(character, f"then_{came}", mind, _mark(subject), what=subject.what,
+                      topic=consequence.wonders(subject))
+    whole = f"{line} {tail}"
+    return whole if len(whole) <= notes.WORDS["limit"] and not repeats(whole) else line
 
 
-def _choose_new(found: list, state: dict, repeats) -> tuple:
-    """As choose, but what would say again what she just thought is passed over before anything comes of it."""
+def _new(character: str, found: list, state: dict, mind, repeats) -> tuple:
+    """(subject, chain, take, sentence) of the first that does not say again what she just thought.
+    It is settled before anything comes of it, so that nothing comes of a thought she does not write down."""
     left = list(found)
     while True:
         subject, length = choose(left, state)
-        if subject is None or not repeats(f"{subject.what} {subject.slots.get('found', '')}"):
-            return subject, length
+        if subject is None:
+            return None, 0, "", ""
+        how = take(subject, mind)
+        line = _say(character, subject, how, mind)
+        if not repeats(line):
+            return subject, length, how, line
         left.remove(subject)
 
 
@@ -84,10 +92,9 @@ def muse(character: str, mind, local: bool, now: datetime = None, repeats=lambda
     """One thing turned over, or None when her records hold nothing new."""
     found = subjects.all_of(character, mind, local, now or datetime.now(), logger)
     state = read_state(character)
-    subject, length = _choose_new(found, state, repeats)
+    subject, length, how, line = _new(character, found, state, mind, repeats)
     if subject is None:
         return None
-    how = take(subject, mind)
     came = consequence.follow(character, subject, how, mind, len(state.get("mused") or []))
     with edit_state(character) as state:
         state["mused"] = [*(state.get("mused") or []), _mark(subject)][-RULES["kept"]:]
@@ -96,7 +103,7 @@ def muse(character: str, mind, local: bool, now: datetime = None, repeats=lambda
         state["mused_whats"] = [*(state.get("mused_whats") or []), subject.what][-RULES["apart"]:]
         state["chain"] = {"what": subject.what, "source": subject.source,
                           "n": length if came != "nothing" else RULES["chain_most"]}
-    line = _say(character, subject, how, came, mind)
+    line = _and_then(character, subject, line, came, mind, repeats)
     turned = {"subject": subject.what, "source": subject.source, "take": how, "consequence": came}
     if local_mark.on():
         turned[local_mark.FIELD] = True

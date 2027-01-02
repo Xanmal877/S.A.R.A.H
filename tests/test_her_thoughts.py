@@ -106,8 +106,10 @@ class NothingComesOfAnUnwrittenThought(unittest.TestCase):
     def test_what_she_just_thought_is_passed_over_before_anything_comes_of_it(self):
         sky = subjects.Subject("made", "the telescope", {"found": "The sky was clear."})
         pond = subjects.Subject("made", "the pond", {"found": "I found a shell."})
-        self.assertEqual(musing._choose_new([sky, pond], {}, lambda text: "sky" in text)[0], pond)
-        self.assertIsNone(musing._choose_new([sky], {}, lambda text: "sky" in text)[0])
+        with patch.object(musing, "_say", lambda _character, subject, _how, _mind: subject.slots["found"]), \
+                patch.object(musing, "take", lambda *_: "for"):
+            self.assertEqual(musing._new("sarah", [sky, pond], {}, None, lambda text: "sky" in text)[0], pond)
+            self.assertIsNone(musing._new("sarah", [sky], {}, None, lambda text: "sky" in text)[0])
 
     def test_a_thought_with_a_consequence_is_always_written(self):
         always = SimpleNamespace(is_duplicate_suggestion=lambda _text: True)
