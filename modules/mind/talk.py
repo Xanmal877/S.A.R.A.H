@@ -323,6 +323,7 @@ async def _talked(agent, orchestrator, client, text: str, caller, said_before: s
                           other=not caller.owner, public=caller.public)
         reply = await speak.say(sheet.of(answer, results, mind, talk), voice, answer, results, text, world.day)
         orchestrator.under = speak.under(results) if caller.him and reply else ""
+        reply = _voice_down(orchestrator, client, voice, reply)
     finally:
         if reply and not answer.hurting:
             _safely(lambda: jobs.told(ended), None)
@@ -335,6 +336,21 @@ async def _talked(agent, orchestrator, client, text: str, caller, said_before: s
                 _safely(lambda: musing.told(character_id, key.removeprefix(TOLD)), None)
             _safely(lambda: her_say.said(character_id, key.removeprefix("view:")), None)
     return reply
+
+
+def _voice_down(orchestrator, client, voice, line: str) -> str:
+    """Her line names a cloud voice that cannot be reached, once for each time it goes."""
+    failed = voice.failed[0] if voice and voice.failed else ""
+    if not failed:
+        if orchestrator._model_calls:
+            orchestrator.voice_gone = False
+        return line
+    unreached = "Failed to connect" in failed or "timed out" in failed
+    cloud, told = getattr(client, "route", "") == "cloud", getattr(orchestrator, "voice_gone", False)
+    if not line or not unreached or not cloud or told:
+        return line
+    orchestrator.voice_gone = True
+    return f"{line} {speak.RULES['offline_voice']}"
 
 
 def _with_rows(orchestrator, line: str) -> str:

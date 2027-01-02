@@ -158,11 +158,19 @@ def _told(answer) -> list:
             for tell in answer.tells[:3]]
 
 
+def _offline(state: str, result) -> bool:
+    """It needed the internet and there is none; nothing else says anything about it."""
+    return state == "failed" and RULES["offline_mark"] in str(result)
+
+
 def line(answer, results=(), text: str = "", day: str = "") -> str:
     """Her own plain words: the take, what really happened and what she knows."""
     said = _opening(answer, results, text, day)
     for tool, _, state, result in results:
         if tool in QUIET and state == "ran":
+            continue
+        if _offline(state, result):
+            said.append(RULES["offline"])
             continue
         if state != "ran" or tool == answer.wanted:
             said.append(RULES["states"][state])
@@ -203,7 +211,9 @@ async def say(sheet: str, voice, answer, results=(), text: str = "", day: str = 
         if not reply:
             break
         if not (wrong := fault(reply, sheet, answer, results, text)):
-            return " ".join([reply, *(_to_him(tell.text) for tell in answer.tells
+            offline = any(_offline(state, result) for _, _, state, result in results)
+            named = [RULES["offline"]] if offline and "internet" not in reply.casefold() else []
+            return " ".join([reply, *named, *(_to_him(tell.text) for tell in answer.tells
                                       if (news := _news(tell)) and not _says(reply, news))])
         asked = sheet + RULES["retry"] % wrong
     return line(answer, results, text, day)

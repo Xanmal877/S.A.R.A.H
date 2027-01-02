@@ -6,6 +6,9 @@ from pathlib import Path
 import tempfile
 from unittest.mock import patch
 
+import requests
+
+from modules import ollama_key, recovery
 from modules.files import shared
 from modules.memory.conversation import recent_turns
 from modules.mind import report, talk
@@ -117,3 +120,44 @@ class Rows(Folders):
         hands = ToolOrchestrator(None, agent=self.agent, leaves_machine=True)
         reply = asyncio.run(talk.answer(self.agent, hands, None, "read old.md"))
         self.assertNotIn("pilot light", reply)
+
+
+class Gone(Voice):
+    """A cloud voice with the internet down."""
+    is_local = False
+    route = "cloud"
+
+    async def generate_response(self, prompt, system_prompt=""):
+        self.prompts.append(prompt)
+        return "Error: Failed to connect to the LLM server."
+
+
+class NoInternet(Folders):
+    def test_a_look_up_is_named_and_not_tried_again(self):
+        posts = []
+
+        def unreachable(*args, **kwargs):
+            posts.append(args)
+            raise requests.exceptions.ConnectionError
+
+        with patch.object(ollama_key, "read", return_value="k"), \
+                patch.object(requests.Session, "post", unreachable):
+            replies = [self.talk(f"look up the newest Blender version {n}") for n in ("", "please")]
+        for reply in replies:
+            self.assertIn("That needs the internet, and it is down.", reply)
+            self.assertNotIn("Error", reply)
+        self.assertEqual(len(posts), 1)
+
+    def test_her_line_names_a_cloud_voice_that_is_gone_once(self):
+        model = Gone()
+        hands = ToolOrchestrator(recovery.watch(model), agent=self.agent)
+        replies = [asyncio.run(talk.answer(self.agent, hands, model, text))
+                   for text in ("read old.md", "search my files for boiler")]
+        self.assertEqual(["my good voice" in reply for reply in replies], [True, False])
+        self.assertEqual(len(model.prompts), 1)  # the second time it is left alone
+        self.assertIn("pilot light", replies[1])
+
+    def test_nothing_else_speaks_of_the_internet(self):
+        for text in ("read old.md", "find the file called new", "good morning"):
+            with self.subTest(text=text):
+                self.assertNotIn("internet", self.talk(text).casefold())

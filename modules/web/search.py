@@ -6,6 +6,7 @@ import time
 import requests
 
 from modules import ollama_key, usage
+from modules.memory.json_file_store import state_root
 from modules.ollama_key import OLLAMA_CLOUD_URL, OLLAMA_KEY_REFUSED
 
 URL = OLLAMA_CLOUD_URL + "/api/web_search"
@@ -20,6 +21,8 @@ NO_KEY = "Error: there is no Ollama key yet (run `sarah_ctl.py ollama-key`)."
 LIMIT = "Error: the web search limit is reached. Try again later."
 OFFLINE = "Error: no internet: ollama.com could not be reached."
 BROKEN = "Error: the web search gave no usable answer."
+HOLD_S = 300  # after the internet was not there, it is not knocked on again for this long
+_down_until = {}  # state root: monotonic time
 _BY_STATUS = {401: (OLLAMA_KEY_REFUSED, "auth"), 403: (OLLAMA_KEY_REFUSED, "auth"), 429: (LIMIT, "limit")}
 
 
@@ -90,6 +93,8 @@ def _rows(found, query: str) -> list:
 
 def search(query: str, purpose: str = ASKED, most: int = None) -> list:
     """[{title, url, text}]. `most` is the day's limit for this purpose, counted before sending."""
+    if time.monotonic() < _down_until.get(state_root(), 0):
+        raise SearchError(OFFLINE, "connect")
     key = ollama_key.read()
     if key is None:
         raise SearchError(NO_KEY, "auth")
@@ -98,5 +103,7 @@ def search(query: str, purpose: str = ASKED, most: int = None) -> list:
     try:
         return _rows(_post(query, key), query)
     except SearchError as error:
+        if str(error) == OFFLINE:
+            _down_until[state_root()] = time.monotonic() + HOLD_S
         usage.note_search_failure(purpose, error.kind)
         raise
