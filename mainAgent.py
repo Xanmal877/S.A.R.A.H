@@ -273,6 +273,8 @@ class SarahStateMachine:
     def _repeated(self, response_text: str, goal_dec=None) -> bool:
         """A thought she already had is counted, not journaled, and its reason rests unless a step passed."""
         character_id = getattr(self.agent, "character_id", "sarah")
+        if (getattr(self, "_turned", None) or {}).get("consequence", "nothing") != "nothing":
+            return False  # something came of it, so the journal says from what
         if not (self.reflection_scheduler.is_duplicate_suggestion(response_text)
                 or reasons.said_before(character_id, response_text)):
             return False

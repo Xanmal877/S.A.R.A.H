@@ -38,7 +38,8 @@ def choose(found: list, state: dict) -> tuple:
     """(subject, how long the chain now is) or (None, 0). What the last thought started may go on,
     three at most; else the source she has left alone longest."""
     mused = state.get("mused") or []
-    fresh = [s for s in found if _mark(s) not in mused]
+    facts = [fact for fact in (state.get("mused_facts") or []) if fact]
+    fresh = [s for s in found if _mark(s) not in mused and s.slots.get("found") not in facts]
     chain, used = state.get("chain") or {}, state.get("mused_sources") or []
     length = chain.get("n", RULES["chain_most"])
     on = [s for s in fresh if s.what == chain.get("what") and s.source != chain.get("source")]
@@ -69,11 +70,21 @@ def _say(character: str, subject: Subject, how: str, came: str, mind) -> str:
     return f"{line} {tail}" if len(line) + len(tail) < notes.WORDS["limit"] else line
 
 
-def muse(character: str, mind, local: bool, now: datetime = None):
+def _choose_new(found: list, state: dict, repeats) -> tuple:
+    """As choose, but what would say again what she just thought is passed over before anything comes of it."""
+    left = list(found)
+    while True:
+        subject, length = choose(left, state)
+        if subject is None or not repeats(f"{subject.what} {subject.slots.get('found', '')}"):
+            return subject, length
+        left.remove(subject)
+
+
+def muse(character: str, mind, local: bool, now: datetime = None, repeats=lambda _text: False):
     """One thing turned over, or None when her records hold nothing new."""
     found = subjects.all_of(character, mind, local, now or datetime.now(), logger)
     state = read_state(character)
-    subject, length = choose(found, state)
+    subject, length = _choose_new(found, state, repeats)
     if subject is None:
         return None
     how = take(subject, mind)
@@ -81,6 +92,7 @@ def muse(character: str, mind, local: bool, now: datetime = None):
     with edit_state(character) as state:
         state["mused"] = [*(state.get("mused") or []), _mark(subject)][-RULES["kept"]:]
         state["mused_sources"] = [*(state.get("mused_sources") or []), subject.source][-RULES["kept"]:]
+        state["mused_facts"] = [*(state.get("mused_facts") or []), subject.slots.get("found", "")][-RULES["apart"]:]
         state["mused_whats"] = [*(state.get("mused_whats") or []), subject.what][-RULES["apart"]:]
         state["chain"] = {"what": subject.what, "source": subject.source,
                           "n": length if came != "nothing" else RULES["chain_most"]}

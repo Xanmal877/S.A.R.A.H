@@ -54,7 +54,11 @@ def untraced_views(record) -> int:
         for field, _tool, _name in PREFERENCES:
             for value in shot[field]:
                 held.setdefault((field, value), day)
-    return sum(said.get(key, day + 1) > day for key, day in held.items())
+    hers = {}
+    for _day, shot in sorted(record.snapshots.items()):
+        for view, traced in shot.get("own", {}).items():
+            hers.setdefault(view, traced)  # the cause is there on the day it first shows
+    return sum(said.get(key, day + 1) > day for key, day in held.items()) + sum(not t for t in hers.values())
 
 
 def _shaped(record) -> list:

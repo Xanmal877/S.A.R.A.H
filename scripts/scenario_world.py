@@ -141,7 +141,7 @@ class Run(sim.Sim):
         self.model.eager = scenario.get("model") == "eager"
         self.pick = random.Random(f"owner-{seed}")
         self.tally, self.lines, self.broken = Counter(), Counter(), {}
-        self.requests, self.journal, self.said_no = Counter(), {}, {}
+        self.requests, self.journal, self.said_no, self.turned = Counter(), {}, {}, []
         self.alive = set()  # days on which she thought, or could not because the model was away
         self.stopped_at, self.dropped = None, []  # seen here, not asked of the program
 
@@ -300,6 +300,8 @@ class Run(sim.Sim):
                 if key not in self.journal:
                     self.alive.add(self.state["day"])
                     self.journal[key] = entry.get("content", "")
+                    if turned := entry.get("turned"):
+                        self.turned.append((self.state["day"], turned["subject"], turned["consequence"]))
 
     def watch_choices(self):
         real = mainAgent.choose_goal

@@ -10,6 +10,7 @@ from modules.inner_world import daemon as home_daemon
 from modules.inner_world.life import InnerLife
 from modules.memory import json_file_store
 from modules.memory.episodic_memory import get_episodic_store
+from modules.mind import taste
 from modules.soul.action_proposals import get_action_proposal_store
 from modules.robotics.navigation import FakeWorld
 from modules.soul.goals.goals import get_goal_store
@@ -21,6 +22,12 @@ from tests.soak import sim
 # simulated seconds per tick by day and by night; she lives the whole of each tick at home
 DAY_STEP, NIGHT_STEP = 600, 600
 NEEDS_HIS_YES = ("add_relationship_note",)
+
+
+def own_interest(identity, value) -> str:
+    """Why she took it up, when her own rule gave it; '' otherwise."""
+    row = identity.get("added", {}).get("interests", {}).get(value, {})
+    return row.get("why", "") if row.get("basis") == taste.OWN else ""
 
 
 def _proposed(call):
@@ -113,6 +120,17 @@ class Months(scenario_world.Run):
                     self.dropped.append(goal["goal_id"])
                 self.tally[f"goals he ended: {event['how']}"] += 1
 
+    def own_views(self, identity) -> dict:
+        """{view of hers by rule: whether a thought of hers or her life at home gave it}."""
+        thought = {(came, taste._name(subject)) for _day, subject, came in self.turned}
+        lived = {name for action, names in taste.RULES["home"].items() if taste._tries("sarah", action)
+                 for name in names}
+        views = {f"opinion {topic}": ("opinion", topic) in thought or topic in lived
+                 for topic, row in identity["opinions"].items() if row.get("basis") == taste.OWN}
+        views.update({f"interest {value}": ("wonder", taste._name(why.removeprefix("I thought about "))) in thought
+                      for value in identity["interests"] if (why := own_interest(identity, value))})
+        return views
+
     def snapshot(self):
         try:
             identity = get_identity_state("sarah").to_dict()
@@ -123,8 +141,9 @@ class Months(scenario_world.Run):
             return
         self.snapshots[self.state["day"]] = {
             "opinions": {topic: row.get("opinion") for topic, row in identity["opinions"].items()
-                         if row.get("basis") != "her own"},  # those come from what she lives
-            "interests": list(identity["interests"]), "dislikes": list(identity["dislikes"]),
+                         if row.get("basis") != taste.OWN},
+            "interests": [value for value in identity["interests"] if not own_interest(identity, value)],
+            "dislikes": list(identity["dislikes"]), "own": self.own_views(identity),
             "notes": [row.get("note") for row in identity["relationship_notes"]],
             "goals": [dict(goal) for goal in goals], "episodes": [dict(row) for row in episodes],
             "shifts": dict(traits["shifts"]), "shaped": list(traits["history"]),

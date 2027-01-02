@@ -7,6 +7,7 @@ from typing import NamedTuple
 from modules.memory import conversation, local_mark
 from modules.redaction import redact
 from modules.mind import means, musing, notes
+from modules.reflection import reasons
 from modules.soul.goals import answers, own_goals, step_rounds
 from modules.soul.goals.commitment import edit_state, need_mark, read_state
 from modules.soul.goals.goals import get_goal_store
@@ -306,7 +307,8 @@ async def _said(turn: _Round) -> Thought:
 async def _free(turn: _Round) -> Thought:
     """Something of her own life to turn over, or nothing."""
     with local_mark.scope(turn.hands.local) as scope:
-        found = musing.muse(turn.character_id, turn.mind, turn.hands.local)
+        found = musing.muse(turn.character_id, turn.mind, turn.hands.local,
+                            repeats=lambda text: reasons.said_before(turn.character_id, text))
         turn.hands.read_local_only = turn.hands.read_local_only or scope.marked
     if found is None:
         return Thought("nothing", local=turn.hands.local)

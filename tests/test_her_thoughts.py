@@ -7,7 +7,13 @@ import re
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
+
+from mainAgent import SarahStateMachine
+from modules.mind import musing, subjects, taste
+from scripts import months_judge, months_world
 
 ROOT = Path(__file__).resolve().parents[1]
 _HOLLOW = r"it answered|made no sense|unchanged|no changes are recorded"
@@ -62,6 +68,52 @@ class AWeekOfThoughts(unittest.TestCase):
                 self.assertGreater(week["planned"], 0, seed)
             if came.get("tell"):
                 self.assertIn(came["tell"][-1], " | ".join(week["to_tell"]).casefold(), seed)
+
+
+class EveryViewHasACause(unittest.TestCase):
+    """The months judge asks for the thought or the life behind each view her own rules gave her."""
+
+    def own(self, turned):
+        run = SimpleNamespace(turned=turned)
+        row = {"basis": taste.OWN, "opinion": "for me"}
+        why = {"basis": taste.OWN, "why": "I thought about the clock"}
+        identity = {"opinions": {"telescope": row}, "interests": ["clockmaking"],
+                    "added": {"interests": {"clockmaking": why}}}
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, SARAH_STATE_DIR=home):
+            return months_world.Months.own_views(run, identity)
+
+    def test_a_view_out_of_nowhere_is_counted(self):
+        record = SimpleNamespace(log=[], snapshots={1: {
+            "opinions": {}, "interests": [], "dislikes": [], "own": self.own([])}})
+        self.assertEqual(months_judge.untraced_views(record), 2)
+
+    def test_a_view_from_a_thought_is_not(self):
+        turned = [(1, "the telescope", "opinion"), (1, "the clock", "wonder")]
+        self.assertEqual(set(self.own(turned).values()), {True})
+        self.assertEqual(set(self.own([(1, "the telescope", "wonder"), (1, "the clock", "opinion")]).values()),
+                         {False})
+
+
+class NothingComesOfAnUnwrittenThought(unittest.TestCase):
+    def test_the_same_fact_is_not_turned_over_twice_in_a_row(self):
+        sky = {"found": "The sky was clear."}
+        days, made = (subjects.Subject(source, "the telescope", sky) for source in ("days", "made"))
+        other = subjects.Subject("made", "the pond", {"found": "I found a shell."})
+        state = {"mused_facts": ["The sky was clear."], "mused": [musing._mark(days)]}
+        self.assertEqual(musing.choose([days, made, other], state)[0], other)
+        self.assertEqual(musing.choose([days, made], state), (None, 0))
+
+    def test_what_she_just_thought_is_passed_over_before_anything_comes_of_it(self):
+        sky = subjects.Subject("made", "the telescope", {"found": "The sky was clear."})
+        pond = subjects.Subject("made", "the pond", {"found": "I found a shell."})
+        self.assertEqual(musing._choose_new([sky, pond], {}, lambda text: "sky" in text)[0], pond)
+        self.assertIsNone(musing._choose_new([sky], {}, lambda text: "sky" in text)[0])
+
+    def test_a_thought_with_a_consequence_is_always_written(self):
+        always = SimpleNamespace(is_duplicate_suggestion=lambda _text: True)
+        run = SimpleNamespace(agent=SimpleNamespace(character_id="sarah"), reflection_scheduler=always,
+                              _turned={"consequence": "opinion"})
+        self.assertFalse(SarahStateMachine._repeated(run, "The sky was clear."))
 
 
 class TroubleIsStillSeen(unittest.TestCase):
