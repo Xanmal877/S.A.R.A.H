@@ -108,10 +108,21 @@ from modules.memory.identity_tools import (
     get_opinion,
 )
 from modules.context import character_scope
-from modules.mind import speak, talk
+from modules.mind import speak, talk, who
+from modules.inbox.tools import add_inbox_item, complete_inbox_item, list_inbox
+from modules.soul.action_proposals.action_proposal_tools import list_pending_actions, propose_action
 from modules.soul.person_profiles import get_person_profile_store
+from modules.system.system_info import get_system_info
+from modules.system.services import list_failed_services, restart_service, service_status
+from modules.web.tools import look_up
 from modules.tools.tool_orchestrator import ToolOrchestrator
 from modules.tools.tool_registry import registry
+
+
+# For him alone, in a private message. What changes his machine is only filed here and waits for his yes at home.
+HIS_TOOLS = {tool.__name__: tool for tool in (
+    add_inbox_item, complete_inbox_item, list_inbox, look_up, get_system_info, service_status,
+    list_failed_services, restart_service, propose_action, list_pending_actions)}
 
 
 def _register_discord_tools():
@@ -129,6 +140,7 @@ def _register_discord_tools():
         "avatar_move_to": avatar_move_to,
         "avatar_say": avatar_say,
         "avatar_play": avatar_play,
+        **HIS_TOOLS,
     }
     for name, function in tools.items():
         registry.register(name, function, function.__doc__ or "")
@@ -240,6 +252,11 @@ PERSONALITIES = {
         "model": DEFAULT_MODEL,
         "names": ["saki", "autumn"],
     },
+    # No name calls her: she answers only his private messages until she gets her own place here.
+    "sarah": {
+        "model": DEFAULT_MODEL,
+        "names": [],
+    },
 }
 
 
@@ -312,7 +329,8 @@ async def GenerateResponse(message, personality_id: str, model_name: str):
     "saki" keep their own mood and records.
 
     The *caller's* identity (active_person_id) is bound from message.author.id
-    (trusted application boundary) as "discord:{message.author.id}". The model
+    (trusted application boundary) as "discord:{message.author.id}", or as the owner
+    for the account in BotOwnerId in a private message to Sarah. The model
     never selects it, and message.author.display_name is presentation metadata
     only, never an identity key. A message in a server is public: nothing is
     told there that is kept about a person.
@@ -327,15 +345,17 @@ async def GenerateResponse(message, personality_id: str, model_name: str):
         from modules import recovery
         llm_client = recovery.watch(reply_client(model_name))
         recovery.forget()
+        person_id = who.on_discord(personality_id, author_id, guild is None, os.getenv("BotOwnerId"))
+        him = person_id == who.OWNER_PERSON_ID
         orchestrator = ToolOrchestrator(
             llm_client,
             character_id=personality_id,
             character_name=personality_id.capitalize(),
-            allowed_tools=DISCORD_ALLOWED_TOOLS,
+            allowed_tools=DISCORD_ALLOWED_TOOLS | (set(HIS_TOOLS) if him else set()),
+            leaves_machine=True,
         )
-        person_id = f"discord:{author_id}" if author_id is not None else None
         with character_scope(personality_id, person_id):
-            if person_id:
+            if person_id and not him:
                 try:
                     get_person_profile_store(personality_id).upsert_profile(
                         person_id, display_name=getattr(author, "display_name", None) or "",
@@ -440,6 +460,7 @@ class EchoBot:
         self.current_personality = default_personality
         self._activity_task = None
         self._answering = set()
+        self.his_id = (os.getenv("BotOwnerId") or "").strip() or None
         self.cog_manager = CogManager(self.client)
 
         self.client.event(self.on_ready)
@@ -506,11 +527,15 @@ class EchoBot:
 
         # Detect which personality is being addressed
         personality_id = self._detect_personality(content_lower)
+        # Only which character answers; GenerateResponse decides who he is (modules/mind/who.py).
+        him = getattr(message, "guild", None) is None and str(message.author.id) == getattr(self, "his_id", None)
+        if him and not any(name in content_lower for row in PERSONALITIES.values() for name in row["names"]):
+            personality_id = "sarah"  # his private messages are hers unless he calls another
         model_name = PERSONALITIES[personality_id]["model"]
 
         # The chat channel always gets an answer, a named personality anywhere,
         # and other channels one message in six.
-        if (channel_name == self.chatChannel or personality_id != self.current_personality
+        if (him or channel_name == self.chatChannel or personality_id != self.current_personality
                 or random.randrange(0, 6) == 0):
             await self._answer(message, personality_id, model_name)
 

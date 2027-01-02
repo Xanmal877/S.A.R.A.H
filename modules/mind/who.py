@@ -29,6 +29,17 @@ class Speaker:
         return self.owner and not self.public
 
 
+def on_discord(character_id: str, author_id, private: bool, his_id) -> str | None:
+    """Whom a Discord message is from. Him only in a private message to her, from the one account he put in
+    BotOwnerId; the number comes from Discord itself, never from what is written."""
+    if author_id is None:
+        return None
+    his = str(his_id or "").strip()
+    if private and character_id == "sarah" and his.isdecimal() and str(author_id) == his:
+        return OWNER_PERSON_ID
+    return f"discord:{author_id}"
+
+
 def speaker(person_id: str, permitted, public: bool = False) -> Speaker:
     owner = person_id == OWNER_PERSON_ID
     tools = frozenset(permitted) if owner and not public else frozenset(permitted) & frozenset(RULES["tools"])

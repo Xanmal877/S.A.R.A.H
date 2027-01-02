@@ -235,8 +235,9 @@ class ToolOrchestrator:
     4. Loop until a final answer is provided.
     """
     def __init__(self, llm_client, agent=None, character_id: str = None, character_name: str = None,
-                 allowed_tools: set = None, observe_only: bool = False):
+                 allowed_tools: set = None, observe_only: bool = False, leaves_machine: bool = False):
         self.llm_client = llm_client
+        self.leaves_machine = leaves_machine  # the reply passes another company's servers, whatever model words it
         self.agent = agent
         # Explicit character_id/character_name let a caller with no full
         # BaseCharacter (e.g. the Discord bot in discord/main.py, which
@@ -283,6 +284,8 @@ class ToolOrchestrator:
     @property
     def local_data_allowed(self) -> bool:
         """Read once for a request; with a spare voice it is read again for the next (#189)."""
+        if getattr(self, "leaves_machine", False):
+            return False
         if getattr(self, "_local", None) is None:
             self._local = getattr(self.llm_client, "is_local", False) is True
         return self._local

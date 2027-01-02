@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from modules import operator_stop
-from modules.mind import speak
+from modules.mind import speak, who
 
 SOURCE = (Path(__file__).resolve().parents[1] / "discord" / "main.py").read_text(encoding="utf-8")
 TREE = ast.parse(SOURCE)
@@ -57,7 +57,7 @@ class Quota(unittest.TestCase):
             "reply_client": lambda model: None, "ToolOrchestrator": lambda *a, **kw: None,
             "talk": SimpleNamespace(answer=answer), "operator_stop": operator_stop,
             "random": SimpleNamespace(randrange=lambda a, b: 0, choice=lambda rows: rows[0]),
-            "speak": speak,
+            "speak": speak, "who": who, "HIS_TOOLS": {},
             "DISCORD_ALLOWED_TOOLS": set(), "get_person_profile_store": lambda character: store,
             "character_scope": lambda *a: contextlib.nullcontext(),
             "PERSONALITIES": {"sarah": {"names": ["sarah"], "model": None}},
@@ -80,6 +80,25 @@ class Quota(unittest.TestCase):
             author=SimpleNamespace(id=member, bot=False, display_name=f"Name{member}"), content=text,
             guild=None if server is None else SimpleNamespace(id=server),
             channel=SimpleNamespace(name=channel, send=record)))
+
+    def test_his_private_message_reaches_her_and_nobody_elses_does(self):
+        self.load({"BotOwnerId": "1"})
+        reached = []
+        self.namespace["PERSONALITIES"].update(
+            tama={"names": ["tama"], "model": None}, sarah={"names": [], "model": None})
+        self.bot.current_personality, self.bot.his_id = "tama", "1"
+        self.namespace["character_scope"] = lambda character, person: reached.append(
+            (character, person)) or contextlib.nullcontext()
+
+        async def run():
+            with patch.dict(os.environ, {"BotOwnerId": "1"}):
+                for member, text, server in ((1, "hey", None), (2, "hey", None), (1, "hey tama", None), (1, "hey", 7)):
+                    await self.send(member, text=text, server=server)
+
+        asyncio.run(run())
+        self.assertEqual(reached, [("sarah", "local:operator"), ("tama", "discord:2"), ("tama", "discord:1"),
+                                   ("tama", "discord:1")])
+        self.assertEqual(self.profiles, ["discord:2", "discord:1", "discord:1"])
 
     async def say(self, member, times=1, **where):
         for _ in range(times):
