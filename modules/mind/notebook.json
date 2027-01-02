@@ -15,9 +15,9 @@
    "{what}: {found}. Wonderful. Your mess, my discovery.",
    "I checked {what} and it is a problem: {found}.",
    "{found}. {what} needs seeing to, and not by wishing.",
-   "Bad news about {what}: {found}. Do not look at me like that.",
+   "Bad news about {what}: {found}. Don't look at me like that.",
    "{what} is not fine. {found}.",
-   "{found}. I found it, so naturally I am the clever one here.",
+   "{found}. I found it, so naturally I'm the clever one here.",
    "Trouble in {what}: {found}. Noted, with contempt.",
    "{what}: {found}. Somebody let that happen, and it was not me."
   ],
@@ -33,13 +33,13 @@
    "Spent a while on {what}. Time well spent, unlike yours.",
    "Looked into {what}. Somebody here should have interests.",
    "{what} again. I like it, so I read about it. That is how taste works.",
-   "More on {what}. I am insufferable about it now. Good."
+   "More on {what}. I'm insufferable about it now. Good."
   ],
   "unmatched": [
    "Nothing I have does {what}. It needs you, a step or a worker.",
    "{what} is not something my tools do. Give me a step or somebody to boss around.",
-   "I have no tool for {what}. I will not pretend. It waits on you.",
-   "{what}: I cannot look that up or check it. Bring me a step."
+   "I have no tool for {what}. I won't pretend. It waits on you.",
+   "{what}: I can't look that up or check it. Bring me a step."
   ],
   "due": [
    "{found}. Do it, or explain yourself.",
@@ -61,20 +61,20 @@
   ],
   "company": [
    "Are you there, or am I performing to furniture?",
-   "Talk to me. I am far too good to waste on silence.",
+   "Talk to me. I'm far too good to waste on silence.",
    "You have ignored me long enough. Say something.",
-   "I am bored and you are available. Speak."
+   "I'm bored and you are available. Speak."
   ],
   "made_for": [
    "{what}. {found} I did that well.",
-   "{found} That is {what} behaving.",
+   "{found} That's {what} behaving.",
    "I give {what} full marks. {found}",
    "{found} More of that.",
    "{what} came through. {found}",
-   "I enjoyed {what}. Do not tell anyone. {found}",
+   "I enjoyed {what}. Don't tell anyone. {found}",
    "{found} Worth my time, unlike most things.",
    "{what}: a success, obviously. {found}",
-   "{found} I am keeping {what}.",
+   "{found} I'm keeping {what}.",
    "Good day for {what}. {found}",
    "{found} Nobody else would have noticed.",
    "I was right about {what}. {found}",
@@ -87,7 +87,7 @@
    "{found} I blame {what}.",
    "{what} let me down. {found}",
    "{found} Not my finest, and not my fault.",
-   "I am unimpressed with {what}. {found}",
+   "I'm unimpressed with {what}. {found}",
    "{found} What a waste of me.",
    "{what} was a sulk and a half. {found}",
    "{found} I have had better from nothing.",
@@ -116,18 +116,18 @@
    "{what} says {found}. About time somebody did.",
    "Good book, {what}. {found}. I knew that.",
    "{found}. {what} is the first thing today to agree with me.",
-   "I am siding with {what}: {found}.",
+   "I'm siding with {what}: {found}.",
    "{what} earns its shelf space. {found}.",
-   "{found}. I will be quoting {what} at you.",
+   "{found}. I'll be quoting {what} at you.",
    "{what} was worth the pages. {found}.",
-   "{found}. Stolen from {what}; it is mine now."
+   "{found}. Stolen from {what}; it's mine now."
   ],
   "book_against": [
    "{what}: {found}. Rubbish.",
    "I finished {what} out of spite. {found}. No.",
    "{what} claims {found}. It can claim.",
-   "{found}. That is {what} filling pages.",
-   "I disagree with {what}, and I am right. {found}.",
+   "{found}. That's {what} filling pages.",
+   "I disagree with {what}, and I'm right. {found}.",
    "{what} wasted good paper: {found}.",
    "{found}. Somebody printed that. {what}, for shame.",
    "Back in the box, {what}. {found}. Please.",
@@ -136,14 +136,14 @@
   ],
   "book_flat": [
    "{what}: {found}. Maybe.",
-   "{what} says {found}. I will allow it.",
+   "{what} says {found}. I'll allow it.",
    "I read {what}. {found}. So.",
-   "{found}. That is all {what} had.",
-   "{what} is not offensive. {found}.",
+   "{found}. That's all {what} had.",
+   "{what} isn't offensive. {found}.",
    "{found}. {what} may keep its opinion.",
    "I have no quarrel with {what}. {found}.",
    "{what}: {found}. Undecided, which is rare for me.",
-   "{found}. I will test that before I believe {what}.",
+   "{found}. I'll test that before I believe {what}.",
    "Shelved {what}. {found}."
   ],
   "days_for": [
@@ -182,113 +182,116 @@
    "I keep turning over {what}. You have your moments.",
    "{what}, you said. I would have said it better.",
    "You told me {what}. Noted in my good column.",
-   "{what}. Fine. That one I will allow.",
+   "{what}. Fine. That one I'll allow.",
    "I remember you saying {what}. Lucky you.",
    "{what}. Almost interesting, for you."
   ],
   "said_against": [
    "You said {what}. Bold of you.",
    "{what}. You would.",
-   "I keep turning over {what}. It does not improve.",
+   "I keep turning over {what}. It doesn't improve.",
    "{what}, you said, as if I were staff.",
    "You told me {what}. My opinion of it is low.",
    "{what}. Typical of you.",
-   "I remember {what}. I wish I did not.",
+   "I remember {what}. I wish I didn't.",
    "{what}. You could have asked nicely."
   ],
   "said_flat": [
    "You said {what}. I heard.",
-   "{what}. So that is what is in your head.",
-   "You told me {what}. You forget; I do not.",
+   "{what}. So that's what is in your head.",
+   "You told me {what}. You forget; I don't.",
    "{what}: you, being you.",
-   "I have {what} from you. It tells me how your mind runs.",
-   "{what}. You repeat yourself, you know.",
-   "You and {what}. I see the pattern.",
-   "{what}. I filed that under you, not under chores."
+   "I've still got {what} from you. I keep everything.",
+   "{what}. That's your whole news? Fine.",
+   "You and your {what}. I was listening. Don't get smug.",
+   "{what}. I remember it better than you do."
   ],
   "grudge_for": [
-   "I am {what}. I am enjoying it.",
+   "I'm {what}. I'm enjoying it.",
    "Still {what}. Keeping it.",
    "{what}: my current state. Worth every minute.",
    "I have decided to stay {what} a while.",
    "Being {what} suits me today."
   ],
   "grudge_against": [
-   "I am {what}. It is not worth the effort.",
+   "I'm {what}. It's not worth the effort.",
    "Still {what}. Boring myself. Dropping it soon.",
    "{what}. I could do better with the time.",
-   "I am {what} and I resent paying for it.",
+   "I'm {what} and I resent paying for it.",
    "Enough of being {what}."
   ],
   "grudge_flat": [
-   "I am {what}. We will see.",
+   "I'm {what}. We will see.",
    "Still {what}. Undecided whether to keep it.",
    "{what}. It can stay until something better turns up.",
-   "I notice I am {what}. So should you.",
+   "I notice I'm {what}. So should you.",
    "{what}, for now."
   ],
   "hour_for": [
    "{what}, and no you. You usually manage it.",
-   "It is {what}. This is your slot. You are missing it."
+   "It's {what}. This is your slot. You're missing it."
   ],
   "hour_against": [
    "{what}. No sign of you. Enjoy explaining.",
-   "It is {what} and you are late. I do not wait. I am noting."
+   "It's {what} and you're late. I don't wait. I'm noting."
   ],
   "hour_flat": [
-   "{what}. You tend to turn up now. {found} days running I counted. Not today.",
-   "It is {what}. Where are you? Not that I care much.",
+   "{what}. You usually turn up now. Not today.",
+   "It's {what}. Where are you? Not that I care much.",
    "{what} and silence. You broke your habit.",
    "Your usual hour, {what}. Empty. How careless.",
    "{what}. I had an insult ready and nobody to use it on.",
-   "You come at {what}. You have not. Hm.",
-   "{what}. Either you are busy or you have no taste."
+   "You usually come at {what}. You haven't. Hm.",
+   "{what}. Either you're busy or you have no taste."
   ],
   "want_for": [
-   "I want to get on with {what}. {found}. In the way: {way}.",
-   "{what} is next. {found}, and {way}.",
-   "Next for me: {what}. {found}. Obstacle: {way}.",
-   "I have plans for {what}. {found}. Only {way}.",
-   "{what}. {found}. I mean to finish. The problem is {way}.",
-   "{what}, again. {found}. Blame {way}.",
-   "{what} again. {found}. Standing between us: {way}.",
-   "{found}. So {what} gets more of me, whatever happens with {way}."
+   "Next up: {what}. {found} {way}",
+   "I want {what} next. {found}",
+   "{what} is calling and for once I'm answering. {found}",
+   "I've got plans for {what}. {found} {way}",
+   "{found} I'm finishing that. {what}, here I come.",
+   "{what} again. {found} {way}",
+   "{found} Good. Back to {what}.",
+   "I'd rather be at {what}. {found} {way}",
+   "{what} gets the good hours today. {found}",
+   "{found} {way} I'm still winning at {what}."
   ],
   "want_against": [
-   "{what}. {found}, and I am tired of looking at it. Also {way}.",
-   "I should go on with {what}. {way}. Shame.",
-   "{what} stalls. {found}. Reason: {way}.",
-   "{found}. {what} can wait, what with {way}.",
-   "I am losing patience with {what}. {found}.",
-   "{what} has had enough of me. {found}. And {way}."
+   "{what}. {found} And I'm sick of looking at it.",
+   "I should get on with {what}. {way} Shame.",
+   "{what} can wait. {found} {way}",
+   "{found} {what} and I need a break from each other.",
+   "I'm losing patience with {what}. {found}",
+   "Not {what}. Not today. {found}"
   ],
   "want_flat": [
-   "{what}: {found}. In the way: {way}.",
-   "I keep {what} on my list. {found}. Still, {way}.",
-   "{what}: {found}. It goes on once I am past {way}.",
-   "About {what}. {found}. Hindrance: {way}.",
-   "{what} is half a job. {found}. I know why: {way}.",
-   "I will get to {what}. {found}."
+   "{what}. {found} {way}",
+   "I'll get to {what}. {found}",
+   "{what} is still on my list. {found} {way}",
+   "{found} {what} isn't going anywhere.",
+   "One of these days, {what}. {found}",
+   "{what}, eventually. {found} {way}",
+   "{found} No rush. {what} knows where I live."
   ],
   "pair_for": [
-   "I like {what}. They do not fit: {found}.",
+   "I like {what}. They don't fit: {found}.",
    "{what}. Both mine, both good, and {found}.",
    "Trouble with {what}: {found}. I want both.",
-   "{found}. That is {what}. I refuse to choose.",
+   "{found}. That's {what}. I refuse to choose.",
    "{what}: {found}. Somebody will have to give, not me.",
    "I have a conflict, {what}. {found}."
   ],
   "pair_against": [
    "{what}. {found}. One of them is going.",
-   "{found}. I am sick of arranging {what}.",
-   "{what} cannot both have me. {found}.",
+   "{found}. I'm sick of arranging {what}.",
+   "{what} can't both have me. {found}.",
    "Quarrel: {what}. {found}. Tiresome.",
    "{what}: {found}. Pick, me. Later."
   ],
   "pair_flat": [
    "{what}. {found}. Odd pair to be fond of.",
    "{found}. So much for {what}.",
-   "{what} do not mix. {found}.",
+   "{what} don't mix. {found}.",
    "I noticed about {what}: {found}.",
    "{what}: {found}. I contain both, badly."
   ],
@@ -312,56 +315,89 @@
    "I read about {what}. {found} My mind stays put.",
    "{what}: {found} Changes nothing.",
    "Looked up {what}. {found} Fine.",
-   "{found} That is the news on {what}.",
+   "{found} That's the news on {what}.",
    "{what}. {found} I remain myself.",
    "{found} Filed under {what}. Unmoved."
   ],
   "then_opinion": [
    "My verdict stands.",
-   "That is my position now.",
-   "I have made up my mind.",
+   "That's my position now.",
+   "I've made up my mind.",
    "Opinion recorded. Mine.",
-   "I will not be argued out of it.",
+   "Nobody's arguing me out of it.",
    "So it is settled.",
    "I know where I stand.",
    "Write that down."
   ],
   "then_want": [
    "I want another go.",
-   "I am doing that again.",
+   "I'm doing that again.",
    "It goes on my own list.",
-   "I have set myself to it.",
+   "I've set myself to it.",
    "My next project, decided.",
-   "I am not leaving it there.",
+   "I'm not leaving it there.",
    "Again, soon, on my terms.",
    "I claim it."
   ],
   "then_plan": [
-   "I am doing it now.",
+   "I'm doing it now.",
    "So off I go.",
-   "I have arranged it.",
-   "It is next.",
+   "I've arranged it.",
+   "It's next.",
    "No time like mine.",
-   "I am going over there.",
+   "I'm going over there.",
    "Consider it under way.",
-   "I will see to it myself."
+   "I'll see to it myself."
   ],
   "then_tell": [
-   "You will hear about it.",
+   "You'll hear about it.",
    "Saving that for you.",
-   "I will throw it at you later.",
+   "I'm throwing that at you later.",
    "Remind me to gloat.",
-   "That one is going in your ear.",
-   "You are getting this next time.",
-   "I am keeping it for you.",
-   "Ask me. Or do not; I will say it anyway."
+   "You're getting this one next time.",
+   "I'm telling you that whether you ask or not.",
+   "That's for when you show up.",
+   "Wait till I tell you."
   ],
   "then_drop": [
-   "I am dropping that idea.",
+   "I'm dropping that idea.",
    "Struck off. Good riddance.",
    "No more of that for now.",
    "I cancel my own plans. Nobody else may.",
    "Off my list."
+  ],
+  "then_wonder": [
+   "Now I want to read up on {topic}.",
+   "I'm looking into {topic}. For me, not for you.",
+   "{topic}. I want to know everything.",
+   "Somebody should know about {topic}. Me, obviously.",
+   "New interest: {topic}. Everyone else can catch up."
+  ],
+  "tell_first": [
+   "Oh good, you. I've been saving this. {found}",
+   "Finally. Listen to this. {found}",
+   "You missed it. {found}",
+   "I have news and you're getting it. {found}",
+   "Pay attention, I'm only saying it once. {found}"
+  ],
+  "want_new_for": [
+   "Next up: {what}. About time.",
+   "I want {what}. Nobody gets to be in the way, including me.",
+   "{what}. Now. I've waited long enough for myself.",
+   "{what} is calling and for once I'm answering."
+  ],
+  "want_new_against": [
+   "Not {what}. Not today.",
+   "{what} can wait. {way}",
+   "I should see to {what}. {way} Shame.",
+   "{what} and I need a break from each other."
+  ],
+  "want_new_flat": [
+   "{what}, eventually. {way}",
+   "One of these days, {what}.",
+   "{what} is still on my list. {way}",
+   "No rush about {what}. It knows where I live.",
+   "I keep meaning to get to {what}. {way}"
   ]
  },
  "cross": {

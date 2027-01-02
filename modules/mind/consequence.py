@@ -1,6 +1,7 @@
 """What comes of a thought, by rule: it lands in her own stores or it is nothing."""
 from datetime import datetime
 import logging
+import re
 
 from modules.inner_world import asking, store as home_store
 from modules.memory import local_mark
@@ -9,6 +10,7 @@ from modules.mind.subjects import RULES, Subject
 from modules.soul.goals import own_goals, roots
 from modules.soul.goals.commitment import edit_state
 from modules.soul.goals.goals import get_goal_store
+from modules.soul.identity_state.identity_state import get_identity_state
 
 logger = logging.getLogger("Musing")
 
@@ -71,7 +73,23 @@ def plan(character: str, subject: Subject, take: str, mind) -> bool:
     return True
 
 
+def wonders(subject: Subject) -> str:
+    """The thing of the real world it makes her curious about."""
+    return next((topic for words, topic in RULES["wonders"]
+                 if re.search(rf"\b(?:{words})", subject.what)), "")
+
+
+def wonder(character: str, subject: Subject, take: str, mind) -> bool:
+    """An interest of her own, which she then reads up on by herself (#186)."""
+    topic, identity = wonders(subject), get_identity_state(character)
+    if not topic or topic in identity.to_dict()["interests"]:
+        return False
+    return identity.add_interest(topic, dated=True, why=f"I thought about {subject.what}", basis=taste.OWN)
+
+
 def tell(character: str, subject: Subject, take: str, mind) -> bool:
+    if subject.source not in RULES["tellable"] or not subject.slots.get("found"):
+        return False
     with edit_state(character) as state:
         kept = [row for row in state.get("to_tell", []) if row[0] != subject.what]
         row = [subject.what, subject.slots.get("found", ""), local_mark.on()]
@@ -83,7 +101,7 @@ def nothing(character: str, subject: Subject, take: str, mind) -> bool:
     return True
 
 
-_DOES = {"opinion": opinion, "want": want, "drop": drop, "plan": plan, "tell": tell, "nothing": nothing}
+_DOES = {"opinion": opinion, "want": want, "drop": drop, "plan": plan, "tell": tell, "wonder": wonder, "nothing": nothing}
 
 
 def follow(character: str, subject: Subject, take: str, mind, turn: int) -> str:

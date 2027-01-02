@@ -25,10 +25,10 @@ The pattern is Sakilera's Guide (`logic/people/translator.gd`, `hearing.gd`, `ta
 - `modules/mind/` imports no model client, and neither does anything it imports. A test walks the imports.
 - `ears.hear(text, lists, translate) -> [Heard]`, `translate` is handed in and may be None.
 - `decide.answer(mind, heard, world) -> Answer`: `deeds` (tool, args), `stance` (yes, grudging, later, no, silent), `take`, `tells` (facts with their source), `mentions`, `asks`.
-- `sheet.of(answer, results, mind, talk) -> str`, `speak.say(sheet, voice) -> str`; `voice` is handed in and may be None.
-- `alone.round(agent, want, hands) -> Thought`: `about`, `did`, `found`, `line`.
+- `sheet.of(answer, results, mind, talk) -> str`, `speak.say(sheet, voice, answer, results, text, day) -> str`; `voice` is handed in and may be None.
+- `alone.round(agent, want, hands) -> Thought`: `about`, `did`, `found`, `line`, `turned` (subject, source, take, consequence). A check that finds nothing is counted, not thought. A consequence lands in her stores: an opinion, an interest, a want, a plan for home, or something kept to tell him.
 - `taste.of(character, topic, mind) -> Taste`: `like` from -1 to 1, `why`, `known`.
-- `keep.after(talk) -> [Kept]`, `keep.remembers(character, heard) -> [fact]`: what she keeps and what comes back to her, by rule.
+- `keep.after(talk) -> [Kept]`, `keep.remembers(character, heard, text) -> [fact]`: what she keeps and what comes back to her, by rule.
 
 ## Where a model is reached (checked January 1)
 
@@ -37,6 +37,6 @@ The pattern is Sakilera's Guide (`logic/people/translator.gd`, `hearing.gd`, `ta
 | Talk with him (`sarah_cli.py`, `sarah_voice.py`) | yes, it chose everything | ears, mind, voice |
 | Unattended rounds (`mainAgent.py`) | yes | no model |
 | Memory, opinions, notes written through tools | yes | `keep.py`, `taste.py` |
-| Discord (`discord/main.py`) | yes | same path as the talk, after it has landed |
+| Discord (`discord/main.py`) | yes | the same mind; anybody but him, and everybody in a server channel, gets only what `modules/mind/who.json` lists |
 | Her opening words (`reflection/initiative.py`) | no, she has already chosen | voice |
 | Describing the screen (`perception/screen_watcher.py`, local only) | no, it is an eye | stays; what she makes of it is hers |

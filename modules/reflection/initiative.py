@@ -10,7 +10,7 @@ from modules.hive.config import load_config
 from modules.inner_world import choice
 from modules.inner_world.life import HISTORY_LIMIT
 from modules.memory import conversation
-from modules.mind import notes
+from modules.mind import musing, notes
 from modules.reflection import initiative_story
 from modules.soul import bearing
 from modules.soul.goals import commitment
@@ -140,7 +140,7 @@ async def _say(agent, words, *, client, route, attempt):
             await asyncio.gather(task, return_exceptions=True)
 
 
-async def _wording(client, prompt, system, timeout, story, mind):
+async def _wording(client, prompt, system, timeout, story, mind, kept=''):
     """The model's words for what she decided; without a model, her own line."""
     if not usage.held(client):
         try:
@@ -150,7 +150,8 @@ async def _wording(client, prompt, system, timeout, story, mind):
                 return _line(response)
         except Exception as exc:  # noqa: BLE001 - any failure of her voice is silence from the model
             logging.getLogger('inner_world').warning('No voice for the opening: %s', type(exc).__name__)
-    return _line(story.text if story else notes.line('sarah', 'company', mind))
+    return _line(story.text if story else notes.line('sarah', 'tell_first', mind, found=kept) if kept
+                 else notes.line('sarah', 'company', mind))
 
 
 async def express(agent, intent, client, timeout):
@@ -179,9 +180,12 @@ async def express(agent, intent, client, timeout):
     if story:
         prompt += (' Use only this detail from your experience at home. Do not add details or ask for actions.\n'
                    + story.text)
+    what, kept = (musing.to_tell('sarah', route == 'local') or [('', '')])[0] if not story else ('', '')
+    if kept:
+        prompt += f' You kept this to tell him, about {what}. Use only this, in your own words:\n{kept}'
     try:
         attempt = _reserve_opening(agent)
-        words = await _wording(client, prompt, system, timeout, story, mind)
+        words = await _wording(client, prompt, system, timeout, story, mind, kept)
         if not words:
             return False
         if not _allowed(agent):
@@ -192,7 +196,10 @@ async def express(agent, intent, client, timeout):
             return None
         if client.route != route:
             return None
-        return await asyncio.wait_for(_say(agent, words, client=client, route=route, attempt=attempt), timeout)
+        said = await asyncio.wait_for(_say(agent, words, client=client, route=route, attempt=attempt), timeout)
+        if said and kept:
+            musing.told('sarah', what)
+        return said
     except Exception as exc:
         logging.getLogger('inner_world').warning('Opening interrupted: %s', type(exc).__name__)
         return False

@@ -21,4 +21,4 @@ def _word(found) -> str:
 
 
 def person(text: str) -> str:
-    return _HERS.sub(_word, str(text))
+    return _HERS.sub(_word, re.sub(r"\bis she\b", "am I", str(text)))

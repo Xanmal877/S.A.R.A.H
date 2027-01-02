@@ -27,4 +27,4 @@ This is the first question for every change: **does it start from her life, or f
 | Unattended rounds look for work on his goals first, and her own may not even start while his wait | One weighing for everything; a request of his counts once she has accepted it; only responsibilities he configured come first | done |
 | She files "add milk to my list" for approval, though nothing requires one | What he plainly asks for and risks little is done at once | done |
 | The plan calls phase 3 "Valuable local assistant" | Renamed; every later phase gives her an ability, not a job | done |
-| The model chooses what she does in a talk, refuses for her, and writes her thoughts when she is alone | Rules decide all of it; the model is her ears' dictionary and her voice (#191) | open |
+| The model chooses what she does in a talk, refuses for her, and writes her thoughts when she is alone | Rules decide all of it; the model is her ears' dictionary and her voice (#191) | done |

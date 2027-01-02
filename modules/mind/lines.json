@@ -42,7 +42,7 @@
  "common": "I've got nothing on that without my voice.",
  "crisis": "If you mean to hurt yourself, call or text 988 now.",
  "crisis_words": "\\b(?:suicid\\w*|(?:kill|hurt) myself|want(?: to)? die)\\b",
- "to_him": [["he said to you", "you said"], ["\\bof him\\b", "of you"], ["^You are ", "I'm "], ["^You were in the middle of this with him:", "We were at:"],
+ "to_him": [["^You kept this to tell him, about .+?: ", "Listen to this. "], ["he said to you", "you said"], ["\\bof him\\b", "of you"], ["^You are ", "I'm "], ["^You were in the middle of this with him:", "We were at:"],
              ["^About (.+?), you think:", "On \\1, I think:"], ["^You ", "I "], ["\\byour\\b", "my"]],
  "agreeing": "^\\W*(?:(?:ugh|hm+|oh|well|there)\\W+)*(?:yes|yeah|yep|sure|okay|ok|alright|all right|fine|on it|will do|of course|consider it done|absolutely(?! not))\\b",
  "refusing": "^\\W*(?:(?:ugh|hm+|oh|well)\\W+)*(?:no(?! problem| worries| sweat)|nope|nah|never|not (?:now|happening|a chance)|absolutely not|forget it|i (?:won't|will not|can't|cannot|refuse))\\b",

@@ -53,15 +53,19 @@ def choose(found: list, state: dict) -> tuple:
     return min(other, key=lambda s: last.get(s.source, -1)), 1
 
 
+def _group(subject: Subject) -> str:
+    return "want_new" if subject.source == "want" and not subject.slots["found"] else subject.source
+
+
 def _say(character: str, subject: Subject, how: str, came: str, mind) -> str:
     seed = _mark(subject)
-    line = notes.line(character, f"{subject.source}_{how}", mind, seed, what=subject.what, **subject.slots)
+    line = notes.line(character, f"{_group(subject)}_{how}", mind, seed, what=subject.what, **subject.slots)
     known = subject.slots.get("known", "")
     if known and len(line) + len(known) < notes.WORDS["limit"]:
         line = f"{line} {known}"
     if came == "nothing":
         return line
-    tail = notes.line(character, f"then_{came}", mind, seed, what=subject.what)
+    tail = notes.line(character, f"then_{came}", mind, seed, what=subject.what, topic=consequence.wonders(subject))
     return f"{line} {tail}" if len(line) + len(tail) < notes.WORDS["limit"] else line
 
 
@@ -85,6 +89,12 @@ def muse(character: str, mind, local: bool, now: datetime = None):
     if local_mark.on():
         turned[local_mark.FIELD] = True
     return Musing(subject.what, line, turned)
+
+
+def told(character: str, what: str) -> None:
+    """She said it: it is not kept for him any longer."""
+    with edit_state(character) as state:
+        state["to_tell"] = [row for row in state.get("to_tell") or [] if row[0] != what]
 
 
 def to_tell(character: str, local: bool = True) -> list:

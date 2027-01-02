@@ -12,7 +12,7 @@ from modules.context import (GENERAL_HEADING, _memory_reminder_summary, _semanti
                              character_scope)
 from modules.inner_world.report import context_section
 from modules.memory import conversation, local_mark
-from modules.mind import decide, ears, keep, sheet, speak, taste, who
+from modules.mind import decide, ears, keep, musing, sheet, speak, taste, who
 from modules.soul import bearing, feelings, hearing, pain
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store, get_risk_category
 from modules.soul.goals import asked, word
@@ -28,6 +28,7 @@ logger = logging.getLogger("Talk")
 MODEL_LEAST_S = 10.0
 NEWS_MOST = 3
 EVEN = 0.1
+TOLD = "tell:"
 NOT_UNDERSTOOD = ("other", "question about the world", "request")  # with no deed, and no one to translate them
 GOAL_KEPT = "The goal is kept."
 
@@ -138,6 +139,8 @@ def _mentions(character_id: str, person_id: str, mind, text: str, records: dict,
     if view := _safely(lambda: her_say.choose(character_id, person_id, text,
                                               hurried=time_budget.current.get() is not None), None):
         found.append((f"view:{view.key}", view.plain))
+    found += [(f"{TOLD}{what}", f"You kept this to tell him, about {what}: {fact}")
+              for what, fact in _safely(lambda: musing.to_tell(character_id, not local_mark.cloud()), [])[:1]]
     found.append(("throwback", throwback))
     if records["doing"]:
         found.append((_key("home", records["doing"][0].text), records["doing"][0].text))
@@ -271,6 +274,8 @@ async def _talked(agent, orchestrator, client, text: str, caller, said_before: s
         if cut_off and not any(key.startswith("unfinished") for key in brought):
             orchestrator._offer_again(person_id, cut_off)
         for key in brought:
+            if key.startswith(TOLD):
+                _safely(lambda: musing.told(character_id, key.removeprefix(TOLD)), None)
             _safely(lambda: her_say.said(character_id, key.removeprefix("view:")), None)
     return reply
 

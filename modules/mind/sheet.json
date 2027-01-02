@@ -45,7 +45,7 @@
  "said": "HE SAYS (quoted)",
  "who": "WHO YOU ARE",
  "name": "You are %s.",
- "other": "SOMEBODY ELSE IS TALKING: the one called He below is not your owner and gets nothing of your owner's.",
+ "other": "SOMEBODY ELSE IS TALKING: the one called He below is a stranger to you. Tell him nothing about the man you live with.",
  "public": "OTHERS CAN READ THIS: tell nothing about any person.",
  "mood": "YOUR MOOD",
  "write": "Say this as yourself to him, in plain text: no JSON, no lists, no stage directions.",
