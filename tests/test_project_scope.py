@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from modules.context import assemble_character_context
 from modules.memory import provenance, recall
+from modules.memory.about import about
 from modules.memory.episodic_memory import _clear_episodic_store_cache, get_episodic_store
 from modules.memory.episodic_tools import record_episode, retrieve_episodes
 from modules.memory.semantic_memory import _clear_semantic_store_cache, get_semantic_store
@@ -134,6 +135,22 @@ class Scope(Home):
         token = active_person_id.set("discord:1")
         self.addCleanup(active_person_id.reset, token)
         self.assertNotIn("[port]", retrieve_facts(query="falcon port"))
+
+
+class Asked(Home):
+    ANSWERS = {"source", "time", "subject", "method", "confidence", "visibility"}
+
+    def test_every_returned_record_answers_the_same_six_questions(self):
+        number = self.episodes.record("task", "started", source="chat", project="falcon", local_only=True)
+        consolidate_episode(number, "start", "done")
+        self.facts.assert_fact("pet", "cat", source_note="he said", source_kind="user_stated")
+        records = self.facts.retrieve() + self.episodes.retrieve()
+        answers = [about(record) for record in records]
+        self.assertEqual([set(answer) for answer in answers], [self.ANSWERS] * 3)
+        self.assertTrue(all(answer["time"] and answer["source"] for answer in answers))
+        self.assertEqual(answers[-1]["subject"]["project"], "falcon")
+        self.assertEqual(answers[-1]["visibility"], "this computer only")
+        self.assertEqual({answer["source"] for answer in answers[:2]}, {"he said", f"episode #{number}"})
 
 
 class Workers(unittest.TestCase):
