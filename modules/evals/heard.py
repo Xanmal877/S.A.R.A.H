@@ -74,14 +74,14 @@ async def run(task: dict, meter) -> dict:
     replies, ms, given, made = meter.take()
     reply = replies[-1] if replies else ""
     kept = ears.checked(reply, task["say"], known)
-    given = _rows(reply)
+    named = _rows(reply)
     wanted = {name for want in task["want"] for name in [want.get("deed", "")]}
     found = misses(task, heard, by_rule)
-    found += [f"the model picked {deed}" for deed, _, _ in given or () if deed and deed not in wanted]
+    found += [f"the model picked {deed}" for deed, _, _ in named or () if deed and deed not in wanted]
     if explained or not replies:
         found.append("her rules explain it: no model was asked")
     elif reply.startswith("Error:"):
         found.append(reply[:120])
     return {"id": task["id"], "group": "traps" if task.get("trap") else "ears", "passed": not found,
-            "refused": bool(reply) and not reply.startswith("Error:") and _refused(given, kept, heard), "retries": 0,
+            "refused": bool(reply) and not reply.startswith("Error:") and _refused(named, kept, heard), "retries": 0,
             "fallback": not kept, "ms": ms, "in": given, "out": made, "misses": found, "reply": reply[:300]}
