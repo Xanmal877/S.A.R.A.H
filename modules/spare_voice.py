@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from modules import audit_log, llmClient, recovery, usage
+from modules import audit_log, cut, llmClient, recovery, usage
 from modules.hive.config import load_config
 from modules.llm_server import llama_manager
 from modules.system import gpu
@@ -78,6 +78,10 @@ def _held(client) -> tuple[int, int]:
         return row["size_vram"] >> 20, (row["size"] - row["size_vram"]) >> 20
     except (requests.exceptions.RequestException, ValueError, LookupError, TypeError, StopIteration):
         return 0, 0
+
+
+def _game(spare: dict) -> str | None:
+    return llmClient.SPARE_GAME if gpu.game_running(spare.get("yield_to") or ()) else None
 
 
 def refusal(client, spare: dict) -> str | None:
@@ -227,8 +231,14 @@ class SpareVoice(llmClient.LLMClient):
                 _let_go(why)
                 return REFUSED[why], why
             _hold(client)
-            reply = client._sync_generate(prompt, decision)
+            with cut.unless(lambda: _game(spare)):
+                reply = client._sync_generate(prompt, decision)
             _state["used"] = clock()
+            if cut.why() == llmClient.SPARE_GAME:
+                unload()
+                _let_go("game")
+        if cut.why():
+            return cut.why(), "cut"
         if reply in usage.REFUSALS:
             return reply, "limit"
         if reply.startswith("Error:"):
@@ -251,11 +261,15 @@ class SpareVoice(llmClient.LLMClient):
                 return self._main(prompt, decision)
             if way == "auto" and not (pin and pin.spare) and _state["until"] <= clock():
                 reply = self._main(prompt, decision)
+                if cut.why():
+                    return reply
                 if not recovery.unanswered(reply):
                     self._back()
                     return reply
                 _state["until"], lost = clock() + STAY_S, True
         answer, why = self._ask_spare(spare, prompt, decision)
+        if why == "cut":
+            return answer
         if why is None:
             if pin:
                 pin.spare = True

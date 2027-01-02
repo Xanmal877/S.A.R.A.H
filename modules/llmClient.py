@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from modules import hermes_sign_in, ollama_key, operator_stop, usage
+from modules import cut, hermes_sign_in, ollama_key, operator_stop, usage
 from modules.ollama_key import OLLAMA_CLOUD_URL, OLLAMA_KEY_REFUSED
 from modules.model_capabilities import capabilities_for
 
@@ -260,8 +260,7 @@ class LLMClient:
 
     @staticmethod
     def _request_local(method, url, timeout, payload=None):
-        with requests.Session() as session:
-            session.trust_env = False
+        with cut.session() as session:
             response = session.request(method, url, json=payload, timeout=timeout, allow_redirects=False)
             if 300 <= response.status_code < 400:
                 raise requests.exceptions.RequestException("Local inference redirect refused.")
@@ -290,8 +289,7 @@ class LLMClient:
     def _codex_lines(token, method, path, timeout, payload):
         """Lines of a streamed response, or JSON for a GET; only ever to CODEX_URL.
         `timeout` bounds each wait and the whole streamed reply."""
-        with requests.Session() as session:
-            session.trust_env = False
+        with cut.session() as session:
             response = session.request(method, CODEX_URL + path, json=payload, headers=_codex_headers(token),
                                        timeout=timeout, allow_redirects=False, stream=payload is not None)
             if 300 <= response.status_code < 400:
@@ -394,8 +392,7 @@ class LLMClient:
         key = key or ollama_key.read()
         if key is None:
             raise PermissionError("no Ollama key")
-        with requests.Session() as session:
-            session.trust_env = False
+        with cut.session() as session:
             response = session.request(method, OLLAMA_CLOUD_URL + path, json=payload, timeout=timeout,
                                        headers={"Authorization": f"Bearer {key}", "User-Agent": "SARAH/1.0"},
                                        allow_redirects=False)
@@ -483,7 +480,8 @@ class LLMClient:
     def _sync_generate(self, prompt: str, decision: bool = False) -> str:
         if self.route == "unsupported":
             return self._send(prompt, decision)
-        return usage.metered(usage.Call(self, prompt), lambda: self._send(prompt, decision), _failure_kind)
+        send = lambda: cut.result(lambda: self._send(prompt, decision))
+        return usage.metered(usage.Call(self, prompt), send, _failure_kind)
 
     def _send(self, prompt: str, decision: bool) -> str:
         if self.api_type in OPENAI_APIS and self.route == "cloud":
@@ -543,20 +541,20 @@ class LLMClient:
         full_prompt = f"SYSTEM: {system_prompt}\n\nUSER: {prompt}" if system_prompt else prompt
         if await usage.yield_to_chat() and (stopped := operator_stop.refusal()):
             return stopped
-        return await asyncio.to_thread(self._sync_generate, full_prompt)
+        return await cut.run(self._sync_generate, full_prompt)
 
     async def generate_decision(self, prompt: str) -> str:
         if await usage.yield_to_chat() and (stopped := operator_stop.refusal()):
             return stopped
-        return await asyncio.to_thread(self._sync_generate, prompt, decision=True)
+        return await cut.run(self._sync_generate, prompt, True)
 
     def _sync_generate_vision(self, prompt: str, image_b64: str) -> str:
         base = self._local_endpoint()
         if base is None:
             return "Error: local-only inference requires a local model and loopback endpoint."
         from modules import spare_voice
-        return spare_voice.seeing(lambda: usage.metered(
-            usage.Call(self, prompt, "vision"), lambda: self._send_vision(base, prompt, image_b64), _failure_kind))
+        send = lambda: cut.result(lambda: self._send_vision(base, prompt, image_b64))
+        return spare_voice.seeing(lambda: usage.metered(usage.Call(self, prompt, "vision"), send, _failure_kind))
 
     def _send_vision(self, base: str, prompt: str, image_b64: str) -> str:
         try:
@@ -597,4 +595,4 @@ class LLMClient:
             )
         if self.capabilities["declared"] and self.capability_gaps("vision"):
             raise RuntimeError(f"describe_image() refused: model {self.model} has no image input.")
-        return await asyncio.to_thread(self._sync_generate_vision, prompt, image_b64)
+        return await cut.run(self._sync_generate_vision, prompt, image_b64)
