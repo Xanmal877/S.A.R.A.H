@@ -86,7 +86,7 @@ class TwoWeeks(unittest.TestCase):
     def test_no_model_is_used_and_no_round_fails(self):
         for seed, run in self.runs.items():
             self.assertEqual((run["model_calls"], run["errors"]), ([], 0), seed)
-            self.assertGreater(len(run["thoughts"]), 40, seed)
+            self.assertGreater(sum(run["rounds"].values()), 40, seed)  # a quiet check is counted, not noted
 
     def test_his_goals_move_and_what_nothing_fits_is_said_once(self):
         for seed, run in self.runs.items():

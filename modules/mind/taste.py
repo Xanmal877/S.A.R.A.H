@@ -211,6 +211,12 @@ def lean(text: str, mind) -> float:
     return (_by_kind(text, mind) or _unknown(text, mind)).like
 
 
+def liking(character: str, topic: str, mind) -> float:
+    """What she holds on it, else how that kind sits with her; nothing is written."""
+    held = _held(get_identity_state(character).to_dict(), _name(topic), mind)
+    return held.like if held else lean(topic, mind)
+
+
 def form(character: str, topic: str, sign: int, why: str) -> bool:
     """A thought of hers makes an opinion or moves her own one a step; his and a removed one stay."""
     name = _name(topic)

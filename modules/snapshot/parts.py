@@ -37,6 +37,8 @@ OUT = {
     "leaves.json": "part of the program, not state",
     "means.json": "part of the program, not state",
     "notebook.json": "part of the program, not state",
+    "first.json": "part of the program, not state",
+    "musing.json": "part of the program, not state",
     "conversations.json": "recent conversation, gone within a day anyway",
     "action_proposals.json": "proposals and approvals belong to this computer",
     "commitment.json": "which goal the current rounds are on",

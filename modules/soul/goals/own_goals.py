@@ -54,7 +54,7 @@ TEMPLATES = tuple(dict(zip(_FIELDS, row)) for row in (
      "Read the system information.", ("get_system_info",), 3),
 ))
 # Looking at the machine is one interest among others: it arises by itself only if she has a liking for it.
-MACHINE_TEMPLATES = ("failed-services", "machine-health", "recent-changes", "containers", "quiet-check")
+MACHINE_TEMPLATES = ("failed-services", "machine-health", "recent-changes", "containers")
 # What the runtime itself saw (#126); {subject} is only ever a name the system gave.
 EVENT_TEMPLATES = {row[0]: dict(zip(("id", "title", "rationale", "desired_outcome", "next_action",
                                      "tools"), row)) for row in (
@@ -153,7 +153,7 @@ def _without_taste(character_id: str, mind) -> dict:
         return {}
     from modules.mind import taste  # it imports the inner world, which imports this package
 
-    return {} if taste.of(character_id, "the machine", mind).like > LIKES_IT else {"shut": MACHINE_TEMPLATES}
+    return {} if taste.liking(character_id, "the machine", mind) > LIKES_IT else {"shut": MACHINE_TEMPLATES}
 
 
 def _qualifying(goals: dict, mine: list, drives, items: list, now: datetime, *, unsure: bool = False,

@@ -27,8 +27,6 @@ def _tone(mind, group: str):
     felt = {row.get("feeling") for row in getattr(mind, "feelings", None) or [] if isinstance(row, dict)}
     if getattr(drives, "stress", 0.0) >= WORDS["cross_at"] or felt & {"annoyed", "hurt"}:
         return "cross"
-    if getattr(drives, "effort", 0.0) >= WORDS["tired_at"]:
-        return "tired"
     asked = group == "due" and hasattr(mind, "enneagram")
     return "cross" if asked and bearing.take(bearing._terms(mind), ASKED) == "reluctant" else None
 
