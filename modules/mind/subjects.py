@@ -26,6 +26,7 @@ class Subject(NamedTuple):
     slots: dict  # its facts, by name
     action: str = ""  # the home action it is about, when there is one
     went: bool = None  # how it came out
+    places: tuple = ()  # the home objects it is about
 
 
 class Look(NamedTuple):
@@ -48,17 +49,27 @@ def _rows(look: Look) -> list:
     return look.home[1]["history"][-RECENT:] if look.home else []
 
 
-def _thing(row: dict) -> str:
+def _named(look: Look, action: str) -> str:
+    """What she calls it: her word for an old thing, else the home's own `thing` for it."""
+    offered = look.home[0]["actions"].get(action, {}) if look.home else {}
+    return RULES["things"].get(action) or offered.get("thing", "")
+
+
+def _thing(look: Look, row: dict) -> str:
     found = row["action"] == "build_clock" and re.search(RULES["project"], row["noticed"])
-    return f"the {found[1]}" if found else RULES["things"].get(row["action"], "")
+    return f"the {found[1]}" if found else _named(look, row["action"])
+
+
+def _made(look: Look, action: str) -> bool:
+    return action in RULES["made"] or "thing" in look.home[0]["actions"].get(action, {})
 
 
 def made(look: Look) -> list:
-    found, newest = [], {_thing(row): row for row in _rows(look) if row["action"] in RULES["made"]}
+    found, newest = [], {_thing(look, row): row for row in _rows(look) if _made(look, row["action"])}
     for row in newest.values():  # what she did there last; older goes are behind her
         came = _first_part(row.get("story") or row["noticed"])
-        if came and _thing(row):
-            found.append(Subject("made", _thing(row), {"found": came}, row["action"], row["succeeded"]))
+        if came and _thing(look, row):
+            found.append(Subject("made", _thing(look, row), {"found": came}, row["action"], row["succeeded"]))
     return found[::-1]
 
 
@@ -85,8 +96,9 @@ def days(look: Look) -> list:
         part = _first_part(row["noticed"])
         before, went = seen.get((row["action"], day - 1), ("", None))
         differs = went != row["succeeded"] or re.findall(r"\d+", before) != re.findall(r"\d+", part)
-        if day == today and part and before and before != part and differs and _thing(row):
-            found.append(Subject("days", _thing(row), {"before": _short(before), "found": _short(part)}, row["action"],
+        thing = _thing(look, row)
+        if day == today and part and before and before != part and differs and thing:
+            found.append(Subject("days", thing, {"before": _short(before), "found": _short(part)}, row["action"],
                                  row["succeeded"]))
         if part:
             seen[row["action"], day] = part, row["succeeded"]
@@ -141,34 +153,46 @@ def _obstacle(state: dict, project: str) -> str:
     return rows[int(state["world_seconds"] // 3600) % len(rows)]
 
 
+def _projects(home: dict) -> list:
+    """(object, action, how far in words, field, of how many): the two old ones and what the home names."""
+    old = [(name, action, far, "steps" if name == "workbench" else "read", RULES["steps"][name])
+           for name, (action, far) in RULES["projects"].items()]
+    return old + [(item["id"], *(item["project"][key] for key in ("action", "far", "field", "of")))
+                  for item in home["objects"] if "project" in item]
+
+
 def want(look: Look) -> list:
     """What she wants next at home, how far it is and what stands in the way."""
     if not look.home:
         return []
     home, state = look.home
     found = []
-    for name, (action, far) in RULES["projects"].items():
-        fields = state["objects"].get(name, {})
-        number = fields.get("steps", fields.get("read", 0))
-        if 0 < number < RULES["steps"][name]:
+    for name, action, far, field, of in _projects(home):
+        number = state["objects"].get(name, {}).get(field, 0)
+        if 0 < number < of:
             slots = {"found": far.format(n=number), "way": _obstacle(state, name)}
-            found.append(Subject("want", RULES["things"][action], slots, action))
+            found.append(Subject("want", _named(look, action), slots, action))
     for goal in get_goal_store(look.character).list_active(limit=None):
         cause = goal.get("cause") or {}
         action = cause.get("subject")
         if cause.get("kind") == "home" and action in home["actions"]:
             slots = {"found": "", "way": _obstacle(state, "")}
-            found.append(Subject("want", RULES["things"].get(action, home["actions"][action]["label"]),
-                                 slots, action))
+            found.append(Subject("want", _named(look, action) or home["actions"][action]["label"], slots, action))
     return found
+
+
+def _places(look: Look, actions) -> tuple:
+    offered = look.home[0]["actions"] if look.home else {}
+    return tuple(offered[action]["object"] for action in actions if action in offered)
 
 
 def pair(look: Look) -> list:
     """Two things she keeps going back to that do not fit together."""
     if not look.home:
         return []
-    tried, things = look.home[1]["tries"], RULES["things"]
-    return [Subject("pair", f"{things[one]} and {things[other]}", {"found": clash}, one)
+    tried = look.home[1]["tries"]
+    return [Subject("pair", f"{_named(look, one)} and {_named(look, other)}", {"found": clash}, one,
+                    places=_places(look, (one, other)))
             for one, other, clash in RULES["pairs"] if any(tried.get(one, [])) and any(tried.get(other, []))]
 
 
@@ -186,7 +210,8 @@ def all_of(character: str, mind, local: bool, now: datetime, log) -> list:
     found = []
     for source in SOURCES:
         try:
-            found += source(look)
+            found += [subject if subject.places else subject._replace(places=_places(look, (subject.action,)))
+                      for subject in source(look)]
         except (OSError, ValueError, KeyError, TypeError) as e:
             log.warning("Could not look back: %s", type(e).__name__)
     return found

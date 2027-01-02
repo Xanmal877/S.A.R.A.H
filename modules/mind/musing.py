@@ -1,5 +1,6 @@
 """What she turns over: one concrete subject, her take on it, what comes of it. All by rule."""
 from datetime import datetime
+from collections import Counter
 import hashlib
 import json
 import logging
@@ -34,24 +35,32 @@ def take(subject: Subject, mind) -> str:
     return "for" if like > RULES["like_at"] else "against" if like < -RULES["like_at"] else "flat"
 
 
+def _places(rows: list) -> Counter:
+    return Counter(place for row in rows for place in row)
+
+
 def choose(found: list, state: dict) -> tuple:
     """(subject, how long the chain now is) or (None, 0). What the last thought started may go on,
-    three at most; else the source she has left alone longest."""
-    mused = state.get("mused") or []
+    three at most; else the thing and the source she has left alone longest. No home object gets more
+    than `place_most` of any `place_window` thoughts."""
+    mused, places = state.get("mused") or [], state.get("mused_places") or []
     facts = [fact for fact in (state.get("mused_facts") or []) if fact]
-    fresh = [s for s in found if _mark(s) not in mused and s.slots.get("found") not in facts]
+    often = _places(places[-RULES["place_window"]:])
+    fresh = [s for s in found if _mark(s) not in mused and s.slots.get("found") not in facts
+             and all(often[place] < RULES["place_most"] for place in s.places)]
     chain, used = state.get("chain") or {}, state.get("mused_sources") or []
     length = chain.get("n", RULES["chain_most"])
     on = [s for s in fresh if s.what == chain.get("what") and s.source != chain.get("source")]
     if on and length < RULES["chain_most"]:
         return on[0], length + 1
-    lately = (state.get("mused_whats") or [])[-RULES["apart"]:]
-    other = ([s for s in fresh if s.what not in lately]
-             or [s for s in fresh if s.what != chain.get("what")] or fresh)
+    lately, near = (state.get("mused_whats") or [])[-RULES["apart"]:], _places(places[-RULES["place_apart"]:])
+    rested = [s for s in fresh if not any(near[place] for place in s.places)] or fresh
+    other = ([s for s in rested if s.what not in lately]
+             or [s for s in rested if s.what != chain.get("what")] or rested)
     if not other:
         return None, 0
     last = {source: number for number, source in enumerate(used)}
-    return min(other, key=lambda s: last.get(s.source, -1)), 1
+    return min(other, key=lambda s: (sum(often[place] for place in s.places), last.get(s.source, -1))), 1
 
 
 def _group(subject: Subject) -> str:
@@ -101,6 +110,7 @@ def muse(character: str, mind, local: bool, now: datetime = None, repeats=lambda
         state["mused_sources"] = [*(state.get("mused_sources") or []), subject.source][-RULES["kept"]:]
         state["mused_facts"] = [*(state.get("mused_facts") or []), subject.slots.get("found", "")][-RULES["apart"]:]
         state["mused_whats"] = [*(state.get("mused_whats") or []), subject.what][-RULES["apart"]:]
+        state["mused_places"] = [*(state.get("mused_places") or []), list(subject.places)][-RULES["kept"]:]
         state["chain"] = {"what": subject.what, "source": subject.source,
                           "n": length if came != "nothing" else RULES["chain_most"]}
     line = _and_then(character, subject, line, came, mind, repeats)

@@ -17,7 +17,11 @@
   ["build_clock", "feed_birds", "hammering clears the bird table"],
   ["write_letter", "play_music", "the tune ends up in the letter"],
   ["lantern_watch", "stargaze", "the lantern drowns the stars"],
-  ["visit_garden", "read_book", "mud and pages do not share hands"]
+  ["visit_garden", "read_book", "mud and pages do not share hands"],
+  ["beat_drum", "nap", "the drum does not believe in lying down"],
+  ["paint_self", "pose_mirror", "they disagree about my nose"],
+  ["make_sweets", "build_clock", "sticky fingers ruin small screws"],
+  ["play_radio", "write_complaint", "nobody can sulk properly over a brass band"]
  ],
  "obstacles": {"glue": ["The glue is still wet."], "tired": ["I slept instead."],
   "mine": ["I keep finding better things to do.", "I was busy being admired.", "I got distracted. By me.", "There was tea.", "I started late, on purpose."]},
@@ -26,7 +30,7 @@
  "order": "^(?:todo|add|create|delete|show|check|stop|run|can you|could you|please)\\b",
  "told": "^(?:remember|note) (?:that )?",
  "like_at": 0.07, "succeeded": 0.1, "failed": -0.25, "cross": -0.2,
- "chain_most": 3, "apart": 8, "kept": 200, "to_tell": 5,
+ "chain_most": 3, "apart": 8, "place_apart": 9, "place_window": 29, "place_most": 3, "kept": 200, "to_tell": 5,
  "steps": {"workbench": 5, "bookshelf": 12}, "least_words": 4, "tellable": ["made", "book", "days", "pair", "lookup"],
  "wonders": [["Crow|Magpie|Owl|Duck|Wren|Heron", "how clever birds are"], ["Beak|Feather|Nests|Songs Before", "bird watching"],
   ["Long Way South", "bird migration"], ["Moon|Tide", "the moon"], ["Star|Planets|Night|Dark$|telescope", "astronomy"],
@@ -34,7 +38,10 @@
   ["kite|Kites", "kite building"], ["boat|Boats", "small wooden boats"], ["birdhouse|House for a Bird", "birdhouses"],
   ["Soil|Seed|Bean|Bulbs|Compost|garden", "growing things from seed"], ["Moss|Mushroom|Weeds|Bark", "moss and mushrooms"],
   ["Chisel|Joints|Knots|Mending|Repair", "woodworking joints"], ["Pond|Frog|Dragonfly|Snail|Ripples", "pond life"],
-  ["music box", "music boxes"], ["letter drawer", "famous unsent letters"]],
+  ["music box", "music boxes"], ["letter drawer", "famous unsent letters"], ["radio|far stations", "how radios work"],
+  ["sea chest", "lockpicking"], ["marble", "marble runs"], ["sweet", "how boiled sweets are made"],
+  ["portrait|gallery", "famous self portraits"], ["curiosity cabinet", "cabinets of curiosities"],
+  ["salvage", "how things come apart"], ["drum", "drumming"], ["mirror", "how mirrors are made"]],
  "may": {
   "made": {"for": ["opinion", "plan", "want", "tell", "wonder"], "against": ["opinion", "tell", "drop", "nothing"],
    "flat": ["nothing", "plan"]},
