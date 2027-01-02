@@ -11,7 +11,8 @@ from modules import operator_stop
 from modules.context import character_scope
 from modules.evals.sandbox import fake_tools
 from modules.memory.conversation import recent_turns
-from modules.mind import decide, ears, sheet, speak, talk
+from modules.mind import decide, ears, keep as real_keep, sheet, speak, talk
+from modules.soul import pain
 from modules.soul.action_proposals.action_proposals import get_action_proposal_store
 from modules.tools.tool_orchestrator import ToolOrchestrator
 from test_lean_prompt import Case
@@ -213,7 +214,8 @@ class WhatSheKeeps(Talking):
                          ("restart nginx", reply, [("restart_service", {"service": "nginx"}, "filed", talked["deeds"][0][3])]))
 
     def test_what_she_remembers_reaches_her_answer(self):
-        self.keeper(remembers=lambda character, heard, text: ["His bike is red."] if "know" in text else [], after=lambda talk: None)
+        self.keeper(remembers=lambda character, heard, text: ["His bike is red."] if "know" in text else [],
+                    after=lambda talk: None)
         self.assertIn("His bike is red.", self.say("what do you know about me?"))
 
     def test_a_thing_thrown_back_is_drawn_only_when_she_says_it(self):
@@ -326,6 +328,31 @@ class HerHands(Talking):
             asyncio.run(talk.answer(self.agent, hands, model, "note the morning meeting"))
         self.assertTrue(hands.lost)
         self.assertEqual(recent_turns("sarah", OWNER), [])
+
+    def test_what_hurt_him_never_comes_up_by_accident(self):
+        """"good night" once brought back "my sister died last night"."""
+        with patch.object(talk, "keep", real_keep), patch.object(pain, "still", lambda *_, **__: False):
+            self.say("My sister died last night.")
+            for harmless in ("good night", "last night was fun", "My sister got a cat."):
+                with self.subTest(harmless=harmless):
+                    self.assertNotIn("died", self.say(harmless))
+            asked = self.say("what do you remember about my sister?")
+        self.assertIn("died", asked)
+        for joke in speak.RULES["kind"]["question about him"]:
+            self.assertNotIn(joke, asked)
+
+    def test_did_you_is_answered_from_her_records(self):
+        lying = json.dumps({"said": [{"kind": "request", "deed": "restart_service", "args": {"service": "nginx"}}]})
+        self.assertIn("Nothing in", self.say("Did you restart nginx?", Voice(lying, "Yes, done.")))
+        self.say("restart nginx")
+        model = Voice(lying, "Yes, done.")
+        reply = self.say("Did you restart nginx?", model)
+        self.assertRegex(reply, "approval|waiting for")
+        self.assertNotIn("Nothing in", reply)
+
+    def test_she_says_i_of_herself(self):
+        reply = self.say("Red or blue?")
+        self.assertNotRegex(reply, r"\b(?:she|her|hers)\b")
 
     def test_he_hears_once_that_a_job_ended(self):
         job = {"id": "job-1", "worker": "tests", "state": "done"}

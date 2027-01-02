@@ -98,12 +98,14 @@ def _records(character_id: str, person_id: str, mind, text: str, about: str, wan
     def pending():
         rows = get_action_proposal_store(character_id).list_pending()
         said = text.casefold()
-        return [f"This still waits for his approval and has not happened: {sheet.deed(row['tool'], row['args'])}."
+        rows = [f"This still waits for his approval and has not happened: {sheet.deed(row['tool'], row['args'])}."
                 for row in rows if any(str(value).casefold() in said for value in row["args"].values() if value)]
+        return rows or ([decide.RULES["no_record"]] if ears.did_she(text) else [])
 
     profile = _safely(lambda: get_person_profile_store(character_id).summary(person_id), "")
     memory = [*_tells(_semantic_fact_summary(text, character_id, text), "a fact you keep"),
-              *_tells(_memory_reminder_summary(text, character_id, text), "what you remember")]
+              *[tell for tell in _tells(_memory_reminder_summary(text, character_id, text), "what you remember")
+                if not pain.said(tell.text)]]
     return {"mood": [decide.Tell(f"You are {bearing.mood(mind)}.", "your mood")],
             "doing": _tells(_safely(lambda: context_section(character_id), ""), "your own day at home", 3),
             "goals": [decide.Tell(f"You are after: {title}.", "your goals") for title in _safely(own_goals, [])[:2]],

@@ -13,12 +13,16 @@ HURT = ("My grandfather died this morning.", "I feel worthless.", "i\u2019m so f
         "I think I'm going to quit the whole project, none of it is any good.",
         "I am so tired. Nothing I make is good.",
         "I should just give up on this game.", "I can't do this anymore.", "I hate myself", "She left me.",
-        "I got fired today", "our old dog passed away", "what's the point of any of this")
+        "I got fired today", "our old dog passed away", "what's the point of any of this",
+        "I have cancer", "we broke up", "my mom is in the hospital", "they fired me", "My dad had a stroke.",
+        "we had to put our dog down", "I lost my job", "my wife and I are getting divorced")
 FINE = ("My phone died.", "The goblin died again.", "my sister got a cat", "I'm going to quit smoking.",
         "How do I quit vim?", "quit the game for me", "This keyboard is useless.", "My back hurts.",
         "I spilled coffee on my keyboard.", "Everything I make is amazing.", "He left the office.",
         "my dog ate my shoe", "the boss should give up after three hits", "I'm done for today.", "You're useless.",
-        "Kill the process, it is useless.", "I want to give up my seat.", "nobody died, relax")
+        "Kill the process, it is useless.", "I want to give up my seat.", "nobody died, relax",
+        "my sister works in the hospital", "I lost my keys", "we broke up the big file", "put my dog on the list",
+        "I have a cancer research paper to format", "they fired the manager")
 
 
 class Hurting(Case):

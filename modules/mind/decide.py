@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from modules.soul import bearing
+from modules.soul import bearing, pain
 
 RULES = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
 _WORDS = {name: re.compile(RULES[name], re.IGNORECASE) for name in ("safety", "urgent", "please", "firm", "current")}
@@ -141,6 +141,9 @@ def _tells(answer: Answer, heard: list, world: World) -> None:
         for key in RULES["tells"].get(entry.kind, ()):
             answer.tells += [tell for tell in world.records.get(key, ()) if tell not in answer.tells]
     kept = [Tell(str(fact), "what you remember") for fact in world.remembers(world.character, heard, world.text)]
+    if any(tell.text.startswith("He said: ") for tell in kept):  # she does remember what became of it
+        answer.tells = [tell for tell in answer.tells if tell.text != RULES["no_record"]]
+    answer.hurting = answer.hurting or any(pain.said(tell.text) for tell in kept)  # no jokes over what hurt him
     answer.tells = [*kept, *(tell for tell in answer.tells if tell not in kept)][:RULES["max_tells"]]
     if not answer.hurting:
         answer.tells += world.news

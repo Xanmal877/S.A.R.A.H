@@ -74,6 +74,8 @@ def _pick(rows: list, text: str, day: str) -> str:
 
 
 def _opening(answer, results, text: str, day: str) -> list:
+    if answer.hurting and answer.kind != "pain":
+        return [_pick(RULES["kind"]["gentle"], text, day)]
     if answer.asks and not answer.deeds:
         return []
     if results and all(tool in QUIET and state == "ran" for tool, _, state, _ in results):
@@ -82,6 +84,10 @@ def _opening(answer, results, text: str, day: str) -> list:
         if answer.stance == "yes" and not answer.wanted and answer.deeds:
             return [RULES["looked"]]
         return [_pick(RULES["stance"][answer.stance], text, day)]
+    if answer.kind == "question about her" and any(tell.source == "your own records" for tell in answer.tells):
+        return []
+    if answer.kind == "question about the world" and any(state == "ran" for _, _, state, _ in results):
+        return [RULES["looked"]]
     rows = RULES["kind"].get(answer.kind, RULES["kind"]["other"])
     if answer.kind == "question about him" and not answer.tells:
         rows = RULES["kind"]["nothing on him"]
@@ -118,7 +124,7 @@ def line(answer, results=(), text: str = "", day: str = "") -> str:
             said.append(bounded_text(result, 500))
     said += _told(answer)
     said += [_to_him(text) for _, text in answer.mentions]
-    if answer.asks:
+    if answer.asks and not answer.deeds and answer.why != "you cannot":
         said.append(RULES["ask"])
     if answer.hurting and re.search(RULES["crisis_words"], text, re.IGNORECASE):
         said.append(RULES["crisis"])

@@ -119,7 +119,7 @@ class FromHerSoul(Case):
     def test_the_why_is_a_line_from_data(self):
         self.assertEqual(taste.of("sarah", "lemons", sarah()).why, "sour things fight back")
         self.assertEqual(taste.of("sarah", "detective stories", sarah()).why,
-                         "she reads the ending first and is always right")
+                         "I read the ending first and am always right")
 
     def test_the_longer_phrase_names_the_kind(self):
         self.assertGreater(taste.of("sarah", "loud music", sarah()).like, 0)

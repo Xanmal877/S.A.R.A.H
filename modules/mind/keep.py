@@ -222,12 +222,18 @@ def remembers(character: str, heard, text: str = "") -> list:
     """What comes to her mind for these words: at most four of Memory, facts among them first.
     `heard` is ears' entries or plain words; `text` is his message when the caller has it."""
     terms = recall.terms(_query(heard, text))
-    if not terms:
+    entries = [] if isinstance(heard, str) else heard or []
+    kinds = {field(entry, "kind") for entry in entries if not isinstance(entry, str)}
+    asks = not kinds or bool(kinds & set(RECALL["asking"]))
+    terms[:] = [term for term in terms if term not in RECALL["no_subject"]]  # "good night" is about no night
+    if not terms and not (asks and terms.period):
         return []
     most = RECALL["most"]
     facts = get_semantic_store(character).retrieve(person_id=OWNER_PERSON_ID, terms=terms, hypotheses=True,
                                                    limit=most)
     episodes = get_episodic_store(character).retrieve(person_id=OWNER_PERSON_ID, terms=terms, limit=most)
+    if not asks:  # what hurt him comes up when he asks for it, never by a shared word
+        episodes = [row for row in episodes if not (row["metadata"].get("pain") or pain.said(row["content"]))]
     found = [_fact(row) for row in facts][:most - min(len(episodes), most // 2)]
     found += [Memory(row["content"], RECALL["memory"].format(day=_day(row["recorded_at"])), row["recorded_at"],
                      row["id"]) for row in episodes]

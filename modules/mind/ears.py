@@ -78,6 +78,9 @@ def _matched(sentence: str, known: Lists):
     return None
 
 
+_DID = re.compile(r"^(?:so|and|hey|well|sarah)?\W*did you (?:already |even |really )?([^?\n]+)\?*$", re.IGNORECASE)
+
+
 def _job(what: str, _text: str) -> dict:
     worker, _, task = what.partition("\n")
     return {"worker": worker, **({"task": task} if task else {})}
@@ -115,6 +118,12 @@ def _asked_for(text: str, known: Lists) -> list:
     return found
 
 
+def did_she(text: str) -> str:
+    """"Did you restart nginx?": the deed he asks after, which only her own records answer."""
+    asked_after = _DID.match(text.strip())
+    return asked_after[1] if asked_after and orders.to_change(asked_after[1]) else ""
+
+
 def by_rule(text: str, known: Lists) -> tuple:
     """(what the rules heard, whether they explain the whole message)."""
     plain = commands.plain(text)
@@ -124,6 +133,8 @@ def by_rule(text: str, known: Lists) -> tuple:
         return [Heard("pain", tone="sad")], True
     if found := _asked_for(text, known):
         return found, True
+    if did_she(text):
+        return [Heard("question about her", about=text.rstrip("?! "))], True
     heard, explained = [], True
     remark = hearing.remark(text)
     for sentence in _sentences(text):
@@ -209,6 +220,8 @@ async def hear(text: str, known: Lists, translate=None) -> list:
             reply = await reply
         found = checked(reply, text, known)
         stated = [entry for entry in heard if entry.deed or entry.kind != "question about the world"]
+        if len(_sentences(text)) == 1 and any(entry.kind == "question about the world" for entry in heard):
+            found = [entry for entry in found if entry.kind != "request"]  # a question is no order
         if found:
             heard = (stated + [entry for entry in found if entry not in stated])[:RULES["max_said"]]
     if not asked._whole_message_is_his(_INSISTING.sub("", text)):  # pasted or quoted words ask for nothing

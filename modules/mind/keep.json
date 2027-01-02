@@ -51,7 +51,10 @@
              "part": "He mostly comes in the {part}.", "none": "He comes at any hour.",
              "gone": "He has stayed away {days} days or more at a stretch."}
  },
- "recall": {"most": 4, "throw_every_days": 3, "throw_age_h": 20, "wonder": "you wonder, unconfirmed",
+ "recall": {"most": 4, "asking": ["question about him", "pain"],
+    "no_subject": ["night", "tonight", "last", "today", "yesterday", "tomorrow", "morning", "evening", "afternoon",
+                   "day", "days", "week", "month", "year", "time", "hour", "good", "bad", "going", "now", "again"],
+    "throw_every_days": 3, "throw_age_h": 20, "wonder": "you wonder, unconfirmed",
             "stated": "he said so", "known": "a fact you keep", "memory": "what you remember from {day}",
             "thrown": "an earlier talk, {day}"},
  "model_writes_no_more": ["store_memory", "record_change", "record_episode", "consolidate_episode",

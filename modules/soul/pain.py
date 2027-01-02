@@ -9,6 +9,15 @@ _SOMEONE = (r"(?:my|our) (?:\w+ )?(?:mother|mom|mum|father|dad|parents?|brother|
             r"grand\w+|uncle|aunt|cousin|friend|girlfriend|boyfriend|partner|dog|cat|baby|nana|niece|nephew)")
 _PAIN = re.compile("|".join((
     rf"\b{_SOMEONE}\b[^.?!\n]{{0,30}}\b(?:died|dead|dying|passed away|has cancer|left me)\b",
+    rf"\b{_SOMEONE}(?:'s| is| was| ended up| landed) (?:back )?in (?:the |a )?(?:hospital|icu|er|hospice|coma)\b",
+    rf"\b{_SOMEONE} (?:just )?had a (?:stroke|heart attack|miscarriage|seizure)\b",
+    rf"\b(?:funeral|put(?:ting)?)\b[^.?!\n]{{0,12}}\b{_SOMEONE}\b(?: (?:down|to sleep))\b",
+    rf"\b{_SOMEONE}'s funeral\b",
+    r"\bi(?:'ve| have)?(?: got| have)? (?:\w+ )?(?:cancer(?! (?:research|charity|awareness|study|paper|data))|leuk(?:a)?emia|a (?:brain )?tumou?r)\b",
+    r"\bi(?:'ve| have)? (?:just )?had a miscarriage\b", r"\bwe lost the baby\b",
+    r"\b(?:we|(?:my \w+|she|he|they) and i) (?:just |finally )?(?:broke up|split up|are getting (?:a )?divorced?)\b"
+    r"(?! (?:the|a|an|it|this|that|these|my|our|into)\b)",
+    r"\b(?:they|my boss) (?:just )?(?:fired me|laid me off|let me go)\b", r"\bi (?:just )?lost my job\b",
     r"\b(?:kill|hurt|hate) myself\b", r"\bi (?:want|wish i could|just want) to die\b", r"\bsuicid\w*",
     r"\bi(?:'m| am| feel| just feel| feel so)(?: \w+){0,2} (?:worthless|useless|hopeless|a failure|a burden)\b",
     r"\b(?:everything|nothing|none of what) i(?:'ve| have)? (?:make|made|do|did|write|wrote|build|built)\b"
