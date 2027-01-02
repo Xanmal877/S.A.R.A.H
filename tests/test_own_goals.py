@@ -77,7 +77,8 @@ class OldBehaviourTests(Case):
         said = machine._report_reflection = Mock()
         for _ in range(4):
             await machine._do_reflection()
-        self.assertEqual(len({call.args[0] for call in said.call_args_list}), 4)
+        lines = [call.args[0] for call in said.call_args_list if call.args[0] != "nothing"]  # quiet: not said
+        self.assertEqual((said.call_count, len(lines)), (4, len(set(lines))))
         self.decide.assert_not_called()
 
 

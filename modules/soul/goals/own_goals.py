@@ -18,6 +18,7 @@ MAX_REQUESTS = 9  # tool runs one question may cost across its rounds
 DAY_REQUESTS = wants.RULES["pot"]  # the one pot of all unattended rounds, in wants.json
 MAX_AGE = timedelta(hours=24)
 BOREDOM_RELIEF = 0.1
+LIKES_IT = 0.15  # the floor of "like it" in taste.json
 
 _FIELDS = ("id", "drive", "minimum", "title", "rationale", "desired_outcome", "next_action",
            "tools", "cooldown_days")
@@ -52,6 +53,8 @@ TEMPLATES = tuple(dict(zip(_FIELDS, row)) for row in (
      "A light task while I am worn down.", "I know nothing obvious needs attention.",
      "Read the system information.", ("get_system_info",), 3),
 ))
+# Looking at the machine is one interest among others: it arises by itself only if she has a liking for it.
+MACHINE_TEMPLATES = ("failed-services", "machine-health", "recent-changes", "containers", "quiet-check")
 # What the runtime itself saw (#126); {subject} is only ever a name the system gave.
 EVENT_TEMPLATES = {row[0]: dict(zip(("id", "title", "rationale", "desired_outcome", "next_action",
                                      "tools"), row)) for row in (
@@ -144,8 +147,17 @@ def _is_open(goal: dict) -> bool:
     return goal["status"] in NON_TERMINAL_STATUSES
 
 
+def _without_taste(character_id: str, mind) -> dict:
+    """{shut: templates} she has no taste for; nothing when no soul is there to ask."""
+    if not hasattr(mind, "enneagram"):
+        return {}
+    from modules.mind import taste  # it imports the inner world, which imports this package
+
+    return {} if taste.of(character_id, "the machine", mind).like > LIKES_IT else {"shut": MACHINE_TEMPLATES}
+
+
 def _qualifying(goals: dict, mine: list, drives, items: list, now: datetime, *, unsure: bool = False,
-                interest: str = ""):
+                interest: str = "", shut: tuple = ()):
     """(worth, template) of the question worth most among those a drive asks for and off cooldown;
     ties go to the stronger drive, then by id."""
     found = []
@@ -154,7 +166,7 @@ def _qualifying(goals: dict, mine: list, drives, items: list, now: datetime, *, 
         value = _drive_value(drives, template["drive"])
         since = (now - timedelta(days=template["cooldown_days"])).isoformat()
         cooling = any(g.get("template") == template["id"] and g["created_at"] > since for g in mine)
-        if value < template["minimum"] or cooling:
+        if value < template["minimum"] or cooling or template["id"] in shut:
             continue
         cause = _cause(template, interest)
         numbers = worth.lean(worth.estimate(goals, items, template, cause, now), template["id"], competence,
@@ -206,6 +218,7 @@ def consider(character_id: str, drives, now: datetime = None, mental_state=None)
 
     items = worth.his_items(character_id)
     doubt = {"unsure": True} if lessons.confidence(character_id) < sureness.LOW else {}
+    shut = _without_taste(character_id, mental_state)
 
     store = get_goal_store(character_id)
     asked = [g for g in store.list_goals() if g.get("origin") == SELF]
@@ -216,7 +229,8 @@ def consider(character_id: str, drives, now: datetime = None, mental_state=None)
         mine = [g for g in goals.values() if g.get("origin") == SELF]
         if not may_ask(character_id, mine, now):
             return None
-        best = _qualifying(goals, mine, drives, items, now, **doubt, **({"interest": found} if found else {}))
+        best = _qualifying(goals, mine, drives, items, now, **doubt, **shut,
+                           **({"interest": found} if found else {}))
         if best is None:
             return None
         numbers, template = best
