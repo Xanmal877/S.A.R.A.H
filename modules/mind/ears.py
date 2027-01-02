@@ -23,6 +23,8 @@ _DEEDS = [(tool, re.compile(RULES["lead"] + f"(?:{pattern})" + RULES["tail"], re
 _ORDERED = {tool: re.compile(RULES["lead"] + pattern, re.IGNORECASE)
             for tools, pattern in RULES["ordered"] for tool in tools.split()}
 _WORLD = re.compile(RULES["world"], re.IGNORECASE)
+_RELATION = re.compile(r"(?:where (?:is|are)|(?:can|could|would|will) you wear|"
+                       r"(?:can|could|would|will|does) [\w -]+ fit) [\w -]+\?", re.IGNORECASE)
 _INSISTING = re.compile(r"^\W*i (?:said|told you to)\b\W*", re.IGNORECASE)
 
 
@@ -134,6 +136,8 @@ def _matched(sentence: str, known: Lists):
         if found := pattern.match(sentence):
             about = next((value for value in found.groupdict().values() if value), "")
             return Heard(kind, about=about.strip(" ?.!"))
+    if _RELATION.fullmatch(sentence):
+        return Heard('question about the world', about=sentence.rstrip('?'))
     return None
 
 

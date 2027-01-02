@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from modules import operator_stop
-from modules.memory import local_mark, provenance, recall, remember
+from modules.memory import local_mark, project_scope, provenance, recall, remember
 from modules.memory.episodic_memory import get_episodic_store
 from modules.memory.semantic_memory import get_semantic_store, source_kind_label
-from modules.mind import habits
+from modules.mind import associations, habits, relations
 from modules.mind.rules import RULES
 from modules.redaction import redact
 from modules.soul import pain
@@ -289,7 +289,9 @@ def _episode(row: dict) -> Memory:
     own = row.get("source") in OURS
     has_deeds = own and (row.get("metadata") or {}).get("tools")
     how = _evidence(kind)
-    if kind == "tool_evidence":
+    if relations.observed(row):
+        how = 'direct observation'
+    elif kind == "tool_evidence":
         # Her own moments without quoted words can also be tool-free conversations.
         how = source_kind_label(None) if own and not has_deeds else RECALL["receipt"]
     elif kind == "user_stated" and has_deeds:
@@ -298,26 +300,59 @@ def _episode(row: dict) -> Memory:
                   at, row["id"])
 
 
-def remembers(character: str, heard, text: str = "") -> list:
+def _related(character, text, found, focus, most, scope):
+    excluded = {memory.id for memory in found if memory.id is not None}
+    try:
+        project = next(iter(scope)) if len(scope) == 1 else ''
+        links = associations.find(character, text, exclude=excluded, focus=focus, project=project)
+    except (ValueError, TypeError, KeyError, OSError) as exc:
+        logger.warning("Could not follow a memory: %s", type(exc).__name__)
+        return found
+    for result in links:
+        if result.episode:
+            if len(found) >= most:
+                continue
+            memory = _episode(result.episode)
+            if any(memory.text == direct.text for direct in found):
+                continue
+            found.append(memory)
+        else:
+            at = max(edge.at for edge in result.evidence)
+            memory = Memory(result.text, 'unsettled' if result.rule == 'conflict' else 'I inferred', at)
+            found.insert(0, memory)
+        result.mark()
+        memory.finding = result
+    return found
+
+
+def remembers(character: str, heard, text: str = "", *, focus=()) -> list:
     """What comes to her mind for these words: at most four of Memory, facts among them first.
     `heard` is ears' entries or plain words; `text` is his message when the caller has it."""
     terms = recall.terms(_query(heard, text))
     entries = [] if isinstance(heard, str) else heard or []
     kinds = {field(entry, "kind") for entry in entries if not isinstance(entry, str)}
+    if kinds and kinds <= {'greeting', 'thanks', 'goodbye', 'yes', 'no'}:
+        return []
     asks = not kinds or bool(kinds & set(RECALL["asking"]))
     terms[:] = [term for term in terms if term not in RECALL["no_subject"]]  # "good night" is about no night
     if not terms and not (asks and terms.period):
         return []
     most = RECALL["most"]
     store = get_semantic_store(character)
+    scope = project_scope.asked(text or terms.text, character)
     facts = store.retrieve(person_id=OWNER_PERSON_ID, terms=terms, hypotheses=True, limit=most,
-                           hypothesis_details=True)
-    episodes = get_episodic_store(character).retrieve(person_id=OWNER_PERSON_ID, terms=terms, limit=most)
+                           hypothesis_details=True, scope=scope)
+    episodes = get_episodic_store(character).retrieve(person_id=OWNER_PERSON_ID, terms=terms, limit=most, scope=scope)
     if not asks:  # what hurt him comes up when he asks for it, never by a shared word
-        episodes = [row for row in episodes if not (row["metadata"].get("pain") or pain.said(row["content"]))]
+        episodes = [row for row in episodes if not ((row.get("metadata") or {}).get("pain") or pain.said(row["content"]))]
     known, episodes = _once(_facts_once(facts), episodes)
     found = known[:most - min(len(episodes), most // 2)]
     found += [_episode(row) for row in episodes]
+    cue = text or (heard if isinstance(heard, str) else '')
+    if (cue and not terms.period and not any(field(entry, 'deed') for entry in entries)
+            and not kinds.intersection({'request', 'pain', 'silly favour', 'opinion asked'}) and not pain.said(cue)
+            and not any(getattr(memory, 'sides', None) for memory in found)):
+        found = _related(character, cue, found[:most], focus, most, scope)
     return found[:most]
 
 

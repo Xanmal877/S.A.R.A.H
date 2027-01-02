@@ -222,6 +222,13 @@ async def say(sheet: str, voice, answer, results=(), text: str = "", day: str = 
     """The voice's words when they hold; `voice` is handed in and may be None."""
     if answer.stance == "silent":
         return ""
+    if not results and not answer.hurting and not answer.asks:
+        fixed = [tell for tell in answer.tells if tell.source in
+                 ('my reasoning', 'unsettled evidence', 'insufficient evidence')]
+        if fixed:
+            news = [_to_him(tell.text) for tell in answer.tells if _news(tell)]
+            return ' '.join([*(RULES['common'] if t.text == decide.RULES['common'] else t.text for t in fixed),
+                             *news, *(_to_him(words) for _, words in answer.mentions)])
     asked = sheet
     for _ in range(2 if voice else 0):
         reply = await _voiced(voice, asked)

@@ -49,7 +49,7 @@
   {"after": "start_service", "when": "^(?:Error|Failed)", "then": "service_status", "args": {"service": "service"}},
   {"after": "list_failed_services", "when": "(?P<unit>[\\w@.-]+)\\.service", "then": "service_status", "args": {"service": "unit"}}
  ],
- "common": "This is common knowledge: answer it from what everybody knows, and only that.",
+ "common": "You have no evidence for an answer. Say that you do not know.",
  "no_look_up": "It asks for something current and you have no way to look it up: you do not know.",
  "no_hands": "You have nothing that does that."
 }

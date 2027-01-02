@@ -63,7 +63,7 @@ class Answer:
 
 
 def _seed(world: World) -> int:
-    return int(hashlib.sha256(f"{world.day}\n{world.text}".encode()).hexdigest()[:8], 16)
+    return int(hashlib.sha256(f"{world.day}\n{_plain(world.text)}".encode()).hexdigest()[:8], 16)
 
 
 def _plain(text: str) -> str:
@@ -147,7 +147,18 @@ def _tells(answer: Answer, heard: list, world: World) -> None:
             answer.tells += [tell for tell in world.records.get(key, ()) if tell not in answer.tells]
     ordered = all(entry.deed for entry in heard)  # he asked for something to be done, not for her memories
     remembered = [] if ordered else world.remembers(world.character, heard, world.text)
-    kept = [Tell(str(fact), "what you remember") for fact in remembered]
+    kept = []
+    for memory in remembered:
+        finding = getattr(memory, 'finding', None)
+        content = str(memory)
+        if len(content) > recall.RECORD_LIMIT:
+            content = recall.bounded([(memory.text, f' ({memory.source})')]) if hasattr(memory, 'source') else content[:recall.RECORD_LIMIT]
+        if finding and not finding.episode:
+            kept.append(Tell(finding.text, 'my reasoning'))
+        elif getattr(memory, 'sides', None):
+            kept.append(Tell(content, 'unsettled evidence', foreign=True))
+        else:
+            kept.append(Tell(content, 'what you remember', foreign=True))
     if not kept and any(entry.kind == "question about him" for entry in heard):
         asked = recall.terms(world.text)  # what he said a moment ago is in no store yet
         kept = [Tell(f'He said: "{said}"', "what you remember") for said in reversed(world.earlier)
@@ -165,7 +176,7 @@ def _tells(answer: Answer, heard: list, world: World) -> None:
             continue
         look_up = RULES["look_up"]
         if not _WORDS["current"].search(world.text):
-            answer.tells.append(Tell(RULES["common"], "common knowledge"))
+            answer.tells.append(Tell(RULES["common"], "insufficient evidence"))
         elif look_up["tool"] in world.risk:
             answer.deeds.append((look_up["tool"], {look_up["arg"]: entry.about or world.text}))
         else:

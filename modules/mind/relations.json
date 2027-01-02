@@ -1,0 +1,23 @@
+{
+  "defaults": [
+    ["hat", "worn_on", "head"], ["helmet", "worn_on", "head"],
+    ["cap", "is_a", "hat"], ["beanie", "is_a", "hat"],
+    ["ear", "on", "head"], ["cat ears", "is_a", "ear"],
+    ["glove", "worn_on", "hand"], ["ring", "worn_on", "finger"],
+    ["shoe", "worn_on", "foot"], ["boot", "is_a", "shoe"]
+  ],
+  "names": {"hats":"hat", "caps":"cap", "helmets":"helmet", "ears":"ear", "gloves":"glove", "boots":"boot", "shoes":"shoe", "rings":"ring"},
+  "verbs": {
+    "is worn on":"worn_on", "are worn on":"worn_on", "fits over":"worn_on",
+    "is on":"on", "are on":"on", "is located on":"on", "are located on":"on",
+    "is in":"in", "are in":"in", "is inside":"in", "is located in":"in",
+    "is a kind of":"is_a", "is a":"is_a", "is an":"is_a",
+    "has":"has", "have":"has", "owns":"has", "own":"has",
+    "causes":"causes", "can cause":"causes", "is associated with":"related",
+    "is linked to":"related", "is made of":"material", "is colored":"color"
+  },
+  "single": ["in", "color", "material"],
+  "phrasing": {"worn_on":"is worn on", "on":"is on", "in":"is in", "is_a":"is a kind of", "has":"has", "causes":"can contribute to", "related":"is associated with", "material":"is made of", "color":"is colored"},
+  "reliability": {"observation":0.95, "tool_evidence":0.8, "user_stated":0.55, "general":0.9},
+  "skip":"hello hi hey good thanks thank okay yes fine there today yesterday tomorrow night morning evening now last week remember recall about think please know tell said doing going always again have has had the for would wear wearing fit like want usually really right here general ordinary conventional any some your you mine she they him his"
+}

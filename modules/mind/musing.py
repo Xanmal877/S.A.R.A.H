@@ -6,7 +6,7 @@ import logging
 from typing import NamedTuple
 
 from modules.memory import local_mark
-from modules.mind import consequence, notes, subjects, taste
+from modules.mind import associations, consequence, notes, subjects, taste
 from modules.mind.subjects import RULES, Subject
 from modules.soul.goals.commitment import edit_state, read_state
 
@@ -88,13 +88,46 @@ def _new(character: str, found: list, state: dict, mind, repeats) -> tuple:
         left.remove(subject)
 
 
+def _review(character, state, repeats, local):
+    """Save the evidence handles, not a durable paraphrase of something he can erase."""
+    try:
+        with local_mark.scope(local and not local_mark.cloud()):
+            findings = associations.find(character, '', idle=True)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        logger.warning('Could not review evidence: %s', type(exc).__name__)
+        return None
+    for result in findings:
+        refs = list(result.refs)
+        mark = _mark(Subject('reasoning', result.rule, {'refs': refs, 'confidence': result.confidence}))
+        if mark in (state.get('mused') or []):
+            continue
+        unsettled = result.rule == 'conflict'
+        line = ('The accounts disagree. I need more evidence.' if unsettled else
+                f'I found a possible link ({result.rule}). It is an inference, not an observation.')
+        if repeats(line):
+            continue
+        result.mark()
+        with edit_state(character) as current:
+            current['mused'] = [*(current.get('mused') or []), mark][-RULES['kept']:]
+            current['mused_sources'] = [*(current.get('mused_sources') or []), 'reasoning'][-RULES['kept']:]
+        turned = {'subject': result.rule, 'source': 'reasoning', 'take': 'open' if unsettled else 'tentative',
+                  'consequence': 'nothing', 'evidence': refs, 'confidence': result.confidence}
+        if local_mark.on() or any(e.local for e in result.evidence):
+            turned[local_mark.FIELD] = True
+        return Musing(result.rule, line, turned)
+    return None
+
+
 def muse(character: str, mind, local: bool, now: datetime = None, repeats=lambda _text: False):
     """One thing turned over, or None when her records hold nothing new."""
-    found = subjects.all_of(character, mind, local, now or datetime.now(), logger)
     state = read_state(character)
+    review_last = (state.get('mused_sources') or [None])[-1] == 'reasoning'
+    if not review_last and (review := _review(character, state, repeats, local)):
+        return review
+    found = subjects.all_of(character, mind, local, now or datetime.now(), logger)
     subject, length, how, line = _new(character, found, state, mind, repeats)
     if subject is None:
-        return None
+        return _review(character, state, repeats, local) if review_last else None
     came = consequence.follow(character, subject, how, mind, len(state.get("mused") or []))
     with edit_state(character) as state:
         state["mused"] = [*(state.get("mused") or []), _mark(subject)][-RULES["kept"]:]

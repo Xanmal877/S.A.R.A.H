@@ -13,7 +13,7 @@ from modules.context import (GENERAL_HEADING, _memory_reminder_summary, _semanti
                              character_scope)
 from modules.files import changes, shared
 from modules.inner_world.report import context_section
-from modules.memory import conversation, local_mark
+from modules.memory import conversation, local_mark, recall
 from modules.mind import decide, ears, found, keep, musing, report, sheet, speak, taste, who
 from modules.projects.overview import Overview
 from modules.soul import bearing, feelings, hearing, pain
@@ -51,8 +51,9 @@ def _taste(character_id: str, mind, guest: bool):
     return lambda topic: _safely(lambda: taste.of(character_id, topic, mind, guest).like, 0.0) if topic else 0.0
 
 
-def _remembers():
-    return lambda character, heard, text: _safely(lambda: list(keep.remembers(character, heard, text)), [])
+def _remembers(goals):
+    options = {'focus': set(recall.terms(' '.join(goal.text for goal in goals)))} if goals else {}
+    return lambda character, heard, text: _safely(lambda: list(keep.remembers(character, heard, text, **options)), [])
 
 
 def _throwback(character: str, heard: list, text: str, hurting: bool):
@@ -145,7 +146,8 @@ def _records(character_id: str, caller, mind, text: str, about: str, wanted: boo
         return {**shared, "memory": _safely(lambda: who.theirs(character_id, caller, text), [])}
 
     def own_goals():
-        return [g["title"] for g in get_goal_store(character_id).list_active(limit=None) if g.get("origin") == "self"]
+        goals = get_goal_store(character_id).list_active(person_id=(None, caller.person_id), limit=None)
+        return [g['title'] for g in local_mark.visible(g for g in goals if g.get('origin') == 'self')]
 
     def asked_after():
         """What her own records say of the deed he names, the newest of each."""
@@ -294,7 +296,7 @@ def _world(character_id: str, caller, mind, text: str, heard: list, cut_off, end
                             for _key, title, answer in answers)
         world.mentions = tuple(_mentions(character_id, caller.person_id, mind, text, records, cut_off,
                                          _throwback(character_id, heard, text, world.hurting)))
-        world.said_today, world.remembers = _said_today(character_id), _remembers()
+        world.said_today, world.remembers = _said_today(character_id), _remembers(records['goals'])
         world.which = keep.which_to_ask
     return world
 
@@ -308,6 +310,8 @@ async def _talked(agent, orchestrator, client, text: str, caller, said_before: s
     known, required, risk = _lists(orchestrator, caller, text)
     voice = _model(orchestrator, client)
     heard = who.heard_by(caller, await ears.hear(text, known, voice))
+    # A translation may point at a request, not award a memory emotional weight.
+    witnessed = ears.by_rule(text.strip(), known)[0] if orchestrator._model_calls else heard
     turns, earlier = _today(character_id, person_id, local)
     ended = _safely(jobs.untold, [])[:NEWS_MOST] if caller.him else []
     answers = _safely(lambda: found.untold(character_id, not local_mark.cloud()), [])[:NEWS_MOST] if caller.him else []
@@ -324,13 +328,15 @@ async def _talked(agent, orchestrator, client, text: str, caller, said_before: s
         if refused := operator_stop.refusal():
             orchestrator._keep_place(person_id, text)
             return refused
-        orchestrator.exchange = {"heard": [asdict(entry) for entry in heard], "take": answer.take,
+        orchestrator.exchange = {"heard": [asdict(entry) for entry in witnessed],
+                                 "take": answer.take if witnessed == heard else '',
                                  "stance": answer.stance, "deeds": [
                                      (tool, args, state, "" if tool in decide.RULES["shown"] else result)
                                      for tool, args, state, result in results]}
         talk = sheet.Talk(text, character_id, () if caller.public else tuple(turns), said_before,
                           other=not caller.owner, public=caller.public)
         reply = await speak.say(sheet.of(answer, results, mind, talk), voice, answer, results, text, world.day)
+        orchestrator.derived_reply = any(t.source == 'my reasoning' for t in answer.tells)
         orchestrator.under = speak.under(results) if caller.him and reply else ""
         reply = _voice_down(orchestrator, client, voice, reply)
     finally:
@@ -397,7 +403,9 @@ async def answer(agent, orchestrator, client, text: str, context: str = "", said
             if reply and orchestrator._named:
                 reply = "\n".join([reply, *(f"(Named before starting: {n})" for n in orchestrator._named.values())])
             if reply and not orchestrator.lost:
-                orchestrator._remember_turn(person_id, text, reply)
+                # A derived answer might not quote its sources and so evade their erasure.
+                logged = '[reasoned from memory]' if getattr(orchestrator, 'derived_reply', False) else reply
+                orchestrator._remember_turn(person_id, text, logged)
                 orchestrator.read_local_only = scope.marked
             if orchestrator.exchange:
                 _keep_after(_mind_of(agent, orchestrator.character_id), text, reply, orchestrator.exchange,
