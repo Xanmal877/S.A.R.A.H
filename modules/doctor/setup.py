@@ -88,6 +88,7 @@ SECTIONS = {
         "limits": (lambda value: isinstance(value, dict), "a group of numbers"),
         "yield_to": (lambda value: isinstance(value, list), "a list of program names"),
         "use": (_one_of("main", "spare", "auto"), "main, spare or auto"),
+        "num_ctx": (_count, "a number of tokens"),
     },
     "inner_world": {"enabled": (_flag, "true or false; her home is on unless false")},
     "web": {"alone": (_flag, "true or false; she may look things up alone unless false")},

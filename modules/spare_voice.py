@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from modules import audit_log, llmClient, recovery, usage
+from modules import audit_log, cut, llmClient, recovery, usage
 from modules.hive.config import load_config
 from modules.llm_server import llama_manager
 from modules.system import gpu
@@ -58,8 +58,9 @@ def use(spare: dict) -> str:
 
 def client_of(spare: dict) -> llmClient.LLMClient:
     keep = f"{STAY_S}s" if spare["api_type"] == "ollama" else None
-    return llmClient.LLMClient(base_url=spare["base_url"], model=spare["model"],
-                               api_type=spare["api_type"], keep_alive=keep)
+    size = spare.get("num_ctx")
+    return llmClient.LLMClient(base_url=spare["base_url"], model=spare["model"], api_type=spare["api_type"],
+                               keep_alive=keep, num_ctx=size if type(size) is int and size > 0 else None)
 
 
 def limit(spare: dict, name: str) -> int:
@@ -80,6 +81,10 @@ def _held(client) -> tuple[int, int]:
         return 0, 0
 
 
+def _game(spare: dict) -> str | None:
+    return llmClient.SPARE_GAME if gpu.game_running(spare.get("yield_to") or ()) else None
+
+
 def refusal(client, spare: dict) -> str | None:
     """Why the spare may not be used now: his game comes first, and unknown is not allowed."""
     game = gpu.game_running(spare.get("yield_to") or ())
@@ -89,10 +94,62 @@ def refusal(client, spare: dict) -> str | None:
     if game is None or card is None or ram is None:
         return "unknown"
     need_card, need_ram = limit(spare, "gpu_free_mb"), limit(spare, "ram_free_mb")
-    if card >= need_card and ram >= need_ram:
+    if card < need_card or ram < need_ram:
+        held_card, held_ram = _held(client)
+        if card + held_card < need_card or ram + held_ram < need_ram:
+            return "memory"
+    return "memory" if _too_big(client, card) else None
+
+
+def last_load(model: str) -> dict:
+    """What the latest load of this model really took, as written down then; {} before the first."""
+    found = {}
+    for row in audit_log.records():
+        if row["event"] == "voice.loaded" and row["subject"] == model[:120]:
+            found = {key: int(value) if value.isdigit() else None
+                     for key, _, value in (pair.partition("=") for pair in row["result"].split())}
+    return found
+
+
+def _estimate_mb(client) -> int | None:
+    """Weights plus the context's cache, from what the server says of the model; None when it does not."""
+    base = client._local_endpoint()
+    try:
+        info = client._request_local("POST", base + "/api/show", 3, {"model": client.model})["model_info"]
+        arch = info["general.architecture"] + "."
+        heads = info[arch + "attention.head_count"]
+        width = info[arch + "embedding_length"] // heads
+        key = info.get(arch + "attention.key_length", width) + info.get(arch + "attention.value_length", width)
+        cache = client.num_ctx * info[arch + "block_count"] * info.get(arch + "attention.head_count_kv", heads)
+        rows = client._request_local("GET", base + "/api/tags", 3)["models"]
+        weights = next(row["size"] for row in rows if row["name"] in (client.model, f"{client.model}:latest"))
+        return (weights + cache * key * 2) >> 20  # 16-bit cache
+    except (requests.exceptions.RequestException, ValueError, LookupError, TypeError, ArithmeticError,
+            StopIteration):
         return None
-    held_card, held_ram = _held(client)
-    return None if card + held_card >= need_card and ram + held_ram >= need_ram else "memory"
+
+
+def _too_big(client, card: int) -> bool:
+    """A context size he set that would not fit the card is refused before anything is loaded."""
+    if not client.num_ctx or client.api_type != "ollama" or any(_held(client)):
+        return False
+    seen = last_load(client.model)
+    need = seen.get("card") if seen.get("ctx") == client.num_ctx else None
+    need = need or _estimate_mb(client)
+    return need is not None and need > card
+
+
+def _before_load(client) -> tuple | None:
+    """(card, RAM) free now when the next request loads the model, else None."""
+    loads = not any(_held(client)) if client.api_type == "ollama" else _state["loaded"] is None
+    return (gpu.free_mb(), gpu.ram_free_mb()) if loads else None
+
+
+def _note_load(client, before: tuple) -> None:
+    card, ram = (None if old is None or new is None else max(old - new, 0)
+                 for old, new in zip(before, (gpu.free_mb(), gpu.ram_free_mb())))
+    found = {"card": card, "ram": ram, "ms": client.first_ms, "ctx": client.num_ctx}
+    audit_log.note("voice.loaded", client.model, " ".join(f"{k}={v}" for k, v in found.items()), "runtime")
 
 
 def unload() -> None:
@@ -117,7 +174,8 @@ def look() -> bool:
     if client is None:
         return False
     spare = settings()
-    if spare is None or use(spare) == "main":
+    if spare is None or use(spare) == "main" or (spare["model"], spare["base_url"].rstrip("/")) != (
+            client.model, client.base_url):
         why = "your word"
     elif client.api_type == "ollama" and clock() - _state["used"] >= STAY_S and not ONE.locked():
         _state["loaded"] = None  # keep_alive ran out: the server let it go
@@ -154,6 +212,20 @@ def seeing(send) -> str:
 
 
 atexit.register(unload)
+
+
+@contextmanager
+def borrowed(spare: dict):
+    """The spare's client for a run he started himself (the evaluation); unloaded afterwards."""
+    client = client_of(spare)
+    with ONE:
+        if why := refusal(client, spare):
+            raise ValueError(REFUSED[why].removeprefix("Error: "))
+        try:
+            yield client
+        finally:
+            _state["loaded"] = client
+            unload()
 
 
 def _switch(to: str, why: str) -> None:
@@ -208,13 +280,25 @@ class SpareVoice(llmClient.LLMClient):
         """(reply, why it is not an answer or None)."""
         client = client_of(spare)
         with ONE:
+            old = _state["loaded"]
+            if old and (old.model, old.base_url) != (client.model, client.base_url):
+                unload()  # never two of hers in memory
             if why := refusal(client, spare):
                 unload()
                 _let_go(why)
                 return REFUSED[why], why
+            before = _before_load(client)
             _hold(client)
-            reply = client._sync_generate(prompt, decision)
+            with cut.unless(lambda: _game(spare)):
+                reply = client._sync_generate(prompt, decision)
             _state["used"] = clock()
+            if before and not cut.why() and not reply.startswith("Error:"):
+                _note_load(client, before)
+            if cut.why() == llmClient.SPARE_GAME:
+                unload()
+                _let_go("game")
+        if cut.why():
+            return cut.why(), "cut"
         if reply in usage.REFUSALS:
             return reply, "limit"
         if reply.startswith("Error:"):
@@ -237,11 +321,15 @@ class SpareVoice(llmClient.LLMClient):
                 return self._main(prompt, decision)
             if way == "auto" and not (pin and pin.spare) and _state["until"] <= clock():
                 reply = self._main(prompt, decision)
+                if cut.why():
+                    return reply
                 if not recovery.unanswered(reply):
                     self._back()
                     return reply
                 _state["until"], lost = clock() + STAY_S, True
         answer, why = self._ask_spare(spare, prompt, decision)
+        if why == "cut":
+            return answer
         if why is None:
             if pin:
                 pin.spare = True
@@ -271,9 +359,12 @@ def speaker(spare: dict) -> tuple[str, str]:
 def _readings(spare: dict) -> list[str]:
     known = lambda value: "unknown" if value is None else f"{value} MB"
     game = {True: "yes", False: "no", None: "unknown"}[gpu.game_running(spare.get("yield_to") or ())]
-    return [f"card memory free: {known(gpu.free_mb())} (needs {limit(spare, 'gpu_free_mb')} MB)",
-            f"RAM free: {known(gpu.ram_free_mb())} (needs {limit(spare, 'ram_free_mb')} MB)",
-            f"game running: {game}"]
+    load = last_load(spare["model"])
+    took = lambda key: "" if load.get(key) is None else f", loading it took {load[key]} MB"
+    word = [] if load.get("ms") is None else [f"first word after {load['ms']} ms at the last load"]
+    return [f"card memory free: {known(gpu.free_mb())} (needs {limit(spare, 'gpu_free_mb')} MB{took('card')})",
+            f"RAM free: {known(gpu.ram_free_mb())} (needs {limit(spare, 'ram_free_mb')} MB{took('ram')})",
+            f"game running: {game}", *word]
 
 
 def status_lines() -> list[str]:

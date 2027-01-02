@@ -2298,7 +2298,7 @@ def _world_ask(character: str, name: str) -> int:
 
 
 def cmd_usage(args) -> int:
-    print("\n".join(usage.report(args.days)))
+    print("\n".join([*usage.report(args.days), *spare_voice.status_lines()[:2]]))
     return 0
 
 
