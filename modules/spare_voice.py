@@ -156,6 +156,20 @@ def seeing(send) -> str:
 atexit.register(unload)
 
 
+@contextmanager
+def borrowed(spare: dict):
+    """The spare's client for a run he started himself (the evaluation); unloaded afterwards."""
+    client = client_of(spare)
+    with ONE:
+        if why := refusal(client, spare):
+            raise ValueError(REFUSED[why].removeprefix("Error: "))
+        try:
+            yield client
+        finally:
+            _state["loaded"] = client
+            unload()
+
+
 def _switch(to: str, why: str) -> None:
     if _state["speaker"] != to:
         _state["speaker"] = to

@@ -920,7 +920,15 @@ It prints file sizes, memory, the largest prompts and anything that broke a rule
 python scripts/evaluate_model.py --model gemma4:31b --api-type ollama-cloud --repeat 3 --out gemma.json
 python scripts/evaluate_model.py --model gpt-6-luna --api-type hermes --repeat 3 --out luna.json
 python scripts/evaluate_model.py --compare gemma.json luna.json
-python scripts/evaluate_model.py --model gemma4:31b --api-type ollama-cloud --rounds   # four unattended rounds
+```
+
+Since #191 a model only translates his words and says her settled answer. `--mind` measures those two: 62 messages no rule explains (17 of them traps, `modules/evals/heard.json`) through the real ears, and 44 sheets (`modules/evals/said.json`) through the real voice and its check. The table gives right, wrong, refused by her check, retries, fallbacks to her plain line, milliseconds and tokens; `--compare` takes two saved runs.
+
+```bash
+python scripts/evaluate_model.py --mind --model gemma4:31b-cloud --api-type ollama-cloud --out gemma.json
+python scripts/evaluate_model.py --mind --model gpt-6-luna --api-type hermes --out luna.json
+python scripts/evaluate_model.py --spare --out spare.json   # the "spare_voice" of hive_config.json
+python scripts/evaluate_model.py --dry                      # a scripted client, no model
 ```
 
 `--talks` runs the multi-turn talks in `modules/evals/talks.json` instead (follow-ups, corrections, a kept wish, a pause of hours, a second person), each turn with its own fixed checks.
