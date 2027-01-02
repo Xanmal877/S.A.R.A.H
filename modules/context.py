@@ -14,7 +14,7 @@ import re
 from contextlib import contextmanager
 from datetime import datetime
 
-from modules.memory import local_mark, recall
+from modules.memory import local_mark, project_scope, recall
 from modules.soul.identity_state.identity_state import (
     active_character_id,
     active_person_id,
@@ -117,6 +117,7 @@ def _with_kept(section: str, kept: int, store) -> str:
 def _recall_section(store, entries_for, goal: str, request: str, limit: int, **kind) -> str:
     """What the message asks about first; without a message, what fits the goal."""
     person_id = active_person_id.get()
+    kind["scope"] = project_scope.asked(goal if request is None else request, store.character_id)
     if request is None:
         rows = (store.retrieve(person_id=person_id, query=goal or None, limit=limit, **kind)
                 or store.retrieve(person_id=person_id, limit=limit, **kind))

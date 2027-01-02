@@ -54,6 +54,7 @@ import os
 import sqlite3
 from datetime import datetime
 
+from modules.memory import project_scope
 from modules.memory import local_mark, recall
 from modules.memory.sqlite_reader import read_rows
 from modules.memory.json_file_store import (
@@ -161,6 +162,22 @@ def _clamp(value, lo=0.0, hi=1.0) -> float:
     return max(lo, min(hi, v))
 
 
+def _project_of(table: str = "") -> str:
+    """SQL for a fact's project, "" when it has none."""
+    column = f"{table}.metadata_json" if table else "metadata_json"
+    return f"COALESCE(CASE WHEN json_valid({column}) THEN json_extract({column}, '$.project') END, '')"
+
+
+def _scoped(metadata, project: str):
+    """The metadata with the project code chose; a "project" anybody else wrote there is dropped."""
+    kept = {k: v for k, v in metadata.items() if k != "project"} if isinstance(metadata, dict) else metadata
+    if not project:
+        return kept
+    if not isinstance(kept, dict):
+        kept = {} if kept is None else {"raw": kept}
+    return {**kept, "project": project}
+
+
 def _erase_facts(conn, where, params, reason, at, by="operator") -> int:
     return conn.execute(
         "UPDATE facts SET status='forgotten', topic='', value='', "
@@ -175,22 +192,28 @@ def _text_clauses(query, terms, hypotheses) -> list:
     if query:
         clauses.append(("(topic LIKE ? OR value LIKE ?)", [f"%{query}%", f"%{query}%"]))
     if terms is not None:
-        clauses.append(recall.like_clause(terms, ("topic", "value")))
+        clauses.append(recall.like_clause(terms, ("topic", "value", _project_of())))
     if not hypotheses:
         return clauses
     # A match on either the fact or its hypothesis brings both. The unary + keeps SQLite
     # on the topic index: by status or person it would read every fact once per row.
     return [("EXISTS (SELECT 1 FROM facts AS m WHERE m.character_id=facts.character_id "
              "AND +m.person_id IS facts.person_id AND m.topic=facts.topic "
-             f"AND +m.status IN ('active', 'hypothesis') AND {clause})", params)
+             f"AND +m.status IN ('active', 'hypothesis') "
+             f"AND {_project_of('m')}={_project_of('facts')} AND {clause})", params)
             for clause, params in clauses]
 
 
+def _slot(fact: dict) -> tuple:
+    """What one revision replaces: the same topic of the same person in the same project."""
+    return fact["person_id"], fact["topic"], fact.get("project", "")
+
+
 def _attach_hypotheses(facts: list) -> list:
-    standing = {(f["person_id"], f["topic"]): f for f in facts if f["status"] == "active"}
+    standing = {_slot(f): f for f in facts if f["status"] == "active"}
     merged = []
     for fact in facts:
-        base = standing.get((fact["person_id"], fact["topic"]))
+        base = standing.get(_slot(fact))
         if fact["status"] == "hypothesis" and base:
             base["hypothesis"] = fact["value"]
             base[local_mark.FIELD] = base.get(local_mark.FIELD) or fact.get(local_mark.FIELD)
@@ -200,7 +223,7 @@ def _attach_hypotheses(facts: list) -> list:
 
 
 def _fact_text(fact: dict) -> str:
-    return f"{fact['topic']} {fact['value']} {fact.get('hypothesis', '')}"
+    return f"{fact['topic']} {fact['value']} {fact.get('hypothesis', '')} {fact.get('project', '')}"
 
 
 class SemanticMemoryStore:
@@ -231,15 +254,15 @@ class SemanticMemoryStore:
 
     # ── write / consolidation ────────────────────────────────────────
     def _supersede_scope(self, conn, person_id, topic, superseded_at: str,
-                         statuses=("active", "hypothesis")) -> None:
+                         statuses=("active", "hypothesis"), project: str = "") -> None:
         """Mark the current revisions of the given scope+topic as superseded.
         person_id is matched exactly, including the NULL general scope. The
         previous revisions keep their full rows for audit."""
         conn.execute(
             "UPDATE facts SET status='superseded', superseded_at=? "
             "WHERE character_id=? AND person_id IS ? AND topic=? "
-            f"AND status IN ({', '.join('?' for _ in statuses)})",
-            (superseded_at, self.character_id, person_id, topic, *statuses),
+            f"AND status IN ({', '.join('?' for _ in statuses)}) AND {_project_of()}=?",
+            (superseded_at, self.character_id, person_id, topic, *statuses, project),
         )
 
     def add_fact(self, topic: str, value: str, **fields) -> int:
@@ -253,12 +276,12 @@ class SemanticMemoryStore:
         return fact_id
 
     def _write_revision(self, conn, person_id, topic, value, source_kind,
-                        created_at, params, keep_stated, quoted) -> tuple:
+                        created_at, params, keep_stated, quoted, project) -> tuple:
         conn.execute("BEGIN IMMEDIATE")
         current = {row["status"]: dict(row) for row in conn.execute(
             "SELECT fact_id, value, source_kind, status, local_only FROM facts WHERE character_id=? "
-            "AND person_id IS ? AND topic=? AND status IN ('active', 'hypothesis')",
-            (self.character_id, person_id, topic))}
+            f"AND person_id IS ? AND topic=? AND status IN ('active', 'hypothesis') AND {_project_of()}=?",
+            (self.character_id, person_id, topic, project))}
         active, held = current.get("active"), current.get("hypothesis")
 
         def same(row):
@@ -270,17 +293,17 @@ class SemanticMemoryStore:
                 return active["fact_id"], True
             if same(held):
                 return held["fact_id"], True
-            self._supersede_scope(conn, person_id, topic, created_at, ("hypothesis",))
+            self._supersede_scope(conn, person_id, topic, created_at, ("hypothesis",), project)
             fact_id = self._insert(conn, params, quoted, held or active)
             conn.execute("UPDATE facts SET status='hypothesis' WHERE fact_id=?", (fact_id,))
             return fact_id, False
         if same(active):
             if source_kind in _STATED_KINDS:
-                self._supersede_scope(conn, person_id, topic, created_at, ("hypothesis",))
+                self._supersede_scope(conn, person_id, topic, created_at, ("hypothesis",), project)
             if quoted:
                 conn.execute("UPDATE facts SET local_only=NULL WHERE fact_id=?", (active["fact_id"],))
             return active["fact_id"], True
-        self._supersede_scope(conn, person_id, topic, created_at)
+        self._supersede_scope(conn, person_id, topic, created_at, project=project)
         return self._insert(conn, params, quoted, active), False
 
     def assert_fact(self, topic: str, value: str, *, person_id: str = None,
@@ -288,7 +311,7 @@ class SemanticMemoryStore:
                     confidence: float = 0.5, salience: float = 0.5,
                     metadata: dict = None, created_at: str = None,
                     source_kind: str = "inferred", keep_stated: bool = False,
-                    quoted: bool = False) -> tuple:
+                    quoted: bool = False, project: str = "") -> tuple:
         """Append a new fact revision, superseding any prior active revision in the
         same scope+topic. With `keep_stated` (every write the model makes), an
         inferred or generated value that contradicts a stated or observed fact is
@@ -303,6 +326,8 @@ class SemanticMemoryStore:
         require_source_kind(source_kind)
         person_id = person_id or None
         created_at = created_at or _now_iso()
+        project = project_scope.name_of(project)
+        metadata = _scoped(metadata, project)
         metadata_json = json.dumps(metadata) if metadata is not None else None
         params = (
             self.character_id,
@@ -322,7 +347,7 @@ class SemanticMemoryStore:
             try:
                 with conn:
                     return self._write_revision(conn, person_id, topic, value, source_kind,
-                                                created_at, params, keep_stated, quoted)
+                                                created_at, params, keep_stated, quoted, project)
             finally:
                 conn.close()
         except sqlite3.Error as e:
@@ -339,7 +364,7 @@ class SemanticMemoryStore:
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
                 if conn.execute("SELECT 1 FROM facts WHERE character_id=? AND person_id IS ? AND topic=? "
-                                "AND status IN ('active', 'hypothesis')",
+                                f"AND status IN ('active', 'hypothesis') AND {_project_of()}=''",
                                 (self.character_id, person_id, topic)).fetchone():
                     return None
                 fact_id = self._insert(conn, params, False, None)
@@ -400,15 +425,16 @@ class SemanticMemoryStore:
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
                 row = conn.execute(
-                    "SELECT person_id, topic FROM facts WHERE fact_id=? AND character_id=? "
+                    f"SELECT person_id, topic, {_project_of()} AS project FROM facts "
+                    "WHERE fact_id=? AND character_id=? "
                     "AND status!='forgotten'",
                     (fact_id, self.character_id),
                 ).fetchone()
                 if row is not None:
                     where, params = "fact_id=?", (fact_id,)
                     if whole_topic:
-                        where = "character_id=? AND person_id IS ? AND topic=?"
-                        params = (self.character_id, row["person_id"], row["topic"])
+                        where = f"character_id=? AND person_id IS ? AND topic=? AND {_project_of()}=?"
+                        params = (self.character_id, row["person_id"], row["topic"], row["project"])
                     count = _erase_facts(conn, where, params, reason, at)
             compact_after_erase(conn)
         finally:
@@ -430,7 +456,8 @@ class SemanticMemoryStore:
             "character_id=? AND ((status IN ('superseded', 'retracted') AND superseded_at < ?) "
             "OR (status='hypothesis' AND created_at < ? AND NOT EXISTS (SELECT 1 FROM facts AS a "
             "WHERE a.character_id=facts.character_id AND a.person_id IS facts.person_id "
-            "AND a.topic=facts.topic AND a.status='active') AND ?))")
+            "AND a.topic=facts.topic AND a.status='active' "
+            f"AND {_project_of('a')}={_project_of('facts')}) AND ?))")
         params = (self.character_id, cutoff, cutoff, orphans)
         conn = self._connect()
         try:
@@ -477,9 +504,8 @@ class SemanticMemoryStore:
             "SELECT * FROM facts WHERE character_id=? AND status IN ('active', 'hypothesis') "
             "ORDER BY created_at, fact_id", [self.character_id], strict=True)
         facts = [self._row_to_fact(r) for r in rows]
-        held = {(f["person_id"], f["topic"]): f for f in facts if f["status"] == "hypothesis"}
-        return [(f, held[f["person_id"], f["topic"]]) for f in facts
-                if f["status"] == "active" and (f["person_id"], f["topic"]) in held]
+        held = {_slot(f): f for f in facts if f["status"] == "hypothesis"}
+        return [(f, held[_slot(f)]) for f in facts if f["status"] == "active" and _slot(f) in held]
 
     def settle_contradiction(self, fact_id: int, keep: str, reason: str, by: str = "operator"):
         """Make the "stated" or the "inferred" side of a standing fact's contradiction the
@@ -506,11 +532,12 @@ class SemanticMemoryStore:
                 conn.execute("BEGIN IMMEDIATE")
                 standing = [row[0] for row in conn.execute(
                     "SELECT fact_id FROM facts WHERE character_id=? AND person_id IS ? AND topic=? "
-                    "AND status IN ('active', 'hypothesis') ORDER BY status",
-                    (self.character_id, chosen["person_id"], chosen["topic"]))]
+                    f"AND status IN ('active', 'hypothesis') AND {_project_of()}=? ORDER BY status",
+                    (self.character_id, chosen["person_id"], chosen["topic"], chosen.get("project", "")))]
                 if standing != settled["between"]:
                     return None
-                self._supersede_scope(conn, chosen["person_id"], chosen["topic"], at)
+                self._supersede_scope(conn, chosen["person_id"], chosen["topic"], at,
+                                      project=chosen.get("project", ""))
                 return conn.execute(_INSERT, params).lastrowid
         finally:
             conn.close()
@@ -520,7 +547,7 @@ class SemanticMemoryStore:
                  query: str = None, active_only: bool = True,
                  limit: int = RELEVANT_FACT_LIMIT, strict: bool = False,
                  include_forgotten: bool = False, max_limit: int = 50,
-                 terms: list = None, hypotheses: bool = False) -> list:
+                 terms: list = None, hypotheses: bool = False, scope: set = None) -> list:
         """Return facts for this character matching the given filters.
 
         Args:
@@ -539,6 +566,8 @@ class SemanticMemoryStore:
                 table by them instead of by salience, and drops non-matches.
             hypotheses: with active_only, include unconfirmed inferences: as
                 the "hypothesis" of their standing fact, or alone when it is gone.
+            scope: projects asked about (default: those the terms' message names).
+                Their facts and unscoped ones are returned, no other project's.
         """
         limit = max(1, min(int(limit), max_limit))
         where = ["character_id = ?"]
@@ -552,6 +581,12 @@ class SemanticMemoryStore:
         if topic:
             where.append("topic = ?")
             params.append(topic)
+
+        if scope is None and terms is not None:
+            scope = project_scope.asked(getattr(terms, "text", ""), self.character_id)
+        if scope:
+            where.append(f"{_project_of()} IN ('', {', '.join('?' for _ in scope)})")
+            params.extend(sorted(scope))
 
         for clause, text_params in _text_clauses(query, terms, hypotheses):
             where.append(clause)
@@ -609,13 +644,13 @@ class SemanticMemoryStore:
         return int(rows[0]["n"]) if rows else 0
 
     def summary(self, *, person_id: str = None, topic: str = None,
-                query: str = None, limit: int = RELEVANT_FACT_LIMIT) -> str:
+                query: str = None, limit: int = RELEVANT_FACT_LIMIT, scope: set = None) -> str:
         """Human/LLM-readable summary of this character's most relevant active
         facts, with raw stable person ids omitted (labeled by display name only
         when a profile is available)."""
         facts = self.retrieve(
             person_id=person_id, topic=topic, query=query,
-            active_only=True, limit=limit, hypotheses=True,
+            active_only=True, limit=limit, hypotheses=True, scope=scope,
         )
         return render_facts(self.character_id, facts)
 
@@ -631,6 +666,8 @@ class SemanticMemoryStore:
             f["metadata"] = None
         f.pop("metadata_json", None)
         f["source_kind"] = f.get("source_kind") or "unknown"
+        if isinstance(f["metadata"], dict) and isinstance(f["metadata"].get("project"), str):
+            f["project"] = f["metadata"]["project"]
         return f
 
 
@@ -684,6 +721,8 @@ def fact_entries(character_id: str, facts: list, *, with_ids: bool = False) -> l
         if fact["status"] == "hypothesis":
             parts.append("unconfirmed")
         tail = " - ".join(parts) + local_mark.label(fact)
+        if fact.get("project"):
+            tail += f" [project: {fact['project'][:60]}]"
         if fact.get("source_episode_id"):
             tail += f" [from episode #{fact['source_episode_id']}]"
         number = f"#{fact['fact_id']} " if with_ids else ""

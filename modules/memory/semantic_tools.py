@@ -21,7 +21,7 @@ store: a caller never sees another person's private facts.
 
 import json
 
-from modules.memory import local_mark, provenance
+from modules.memory import local_mark, project_scope, provenance
 
 from modules.memory.episodic_memory import _active_store as _active_episode_store
 from modules.memory.semantic_memory import (
@@ -60,6 +60,19 @@ class _FromEpisode(str):
 
 
 _FROM_EPISODE = _FromEpisode()
+
+
+def _caller_text() -> str:
+    return " ".join(map(str, provenance.caller_words.get()))
+
+
+def _project(episode, character: str) -> str:
+    """The deed's project, else the one he names; never a model's argument."""
+    return (episode or {}).get("project") or project_scope.about(_caller_text(), character)
+
+
+def _asked(character: str, query: str = "") -> set:
+    return project_scope.asked(f"{_caller_text()} {query or ''}", character)
 
 
 def _parse_metadata(metadata):
@@ -133,6 +146,7 @@ def consolidate_episode(episode_id: int, topic: str, value: str, *,
         source_episode_id=episode_id, source_note=source_note,
         confidence=confidence, salience=salience, metadata=meta,
         source_kind=source_kind, keep_stated=True, quoted=provenance.quoted_fact(topic, value),
+        project=_project(episode, store.character_id),
     )
     if fact_id is None:
         return "Failed to consolidate fact (storage error)."
@@ -157,6 +171,7 @@ def add_semantic_fact(topic: str, value: str, *, person_id: str = None,
     episode_store = _active_episode_store()
     bound_person = _resolve_bound_person()
 
+    episode = None
     if source_episode_id is not None:
         episode, error = _check_episode_access(episode_store, source_episode_id, bound_person)
         if error:
@@ -180,6 +195,7 @@ def add_semantic_fact(topic: str, value: str, *, person_id: str = None,
         source_episode_id=source_episode_id, source_note=source_note,
         confidence=confidence, salience=salience, metadata=meta,
         source_kind=source_kind, keep_stated=True, quoted=provenance.quoted_fact(topic, value),
+        project=_project(episode, store.character_id),
     )
     if fact_id is None:
         return "Failed to add fact (storage error)."
@@ -226,7 +242,7 @@ def retrieve_facts(topic: str = None, query: str = "", limit: int = RELEVANT_FAC
         return "Refused: the current caller identity cannot be overridden."
     facts = store.retrieve(
         person_id=bound_person, topic=topic or None, query=query or None,
-        active_only=True, limit=limit, hypotheses=True,
+        active_only=True, limit=limit, hypotheses=True, scope=_asked(store.character_id, query),
     )
     if not facts:
         return local_mark.with_note("No matching facts found.", facts.kept, "fact", "facts")
@@ -236,4 +252,5 @@ def retrieve_facts(topic: str = None, query: str = "", limit: int = RELEVANT_FAC
 def get_semantic_fact_summary():
     """Return the character's current most-relevant semantic fact summary
     (used to surface context without raw person ids)."""
-    return _active_store().summary(person_id=_resolve_bound_person())
+    store = _active_store()
+    return store.summary(person_id=_resolve_bound_person(), scope=_asked(store.character_id))
